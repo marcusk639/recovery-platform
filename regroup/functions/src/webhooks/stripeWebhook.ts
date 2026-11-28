@@ -1161,7 +1161,7 @@ async function handleSubscriptionDeleted(
   // Deletion is terminal, so the payload is Stripe's current state.
   const operatorUid = await resolveOperatorUid(subscription);
   if (operatorUid) {
-    // A launch cancellation is explained by the owner's notice, not a push.
+    // A launch cancellation (a legacy test or inactive account) gets no push.
     if (!isLaunchCancellation(subscription)) {
       await sendFcmToUser(
         operatorUid,
