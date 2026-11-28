@@ -9,7 +9,11 @@
  *
  * STRIPE_SECRET_KEY: for the live run a restricted key (rk_live_) with read and
  * write on Subscriptions only, revoked afterwards. A full sk_live_ key is
- * refused unless --allow-full-key is passed. Prints IDs and counts only.
+ * refused unless --allow-full-key is passed. Before anything is listed, the key
+ * must authenticate as Regroup's own Stripe account (the one stripe:verify-live
+ * expects): another account's key, or a failed lookup, is refused (S10). The
+ * dry run makes the same check, so a key that can't read its account is found
+ * before --apply. Prints IDs and counts only.
  */
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
@@ -18,6 +22,37 @@ import Stripe from 'stripe';
 import { STRIPE_API_VERSION } from '../util/stripeApiVersion';
 import { tierForPriceId } from '../util/tierPricing';
 import { LAUNCH_CANCEL_METADATA_KEY } from '../webhooks/subscriptionNotices';
+import { EXPECTED_ACCOUNT } from './verifyLiveStripe';
+
+/** Regroup's Stripe account (regroup-app.com), as stripe:verify-live expects it. */
+export const REGROUP_STRIPE_ACCOUNT = EXPECTED_ACCOUNT['phoenix-cleanhouse'];
+
+/**
+ * The account the key authenticates as (GET /v1/account), refusing unless it
+ * is Regroup's. A key for another account would list, and cancel, that
+ * account's subscriptions; a lookup that fails proves nothing, so it refuses.
+ */
+export async function assertRegroupAccount(
+  stripe: Pick<Stripe, 'accounts'>,
+  expected: string = REGROUP_STRIPE_ACCOUNT,
+): Promise<string> {
+  let id: string;
+  try {
+    id = (await stripe.accounts.retrieve()).id;
+  } catch (err) {
+    throw new Error(
+      `Refusing: could not confirm which Stripe account the key belongs to (${
+        (err as Error).message
+      }). Nothing was listed or canceled.`,
+    );
+  }
+  if (id !== expected) {
+    throw new Error(
+      `Refusing: the key belongs to Stripe account ${id}, expected ${expected}. Nothing was listed or canceled.`,
+    );
+  }
+  return id;
+}
 
 /** The live legacy prices: $10 Home and $1 Resident (spec §3.2 item 6). */
 export const LEGACY_PRICE_IDS = ['plan_HFkfwM5lQx6oud', 'plan_HFkh7QvRnNjMy8'];
@@ -127,7 +162,8 @@ export async function main(
   const stripe = (
     deps.makeStripe ?? ((k) => new Stripe(k, { apiVersion: STRIPE_API_VERSION }))
   )(key);
-  log(`Stripe mode: ${mode}`);
+  const account = await assertRegroupAccount(stripe);
+  log(`Stripe mode: ${mode}, account ${account}`);
 
   const records = await listLegacySubscriptions(stripe);
   log(`Legacy subscriptions (${records.length}): ${records.map((r) => r.id).join(', ') || 'none'}`);
