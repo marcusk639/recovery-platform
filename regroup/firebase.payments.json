@@ -9,6 +9,9 @@
     "rules": "mobile/firebase/firestore.rules",
     "indexes": "mobile/firebase/firestore.indexes.json"
   },
+  "storage": {
+    "rules": "mobile/firebase/storage.rules"
+  },
   "emulators": {
     "auth": {
       "host": "127.0.0.1",
@@ -22,6 +25,10 @@
       "host": "127.0.0.1",
       "port": 8180,
       "websocketPort": 9160
+    },
+    "storage": {
+      "host": "127.0.0.1",
+      "port": 9299
     },
     "hub": {
       "host": "127.0.0.1",
