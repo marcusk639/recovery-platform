@@ -90,6 +90,7 @@ jest.mock('../../util/superAdminClaim', () => ({
 
 import { createOperatorSubscription } from '../../callable/subscriptions';
 import { CHECKOUT_REFUSAL_MESSAGES, releaseCheckout } from '../../util/checkoutGuard';
+import { STRIPE_REFUSAL_MESSAGES } from '../../util/stripe';
 
 const NEVER_SUBSCRIBED = { status: '', subscriptionId: '', customerId: '', houses: {} };
 const checkout = (clientMeta: object = NEVER_SUBSCRIBED) =>
@@ -159,6 +160,72 @@ describe('the checkout lock after a Stripe error', () => {
     );
     await expect(checkout()).rejects.toThrow('declined');
     expect(lockOf()).toBe(0);
+  });
+});
+
+describe('a subscription create Stripe refused (a 4xx: no default payment method, an archived price)', () => {
+  const { logger } = jest.requireMock<{ logger: { error: jest.Mock } }>('firebase-functions');
+  // As initializeTierCustomer throws it: a stripe-node error, marked as failing
+  // before any subscription (api/stripe.ts, subscriptionCreateRefused.test.ts).
+  const refused = (type: string, statusCode: number) =>
+    Object.assign(new Error("No such price: 'price_starter' for op@test.com"), {
+      type,
+      statusCode,
+      requestId: 'req_9',
+      beforeSubscription: true,
+    });
+
+  it('frees the lock and tells the operator, in our words, that nothing was charged', async () => {
+    storeUser(NEVER_SUBSCRIBED);
+    mockInitializeTierCustomer.mockRejectedValueOnce(refused('StripeInvalidRequestError', 400));
+    const error = await checkout().catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      code: 'failed-precondition',
+      message: STRIPE_REFUSAL_MESSAGES.checkout.request,
+    });
+    expect(lockOf()).toBe(0);
+    // Logged for support by its request id; not Stripe's message, not the email.
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ userId: 'user-1', requestId: 'req_9', statusCode: 400 }),
+    );
+    expect(JSON.stringify(logger.error.mock.calls)).not.toMatch(/op@test\.com|No such price/);
+    // Nothing was written: the operator can retry at once.
+    expect(mockWriteOperatorSubscription).not.toHaveBeenCalled();
+    expect(mockUpsertSubscriptionDoc).not.toHaveBeenCalled();
+    expect(mockGrantClaim).not.toHaveBeenCalled();
+  });
+
+  it('a declined card gets the card message', async () => {
+    storeUser(NEVER_SUBSCRIBED);
+    mockInitializeTierCustomer.mockRejectedValueOnce(refused('StripeCardError', 402));
+    await expect(checkout()).rejects.toMatchObject({
+      code: 'failed-precondition',
+      message: STRIPE_REFUSAL_MESSAGES.checkout.card,
+    });
+    expect(lockOf()).toBe(0);
+  });
+
+  it('never frees a newer lock another checkout took meanwhile', async () => {
+    storeUser(NEVER_SUBSCRIBED);
+    const newer = Date.now() + 5000;
+    mockInitializeTierCustomer.mockImplementationOnce(async () => {
+      mockStored!.subscriptionMetadata.checkoutStartedAt = newer;
+      throw refused('StripeInvalidRequestError', 400);
+    });
+    await expect(checkout()).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect(lockOf()).toBe(newer);
+  });
+
+  it('a Stripe 5xx is thrown as it is (internal to the client), and the lock is kept', async () => {
+    storeUser(NEVER_SUBSCRIBED);
+    const down = Object.assign(new Error('Stripe API error'), {
+      type: 'StripeAPIError',
+      statusCode: 500,
+    });
+    mockInitializeTierCustomer.mockRejectedValueOnce(down);
+    await expect(checkout()).rejects.toBe(down);
+    expect(lockOf()).toBeGreaterThan(0);
   });
 });
 

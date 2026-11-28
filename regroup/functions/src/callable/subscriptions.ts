@@ -38,6 +38,7 @@ import {
   createStripeClient,
   isResourceMissing,
   mapStripeError,
+  stripeRefusalError,
 } from "../util/stripe";
 import {
   withinResidentCap,
@@ -480,9 +481,11 @@ export const createOperatorSubscription = onCall(
         // lock so the operator can retry at once. After the create call an
         // error is ambiguous (a timeout can follow a subscription Stripe made),
         // so the lock stays until it expires, and the Stripe search above
-        // refuses the next checkout if that subscription is live.
+        // refuses the next checkout if that subscription is live. A create
+        // Stripe refused outright (a 4xx) is marked before, and is told to the
+        // operator as failed-precondition; anything else stays `internal`.
         if (failedBeforeSubscription(stripeError)) await releaseCheckout(claim);
-        throw stripeError;
+        throw stripeRefusalError(stripeError, "checkout", data.user.id) ?? stripeError;
       }
       logger.info("Tier subscription created", {
         subscriptionId: tierMetadata.subscriptionId,
@@ -677,9 +680,10 @@ export const reactivateOperatorSubscription = onCall(
             { key: String(claim.startedAt), beforeCreate: () => assertCheckoutHeld(claim) },
           );
         } catch (stripeError) {
-          // As at checkout: free the lock only when no subscription can exist.
+          // As at checkout: free the lock only when no subscription can exist,
+          // and tell the operator when Stripe refused the request outright.
           if (failedBeforeSubscription(stripeError)) await releaseCheckout(claim);
-          throw stripeError;
+          throw stripeRefusalError(stripeError, "reactivate", data.user.id) ?? stripeError;
         }
       }
       subscriptionMetadata = { ...freshMetadata, status: freshMetadata.status || "pending" };

@@ -1,3 +1,4 @@
+import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import Stripe from "stripe";
 import { STRIPE_API_VERSION } from "./stripeApiVersion";
@@ -85,3 +86,76 @@ export function isResourceMissing(err: unknown): boolean {
   );
 }
 
+/** HTTP statuses for which Stripe did not act on the request at all. */
+const REFUSED_STATUSES = new Set([400, 402, 404]);
+const REFUSAL_TYPES = new Set(["StripeCardError", "StripeInvalidRequestError"]);
+
+/**
+ * True when Stripe refused a request outright: a card or invalid-request error
+ * answered with 400, 402 or 404 (no default payment method, an archived price,
+ * a declined card). Such a request made nothing, so a subscription create that
+ * failed this way left no subscription. Anything else is ambiguous and is
+ * false: a 409 (`idempotency_key_in_use`: the same request may still be
+ * running), 429, 5xx, a connection error or a timeout, and any error with no
+ * HTTP status. Duck-typed, like isResourceMissing.
+ */
+export function isStripeRefusal(err: unknown): boolean {
+  if (typeof err !== "object" || err === null) return false;
+  const { type, statusCode, code } = err as { type?: unknown; statusCode?: unknown; code?: unknown };
+  return (
+    typeof type === "string" &&
+    REFUSAL_TYPES.has(type) &&
+    typeof statusCode === "number" &&
+    REFUSED_STATUSES.has(statusCode) &&
+    code !== "idempotency_key_in_use"
+  );
+}
+
+/**
+ * What the operator is told when Stripe refuses a checkout's or Reactivate's
+ * request. Stripe's own message is not passed on: it can name prices, ids or
+ * the email it was sent.
+ */
+export const STRIPE_REFUSAL_MESSAGES = {
+  checkout: {
+    card: "Your card was declined, and you have not been charged. Please try another card.",
+    request:
+      "We couldn't start your plan, and you have not been charged. Please try again with another card, or contact support if this keeps happening.",
+  },
+  reactivate: {
+    card: "The card on file was declined, and you have not been charged. Please update your card and try again.",
+    request:
+      "We couldn't restart your plan, and you have not been charged. Please check the card on file, or contact support if this keeps happening.",
+  },
+} as const;
+
+/**
+ * A Stripe refusal (isStripeRefusal) as a failed-precondition with a message
+ * for the operator, logged at ERROR with what support needs to find it in
+ * Stripe (the request id) and never its message, which can carry the email.
+ * Null for anything else, which the caller rethrows as it is: an unknown error
+ * or a Stripe 5xx stays `internal`.
+ */
+export function stripeRefusalError(
+  err: unknown,
+  flow: keyof typeof STRIPE_REFUSAL_MESSAGES,
+  userId: string,
+): HttpsError | null {
+  if (!isStripeRefusal(err)) return null;
+  const e = err as { type: string; statusCode: number; code?: string; decline_code?: string; param?: string; requestId?: string };
+  logger.error("Stripe refused the request; nothing was created", {
+    flow,
+    userId,
+    type: e.type,
+    statusCode: e.statusCode,
+    ...(e.code ? { code: e.code } : {}),
+    ...(e.decline_code ? { declineCode: e.decline_code } : {}),
+    ...(e.param ? { param: e.param } : {}),
+    ...(e.requestId ? { requestId: e.requestId } : {}),
+  });
+  const messages = STRIPE_REFUSAL_MESSAGES[flow];
+  return new HttpsError(
+    "failed-precondition",
+    e.type === "StripeCardError" ? messages.card : messages.request,
+  );
+}
