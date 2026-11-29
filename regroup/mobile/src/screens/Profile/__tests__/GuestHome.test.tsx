@@ -809,9 +809,36 @@ describe("Rent reminder notification scheduling", () => {
   it("schedules a rent reminder when guest has rentOwed > 0", () => {
     renderScreen({ selectedGuest: { ...OWN_GUEST, rentOwed: 5000 } });
     expect(mockScheduleRentReminder).toHaveBeenCalledWith(
-      expect.objectContaining({ id: BASE_GUEST.id })
+      expect.objectContaining({ id: BASE_GUEST.id }),
+      "weekly"
     );
   });
+
+  // S9b: the reminder follows the house's rent cadence.
+  it("schedules the reminder on a monthly house's cadence", () => {
+    renderScreen({
+      selectedGuest: { ...OWN_GUEST, rentOwed: 5000 },
+      house: { ...BASE_HOUSE, rentFrequency: "monthly" },
+    });
+    expect(mockScheduleRentReminder).toHaveBeenCalledWith(
+      expect.objectContaining({ id: BASE_GUEST.id }),
+      "monthly"
+    );
+  });
+
+  it.each(["weekly", "both"])(
+    "keeps the weekly reminder for a house whose rentFrequency is %s",
+    (rentFrequency) => {
+      renderScreen({
+        selectedGuest: { ...OWN_GUEST, rentOwed: 5000 },
+        house: { ...BASE_HOUSE, rentFrequency },
+      });
+      expect(mockScheduleRentReminder).toHaveBeenCalledWith(
+        expect.objectContaining({ id: BASE_GUEST.id }),
+        "weekly"
+      );
+    }
+  );
 
   it("does not remind an operator viewing a resident who owes rent", () => {
     renderScreen({ selectedGuest: { ...BASE_GUEST, userId: "someone-else", rentOwed: 5000 } });
