@@ -136,6 +136,8 @@ Firebase custom claims: `guest`, `admin`, `superAdmin`, `potentialSuperAdmin`.
 
 `isAdmin()` in Firestore rules returns true for both `admin` and `superAdmin` — always use it instead of checking individual roles.
 
+**No role:** a signed-in, non-anonymous account with no resident, staff or operator record (`getUserState` → `NO_USER`) is routed to the landing screen still signed in. `SignedInAccountNotice` (`src/screens/Landing/`) tells it so and offers Sign out (`logout` thunk), AA-30. An invitation sign-up always creates the account with the invited email (`SignUpForm` `handleUserInvitation`), the only one `redeemInvitation` accepts, so `SignUpFormView` locks the email field to it (AA-31).
+
 **`auth` is a singleton** — the modular `Auth` instance from `firebase-setup.ts`: use `auth.currentUser` and pass `auth` to modular functions (`signOut(auth)`), never `auth()`.
 
 ## Subscription & Paywall
