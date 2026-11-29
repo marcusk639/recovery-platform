@@ -10,6 +10,7 @@ import { AngularFireAnalytics } from '@angular/fire/analytics';
 import { TierCatalogService } from 'src/app/services/subscriptions/tier-catalog.service';
 import { TierCatalog } from 'src/app/entities/TierCatalog';
 import { OrderSummaryComponent } from '../../pricing/order-summary/order-summary.component';
+import { APP_STORE_URL, PLAY_STORE_URL } from '../../app-link-landing/app-link-landing.component';
 
 const catalog: TierCatalog = {
   currency: 'usd',
@@ -179,6 +180,22 @@ describe('SignupComponent', () => {
       expect(navigateSpy).not.toHaveBeenCalledWith(['/checkout-return'], jasmine.anything());
       expect(component.billingCompleted).toBe(true);
       expect(component.fromApp).toBe(false);
+    });
+
+    // AA-18: a web-first operator is told where to get the app and which
+    // email to sign in with, with both store links.
+    it('without from=app, the success card links to both stores and names the email', () => {
+      setFrom(null);
+      component.user = { email: 'op@example.com' } as any;
+      component.signUpStarted = true;
+      component.setBillingCompleted(true);
+      fixture.detectChanges();
+      const card = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="signup-success"]');
+      expect(card).not.toBeNull();
+      const hrefs = Array.from(card.querySelectorAll('a')).map((a) => a.getAttribute('href'));
+      expect(hrefs).toContain(APP_STORE_URL);
+      expect(hrefs).toContain(PLAY_STORE_URL);
+      expect(card.textContent).toContain('op@example.com');
     });
 
     it('does not hand back before billing completes', () => {

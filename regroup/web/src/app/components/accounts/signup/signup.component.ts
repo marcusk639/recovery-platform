@@ -5,6 +5,7 @@ import { FormGroup } from '@angular/forms';
 import { User, createSuperAdmin } from 'src/app/entities/User';
 import { BetaService } from 'src/app/services/beta.service';
 import { signupReturnParams } from 'src/app/util/signup-return';
+import { APP_STORE_URL, PLAY_STORE_URL } from '../../app-link-landing/app-link-landing.component';
 import { isPlatformBrowser } from '@angular/common';
 import { AngularFireAnalytics } from '@angular/fire/analytics';
 import { TierCatalogService } from 'src/app/services/subscriptions/tier-catalog.service';
@@ -84,6 +85,9 @@ export class SignupComponent implements OnInit {
   checkingAccount = true;
   accountNotice: AccountNotice | null = null;
   private catalogTiers: TierCatalogEntry[] | null = null;
+  // The success card's store links (AA-18), the same ones the app-link landing page shows.
+  readonly appStoreUrl = APP_STORE_URL;
+  readonly playStoreUrl = PLAY_STORE_URL;
 
   constructor(
     private auth: AuthService,
