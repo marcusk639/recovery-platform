@@ -161,7 +161,8 @@ it('a stranded redeem re-checks capacity and records occupancy (I4)', async () =
     }),
   );
   await redeem('T');
-  expect(mockCapacity).toHaveBeenCalledWith('owner', H);
+  // The token is passed so the redeemed invitation doesn't take its own slot.
+  expect(mockCapacity).toHaveBeenCalledWith('owner', H, 'T');
   expect(mockRecordAccepted).toHaveBeenCalledWith('owner', H);
 
   mockCapacity.mockReset();
