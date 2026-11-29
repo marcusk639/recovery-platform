@@ -11,6 +11,9 @@
  *   it. Signed in, it is delivered now: onCheckoutReturn refreshes the plan
  *   state (services/planState.ts) and SubscriptionGate decides what shows,
  *   whatever the result (a canceled checkout simply leaves the plan screen).
+ * - Notification tap (S9a): held like a checkout return while signed out.
+ *   Signed in, onNotificationTap opens its screen for the user's role
+ *   (services/notifications/notificationTap.ts openNotificationScreen).
  *
  * "Signed in" means a user who is not anonymous (isSignedInUser).
  */
@@ -24,19 +27,22 @@ import {
 import improvedNavigationService from '../../navigation/improved-navigation-service';
 import { AppLink, CheckoutResult } from './parseAppLink';
 import { invitationFromAppLink } from './invitationFromAppLink';
+import type { TapScreen } from '../notifications/notificationTap';
 
 export interface DeliveryContext {
   signedIn: boolean;
   dispatch: AppDispatch;
   /** Called once per delivered checkout hand-back (Splash refreshes the plan state). */
   onCheckoutReturn?: (result: CheckoutResult) => void;
+  /** Called once per delivered notification tap (Splash opens its screen). */
+  onNotificationTap?: (screen: TapScreen) => void;
 }
 
 export const isSignedInUser = (user?: Partial<User> | null): boolean => !!user && !user.isAnonymous;
 
 export function deliverAppLink(
   link: AppLink,
-  { signedIn, dispatch, onCheckoutReturn }: DeliveryContext,
+  { signedIn, dispatch, onCheckoutReturn, onNotificationTap }: DeliveryContext,
 ): void {
   switch (link.kind) {
     case 'invitation':
@@ -50,6 +56,13 @@ export function deliverAppLink(
         return;
       }
       onCheckoutReturn?.(link.result);
+      return;
+    case 'notification':
+      if (!signedIn) {
+        dispatch(setPendingAppLink(link));
+        return;
+      }
+      onNotificationTap?.(link.screen);
       return;
   }
 }

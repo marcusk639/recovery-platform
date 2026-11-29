@@ -2,8 +2,12 @@
  * rentReminder.ts
  *
  * Schedules (and cancels) a local push notification reminding a guest that
- * rent is due on the coming Monday. The notification fires on the nearest
- * upcoming Friday at 9am, giving the resident the weekend to arrange payment.
+ * rent is due in 3 days, on the house's cadence (S9b). Rent is charged at the
+ * start of each period (regroup/functions src/rent/period.ts): Monday for a
+ * weekly house, the 1st for a monthly one. Weekly (and a house with charging
+ * off, or no cadence given): the nearest upcoming Friday at 9am. Monthly: 9am
+ * three days before the next 1st. One reminder per guest; GuestHome
+ * reschedules it on each mount and when the cadence changes.
  *
  * The notification ID is deterministic per guest so re-scheduling is
  * idempotent and cancellation is precise. It is the same identifier the
@@ -73,6 +77,24 @@ export function nextFridayAt9am(): Date {
   return friday;
 }
 
+/**
+ * 9am, device time, three days before the next 1st of a month (a monthly
+ * house's due day); the month after when that moment has passed.
+ */
+export function nextMonthlyReminderAt(): Date {
+  const now = new Date();
+  for (let ahead = 1; ; ahead++) {
+    const firstOfMonth = new Date(now.getFullYear(), now.getMonth() + ahead, 1);
+    const reminder = new Date(firstOfMonth);
+    reminder.setDate(firstOfMonth.getDate() - 3);
+    reminder.setHours(9, 0, 0, 0);
+    if (reminder > now) return reminder;
+  }
+}
+
+/** How often the house charges rent; anything but monthly reminds weekly. */
+export type RentReminderCadence = 'weekly' | 'monthly';
+
 const reminderId = (guest: Guest) => String(guestNotificationId(guest.id));
 
 /** iOS: matches the old `checkPermissions(...).alert` gate (provisional counts). */
@@ -93,7 +115,10 @@ async function iosAlertsAllowed(): Promise<boolean> {
  * level). Without SCHEDULE_EXACT_ALARM (removed in the manifest) Android 12+
  * delivers it as an inexact allow-while-idle alarm.
  */
-export async function scheduleRentReminder(guest: Guest): Promise<void> {
+export async function scheduleRentReminder(
+  guest: Guest,
+  cadence: RentReminderCadence = 'weekly',
+): Promise<void> {
   try {
     if (Platform.OS === 'ios' && !(await iosAlertsAllowed())) {
       return;
@@ -111,7 +136,7 @@ export async function scheduleRentReminder(guest: Guest): Promise<void> {
       },
       {
         type: TriggerType.TIMESTAMP,
-        timestamp: nextFridayAt9am().getTime(),
+        timestamp: (cadence === 'monthly' ? nextMonthlyReminderAt() : nextFridayAt9am()).getTime(),
         alarmManager: { allowWhileIdle: true },
       },
     );

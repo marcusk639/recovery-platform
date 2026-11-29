@@ -106,6 +106,12 @@ jest.mock("stripe", () => {
 // ---------------------------------------------------------------------------
 // Import after mocks are established
 // ---------------------------------------------------------------------------
+// Staff recipients come from the house-roles records (util/houseRoleStore).
+jest.mock("../util/houseRoleStore", () => ({
+  ...jest.requireActual("../util/houseRoleStore"),
+  staffUids: jest.fn(async () => []),
+}));
+import { staffUids } from "../util/houseRoleStore";
 import * as functions from "firebase-functions";
 import { handleStripeConnectWebhook, stripeWebhook } from "../webhooks/stripeWebhook";
 import Stripe from "stripe";
@@ -196,7 +202,9 @@ function buildQuerySnap(
 //
 // The production `sendFcmToHouseAdmins` (in util/notifications.ts) issues:
 //   1. db.collection("houses").doc(houseId).get()
-//      → expects a doc with `adminIds: string[]` (and/or adminId/ownerId/etc)
+//      → the house doc (its superAdminId; adminIds hold admins-record ids,
+//        never uids, and are not read)
+//   1b. staffUids(houseId) → the owner/manager uids from house-roles (mocked)
 //   2. For each admin uid: db.collection("users").doc(uid).get()
 //      → expects a doc with `messagingToken: string[]`
 //   3. admin.messaging().send({ token, notification, android })
@@ -206,11 +214,11 @@ function buildQuerySnap(
 // ---------------------------------------------------------------------------
 
 interface HouseAdminMock {
-  /** House document with adminIds for sendFcmToHouseAdmins lookup. */
+  /** House document for the sendFcmToHouseAdmins lookup. */
   houseDocGet: jest.Mock;
   /**
    * Builds the appropriate user doc for `users.doc(uid).get()`:
-   *  - If `uid` matches an admin in `adminIds`, returns a user doc with
+   *  - If `uid` is the staff uid staffUids returns, returns a user doc with
    *    `messagingToken: [token]` so sendFcmToHouseAdmins emits FCM.
    *  - Otherwise returns the supplied default (e.g. the guest user doc).
    */
@@ -224,10 +232,12 @@ function buildHouseAdminMock(
   token: string,
   houseId: string = "house_1",
 ): HouseAdminMock {
+  // Shaped as createHouses writes it: an admins-record id in adminIds.
   const houseDocGet = jest.fn().mockResolvedValue({
     exists: true,
-    data: () => ({ adminIds: [adminUid] }),
+    data: () => ({ adminIds: ["admins_record_1"] }),
   });
+  (staffUids as jest.Mock).mockResolvedValue([adminUid]);
 
   const adminUserDoc = {
     exists: true,
@@ -243,7 +253,7 @@ function buildHouseAdminMock(
 
   // Note: houseId is captured for clarity but not currently differentiated —
   // every test scenario uses a single house, so the mock returns the same
-  // adminIds regardless of the houseId passed to doc().
+  // staff regardless of the houseId passed to doc().
   void houseId;
 
   return { houseDocGet, buildUserDocGet };
@@ -796,7 +806,7 @@ describe("payment_intent.succeeded", () => {
           ],
     );
 
-    // sendFcmToHouseAdmins reads houses/{id} → adminIds, then users/{uid} → messagingToken.
+    // sendFcmToHouseAdmins reads houses/{id}, the staff uids (house-roles), then users/{uid} → messagingToken.
     const houseAdmin = buildHouseAdminMock("admin_user_1", "token_admin_1");
     const defaultUserGet = jest.fn().mockResolvedValue(userDoc);
     const userDocFactory = houseAdmin.buildUserDocGet(defaultUserGet);
@@ -1281,6 +1291,29 @@ describe("payment_intent.succeeded", () => {
       expect(mockSet.mock.calls[0][0]).toHaveProperty("createdAt");
     });
   });
+  test("a failed push is logged by error code and device marker, never the token", async () => {
+    mockConstructEvent.mockReturnValue(
+      makeStripeEvent("payment_intent.succeeded", makePaymentIntent({ amount: 20000 })),
+    );
+    setupForPaymentSucceeded();
+    mockMessagingSend.mockRejectedValue(
+      Object.assign(new Error("Requested entity was not found."), {
+        code: "messaging/registration-token-not-registered",
+      }),
+    );
+
+    await stripeWebhook(makeRequest({}) as never, makeResponse() as never);
+
+    const logged = JSON.stringify([
+      ...(functions.logger.info as jest.Mock).mock.calls,
+      ...(functions.logger.warn as jest.Mock).mock.calls,
+      ...(functions.logger.error as jest.Mock).mock.calls,
+    ]);
+    expect(logged).toContain("messaging/registration-token-not-registered");
+    expect(logged).not.toContain("token_guest_1");
+    expect(logged).not.toContain("token_admin_1");
+  });
+
   test("FCM send fails: event still processes successfully", async () => {
     const pi = makePaymentIntent({ amount: 20000 }); // $200
     const event = makeStripeEvent("payment_intent.succeeded", pi);
@@ -1326,6 +1359,28 @@ describe("payment_intent.succeeded", () => {
       String(args[0]).toLowerCase().includes("fcm"),
     );
     expect(fcmErrors).toHaveLength(0);
+  });
+
+  test("tap targets: the resident's receipt opens payment history, the staff push the payment dashboard", async () => {
+    mockConstructEvent.mockReturnValue(
+      makeStripeEvent("payment_intent.succeeded", makePaymentIntent({ amount: 10000 })),
+    );
+    setupForPaymentSucceeded();
+
+    await stripeWebhook(makeRequest({}) as never, makeResponse() as never);
+
+    expect(mockMessagingSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: "token_guest_1",
+        data: { screen: "paymentHistory", houseId: "house_1" },
+      }),
+    );
+    expect(mockMessagingSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: "token_admin_1",
+        data: { screen: "paymentDashboard", houseId: "house_1" },
+      }),
+    );
   });
 
   test("a redelivered payment_intent.succeeded does not decrement rentOwed twice", async () => {
@@ -1479,6 +1534,23 @@ describe("payment_intent.payment_failed", () => {
     });
   }
 
+  test("tap target: the resident's failure push opens the payment screen to retry", async () => {
+    mockConstructEvent.mockReturnValue(
+      makeStripeEvent("payment_intent.payment_failed", makeFailedPaymentIntent("card_declined")),
+    );
+    setupForPaymentFailed();
+
+    await stripeWebhook(makeRequest({}) as never, makeResponse() as never);
+
+    expect(mockMessagingSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: "token_guest_1",
+        notification: expect.objectContaining({ title: "Payment Failed" }),
+        data: { screen: "residentPayment", houseId: "house_1" },
+      }),
+    );
+  });
+
   test("records the failed payment amount in cents (#82)", async () => {
     // A failed payment is excluded from the analytics window by status, but
     // the resident's history reads the same `amount` field as every other
@@ -1631,7 +1703,7 @@ describe("charge.dispute.created", () => {
       { id: "admin_1", data: () => ({ messagingToken: ["token_admin_1"] }) },
     ]);
 
-    // sendFcmToHouseAdmins reads houses/{id} → adminIds, then users/{uid} → messagingToken.
+    // sendFcmToHouseAdmins reads houses/{id}, the staff uids (house-roles), then users/{uid} → messagingToken.
     const houseAdmin = buildHouseAdminMock("admin_1", "token_admin_1");
     const defaultUserGet = jest
       .fn()
@@ -1681,6 +1753,7 @@ describe("charge.dispute.created", () => {
         notification: expect.objectContaining({
           title: "Payment Dispute Filed",
         }),
+        data: expect.objectContaining({ screen: "paymentDashboard" }),
       }),
     );
   });
@@ -1860,7 +1933,7 @@ describe("invoice.payment_failed", () => {
       { id: "admin_1", data: () => ({ messagingToken: ["token_admin_1"] }) },
     ]);
 
-    // sendFcmToHouseAdmins reads houses/{id} → adminIds, then users/{uid} → messagingToken.
+    // sendFcmToHouseAdmins reads houses/{id}, the staff uids (house-roles), then users/{uid} → messagingToken.
     const houseAdmin = buildHouseAdminMock("admin_1", "token_admin_1");
     const defaultUserGet = jest
       .fn()
@@ -2026,7 +2099,7 @@ describe("customer.subscription.deleted", () => {
       { id: "admin_1", data: () => ({ messagingToken: ["token_admin_1"] }) },
     ]);
 
-    // sendFcmToHouseAdmins reads houses/{id} → adminIds, then users/{uid} → messagingToken.
+    // sendFcmToHouseAdmins reads houses/{id}, the staff uids (house-roles), then users/{uid} → messagingToken.
     const houseAdmin = buildHouseAdminMock("admin_1", "token_admin_1");
     const defaultUserGet = jest
       .fn()
@@ -2136,7 +2209,7 @@ describe("customer.subscription.updated", () => {
       { id: "admin_1", data: () => ({ messagingToken: ["token_admin_1"] }) },
     ]);
 
-    // sendFcmToHouseAdmins reads houses/{id} → adminIds, then users/{uid} → messagingToken.
+    // sendFcmToHouseAdmins reads houses/{id}, the staff uids (house-roles), then users/{uid} → messagingToken.
     const houseAdmin = buildHouseAdminMock("admin_1", "token_admin_1");
     const defaultUserGet = jest
       .fn()
@@ -2262,7 +2335,7 @@ describe("account.updated", () => {
         ])
       : buildQuerySnap([]);
 
-    // sendFcmToHouseAdmins reads houses/{id} → adminIds, then users/{uid} → messagingToken.
+    // sendFcmToHouseAdmins reads houses/{id}, the staff uids (house-roles), then users/{uid} → messagingToken.
     const houseAdmin = buildHouseAdminMock("admin_1", "token_admin_1");
     const defaultUserGet = jest
       .fn()
@@ -2272,7 +2345,7 @@ describe("account.updated", () => {
     mockCollection.mockImplementation((name: string) => {
       if (name === "houses") {
         // doc(houseId) is used by both the existing account.update flow (.update)
-        // and the new sendFcmToHouseAdmins flow (.get returning adminIds).
+        // and the new sendFcmToHouseAdmins flow (.get returning the house).
         const houseDoc = {
           update: mockUpdate.mockResolvedValue(undefined),
           get: houseAdmin.houseDocGet,
@@ -2402,6 +2475,7 @@ describe("account.updated", () => {
         notification: expect.objectContaining({
           title: "Stripe Account Restricted",
         }),
+        data: expect.objectContaining({ screen: "stripeSettings" }),
       }),
     );
   });
@@ -2607,7 +2681,7 @@ describe("payout.failed", () => {
         ])
       : buildQuerySnap([]);
 
-    // sendFcmToHouseAdmins reads houses/{id} → adminIds, then users/{uid} → messagingToken.
+    // sendFcmToHouseAdmins reads houses/{id}, the staff uids (house-roles), then users/{uid} → messagingToken.
     const houseAdmin = buildHouseAdminMock("admin_1", "token_admin_1");
     const defaultUserGet = jest
       .fn()
@@ -2656,6 +2730,7 @@ describe("payout.failed", () => {
           title: "Payout Failed",
           body: expect.stringContaining("$1500.00"),
         }),
+        data: expect.objectContaining({ screen: "stripeSettings" }),
       }),
     );
   });
