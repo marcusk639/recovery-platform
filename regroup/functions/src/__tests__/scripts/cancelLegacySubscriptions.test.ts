@@ -276,6 +276,8 @@ describe('main', () => {
 
     it('expects the same account stripe:verify-live does', () => {
       expect(REGROUP_STRIPE_ACCOUNT).toBe(EXPECTED_ACCOUNT['phoenix-cleanhouse']);
+      // Pinned to the literal too: the line above holds by construction.
+      expect(REGROUP_STRIPE_ACCOUNT).toBe(REGROUP_ACCOUNT_ID);
     });
   });
 });
