@@ -9,9 +9,9 @@
  * recipients here.
  *
  * `peerLeaders` is required, so each caller decides:
- *   - money (rent, payment failures, Stripe disputes and Connect): false, as
- *     isHouseMoneyStaff (peer leaders are refused house money, owner
- *     decision 2026-11-10);
+ *   - money (rent, payment failures, Stripe disputes and Connect): false, the
+ *     tiers isHouseMoneyStaff admits (peer leaders are refused house money,
+ *     owner decision 2026-11-10);
  *   - resident applications: false (owner decision 2026-11-27);
  *   - activity disputes: true (peer leaders decide them).
  */

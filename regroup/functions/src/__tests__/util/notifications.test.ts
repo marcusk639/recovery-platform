@@ -563,7 +563,7 @@ describe("sendFcmToHouseAdmins", () => {
     expect(mockMessagingSend).not.toHaveBeenCalled();
   });
 
-  it("does not throw when the house has no staff records and no superAdminId", async () => {
+  it("does not throw when the house has no staff records and no superAdminId, and warns", async () => {
     getDocGetMock("houses", "house-1").mockResolvedValue({
       exists: true,
       data: () => ({ adminIds: ["admins-rec-1"], superAdminIds: [] }),
@@ -574,6 +574,10 @@ describe("sendFcmToHouseAdmins", () => {
     ).resolves.not.toThrow();
 
     expect(mockMessagingSend).not.toHaveBeenCalled();
+    const { logger } = jest.requireMock("firebase-functions");
+    expect(logger.warn).toHaveBeenCalledWith("sendFcmToHouseAdmins: no staff to notify", {
+      houseId: "house-1",
+    });
   });
 
   it("does not throw when admins have no messagingToken", async () => {

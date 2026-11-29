@@ -12,6 +12,17 @@ describe('deviceMarker', () => {
   it('does not contain the token', () => {
     expect(deviceMarker('abcdef12')).not.toContain('abcdef12');
   });
+
+  // A stored token list can hold a non-string; the log line must not throw.
+  it("says 'none' for a missing or non-string token instead of throwing", () => {
+    expect(deviceMarker(undefined)).toBe('none');
+    expect(deviceMarker(null)).toBe('none');
+    expect(deviceMarker('')).toBe('none');
+    expect(sendFailure(42, { code: 'messaging/invalid-argument' })).toEqual({
+      code: 'messaging/invalid-argument',
+      device: 'none',
+    });
+  });
 });
 
 describe('sendFailure', () => {

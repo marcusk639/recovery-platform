@@ -6,8 +6,10 @@
  */
 import { createHash } from 'crypto';
 
-export const deviceMarker = (token: string): string =>
-  createHash('sha256').update(token).digest('hex').slice(0, 8);
+export const deviceMarker = (token: unknown): string =>
+  typeof token === 'string' && token !== ''
+    ? createHash('sha256').update(token).digest('hex').slice(0, 8)
+    : 'none';
 
 const codeOf = (error: unknown): string => {
   const code = (error as { code?: unknown } | null | undefined)?.code;
@@ -15,7 +17,7 @@ const codeOf = (error: unknown): string => {
 };
 
 /** The log fields for one failed send to `token`. */
-export const sendFailure = (token: string, error: unknown): { code: string; device: string } => ({
+export const sendFailure = (token: unknown, error: unknown): { code: string; device: string } => ({
   code: codeOf(error),
   device: deviceMarker(token),
 });

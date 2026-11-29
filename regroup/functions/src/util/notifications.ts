@@ -133,7 +133,7 @@ export async function createInviteNotification(
 }
 
 // ---------------------------------------------------------------------------
-// sendFcmToHouseAdmins — send FCM notifications to all admins of a house
+// sendFcmToHouseAdmins — send FCM notifications to a house's money staff
 //
 // Used by Stripe webhook handlers and scheduled notifications (e.g. overdue
 // rent). Errors are logged but never rethrown — notification failures must
@@ -144,8 +144,11 @@ export async function createInviteNotification(
 // hold admins-record ids, so a manager was never reached). Peer leaders are
 // left out, as from every money screen (isHouseMoneyStaff). Per-user FCM
 // tokens live in `messagingToken` (string[]) on the user document (see
-// `entities/User.ts`). `screen` is where a tap opens the app (PushScreen).
-// Only the house id is logged, never the text, uids or tokens.
+// `entities/User.ts`). `screen` asks the app to open that screen on a tap
+// (PushScreen); the app decides again by role. Logs carry the house id and,
+// for a failed send, the error code and device marker (util/fcmLog.ts), never
+// the text, uids or tokens. A house with nobody to notify is a warning: on a
+// money event the operator would not hear of it.
 // ---------------------------------------------------------------------------
 
 interface UserMessagingFields {
@@ -174,7 +177,7 @@ export async function sendFcmToHouseAdmins(
     );
 
     if (adminUserIdSet.size === 0) {
-      logger.info("sendFcmToHouseAdmins: no staff to notify", { houseId });
+      logger.warn("sendFcmToHouseAdmins: no staff to notify", { houseId });
       return;
     }
 
