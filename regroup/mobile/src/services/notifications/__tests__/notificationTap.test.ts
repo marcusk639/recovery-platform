@@ -131,3 +131,27 @@ describe('openNotificationScreen', () => {
     expect(mockNav.navigate).not.toHaveBeenCalled();
   });
 });
+
+// The server's PushScreen (regroup/functions src/util/pushTarget.ts) and the
+// app's TAP_SCREENS must name the same screens: one the app lacks opens
+// nothing, silently. Both are read as text (the packages share no code).
+describe('the tap screens match the server push targets', () => {
+  const fs = require('fs') as typeof import('fs');
+  const path = require('path') as typeof import('path');
+  const read = (rel: string) => fs.readFileSync(path.join(__dirname, rel), 'utf8');
+
+  it('lists the same screens on both sides', () => {
+    const serverBlock = read('../../../../../functions/src/util/pushTarget.ts').match(
+      /export type PushScreen =([^;]+);/,
+    )?.[1];
+    const appBlock = read('../notificationTap.ts').match(
+      /const TAP_SCREENS = \{([\s\S]*?)\} as const;/,
+    )?.[1];
+    const serverScreens = [...(serverBlock ?? '').matchAll(/"(\w+)"/g)].map((m) => m[1]).sort();
+    const appScreens = [...(appBlock ?? '').matchAll(/^\s*(\w+): \{/gm)].map((m) => m[1]).sort();
+
+    expect(serverScreens.length).toBeGreaterThan(0);
+    expect(appScreens).toEqual(serverScreens);
+    for (const screen of serverScreens) expect(tapScreenOf({ screen })).toBe(screen);
+  });
+});

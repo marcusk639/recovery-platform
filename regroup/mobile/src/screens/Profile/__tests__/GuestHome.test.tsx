@@ -840,6 +840,35 @@ describe("Rent reminder notification scheduling", () => {
     }
   );
 
+  // The guest often loads before the house: the first run reminds weekly, and
+  // the cadence dependency must reschedule it once the monthly house arrives.
+  it("reschedules on the monthly cadence when the house loads after the guest", () => {
+    const guest = { ...OWN_GUEST, rentOwed: 5000 };
+    const { rerender } = renderScreen({ selectedGuest: guest, house: null });
+    expect(mockScheduleRentReminder).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: BASE_GUEST.id }),
+      "weekly"
+    );
+
+    const store = buildStore({
+      selectedGuest: guest,
+      house: { ...BASE_HOUSE, rentFrequency: "monthly" },
+    });
+    rerender(
+      <Provider store={store}>
+        <QueryClientProvider client={buildQueryClient()}>
+          <GuestHome navigation={mockNavigation} />
+        </QueryClientProvider>
+      </Provider>
+    );
+
+    expect(mockScheduleRentReminder).toHaveBeenCalledTimes(2);
+    expect(mockScheduleRentReminder).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: BASE_GUEST.id }),
+      "monthly"
+    );
+  });
+
   it("does not remind an operator viewing a resident who owes rent", () => {
     renderScreen({ selectedGuest: { ...BASE_GUEST, userId: "someone-else", rentOwed: 5000 } });
     expect(mockScheduleRentReminder).not.toHaveBeenCalled();
