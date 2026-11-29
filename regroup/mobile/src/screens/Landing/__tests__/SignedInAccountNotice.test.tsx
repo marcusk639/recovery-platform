@@ -41,6 +41,19 @@ describe('SignedInAccountNotice', () => {
     expect(queryByTestId('landing-signed-in-notice')).toBeNull();
   });
 
+  // A sign-in with a role resets away from the landing screen a moment later
+  // (signedInNavigation); the notice must not flash for it meanwhile.
+  it.each([
+    ['a resident', { isGuest: true }],
+    ['staff', { isAdmin: true }],
+    ['an owner', { isSuperAdmin: true }],
+    ['an operator mid-setup', { potentialSuperAdmin: true }],
+  ])('shows nothing for %s', (_label, role) => {
+    mockUser = { uid: 'u1', isAnonymous: false, email: 'r@x.com', ...role };
+    const { queryByTestId } = render(<SignedInAccountNotice />);
+    expect(queryByTestId('landing-signed-in-notice')).toBeNull();
+  });
+
   it('shows nothing with no user', () => {
     const { queryByTestId } = render(<SignedInAccountNotice />);
     expect(queryByTestId('landing-signed-in-notice')).toBeNull();

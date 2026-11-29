@@ -16,7 +16,11 @@ const SignedInAccountNotice: React.FC = () => {
   const dispatch = useAppDispatch();
   const user = useAppSelector((s) => s.user.user);
 
-  if (!user || user.isAnonymous) return null;
+  // The same test as getUserState's NO_USER. A sign-in with a role is reset
+  // away from this screen a moment later; it must not flash the notice.
+  const hasRole =
+    !!user?.isGuest || !!user?.isAdmin || !!user?.isSuperAdmin || user?.potentialSuperAdmin === true;
+  if (!user || user.isAnonymous || hasRole) return null;
 
   const who = user.email ? `You're signed in as ${user.email}` : "You're signed in";
 
