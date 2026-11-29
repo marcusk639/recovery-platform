@@ -9,15 +9,12 @@ import RatsButton from '../../components/rats-button/rats-button';
 import RatsCheckBox from '../../components/rats-checkbox/rats-checkbox';
 import { RatsText } from '../../components/rats-text';
 import { SignUpFormProps, SignUpFormValues } from './SignUpForm';
-import { loginTextInputStyle } from '../Login/LoginStyles';
 
 import { IOS } from '../../util/platform';
-import { RatsSwitch } from '../../components/rats-switch';
 import { normalize, color, fontSize, ROW } from '../../styles/theme';
 import { RatsIcon } from '../../components/rats-icon';
 import { Routes } from '../../navigation/types';
 import { fontFamily } from '../../styles/theme';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAppSelector } from '../../state/hooks';
 import { relaxUiForE2E } from '../../util/e2e';
 
@@ -166,13 +163,24 @@ const SignUpFormView: React.FC<SignUpFormProps & FormikProps<SignUpFormValues>> 
           />
         </View>
       )}
+      {/* AA-31: an invitation signs up with its own email (SignUpForm's
+          handleUserInvitation), the only one redeemInvitation accepts, so the
+          field is locked to it instead of editable and then ignored. */}
       <Field
         component={RatsTextInput}
         name="email"
         testID="signup-email-input"
         styleType="secondary"
         autoCapitalize="none"
+        disabled={!!invitation?.email}
       />
+      {!!invitation?.email && (
+        <RatsText
+          testID="signup-email-locked-note"
+          style={{ fontSize: fontSize.regular, color: color.dark_grey }}
+          text="This invitation is for this email address."
+        />
+      )}
       <Field
         style={IOS ? { textInput: { paddingTop: normalize(5) } } : {}}
         component={RatsTextInput}

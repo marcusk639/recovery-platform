@@ -17,8 +17,10 @@
  * function`. Wrapping in a real <Formik> provider fixes it.
  */
 
+let mockInvitation: any = null;
 jest.mock('../../../state/hooks', () => ({
-  useAppSelector: (selector: any) => selector({ user: { invitation: null, signUpRole: null } }),
+  useAppSelector: (selector: any) =>
+    selector({ user: { invitation: mockInvitation, signUpRole: null } }),
 }));
 
 jest.mock('../../../util/platform', () => ({ IOS: false }));
@@ -37,6 +39,7 @@ import SignUpFormView from '../SignUpFormView';
 // the kind of leak that starts flaking in CI once enough of it accumulates.
 afterEach(() => {
   cleanup();
+  mockInvitation = null;
 });
 
 const baseValues = {
@@ -96,5 +99,31 @@ describe('SignUpFormView', () => {
   it('the confirm-password field is a secure text entry, matching the password field', () => {
     const { getByTestId } = renderForm();
     expect(getByTestId('signup-confirm-password-input').props.secureTextEntry).toBe(true);
+  });
+
+  // AA-31: SignUpForm signs up with the invited email whatever the field says
+  // (handleUserInvitation), and redeemInvitation refuses any other email. So
+  // the field is shown locked to it rather than editable and then ignored.
+  describe('with an invitation', () => {
+    it('locks the email field to the invited email', () => {
+      mockInvitation = { type: 'guest', token: 't1', houseId: 'h1', email: 'r@x.com' };
+      const { getByTestId, getByText } = renderForm({ email: 'r@x.com' });
+      const input = getByTestId('signup-email-input');
+      expect(input.props.editable).toBe(false);
+      expect(input.props.value).toBe('r@x.com');
+      expect(getByText('This invitation is for this email address.')).toBeTruthy();
+    });
+
+    it('leaves the email field editable when the invitation carries no email', () => {
+      mockInvitation = { type: 'guest', token: 't1', houseId: 'h1' };
+      const { getByTestId, queryByText } = renderForm();
+      expect(getByTestId('signup-email-input').props.editable).toBe(true);
+      expect(queryByText('This invitation is for this email address.')).toBeNull();
+    });
+  });
+
+  it('leaves the email field editable with no invitation', () => {
+    const { getByTestId } = renderForm();
+    expect(getByTestId('signup-email-input').props.editable).toBe(true);
   });
 });
