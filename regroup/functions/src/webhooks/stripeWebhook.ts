@@ -41,6 +41,7 @@ import {
 } from "./transferReversals";
 import { sendFcmToHouseAdmins } from "../util/notifications";
 import { pushData, type PushTarget } from "../util/pushTarget";
+import { sendFailure } from "../util/fcmLog";
 import { syncOperatorTier } from "./syncOperatorTier";
 import { syncOperatorStatus } from "./subscriptionState";
 import {
@@ -138,7 +139,7 @@ async function sendFcmToUser(
           ...(target ? { data: pushData(target) } : {}),
         })
         .catch((err: Error) => {
-          logger.warn("FCM send failed for token", { token, err: err.message });
+          logger.warn("sendFcmToUser: send failed (non-fatal)", sendFailure(token, err));
         }),
     );
     await Promise.all(sendPromises);

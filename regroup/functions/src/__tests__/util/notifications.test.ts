@@ -268,6 +268,31 @@ describe("sendNotification", () => {
     });
   });
 
+  it("logs a failed send by error code and device marker, never the token", async () => {
+    const { logger } = jest.requireMock("firebase-functions");
+    mockGetUser.mockResolvedValue({ uid: "u1", messagingToken: ["secret-device-token"] });
+    mockSendEachForMulticast.mockResolvedValue({
+      responses: [
+        {
+          error: {
+            code: "messaging/registration-token-not-registered",
+            message: "Requested entity was not found.",
+          },
+        },
+      ],
+    });
+
+    await sendNotification({ recipientId: "u1", title: "Hi", body: "Body" });
+
+    const logged = JSON.stringify([
+      ...logger.info.mock.calls,
+      ...logger.warn.mock.calls,
+      ...logger.error.mock.calls,
+    ]);
+    expect(logged).toContain("messaging/registration-token-not-registered");
+    expect(logged).not.toContain("secret-device-token");
+  });
+
   it("does not call update when all tokens are valid", async () => {
     mockGetUser.mockResolvedValue({
       uid: "u1",

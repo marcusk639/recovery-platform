@@ -1291,6 +1291,29 @@ describe("payment_intent.succeeded", () => {
       expect(mockSet.mock.calls[0][0]).toHaveProperty("createdAt");
     });
   });
+  test("a failed push is logged by error code and device marker, never the token", async () => {
+    mockConstructEvent.mockReturnValue(
+      makeStripeEvent("payment_intent.succeeded", makePaymentIntent({ amount: 20000 })),
+    );
+    setupForPaymentSucceeded();
+    mockMessagingSend.mockRejectedValue(
+      Object.assign(new Error("Requested entity was not found."), {
+        code: "messaging/registration-token-not-registered",
+      }),
+    );
+
+    await stripeWebhook(makeRequest({}) as never, makeResponse() as never);
+
+    const logged = JSON.stringify([
+      ...(functions.logger.info as jest.Mock).mock.calls,
+      ...(functions.logger.warn as jest.Mock).mock.calls,
+      ...(functions.logger.error as jest.Mock).mock.calls,
+    ]);
+    expect(logged).toContain("messaging/registration-token-not-registered");
+    expect(logged).not.toContain("token_guest_1");
+    expect(logged).not.toContain("token_admin_1");
+  });
+
   test("FCM send fails: event still processes successfully", async () => {
     const pi = makePaymentIntent({ amount: 20000 }); // $200
     const event = makeStripeEvent("payment_intent.succeeded", pi);

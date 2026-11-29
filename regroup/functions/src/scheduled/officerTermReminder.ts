@@ -2,6 +2,7 @@ import * as admin from "firebase-admin";
 import { logger } from "firebase-functions";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { app, userCollection } from "../api/firestore";
+import { sendFailure } from "../util/fcmLog";
 
 /**
  * Exported for testing — the core logic without the scheduler wrapper.
@@ -98,9 +99,8 @@ export async function sendOfficerTermReminders(): Promise<void> {
         const error = response.error;
         if (error) {
           logger.error(
-            "Failure sending officer term reminder to",
-            messagingTokens[index],
-            error
+            "officerTermReminder: send failed",
+            sendFailure(messagingTokens[index], error)
           );
           if (
             error.code === "messaging/invalid-registration-token" ||

@@ -12,6 +12,7 @@ import { getTodaysDate } from "./date";
 import { logger } from "firebase-functions";
 import { BatchResponse } from "firebase-admin/lib/messaging/messaging-api";
 import { houseStaffRecipients } from "./staffRecipients";
+import { sendFailure } from "./fcmLog";
 import { pushData, type PushScreen, type PushTarget } from "./pushTarget";
 
 const DEFAULT_CHANNEL_ID = "default-channel-id";
@@ -79,9 +80,8 @@ async function getInvalidTokensFromResult(
     const error = response.error;
     if (error) {
       logger.error(
-        "Failure sending notification to",
-        user.messagingToken[index],
-        error
+        "sendNotification: send failed",
+        sendFailure(user.messagingToken[index], error)
       );
       // Cleanup the tokens that are not registered anymore.
       if (
@@ -219,7 +219,7 @@ export async function sendFcmToHouseAdmins(
           .catch((err: Error) => {
             logger.warn("sendFcmToHouseAdmins: token send failed (non-fatal)", {
               houseId,
-              err: err.message,
+              ...sendFailure(token, err),
             });
           })
       )
