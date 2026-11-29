@@ -194,9 +194,23 @@ describe('sendEmail in the e2e emulator', () => {
     expect(mockSendgridSend).not.toHaveBeenCalled();
   });
 
+  // The payment suite's emulators (regroup/firebase.payments.json) have no
+  // SendGrid key either; since M3 an unsent invitation is refused (SUB-037).
+  it('skips SendGrid and resolves true in demo-regroup-payments', async () => {
+    process.env.FUNCTIONS_EMULATOR = 'true';
+    process.env.GCLOUD_PROJECT = 'demo-regroup-payments';
+    await expect(
+      sendEmail({ to: 'user@test.com', from: regroupEmail, subject: 'Hi', text: 'Hi' }),
+    ).resolves.toBe(true);
+    expect(mockSendgridSend).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['another emulator project', 'true', 'phoenix-cleanhouse'],
+    ['staging in the emulator', 'true', 'regroup-e2e'],
+    ['another demo project', 'true', 'demo-regroup'],
     ['a deployed function', undefined, 'demo-regroup-e2e'],
+    ['a deployed function named as the payment suite', undefined, 'demo-regroup-payments'],
   ])('still sends through SendGrid in %s', async (_label, emu, project) => {
     if (emu === undefined) delete process.env.FUNCTIONS_EMULATOR;
     else process.env.FUNCTIONS_EMULATOR = emu;

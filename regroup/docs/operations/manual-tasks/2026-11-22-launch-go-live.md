@@ -359,9 +359,44 @@ gcloud iam service-accounts add-iam-policy-binding "$SA" \
 **Expected result:** `gcloud iam service-accounts get-iam-policy "$SA" --project $P` lists
 `roles/iam.serviceAccountTokenCreator` for the account itself.
 
+#### C7b. Cancel the legacy subscriptions (M7)
+
+Live Stripe still has 7 active subscriptions on the legacy `plan_HFkfwM5lQx6oud` ($10/mo house) and
+`plan_HFkh7QvRnNjMy8` ($1/mo resident) prices. The owner confirmed (2026-11-27) that all of them are
+outdated, inactive or test accounts. One still bills $11 a month to a real card. Run this after C3,
+because the new webhook code is what handles the cancellations. A canceled subscription can't be
+reactivated. Decide first whether to refund the one that bills.
+
+Create a restricted live key on `acct_1GfryQKsstp3aqoP` (Developers → API keys → **Create restricted
+key**) with **Subscriptions: Write**, which includes read. Revoke it when you're done. Then, from
+`regroup/functions`:
+
+```bash
+read -rs "STRIPE_SECRET_KEY?Restricted key: "; echo; export STRIPE_SECRET_KEY
+npm run legacy:cancel        # dry run: lists the legacy subscriptions and everything it won't touch
+npm run legacy:cancel -- --apply --ids=<the 7 ids> --record=$HOME/.config/regroup-launch/legacy-cancel.json
+unset STRIPE_SECRET_KEY
+```
+
+Before it lists anything, the script reads the key's own account (`GET /v1/account`). It refuses
+unless that account is `acct_1GfryQKsstp3aqoP`, and it refuses if the lookup fails (S10). The dry run
+makes the same check, so a key that can't read its account fails there, before anything is canceled. If
+it fails with a permissions error, give the restricted key read access to the account as well, and run
+the dry run again. Use only the IDs the dry run listed: `--apply` refuses any other ID, and a record
+path inside the repository. The record file (mode 600, never overwritten) is written before any Stripe
+write. Each subscription is marked `regroup_launch_cancel: "true"` before it is canceled, so the
+operator gets no "canceled" push.
+
+**Expected result:** the dry run prints `Stripe mode: live, account acct_1GfryQKsstp3aqoP` and the 7
+legacy IDs. `--apply` prints `Canceled (7): …`, and the record file lists the same 7. Then
+`stripe get /v1/subscriptions --live -d price=plan_HFkfwM5lQx6oud` and the same with
+`-d price=plan_HFkh7QvRnNjMy8` each return an empty list (the list leaves out canceled subscriptions).
+
 #### C8. The webhook secret check
 
-Now run A4 step 2.
+Now run A4 step 2. C7b's cancellations sent real `customer.subscription.deleted` events:
+`stripe get /v1/events --live -d type=customer.subscription.deleted -d limit=10` must show
+`pending_webhooks: 0` for them.
 
 #### C9. Alerts on the money paths (M10, the ops half)
 
@@ -428,7 +463,9 @@ close sales again, run the same with `--value=false`.
    The repo is at 0.56 (40), bumped for this upload: check that Play Console doesn't already hold
    versionCode 40 or higher.
 4. **Review notes:** the demo operator account and what a reviewer should try.
-5. **Before release:** the owner's notice to existing operators (roadmap owner track, P10 step 10.1).
+
+No notice goes to existing operators: the owner confirmed (2026-11-27) that every legacy subscriber is
+an outdated, inactive or test account (C7b).
 
 ### Part F — Minimum app version (spec §5 step 10.6)
 
@@ -449,7 +486,7 @@ blocked users get straight back in on their next launch or return to the app.
 
 ## Verification
 
-After C1–C8 and D:
+After C1–C8 (with C7b) and D:
 
 - **A test signup on the web** (`https://regroup-app.com/signup`) with a real card reaches the trial. In
   Stripe, a customer and a `trialing` subscription on a tier price appear on **regroup-app.com**.

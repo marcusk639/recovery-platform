@@ -18,6 +18,20 @@ type Env = Record<string, string | undefined>;
 export const isE2EEmulator = (env: Env = process.env): boolean =>
   env.FUNCTIONS_EMULATOR === 'true' && env.GCLOUD_PROJECT === E2E_EMULATOR_PROJECT;
 
+/** The payment suite's emulator project (regroup/firebase.payments.json). */
+export const PAYMENTS_EMULATOR_PROJECT = 'demo-regroup-payments';
+
+/**
+ * True only inside the Functions emulator running one of the two demo-
+ * projects that have no SendGrid key: the e2e emulator and the payment suite's.
+ * There sendEmail sends nothing and reports the email sent. For email only:
+ * the e2e faults stay behind isE2EEmulator. Exact ids, never a prefix, and a
+ * demo- project can't be deployed.
+ */
+export const isEmailFreeEmulator = (env: Env = process.env): boolean =>
+  env.FUNCTIONS_EMULATOR === 'true' &&
+  (env.GCLOUD_PROJECT === E2E_EMULATOR_PROJECT || env.GCLOUD_PROJECT === PAYMENTS_EMULATOR_PROJECT);
+
 /**
  * Whether an e2e flow has switched a fault on (Maestro sets e2e/faults in the
  * emulator; launch P5 Task 12, BILL-008). Outside the e2e emulator it returns
