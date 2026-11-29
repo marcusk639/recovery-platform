@@ -1,4 +1,3 @@
-import Geolocation from '@react-native-community/geolocation';
 import Permissions, { PERMISSIONS, RESULTS } from 'react-native-permissions';
 import { PermissionsAndroid, Platform } from 'react-native';
 
