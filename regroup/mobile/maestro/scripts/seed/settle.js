@@ -41,7 +41,11 @@ async function waitForQuiet(read, { quietMs, timeoutMs = 30000, intervalMs = 100
   }
 }
 
-/** Every top-level document's path and update time: any trigger write changes it. */
+/**
+ * Every top-level document's path and update time: any trigger write to a
+ * top-level collection changes it. Subcollection writes and Auth claim changes
+ * do not; every trigger write on the seed's path is top-level today.
+ */
 async function docTimes(db) {
   const collections = await db.listCollections();
   const lists = await Promise.all(

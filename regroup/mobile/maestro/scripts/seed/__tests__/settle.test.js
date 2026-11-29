@@ -33,12 +33,30 @@ describe('waitForQuiet', () => {
   });
 
   it('starts the quiet period again after every change', async () => {
-    const start = Date.now();
     let reads = 0;
+    let lastChangeAt = 0;
     // Changes on each of the first 8 reads, then holds.
-    await waitForQuiet(async () => String(Math.min(reads++, 8)), { ...fast, quietMs: 20 });
-    expect(reads).toBeGreaterThan(8);
-    expect(Date.now() - start).toBeGreaterThanOrEqual(20);
+    await waitForQuiet(
+      async () => {
+        const value = Math.min(reads++, 8);
+        if (value === reads - 1) lastChangeAt = Date.now();
+        return String(value);
+      },
+      { ...fast, quietMs: 20 },
+    );
+    // Timed from the last change, not from the start or the first repeat.
+    expect(Date.now() - lastChangeAt).toBeGreaterThanOrEqual(20);
+  });
+
+  it('rethrows an error from read() instead of polling on', async () => {
+    await expect(
+      waitForQuiet(
+        async () => {
+          throw new Error('permission denied');
+        },
+        { ...fast, quietMs: 20 },
+      ),
+    ).rejects.toThrow('permission denied');
   });
 
   it('times out when the fingerprint never settles', async () => {
