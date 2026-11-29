@@ -121,13 +121,29 @@ export const STRIPE_REFUSAL_MESSAGES = {
     card: "Your card was declined, and you have not been charged. Please try another card.",
     request:
       "We couldn't start your plan, and you have not been charged. Please try again with another card, or contact support if this keeps happening.",
+    plan: "This plan can't be started right now, and you have not been charged. Please contact support.",
   },
   reactivate: {
     card: "The card on file was declined, and you have not been charged. Please update your card and try again.",
     request:
       "We couldn't restart your plan, and you have not been charged. Please check the card on file, or contact support if this keeps happening.",
+    plan: "This plan can't be restarted right now, and you have not been charged. Please contact support.",
   },
 } as const;
+
+/**
+ * A card error is the card's; an invalid request about the price (archived, or
+ * an id Stripe doesn't have) is Regroup's configuration, which another card
+ * can't fix; any other invalid request may be (no default payment method).
+ */
+function refusalMessage(
+  e: { type: string; param?: string },
+  messages: { card: string; request: string; plan: string },
+): string {
+  if (e.type === "StripeCardError") return messages.card;
+  if (e.param && /^items\b|price/.test(e.param)) return messages.plan;
+  return messages.request;
+}
 
 /**
  * A Stripe refusal (isStripeRefusal) as a failed-precondition with a message
@@ -154,8 +170,5 @@ export function stripeRefusalError(
     ...(e.requestId ? { requestId: e.requestId } : {}),
   });
   const messages = STRIPE_REFUSAL_MESSAGES[flow];
-  return new HttpsError(
-    "failed-precondition",
-    e.type === "StripeCardError" ? messages.card : messages.request,
-  );
+  return new HttpsError("failed-precondition", refusalMessage(e, messages));
 }

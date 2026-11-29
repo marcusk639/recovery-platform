@@ -105,12 +105,31 @@ describe('stripeRefusalError', () => {
       code: 'failed-precondition',
       message: STRIPE_REFUSAL_MESSAGES.checkout.card,
     });
-    const refused = stripeRefusalError(ARCHIVED_PRICE(), 'reactivate', 'uid_1');
+    const refused = stripeRefusalError(NO_PAYMENT_METHOD(), 'reactivate', 'uid_1');
     expect(refused).toMatchObject({
       code: 'failed-precondition',
       message: STRIPE_REFUSAL_MESSAGES.reactivate.request,
     });
   });
+
+  // Another card can't fix a price Stripe refuses (archived, or a wrong id):
+  // the operator is sent to support instead of into a retry loop.
+  it.each(['checkout', 'reactivate'] as const)(
+    '%s: a refusal about the price says the plan is unavailable, not "try another card"',
+    (flow) => {
+      expect(stripeRefusalError(ARCHIVED_PRICE(), flow, 'uid_1')).toMatchObject({
+        code: 'failed-precondition',
+        message: STRIPE_REFUSAL_MESSAGES[flow].plan,
+      });
+      const noSuchPrice = stripeError('StripeInvalidRequestError', 400, {
+        code: 'resource_missing',
+        param: 'items[0][price]',
+      });
+      expect(stripeRefusalError(noSuchPrice, flow, 'uid_1')?.message).toBe(
+        STRIPE_REFUSAL_MESSAGES[flow].plan,
+      );
+    },
+  );
 
   it("logs the error's ids for support, without its message (which can carry an email)", () => {
     stripeRefusalError(NO_PAYMENT_METHOD(), 'checkout', 'uid_1');
@@ -203,5 +222,29 @@ describe("reactivateSubscription's tier create when Stripe refuses it", () => {
   it('a Stripe 5xx is NOT marked', async () => {
     mockSubscriptionsCreate.mockRejectedValue(STRIPE_DOWN());
     expect(failedBeforeSubscription(await caught(restart()))).toBe(false);
+  });
+
+  // With no trial and Stripe's default payment_behavior, a decline normally
+  // comes back as an incomplete subscription, not an error; a 402 that does
+  // come back made nothing, and is told as the card on file.
+  it('a declined card (402) is marked, and told as the card on file', async () => {
+    const declined = DECLINED();
+    mockSubscriptionsCreate.mockRejectedValue(declined);
+    const error = await caught(restart());
+    expect(failedBeforeSubscription(error)).toBe(true);
+    expect(stripeRefusalError(error, 'reactivate', 'uid_1')?.message).toBe(
+      STRIPE_REFUSAL_MESSAGES.reactivate.card,
+    );
+    expect(mockCustomersDel).not.toHaveBeenCalled();
+  });
+
+  // The tier-less (legacy two-item) branch is unreachable from the callable,
+  // which refuses tier-less records first; it is left as it was: unmarked.
+  it('the legacy two-item branch leaves a refusal unmarked, as before', async () => {
+    mockSubscriptionsCreate.mockRejectedValue(NO_PAYMENT_METHOD());
+    const legacy = Object.assign(new OperatorSubscription(), { customerId: 'cus_stored', houses: {} });
+    const error = await caught(reactivateSubscription('cus_stored', legacy, 'uid_1'));
+    expect(error).toBeTruthy();
+    expect(failedBeforeSubscription(error)).toBe(false);
   });
 });
