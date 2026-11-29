@@ -169,6 +169,20 @@ describe('checkout when Stripe refuses the subscription create, through the real
     expect(mockCustomersDel).not.toHaveBeenCalled();
   });
 
+  it('a card declined as the customer is created: lock freed, card message, no subscription asked for', async () => {
+    mockCustomersCreate.mockRejectedValue(
+      stripeError('StripeCardError', 402, { code: 'card_declined', decline_code: 'generic_decline' }),
+    );
+    await expect(checkout()).rejects.toMatchObject({
+      code: 'failed-precondition',
+      message: STRIPE_REFUSAL_MESSAGES.checkout.card,
+    });
+    expect(lockOf()).toBe(0);
+    expect(mockSubscriptionsCreate).not.toHaveBeenCalled();
+    expect(mockCustomersDel).not.toHaveBeenCalled();
+    expect(mockWriteOperatorSubscription).not.toHaveBeenCalled();
+  });
+
   it('the success path is unchanged: the record is written and the customer kept', async () => {
     mockSubscriptionsCreate.mockResolvedValue({
       id: 'sub_new',

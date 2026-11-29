@@ -200,6 +200,17 @@ describe('reactivateOperatorSubscription: one subscription per account', () => {
     expect(mockStored!.subscriptionMetadata.checkoutStartedAt).toBe(0);
   });
 
+  it('a refusal that is not marked is thrown as it is, and the lock is kept', async () => {
+    storeUser(CANCELED);
+    const unmarked = Object.assign(new Error('No such customer'), {
+      type: 'StripeInvalidRequestError',
+      statusCode: 400,
+    });
+    mockReactivate.mockRejectedValue(unmarked);
+    await expect(reactivate()).rejects.toBe(unmarked);
+    expect(mockStored!.subscriptionMetadata.checkoutStartedAt).toBeGreaterThan(0);
+  });
+
   it('keeps the lock when the Stripe error leaves it unclear whether a subscription exists', async () => {
     storeUser(CANCELED);
     mockReactivate.mockRejectedValue(new Error('timeout'));

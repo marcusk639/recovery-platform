@@ -92,9 +92,12 @@ const REFUSAL_TYPES = new Set(["StripeCardError", "StripeInvalidRequestError"]);
 
 /**
  * True when Stripe refused a request outright: a card or invalid-request error
- * answered with 400, 402 or 404 (no default payment method, an archived price,
- * a declined card). Such a request made nothing, so a subscription create that
- * failed this way left no subscription. Anything else is ambiguous and is
+ * answered with 400, 402 or 404 (a card declined as the customer is created, a
+ * customer Stripe no longer has, an archived or unknown price). Such a request
+ * made nothing, so a subscription create that failed this way left no
+ * subscription. The subscription creates here set no payment_behavior, so a
+ * failed first payment is not a 402: Stripe's default (allow_incomplete) makes
+ * an `incomplete` subscription and answers 200. Anything else is ambiguous and is
  * false: a 409 (`idempotency_key_in_use`: the same request may still be
  * running), 429, 5xx, a connection error or a timeout, and any error with no
  * HTTP status. Duck-typed, like isResourceMissing.
@@ -132,9 +135,10 @@ export const STRIPE_REFUSAL_MESSAGES = {
 } as const;
 
 /**
- * A card error is the card's; an invalid request about the price (archived, or
- * an id Stripe doesn't have) is Regroup's configuration, which another card
- * can't fix; any other invalid request may be (no default payment method).
+ * A card error is the card's; an invalid request about the subscription's
+ * items, the price above all (archived, or an id Stripe doesn't have), is
+ * Regroup's configuration, which another card can't fix; any other invalid
+ * request may be.
  */
 function refusalMessage(
   e: { type: string; param?: string },

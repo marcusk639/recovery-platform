@@ -482,10 +482,16 @@ export const createOperatorSubscription = onCall(
         // error is ambiguous (a timeout can follow a subscription Stripe made),
         // so the lock stays until it expires, and the Stripe search above
         // refuses the next checkout if that subscription is live. A create
-        // Stripe refused outright (a 4xx) is marked before, and is told to the
-        // operator as failed-precondition; anything else stays `internal`.
-        if (failedBeforeSubscription(stripeError)) await releaseCheckout(claim);
-        throw stripeRefusalError(stripeError, "checkout", data.user.id) ?? stripeError;
+        // Stripe refused outright (isStripeRefusal) is marked before, and is told
+        // to the operator as failed-precondition. Anything else is rethrown as
+        // it is: an HttpsError keeps its code (`aborted`, the card check's), and
+        // a Stripe 5xx, timeout or unknown error is `internal`. Only a marked
+        // error is mapped, so the message never invites a retry the lock refuses.
+        if (failedBeforeSubscription(stripeError)) {
+          await releaseCheckout(claim);
+          throw stripeRefusalError(stripeError, "checkout", data.user.id) ?? stripeError;
+        }
+        throw stripeError;
       }
       logger.info("Tier subscription created", {
         subscriptionId: tierMetadata.subscriptionId,
@@ -681,9 +687,12 @@ export const reactivateOperatorSubscription = onCall(
           );
         } catch (stripeError) {
           // As at checkout: free the lock only when no subscription can exist,
-          // and tell the operator when Stripe refused the request outright.
-          if (failedBeforeSubscription(stripeError)) await releaseCheckout(claim);
-          throw stripeRefusalError(stripeError, "reactivate", data.user.id) ?? stripeError;
+          // and only then tell the operator Stripe refused the request outright.
+          if (failedBeforeSubscription(stripeError)) {
+            await releaseCheckout(claim);
+            throw stripeRefusalError(stripeError, "reactivate", data.user.id) ?? stripeError;
+          }
+          throw stripeError;
         }
       }
       subscriptionMetadata = { ...freshMetadata, status: freshMetadata.status || "pending" };

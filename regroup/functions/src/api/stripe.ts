@@ -348,7 +348,7 @@ export const reactivateSubscription = async (
         { idempotencyKey: `${reactivateKey}-tier` },
       );
     } catch (error) {
-      // Refused outright (a 4xx, e.g. no default payment method): nothing was
+      // Refused outright (isStripeRefusal, e.g. an archived price): nothing was
       // created, so the lock may be freed. Anything else may follow one Stripe
       // made. The stored customer is the operator's and is kept.
       throw isStripeRefusal(error) ? markedBeforeSubscription(error) : error;
@@ -556,9 +556,9 @@ export const initializeCustomer = async (
   return initializeSubscription(customer.id, oxfordEnabled, userId);
 };
 
-// Errors initializeTierCustomer threw before any subscription could exist (the
-// customer or the card check failed, or Stripe refused the create outright with
-// a 4xx, isStripeRefusal). Checkout frees its lock only for these: any other
+// Errors initializeTierCustomer and reactivateSubscription threw before any
+// subscription could exist (the customer or the card check failed, or Stripe
+// refused the create outright, isStripeRefusal). Checkout frees its lock only for these: any other
 // error from the create, or after it, doesn't prove there is none.
 const beforeSubscriptionErrors = new WeakSet<object>();
 const markedBeforeSubscription = (error: unknown): unknown => {
@@ -710,8 +710,8 @@ export const initializeTierCustomer = async (
       `tiersub-${userId}-${houseType}-${tier}-${billingInterval}-${attempt.key}`,
     );
   } catch (error) {
-    // A create Stripe refused outright (a 4xx: no default payment method, an
-    // archived price) made no subscription: delete the unused customer and
+    // A create Stripe refused outright (isStripeRefusal: an archived or unknown
+    // price, say) made no subscription: delete the unused customer and
     // mark it, so the callable frees its lock. Any other error is ambiguous (a
     // timeout or 5xx can follow a subscription Stripe did create): unmarked.
     if (!isStripeRefusal(error)) throw error;

@@ -7,8 +7,9 @@
  *   npm run legacy:cancel                      list: legacy, and everything not touched
  *   npm run legacy:cancel -- --apply --ids=sub_a,sub_b --record=/path/outside/repo.json
  *
- * STRIPE_SECRET_KEY: for the live run a restricted key (rk_live_) with read and
- * write on Subscriptions only, revoked afterwards. A full sk_live_ key is
+ * STRIPE_SECRET_KEY: for the live run a restricted key (rk_live_) with write on
+ * Subscriptions, which also needs to read its own account (GET /v1/account,
+ * below; go-live runbook C7b), revoked afterwards. A full sk_live_ key is
  * refused unless --allow-full-key is passed. Before anything is listed, the key
  * must authenticate as Regroup's own Stripe account (the one stripe:verify-live
  * expects): another account's key, or a failed lookup, is refused (S10). The
@@ -40,10 +41,15 @@ export async function assertRegroupAccount(
   try {
     id = (await stripe.accounts.retrieve()).id;
   } catch (err) {
-    throw new Error(
-      `Refusing: could not confirm which Stripe account the key belongs to (${
-        (err as Error).message
-      }). Nothing was listed or canceled.`,
+    // The Stripe error is kept as the cause: its type and status tell a key
+    // without account access (a 403) from a network failure.
+    throw Object.assign(
+      new Error(
+        `Refusing: could not confirm which Stripe account the key belongs to (${
+          err instanceof Error ? err.message : String(err)
+        }). Nothing was listed or canceled.`,
+      ),
+      { cause: err },
     );
   }
   if (id !== expected) {
@@ -155,7 +161,7 @@ export async function main(
   if (!key) throw new Error('STRIPE_SECRET_KEY is required');
   if (key.startsWith('sk_live_') && !argv.includes('--allow-full-key')) {
     throw new Error(
-      'Use a restricted live key (rk_live_) with Subscriptions read and write only, or pass --allow-full-key',
+      'Use a restricted live key (rk_live_) with Subscriptions write that can read its own account (runbook C7b), or pass --allow-full-key',
     );
   }
   const mode = key.startsWith('sk_live_') || key.startsWith('rk_live_') ? 'live' : 'test';

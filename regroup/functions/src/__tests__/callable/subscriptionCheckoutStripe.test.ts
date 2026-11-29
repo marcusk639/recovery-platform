@@ -217,6 +217,17 @@ describe('a subscription create Stripe refused (a 4xx: no default payment method
     expect(lockOf()).toBe(newer);
   });
 
+  // Mapped only once the lock is freed: "try again" must not meet a held lock.
+  it('a refusal that is not marked is thrown as it is, and the lock is kept', async () => {
+    storeUser(NEVER_SUBSCRIBED);
+    const unmarked = Object.assign(refused('StripeInvalidRequestError', 400), {
+      beforeSubscription: false,
+    });
+    mockInitializeTierCustomer.mockRejectedValueOnce(unmarked);
+    await expect(checkout()).rejects.toBe(unmarked);
+    expect(lockOf()).toBeGreaterThan(0);
+  });
+
   it('a Stripe 5xx is thrown as it is (internal to the client), and the lock is kept', async () => {
     storeUser(NEVER_SUBSCRIBED);
     const down = Object.assign(new Error('Stripe API error'), {

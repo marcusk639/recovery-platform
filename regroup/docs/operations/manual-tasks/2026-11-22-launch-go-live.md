@@ -389,7 +389,8 @@ operator gets no "canceled" push.
 
 **Expected result:** the dry run prints `Stripe mode: live, account acct_1GfryQKsstp3aqoP` and the 7
 legacy IDs. `--apply` prints `Canceled (7): …`, and the record file lists the same 7. Then
-`stripe get /v1/subscriptions --live -d status=active` shows none on the two legacy prices.
+`stripe get /v1/subscriptions --live -d price=plan_HFkfwM5lQx6oud` and the same with
+`-d price=plan_HFkh7QvRnNjMy8` each return an empty list (the list leaves out canceled subscriptions).
 
 #### C8. The webhook secret check
 

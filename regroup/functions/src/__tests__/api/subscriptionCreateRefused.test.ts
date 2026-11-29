@@ -1,5 +1,5 @@
-// A subscription create that Stripe refuses outright (a 4xx: no default payment
-// method, an archived price, a declined card) made no subscription. Checkout
+// A subscription create that Stripe refuses outright (isStripeRefusal: a
+// missing customer, an archived price) made no subscription. Checkout
 // and Reactivate mark it as failing before any subscription, so the callable
 // frees its lock at once, and map it to a sanitized failed-precondition.
 // Anything Stripe may still have acted on (409 idempotency conflict, 429, 5xx,
@@ -91,6 +91,19 @@ describe('isStripeRefusal', () => {
     expect(isStripeRefusal(stripeError('StripeAuthenticationError', 401))).toBe(false);
   });
 
+  // The status decides on its own: a refusal type answered with any other
+  // status may follow a request Stripe acted on.
+  it.each([
+    ['StripeInvalidRequestError', 409, {}],
+    ['StripeInvalidRequestError', 409, { code: 'lock_timeout' }],
+    ['StripeInvalidRequestError', 403, {}],
+    ['StripeInvalidRequestError', 429, {}],
+    ['StripeInvalidRequestError', 500, {}],
+    ['StripeCardError', 500, { code: 'card_declined' }],
+  ])('is false for %s answered %i %o', (type, status, extra) => {
+    expect(isStripeRefusal(stripeError(type, status, extra))).toBe(false);
+  });
+
   it('is false for a refusal-shaped error with no HTTP status, and for anything else', () => {
     expect(isStripeRefusal(Object.assign(new Error('x'), { type: 'StripeCardError' }))).toBe(false);
     expect(isStripeRefusal(new Error('Request timed out'))).toBe(false);
@@ -130,6 +143,37 @@ describe('stripeRefusalError', () => {
       );
     },
   );
+
+  it.each([
+    ['items', 'plan'],
+    ['price', 'plan'],
+    ['items[0][price]', 'plan'],
+    ['default_payment_method', 'request'],
+    ['payment_behavior', 'request'],
+    ['customer', 'request'],
+  ] as const)('an invalid request about %s gets the %s message', (param, kind) => {
+    const refusal = stripeError('StripeInvalidRequestError', 400, { param });
+    expect(stripeRefusalError(refusal, 'checkout', 'uid_1')?.message).toBe(
+      STRIPE_REFUSAL_MESSAGES.checkout[kind],
+    );
+  });
+
+  it("a card error is the card's, whatever its param", () => {
+    const declined = stripeError('StripeCardError', 402, { param: 'items[0][price]' });
+    expect(stripeRefusalError(declined, 'checkout', 'uid_1')?.message).toBe(
+      STRIPE_REFUSAL_MESSAGES.checkout.card,
+    );
+  });
+
+  it('logs the decline code of a card error', () => {
+    stripeRefusalError(DECLINED(), 'checkout', 'uid_1');
+    expect(mockLoggerError.mock.calls[0][1]).toMatchObject({
+      type: 'StripeCardError',
+      statusCode: 402,
+      code: 'card_declined',
+      declineCode: 'generic_decline',
+    });
+  });
 
   it("logs the error's ids for support, without its message (which can carry an email)", () => {
     stripeRefusalError(NO_PAYMENT_METHOD(), 'checkout', 'uid_1');
@@ -179,6 +223,8 @@ describe('initializeTierCustomer when Stripe refuses the subscription create', (
   it.each([
     ['an idempotency conflict (409)', KEY_IN_USE],
     ['a Stripe 5xx', STRIPE_DOWN],
+    ['a timeout (no HTTP status)', () => new Error('Request timed out')],
+    ['a connection error', () => stripeError('StripeConnectionError', 0)],
   ])('%s is NOT marked, and the customer is kept: Stripe may have made it', async (_, make) => {
     mockSubscriptionsCreate.mockRejectedValue(make());
     const error = await caught(checkout());

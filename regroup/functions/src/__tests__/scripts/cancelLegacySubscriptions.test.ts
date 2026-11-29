@@ -239,6 +239,31 @@ describe('main', () => {
       expect(calls).toEqual([]);
     });
 
+    // Runbook C7b relies on the dry run failing first, before --apply.
+    it("the dry run refuses another account's key before listing anything", async () => {
+      const { result, fake, log } = run([], 'rk_live_other', 'acct_someone_else');
+      await expect(result).rejects.toThrow(/acct_someone_else/);
+      expect(fake.subscriptions.list).not.toHaveBeenCalled();
+      expect(log.mock.calls.join('\n')).not.toMatch(/sub_|Dry run/);
+    });
+
+    it('the dry run refuses a key that cannot read its account, keeping the Stripe error as the cause', async () => {
+      const denied = Object.assign(new Error('The provided key does not have the required permissions'), {
+        type: 'StripePermissionError',
+        statusCode: 403,
+      });
+      const { result, fake, log } = run([], 'rk_live_restricted', denied);
+      const error = await result.then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toMatch(/could not confirm.*required permissions/i);
+      expect((error as Error & { cause?: unknown }).cause).toBe(denied);
+      expect(fake.subscriptions.list).not.toHaveBeenCalled();
+      expect(log.mock.calls.join('\n')).not.toMatch(/sub_|Dry run/);
+    });
+
     it("proceeds with Regroup's account: lists, then cancels the confirmed ids", async () => {
       const { result, calls, log } = run(applyArgs(), 'rk_live_restricted');
       await expect(result).resolves.toBeUndefined();

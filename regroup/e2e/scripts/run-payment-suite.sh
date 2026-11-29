@@ -19,7 +19,7 @@ refuse() {
 }
 
 command -v lsof >/dev/null || refuse "lsof is needed to check the emulator ports are free"
-for port in 5101 8180 9160 9399 9299 4410 4510 9310 9510 8185; do
+for port in 5101 8180 9160 9399 9599 4410 4510 9310 9510 8185; do
   if lsof -iTCP:"${port}" -sTCP:LISTEN -n -P >/dev/null 2>&1; then
     refuse "port ${port} is in use; another payment suite run may still be going"
   fi
