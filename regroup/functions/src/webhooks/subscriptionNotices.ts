@@ -2,8 +2,9 @@ import type Stripe from 'stripe';
 
 /**
  * Set on a subscription just before the launch cancels it (spec §4.1 item 4,
- * scripts/cancelLegacySubscriptions.ts). The owner's notice to operators
- * explains those cancellations, so the webhook sends no "canceled" push.
+ * scripts/cancelLegacySubscriptions.ts). Every legacy subscriber is an
+ * outdated, inactive or test account (owner, 2026-11-27), so the webhook sends
+ * no "canceled" push for those cancellations.
  */
 export const LAUNCH_CANCEL_METADATA_KEY = 'regroup_launch_cancel';
 

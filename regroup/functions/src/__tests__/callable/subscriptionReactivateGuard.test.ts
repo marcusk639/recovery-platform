@@ -93,6 +93,7 @@ jest.mock('../../util/superAdminClaim', () => ({ grantPotentialSuperAdminClaim: 
 
 import { reactivateOperatorSubscription } from '../../callable/subscriptions';
 import { CHECKOUT_LOCK_MS, CHECKOUT_REFUSAL_MESSAGES } from '../../util/checkoutGuard';
+import { STRIPE_REFUSAL_MESSAGES } from '../../util/stripe';
 
 const CANCELED = {
   status: 'canceled',
@@ -181,6 +182,33 @@ describe('reactivateOperatorSubscription: one subscription per account', () => {
     );
     await expect(reactivate()).rejects.toThrow('card declined');
     expect(mockStored!.subscriptionMetadata.checkoutStartedAt).toBe(0);
+  });
+
+  it('frees the lock and says why, sanitized, when Stripe refuses the create (a 4xx)', async () => {
+    storeUser(CANCELED);
+    mockReactivate.mockRejectedValue(
+      Object.assign(new Error('This customer has no default payment method (op@rats-e2e.com)'), {
+        type: 'StripeInvalidRequestError',
+        statusCode: 400,
+        beforeSubscription: true,
+      }),
+    );
+    await expect(reactivate()).rejects.toMatchObject({
+      code: 'failed-precondition',
+      message: STRIPE_REFUSAL_MESSAGES.reactivate.request,
+    });
+    expect(mockStored!.subscriptionMetadata.checkoutStartedAt).toBe(0);
+  });
+
+  it('a refusal that is not marked is thrown as it is, and the lock is kept', async () => {
+    storeUser(CANCELED);
+    const unmarked = Object.assign(new Error('No such customer'), {
+      type: 'StripeInvalidRequestError',
+      statusCode: 400,
+    });
+    mockReactivate.mockRejectedValue(unmarked);
+    await expect(reactivate()).rejects.toBe(unmarked);
+    expect(mockStored!.subscriptionMetadata.checkoutStartedAt).toBeGreaterThan(0);
   });
 
   it('keeps the lock when the Stripe error leaves it unclear whether a subscription exists', async () => {

@@ -15,7 +15,7 @@ jest.mock('firebase-functions', () => ({
   logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
 }));
 
-import { isE2EEmulator, isEmulatorFaultOn } from '../../util/emulatorFaults';
+import { isE2EEmulator, isEmailFreeEmulator, isEmulatorFaultOn } from '../../util/emulatorFaults';
 
 const E2E_ENV = { FUNCTIONS_EMULATOR: 'true', GCLOUD_PROJECT: 'demo-regroup-e2e' };
 
@@ -38,6 +38,11 @@ describe('isE2EEmulator', () => {
     ['staging in the emulator', { FUNCTIONS_EMULATOR: 'true', GCLOUD_PROJECT: 'regroup-e2e' }],
     ['another demo project', { FUNCTIONS_EMULATOR: 'true', GCLOUD_PROJECT: 'demo-regroup' }],
     ['demo-regroup-e2e outside the emulator', { GCLOUD_PROJECT: 'demo-regroup-e2e' }],
+    // The payment suite skips email (isEmailFreeEmulator) but never gets the faults.
+    [
+      'the payment suite emulator',
+      { FUNCTIONS_EMULATOR: 'true', GCLOUD_PROJECT: 'demo-regroup-payments' },
+    ],
     [
       'FUNCTIONS_EMULATOR not exactly "true"',
       { FUNCTIONS_EMULATOR: '1', GCLOUD_PROJECT: 'demo-regroup-e2e' },
@@ -45,6 +50,31 @@ describe('isE2EEmulator', () => {
     ['no env at all', {}],
   ])('is false for %s', (_name, env) => {
     expect(isE2EEmulator(env)).toBe(false);
+  });
+});
+
+describe('isEmailFreeEmulator', () => {
+  it.each(['demo-regroup-e2e', 'demo-regroup-payments'])(
+    'is true in the Functions emulator running %s',
+    (project) => {
+      expect(isEmailFreeEmulator({ FUNCTIONS_EMULATOR: 'true', GCLOUD_PROJECT: project })).toBe(true);
+    },
+  );
+
+  // Exact ids, never a prefix: a real send is skipped nowhere else.
+  it.each([
+    ['production', { FUNCTIONS_EMULATOR: 'true', GCLOUD_PROJECT: 'phoenix-cleanhouse' }],
+    ['a longer id', { FUNCTIONS_EMULATOR: 'true', GCLOUD_PROJECT: 'demo-regroup-payments-staging' }],
+    ['a suffixed id', { FUNCTIONS_EMULATOR: 'true', GCLOUD_PROJECT: 'demo-regroup-e2e2' }],
+    ['another demo project', { FUNCTIONS_EMULATOR: 'true', GCLOUD_PROJECT: 'demo-regroup-other' }],
+    ['the payment suite id outside the emulator', { GCLOUD_PROJECT: 'demo-regroup-payments' }],
+    [
+      'FUNCTIONS_EMULATOR not exactly "true"',
+      { FUNCTIONS_EMULATOR: '1', GCLOUD_PROJECT: 'demo-regroup-payments' },
+    ],
+    ['no env at all', {}],
+  ])('is false for %s', (_name, env) => {
+    expect(isEmailFreeEmulator(env)).toBe(false);
   });
 });
 

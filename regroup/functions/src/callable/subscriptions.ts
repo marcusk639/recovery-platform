@@ -38,6 +38,7 @@ import {
   createStripeClient,
   isResourceMissing,
   mapStripeError,
+  stripeRefusalError,
 } from "../util/stripe";
 import {
   withinResidentCap,
@@ -480,8 +481,16 @@ export const createOperatorSubscription = onCall(
         // lock so the operator can retry at once. After the create call an
         // error is ambiguous (a timeout can follow a subscription Stripe made),
         // so the lock stays until it expires, and the Stripe search above
-        // refuses the next checkout if that subscription is live.
-        if (failedBeforeSubscription(stripeError)) await releaseCheckout(claim);
+        // refuses the next checkout if that subscription is live. A create
+        // Stripe refused outright (isStripeRefusal) is marked before, and is told
+        // to the operator as failed-precondition. Anything else is rethrown as
+        // it is: an HttpsError keeps its code (`aborted`, the card check's), and
+        // a Stripe 5xx, timeout or unknown error is `internal`. Only a marked
+        // error is mapped, so the message never invites a retry the lock refuses.
+        if (failedBeforeSubscription(stripeError)) {
+          await releaseCheckout(claim);
+          throw stripeRefusalError(stripeError, "checkout", data.user.id) ?? stripeError;
+        }
         throw stripeError;
       }
       logger.info("Tier subscription created", {
@@ -677,8 +686,12 @@ export const reactivateOperatorSubscription = onCall(
             { key: String(claim.startedAt), beforeCreate: () => assertCheckoutHeld(claim) },
           );
         } catch (stripeError) {
-          // As at checkout: free the lock only when no subscription can exist.
-          if (failedBeforeSubscription(stripeError)) await releaseCheckout(claim);
+          // As at checkout: free the lock only when no subscription can exist,
+          // and only then tell the operator Stripe refused the request outright.
+          if (failedBeforeSubscription(stripeError)) {
+            await releaseCheckout(claim);
+            throw stripeRefusalError(stripeError, "reactivate", data.user.id) ?? stripeError;
+          }
           throw stripeError;
         }
       }

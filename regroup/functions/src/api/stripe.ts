@@ -11,7 +11,7 @@ import {
 } from "../util/tierPricing";
 import { assertPaymentMethodUsable } from "./cardValidation";
 import { periodEndSeconds } from "../util/subscriptionPeriod";
-import { isResourceMissing } from "../util/stripe";
+import { isResourceMissing, isStripeRefusal } from "../util/stripe";
 import { operatorStatusFromStripe } from "../webhooks/subscriptionState";
 import { HttpsError } from "firebase-functions/v2/https";
 
@@ -337,14 +337,22 @@ export const reactivateSubscription = async (
       // checkout lock.
       throw markedBeforeSubscription(error);
     }
-    const subscription = await stripe.subscriptions.create(
-      {
-        customer: customerId,
-        items: [{ price, quantity: 1 }],
-        ...(userId ? { metadata: { userId } } : {}),
-      },
-      { idempotencyKey: `${reactivateKey}-tier` },
-    );
+    let subscription: Stripe.Subscription;
+    try {
+      subscription = await stripe.subscriptions.create(
+        {
+          customer: customerId,
+          items: [{ price, quantity: 1 }],
+          ...(userId ? { metadata: { userId } } : {}),
+        },
+        { idempotencyKey: `${reactivateKey}-tier` },
+      );
+    } catch (error) {
+      // Refused outright (isStripeRefusal, e.g. an archived price): nothing was
+      // created, so the lock may be freed. Anything else may follow one Stripe
+      // made. The stored customer is the operator's and is kept.
+      throw isStripeRefusal(error) ? markedBeforeSubscription(error) : error;
+    }
     return replacementMetadataFrom(subscription, subscriptionMetadata, customerId);
   }
 
@@ -548,9 +556,10 @@ export const initializeCustomer = async (
   return initializeSubscription(customer.id, oxfordEnabled, userId);
 };
 
-// Errors initializeTierCustomer threw before any subscription could exist (the
-// customer or the card check failed). Checkout frees its lock only for these:
-// after the subscription create, an error doesn't prove there is none.
+// Errors initializeTierCustomer and reactivateSubscription threw before any
+// subscription could exist (the customer or the card check failed, or Stripe
+// refused the create outright, isStripeRefusal). Checkout frees its lock only for these: any other
+// error from the create, or after it, doesn't prove there is none.
 const beforeSubscriptionErrors = new WeakSet<object>();
 const markedBeforeSubscription = (error: unknown): unknown => {
   if (typeof error === "object" && error !== null) beforeSubscriptionErrors.add(error);
@@ -635,6 +644,21 @@ const liveSubscriptionsFor = async (
 };
 
 /**
+ * Deletes a customer this checkout made, with its card, when no subscription
+ * was made on it and no record names it. Never throws: the checkout's own
+ * error is the one to report; a failure is logged for support.
+ */
+const deleteUnusedCustomer = async (customerId: string, userId: string): Promise<void> => {
+  await stripe.customers.del(customerId).catch((delError: unknown) =>
+    logger.error("Checkout stopped before its subscription; delete its customer by hand", {
+      userId,
+      customerId,
+      error: delError instanceof Error ? delError.message : String(delError),
+    }),
+  );
+};
+
+/**
  * Tier-model customer initialization. Mirrors initializeCustomer but creates a
  * single-item flat-fee tier subscription and returns the single
  * subscriptionItemId (there is no separate house/guest item in the tier model).
@@ -667,30 +691,35 @@ export const initializeTierCustomer = async (
     } catch (refusal) {
       // No subscription will be made, and no record names this customer:
       // delete it, with the card, rather than leave it in Stripe.
-      await stripe.customers.del(customer.id).catch((delError: unknown) =>
-        logger.error("Checkout stopped before its subscription; delete its customer by hand", {
-          userId,
-          customerId: customer.id,
-          error: delError instanceof Error ? delError.message : String(delError),
-        }),
-      );
+      await deleteUnusedCustomer(customer.id, userId);
       throw refusal;
     }
   } catch (error) {
     throw markedBeforeSubscription(error);
   }
-  // From here an error is ambiguous: a timeout on create, or a failure reading
-  // its result, can follow a subscription Stripe did create.
-  const subscription = await createTierSubscription(
-    customer.id,
-    houseType,
-    tier,
-    userId,
-    billingInterval,
-    // Tier and interval are part of the key: changing plan is a new operation,
-    // not a retry of the old one.
-    `tiersub-${userId}-${houseType}-${tier}-${billingInterval}-${attempt.key}`,
-  );
+  let subscription: Stripe.Subscription;
+  try {
+    subscription = await createTierSubscription(
+      customer.id,
+      houseType,
+      tier,
+      userId,
+      billingInterval,
+      // Tier and interval are part of the key: changing plan is a new operation,
+      // not a retry of the old one.
+      `tiersub-${userId}-${houseType}-${tier}-${billingInterval}-${attempt.key}`,
+    );
+  } catch (error) {
+    // A create Stripe refused outright (isStripeRefusal: an archived or unknown
+    // price, say) made no subscription: delete the unused customer and
+    // mark it, so the callable frees its lock. Any other error is ambiguous (a
+    // timeout or 5xx can follow a subscription Stripe did create): unmarked.
+    if (!isStripeRefusal(error)) throw error;
+    await deleteUnusedCustomer(customer.id, userId);
+    throw markedBeforeSubscription(error);
+  }
+  // From here an error is ambiguous: a failure reading the result follows a
+  // subscription Stripe did create.
   const item = subscription.items.data[0];
   const periodEnd = periodEndSeconds(subscription, item.id);
   return {
