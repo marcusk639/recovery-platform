@@ -39,8 +39,9 @@ import {
 } from "../../services/notifications/notificationTaps";
 import {
   openNotificationScreen,
-  type TapScreen,
+  type TapTarget,
 } from "../../services/notifications/notificationTap";
+import { notificationTapEnv } from "../../services/notifications/notificationTapEnv";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../navigation/types";
 import { DeepLinkTester } from "../../components/DeepLinkTester";
@@ -83,6 +84,7 @@ export const withSplash = <P extends object>(
   const Splash: React.FC<SplashProps> = (props) => {
     const dispatch = useAppDispatch();
     const userState = useAppSelector((state) => state.user);
+    const selectedHouseId = useAppSelector((state) => state.houses.selectedHouseId);
 
     const [appIsReady, setAppIsReady] = useState(false);
     const [secondsWithoutTransition, setSecondsWithoutTransition] = useState(0);
@@ -97,10 +99,10 @@ export const withSplash = <P extends object>(
     // listener is registered once at mount, before autoLogin sets the user),
     // so they read the user and dispatch from here, never from a render's
     // closure. That also keeps them stable, so the token is read once per user.
-    const latest = useRef({ userState, dispatch });
+    const latest = useRef({ userState, dispatch, selectedHouseId });
     useEffect(() => {
-      latest.current = { userState, dispatch };
-    }, [userState, dispatch]);
+      latest.current = { userState, dispatch, selectedHouseId };
+    }, [userState, dispatch, selectedHouseId]);
 
     const initBackgroundMessageHandler = useCallback(() => {
       setBackgroundMessageHandler(getMessaging(), async (_message) => {
@@ -154,14 +156,24 @@ export const withSplash = <P extends object>(
 
     // What a delivered link or notification tap may do, read from `latest`
     // (the listeners are registered once, at mount). A tap opens its screen
-    // for the user signed in when it opens (S9a).
+    // for the user signed in when it opens, in the push's house (S9a).
     const deliveryContext = useCallback(
       () => ({
         signedIn: isSignedInUser(latest.current.userState.user),
         dispatch: latest.current.dispatch,
         onCheckoutReturn: () => refreshPlanState(queryClient, latest.current.userState.user),
-        onNotificationTap: (screen: TapScreen) => {
-          openNotificationScreen(screen, () => latest.current.userState.user);
+        onNotificationTap: (target: TapTarget) => {
+          openNotificationScreen(
+            target,
+            notificationTapEnv(
+              () => ({
+                user: latest.current.userState.user,
+                token: latest.current.userState.token,
+                selectedHouseId: latest.current.selectedHouseId,
+              }),
+              latest.current.dispatch,
+            ),
+          );
         },
       }),
       [],
@@ -312,8 +324,8 @@ export const withSplash = <P extends object>(
     // sign-in (services/notifications/notificationTaps.ts).
     useEffect(() => {
       const stopSources = listenForNotificationTaps();
-      const stopTaps = onNotificationTap((screen) =>
-        deliverAppLink({ kind: "notification", screen }, deliveryContext()),
+      const stopTaps = onNotificationTap((target) =>
+        deliverAppLink({ kind: "notification", ...target }, deliveryContext()),
       );
       return () => {
         stopTaps();

@@ -63,7 +63,8 @@ jest.mock('../../../state/store', () => ({
     mockDispatched.push({ type: action.type, arg: action.arg });
     return action;
   },
-  useAppSelector: (selector: (state: unknown) => unknown) => selector({ user: mockUserState }),
+  useAppSelector: (selector: (state: unknown) => unknown) =>
+    selector({ user: mockUserState, houses: { selectedHouseId: null } }),
 }));
 jest.mock('../../../util/logging', () => ({ logException: jest.fn() }));
 jest.mock('../../../util/simple-debug-logger', () => ({

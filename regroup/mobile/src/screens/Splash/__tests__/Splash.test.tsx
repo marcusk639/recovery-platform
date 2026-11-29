@@ -175,11 +175,11 @@ jest.mock("../../../util/logging", () => ({ logException: jest.fn() }));
 // ─── Notification taps (S9a) ──────────────────────────────────────────────────
 const mockStopTapSources = jest.fn();
 const mockListenForNotificationTaps = jest.fn(() => mockStopTapSources);
-const mockOnNotificationTap = jest.fn((_l: (screen: string) => void) => jest.fn());
+const mockOnNotificationTap = jest.fn((_l: (target: unknown) => void) => jest.fn());
 const mockOpenNotificationScreen = jest.fn(async (..._args: unknown[]) => true);
 jest.mock("../../../services/notifications/notificationTaps", () => ({
   listenForNotificationTaps: () => mockListenForNotificationTaps(),
-  onNotificationTap: (l: (screen: string) => void) => mockOnNotificationTap(l),
+  onNotificationTap: (l: (target: unknown) => void) => mockOnNotificationTap(l),
 }));
 jest.mock("../../../services/notifications/notificationTap", () => ({
   openNotificationScreen: (...args: unknown[]) => mockOpenNotificationScreen(...args),
@@ -282,7 +282,10 @@ jest.mock("../../../state/slices/userMessagingToken", () => ({
 jest.mock("../../../state/store", () => ({
   useAppDispatch: () => (global as any).__splashTestDispatch,
   useAppSelector: (selector: (state: any) => any) =>
-    selector({ user: (global as any).__splashTestUserState }),
+    selector({
+      user: (global as any).__splashTestUserState,
+      houses: (global as any).__splashTestHousesState ?? { selectedHouseId: null },
+    }),
 }));
 
 // ─── Imports (must come after all jest.mock() calls) ─────────────────────────
@@ -959,23 +962,58 @@ describe("Splash (withSplash HOC)", () => {
       });
 
       const tapListener = () =>
-        (mockOnNotificationTap.mock.calls[0] as any[])[0] as (screen: string) => void;
+        (mockOnNotificationTap.mock.calls[0] as any[])[0] as (target: {
+          screen: string;
+          houseId?: string;
+        }) => void;
 
       it("opens a notification tap's screen for the signed-in user", async () => {
         renderSplash({ user: signedInUser, loggedIn: true });
         await act(async () => {});
-        act(() => tapListener()("residentPayment"));
+        act(() => tapListener()({ screen: "residentPayment" }));
 
         expect(mockOpenNotificationScreen).toHaveBeenCalledTimes(1);
-        const [screen, getUser] = mockOpenNotificationScreen.mock.calls[0] as [string, () => unknown];
-        expect(screen).toBe("residentPayment");
-        expect(getUser()).toMatchObject({ uid: "u1" });
+        const [target, env] = mockOpenNotificationScreen.mock.calls[0] as [
+          unknown,
+          { getUser: () => unknown },
+        ];
+        expect(target).toEqual({ screen: "residentPayment" });
+        expect(env.getUser()).toMatchObject({ uid: "u1" });
+      });
+
+      it("opens a tap for the push's house with the claims, selection and switcher of the store", async () => {
+        (global as any).__splashTestHousesState = { selectedHouseId: "hA" };
+        try {
+          renderSplash({
+            user: signedInUser,
+            loggedIn: true,
+            token: { claims: { superAdmin: { hA: true, hB: true }, admin: {}, guest: {} } },
+          } as any);
+          await act(async () => {});
+          act(() => tapListener()({ screen: "paymentDashboard", houseId: "hB" }));
+
+          const [target, env] = mockOpenNotificationScreen.mock.calls[0] as [
+            unknown,
+            {
+              getClaims: () => unknown;
+              getSelectedHouseId: () => unknown;
+              selectHouse: (houseId: string) => void;
+            },
+          ];
+          expect(target).toEqual({ screen: "paymentDashboard", houseId: "hB" });
+          expect(env.getClaims()).toEqual({ superAdmin: { hA: true, hB: true }, admin: {}, guest: {} });
+          expect(env.getSelectedHouseId()).toBe("hA");
+          env.selectHouse("hB");
+          expect(mockDispatch).toHaveBeenCalledWith({ type: "houses/selectHouseById", payload: "hB" });
+        } finally {
+          (global as any).__splashTestHousesState = undefined;
+        }
       });
 
       it("holds a notification tap made while anonymous and opens nothing", async () => {
         renderSplash({ user: { uid: "anon", isAnonymous: true }, loggedIn: true });
         await act(async () => {});
-        act(() => tapListener()("paymentDashboard"));
+        act(() => tapListener()({ screen: "paymentDashboard" }));
 
         expect(mockDispatch).toHaveBeenCalledWith({
           type: "user/setPendingAppLink",
@@ -995,7 +1033,7 @@ describe("Splash (withSplash HOC)", () => {
 
         expect(mockDispatch).toHaveBeenCalledWith({ type: "user/clearPendingAppLink" });
         expect(mockOpenNotificationScreen).toHaveBeenCalledTimes(1);
-        expect(mockOpenNotificationScreen.mock.calls[0][0]).toBe("residentPayment");
+        expect(mockOpenNotificationScreen.mock.calls[0][0]).toEqual({ screen: "residentPayment" });
       });
 
       it("ignores a link parseAppLink does not claim", async () => {

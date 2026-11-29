@@ -22,8 +22,19 @@ import {
   openNotificationScreen,
   tapDestination,
   tapScreenOf,
+  type TapEnv,
   type TapUser,
 } from '../notificationTap';
+
+// Taps that name no house: only the user decides (the claims, the selection
+// and the switch are for taps that name one; notificationTapHouse.test.ts).
+const envFor = (getUser: TapEnv['getUser']): TapEnv => ({
+  getUser,
+  getClaims: () => null,
+  getSelectedHouseId: () => null,
+  selectHouse: jest.fn(),
+  openBilling: jest.fn(),
+});
 
 const resident: TapUser = { isGuest: true, isAdmin: false, isSuperAdmin: false, isAnonymous: false };
 const manager: TapUser = { isGuest: false, isAdmin: true, isSuperAdmin: false, isAnonymous: false };
@@ -80,7 +91,7 @@ describe('openNotificationScreen', () => {
   afterEach(() => jest.useRealTimers());
 
   it('opens the screen once the signed-in navigator is showing', async () => {
-    const opened = openNotificationScreen('residentPayment', () => resident);
+    const opened = openNotificationScreen({ screen: 'residentPayment' }, envFor(() => resident));
     await jest.advanceTimersByTimeAsync(0);
 
     await expect(opened).resolves.toBe(true);
@@ -89,7 +100,7 @@ describe('openNotificationScreen', () => {
 
   it('waits while the navigator is not ready or still on the sign-in screens', async () => {
     mockNav.isReady.mockReturnValue(false);
-    const opened = openNotificationScreen('paymentDashboard', () => manager);
+    const opened = openNotificationScreen({ screen: 'paymentDashboard' }, envFor(() => manager));
     await jest.advanceTimersByTimeAsync(500);
     mockNav.isReady.mockReturnValue(true);
     mockNav.getRootState.mockReturnValue({ index: 0, routes: [{ name: Routes.PriorAuth }] });
@@ -106,7 +117,7 @@ describe('openNotificationScreen', () => {
   it('decides the role when it opens, from the user at that time', async () => {
     mockNav.isReady.mockReturnValue(false);
     let user: TapUser | null = null;
-    const opened = openNotificationScreen('residentPayment', () => user);
+    const opened = openNotificationScreen({ screen: 'residentPayment' }, envFor(() => user));
     user = resident;
     mockNav.isReady.mockReturnValue(true);
     await jest.advanceTimersByTimeAsync(300);
@@ -115,7 +126,7 @@ describe('openNotificationScreen', () => {
   });
 
   it('stays on the start screen for the wrong role', async () => {
-    const opened = openNotificationScreen('paymentDashboard', () => resident);
+    const opened = openNotificationScreen({ screen: 'paymentDashboard' }, envFor(() => resident));
     await jest.advanceTimersByTimeAsync(0);
 
     await expect(opened).resolves.toBe(false);
@@ -124,7 +135,7 @@ describe('openNotificationScreen', () => {
 
   it('gives up after ten seconds if the app never reaches a signed-in screen', async () => {
     mockNav.isReady.mockReturnValue(false);
-    const opened = openNotificationScreen('residentPayment', () => resident);
+    const opened = openNotificationScreen({ screen: 'residentPayment' }, envFor(() => resident));
     await jest.advanceTimersByTimeAsync(10_500);
 
     await expect(opened).resolves.toBe(false);
