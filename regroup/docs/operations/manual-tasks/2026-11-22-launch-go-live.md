@@ -365,7 +365,7 @@ Live Stripe still has 7 active subscriptions on the legacy `plan_HFkfwM5lQx6oud`
 `plan_HFkh7QvRnNjMy8` ($1/mo resident) prices. The owner confirmed (2026-11-27) that all of them are
 outdated, inactive or test accounts. One still bills $11 a month to a real card. Run this after C3,
 because the new webhook code is what handles the cancellations. A canceled subscription can't be
-reactivated. Decide first whether to refund the one that bills.
+reactivated. The one that bills is refunded in C7c, after this step (owner, 2026-11-29).
 
 Create a restricted live key on `acct_1GfryQKsstp3aqoP` (Developers → API keys → **Create restricted
 key**) with **Subscriptions: Write**, which includes read. Revoke it when you're done. Then, from
@@ -392,11 +392,88 @@ legacy IDs. `--apply` prints `Canceled (7): …`, and the record file lists the 
 `stripe get /v1/subscriptions --live -d price=plan_HFkfwM5lQx6oud` and the same with
 `-d price=plan_HFkh7QvRnNjMy8` each return an empty list (the list leaves out canceled subscriptions).
 
+#### C7c. Refund the legacy subscription that billed (M7)
+
+Owner decision (2026-11-29): refund **every** invoice of the one legacy subscription that bills $11 a month
+(`plan_HFkfwM5lQx6oud` $10 house + `plan_HFkh7QvRnNjMy8` $1 resident), once C7b has canceled it. Run it
+after C7b, so nothing new is billed between counting and refunding, and so after C3: until C3 the deployed
+functions hold the Homegroups key (Context), so each refund's `charge.refunded` event fails its charge
+lookup, answers 500 and is retried by Stripe for three days, with an error in the logs each time. Nothing
+else changes on either code.
+
+**What the webhook does with these refunds** (checked in code, `stripeWebhook.ts` `handleChargeRefunded`,
+`transferReversals.ts`, `refundRestore.ts`): it merges `refundedAmountCents` into `payments/{payment
+intent}`, a record with no house and no resident (`payment_intent.succeeded` writes one with `houseId` and
+`guestId` null for an intent without rent metadata; if that event never arrived, the refund creates one with
+no `createdAt` or house, which no app query matches). The charge has no transfer, so no house transfer is
+reversed, and the payment never lowered rent, so no balance is put back. No push and no email.
+`charge.refund.updated` only re-checks the (missing) transfer. Stripe itself emails the customer a refund
+receipt if Settings → Customer emails → **Refunds** is on: decide that before you start.
+
+1. **Find the subscription and its customer.** For each subscription C7b canceled, count its paid invoices:
+
+   ```bash
+   REC=$HOME/.config/regroup-launch/legacy-cancel.json
+   for id in $(jq -r '.[].id' "$REC"); do
+     stripe get /v1/invoices --live -d subscription="$id" -d status=paid -d limit=100 |
+       jq -r --arg id "$id" '[.data[] | select(.amount_paid > 0)] as $p
+         | "\($id) paid=\($p | length) total_cents=\([$p[].amount_paid] | add // 0) has_more=\(.has_more)"'
+   done
+   ```
+
+   Exactly one should show `paid` above 0. If more than one does, stop: the owner decided for one. If
+   `has_more=true`, there are more than 100 invoices: page with `-d starting_after=<last invoice id>`.
+   Its customer: `jq -r --arg s "<sub id>" '.[] | select(.id == $s) | .customer' "$REC"`.
+
+2. **List its paid invoices, then write down the count and the total:**
+
+   ```bash
+   stripe get /v1/invoices --live -d subscription=<sub id> -d status=paid -d limit=100 |
+     jq -r '.data[] | select(.amount_paid > 0)
+       | [.id, .number, .amount_paid, .currency, (.status_transitions.paid_at // 0 | todate)] | @tsv'
+   stripe get /v1/charges --live -d customer=<cus id> -d limit=100 |
+     jq -r '.data[] | select(.amount_refunded > 0) | [.id, .amount, .amount_refunded] | @tsv'
+   ```
+
+   Sum `amount_paid`, don't multiply the count by $11: early invoices can differ (prorations, quantity
+   changes). `amount_paid` isn't net of refunds: the second command lists any payment already refunded,
+   in part or in full; leave those out (or refund only the rest) and say so in the record. **Stop here
+   until the owner has seen the count and the total and said to go ahead.** Refunds are paid from
+   Regroup's Stripe balance (Dashboard → Balances); if it can't cover the total, Stripe debits the bank
+   account or holds the refund as pending.
+
+3. **Start the record** before the first refund, next to C7b's, mode 600 and outside the repository.
+   Replace every `<…>` first (count and total as plain numbers); a placeholder left in fails the command:
+
+   ```bash
+   umask 077; set -o noclobber
+   jq -n --arg sub "<sub id>" --arg cus "<cus id>" --arg approved "<date>" \
+     --argjson count <count> --argjson total <total cents> \
+     '{subscription: $sub, customer: $cus, ownerApproved: $approved,
+       invoiceCount: $count, totalCents: $total, refunds: []}' \
+     > "$HOME/.config/regroup-launch/legacy-refunds.json"
+   ```
+
+4. **Refund each payment by hand** in the Dashboard (live mode): Customers → the customer → Payments. For
+   each succeeded payment of one of the listed invoices, open the payment and choose **Refund**: the full
+   amount, reason "Requested by customer", then confirm. Refund from the payment, not with the invoice's
+   "Issue credit note", which can credit the customer's Stripe balance instead of the card. After each
+   one, add `{ "invoice": "in_…", "payment": "pi_…", "amountCents": …, "refund": "re_…", "status": "…" }` to
+   `refunds` in the record (the refund's id and status show on the payment's page once it is made).
+
+**Expected result:** the record lists as many refunds as step 2 counted, and their amounts add up to its
+total. Each refund is `succeeded` or `pending`. A refund on an old charge can fail later (expired or closed
+card): Stripe marks it `failed` and returns the money to the balance. Write those down and tell the owner,
+who decides how to repay them. Then C8 also checks the `charge.refunded` events, and once C9 is set up
+its query shows no error from `stripeevents` for them.
+
 #### C8. The webhook secret check
 
 Now run A4 step 2. C7b's cancellations sent real `customer.subscription.deleted` events:
 `stripe get /v1/events --live -d type=customer.subscription.deleted -d limit=10` must show
 `pending_webhooks: 0` for them.
+C7c's refunds sent `charge.refunded` events: `stripe get /v1/events --live -d type=charge.refunded -d limit=100`
+must show `pending_webhooks: 0` for them too.
 
 #### C9. Alerts on the money paths (M10, the ops half)
 
@@ -486,7 +563,7 @@ blocked users get straight back in on their next launch or return to the app.
 
 ## Verification
 
-After C1–C8 (with C7b) and D:
+After C1–C8 (with C7b and C7c) and D:
 
 - **A test signup on the web** (`https://regroup-app.com/signup`) with a real card reaches the trial. In
   Stripe, a customer and a `trialing` subscription on a tier price appear on **regroup-app.com**.
