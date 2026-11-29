@@ -8,7 +8,7 @@ import {
   STRIPE_CLIENT_ID,
   connectAccountsApi,
 } from "../config";
-import { computeApplicationFee } from "../util/rentFee";
+import { computeRentFee } from "../util/rentFee";
 import { transferStats } from "../util/guest";
 import { getUser } from "../api/firestore";
 import {
@@ -231,10 +231,7 @@ export const createPaymentIntent = onCall(
     // operator's means of recovering. Do not add enforceHouseEntitlement here.
     //
     // Method-aware platform fee (P-1/P-2).
-    const applicationFeeAmount = computeApplicationFee({
-      amountCents: amount,
-      paymentMethodType,
-    });
+    const fee = computeRentFee({ amountCents: amount, paymentMethodType });
 
     const stripe = createStripeClient();
     let paymentIntent: Stripe.PaymentIntent;
@@ -251,6 +248,9 @@ export const createPaymentIntent = onCall(
             guestId,
             houseId,
             ...(guestData.userId ? { guestUserId: guestData.userId } : {}),
+            // The margin inside the fee: a refund or lost dispute gives the
+            // house back only this part (webhooks/houseShare.ts).
+            platformMarginCents: String(fee.marginCents),
           },
           // An allowlist of one, by design: the client picks card or ACH
           // upstream and the Payment Sheet is expected to offer only that.
@@ -270,7 +270,7 @@ export const createPaymentIntent = onCall(
           // decision about the rent-payment flow, not a mechanical cleanup.
           payment_method_types: [paymentMethodType],
           transfer_data: { destination: house.stripeAccountId },
-          application_fee_amount: applicationFeeAmount,
+          application_fee_amount: fee.totalCents,
         },
         { idempotencyKey },
       );

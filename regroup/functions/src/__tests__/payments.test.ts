@@ -2219,6 +2219,7 @@ describe("createPaymentIntent", () => {
             guestId: GUEST_ID,
             houseId: HOUSE_ID,
             guestUserId: USER_UID,
+            platformMarginCents: "113",
           },
         }),
         expect.anything(),
@@ -2243,7 +2244,42 @@ describe("createPaymentIntent", () => {
       );
       expect(mockStripePaymentIntentsCreate).toHaveBeenCalledWith(
         expect.objectContaining({
-          metadata: { guestId: GUEST_ID, houseId: HOUSE_ID },
+          metadata: {
+            guestId: GUEST_ID,
+            houseId: HOUSE_ID,
+            platformMarginCents: "113",
+          },
+        }),
+        expect.anything(),
+      );
+    });
+
+    // A refund or lost dispute gives the house back the platform margin only
+    // (owner decision 2026-11-29), read from the charge, which copies the
+    // intent's metadata when it is created.
+    it("records the platform margin on the intent: card", async () => {
+      await (createPaymentIntent as unknown as Function)(
+        baseData,
+        authedContext(USER_UID),
+      );
+      expect(mockStripePaymentIntentsCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          application_fee_amount: 578,
+          metadata: expect.objectContaining({ platformMarginCents: "113" }),
+        }),
+        expect.anything(),
+      );
+    });
+
+    it("records the platform margin on the intent: ACH", async () => {
+      await (createPaymentIntent as unknown as Function)(
+        { ...baseData, paymentMethodType: "us_bank_account" },
+        authedContext(USER_UID),
+      );
+      expect(mockStripePaymentIntentsCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          application_fee_amount: 320,
+          metadata: expect.objectContaining({ platformMarginCents: "200" }),
         }),
         expect.anything(),
       );

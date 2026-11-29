@@ -316,5 +316,26 @@ describe('runRentCollection', () => {
         expect.anything(),
       );
     });
+
+    // Refunds and lost disputes give the house back the margin only (owner
+    // decision 2026-11-29); the charge copies this from the intent.
+    it.each([
+      ['card', 395, '75'],
+      ['us_bank_account', 280, '200'],
+    ])('records the platform margin on the intent (%s)', async (type, fee, margin) => {
+      seedConnectGuest({});
+      mockPaymentMethodsRetrieve.mockResolvedValue({ type });
+      mockCreatePaymentIntent.mockResolvedValue({ id: 'pi_c', status: 'succeeded' });
+
+      await runRentCollection();
+
+      expect(mockCreatePaymentIntent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          application_fee_amount: fee,
+          metadata: expect.objectContaining({ platformMarginCents: margin }),
+        }),
+        expect.anything(),
+      );
+    });
   });
 });

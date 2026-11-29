@@ -9,11 +9,11 @@
  * longer earned and the platform carries the loss. Refunds are issued from the
  * Stripe Dashboard, so this runs from the webhook, not from a refund call.
  *
- * Amount: the house gives back only its net share, `amount × (charge − fee) /
- * charge`. That is what it actually received, so the platform forgoes its fee
- * on the refunded or disputed part. Economically this is Stripe's
- * `refund_application_fee` behaviour, done as a single exact reversal so a won
- * dispute can return precisely what was taken.
+ * Amount: the house gives back the refunded or disputed rent less only the
+ * platform margin on it, so it bears Stripe's processing cost and the platform
+ * comes out at zero (owner decision 2026-11-29; houseShare.ts). A charge with
+ * no recorded margin keeps the earlier rule, the house's net share. Each is a
+ * single exact reversal, so a won dispute can return precisely what was taken.
  *
  * Exactly once: Stripe idempotency keys expire after 24 hours, and a later
  * refund event on the same charge re-scans earlier refunds. Each reversal
@@ -29,6 +29,7 @@
 import type Stripe from 'stripe';
 import { logger } from 'firebase-functions';
 import { isResourceMissing } from '../util/stripe';
+import { houseNetShare, houseShareOf, platformMarginOf, refundShareThrough } from './houseShare';
 
 /** Dispute statuses in which Stripe has taken the disputed money from the platform. */
 const FUNDS_WITHDRAWN: ReadonlySet<Stripe.Dispute.Status> = new Set([
@@ -37,15 +38,7 @@ const FUNDS_WITHDRAWN: ReadonlySet<Stripe.Dispute.Status> = new Set([
   'lost',
 ]);
 
-/** The part of `amount` the house actually received: pro rata to charge minus platform fee. */
-export function houseNetShare(
-  amount: number,
-  charge: Pick<Stripe.Charge, 'amount' | 'application_fee_amount'>,
-): number {
-  if (!(amount > 0) || !(charge.amount > 0)) return 0;
-  const fee = charge.application_fee_amount ?? 0;
-  return Math.max(0, Math.round((amount * (charge.amount - fee)) / charge.amount));
-}
+export { houseNetShare } from './houseShare';
 
 function transferIdOf(charge: Stripe.Charge): string | null {
   const t = charge.transfer;
@@ -150,26 +143,42 @@ export async function reverseTransfersForRefunds(
     return 0;
   }
 
-  const refunds = (await stripe.refunds.list({ charge: chargeId, limit: 100 })).data;
-  const done = new Set(
-    (await existingReversals(stripe, transferId)).map((r) => r.metadata?.refundId).filter(Boolean),
-  );
+  // Pending refunds can still fail, returning the money to the platform;
+  // charge.refund.updated brings them back here once they settle. A refund
+  // made with reverse_transfer (e.g. ticked in the Dashboard) was already
+  // pulled back by Stripe. Oldest first, so the running totals are stable.
+  const refunds = (await stripe.refunds.list({ charge: chargeId, limit: 100 })).data
+    .filter((r) => r.status === 'succeeded' && !r.transfer_reversal)
+    .sort((a, b) => (a.created ?? 0) - (b.created ?? 0) || a.id.localeCompare(b.id));
+  const reversedByRefund = new Map<string, number>();
+  for (const r of await existingReversals(stripe, transferId)) {
+    const id = r.metadata?.refundId;
+    if (id) reversedByRefund.set(id, (reversedByRefund.get(id) ?? 0) + r.amount);
+  }
+
+  // With a recorded margin, each new reversal is the share of everything
+  // refunded so far less what those refunds already took. Only refunds still
+  // succeeded count on both sides, so a reversal left by a refund that later
+  // failed doesn't lower what the next refund takes.
+  const byMargin = platformMarginOf(charge) !== null;
+  let refundedSoFar = 0;
+  let reversedSoFar = 0;
+  for (const r of refunds) {
+    if (!reversedByRefund.has(r.id)) continue;
+    refundedSoFar += r.amount;
+    reversedSoFar += reversedByRefund.get(r.id) ?? 0;
+  }
 
   let created = 0;
   for (const refund of refunds) {
-    // Pending refunds can still fail, returning the money to the platform;
-    // charge.refund.updated brings them back here once they settle.
-    if (refund.status !== 'succeeded') continue;
-    // Refunded with reverse_transfer (e.g. ticked in the Dashboard): Stripe
-    // already pulled it back.
-    if (refund.transfer_reversal) continue;
-    if (done.has(refund.id)) continue;
+    if (reversedByRefund.has(refund.id)) continue;
+    refundedSoFar += refund.amount;
+    const wanted = byMargin
+      ? refundShareThrough(refundedSoFar, charge) - reversedSoFar
+      : houseNetShare(refund.amount, charge);
 
     const transfer = await remainingOnTransfer(stripe, transferId);
-    const amount = Math.min(
-      houseNetShare(refund.amount, charge),
-      transfer.amount - transfer.amount_reversed,
-    );
+    const amount = Math.min(wanted, transfer.amount - transfer.amount_reversed);
     if (amount <= 0) continue;
 
     const reversal = await stripe.transfers.createReversal(
@@ -177,6 +186,7 @@ export async function reverseTransfersForRefunds(
       { amount, metadata: { reason: 'refund', refundId: refund.id, chargeId } },
       { idempotencyKey: `refund-reversal-${refund.id}` },
     );
+    reversedSoFar += reversal.amount;
     created += 1;
     logger.info('transferReversals: reversed house share of a refund', {
       chargeId,
@@ -189,7 +199,7 @@ export async function reverseTransfersForRefunds(
 }
 
 /**
- * Pull the house's net share of a dispute once Stripe has taken the money.
+ * Pull the house's share of a dispute (houseShareOf) once Stripe has taken the money.
  * Inquiries (`warning_*`) and `prevented` disputes take nothing, so nothing is
  * pulled. Returns true when a reversal was created.
  */
@@ -221,7 +231,7 @@ export async function reverseTransferForDispute(
 
   const transfer = await remainingOnTransfer(stripe, transferId);
   const amount = Math.min(
-    houseNetShare(dispute.amount, charge),
+    houseShareOf(dispute.amount, charge),
     transfer.amount - transfer.amount_reversed,
   );
   if (amount <= 0) return false;
