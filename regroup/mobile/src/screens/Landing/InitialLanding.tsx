@@ -6,6 +6,7 @@ import { RatsLogoHorizontal } from '../../components/rats-logo/rats-logo';
 
 import InitialLandingForm from './InitialLandingForm';
 import CheckMyApplication from './CheckMyApplication';
+import SignedInAccountNotice from './SignedInAccountNotice';
 import { RatsText } from '../../components/rats-text';
 import { IOS, IS_X } from '../../util/platform';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -56,6 +57,7 @@ function InitialLanding() {
         <RatsLogoHorizontal imageStyle={InitialLandingStyles.image} />
       </View>
       <View style={InitialLandingStyles.container}>
+        <SignedInAccountNotice />
         {withNavigation(InitialLandingForm)({})}
         <CheckMyApplication />
       </View>
