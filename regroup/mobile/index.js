@@ -9,6 +9,7 @@
 import './firebase-setup';
 import { emulatorConnection } from './firebase-setup';
 import { ensureNotificationChannels } from './src/services/notifications/channels';
+import { registerNotificationBackgroundHandler } from './src/services/notifications/notificationTaps';
 
 import { AppRegistry } from 'react-native';
 import React from 'react';
@@ -35,6 +36,11 @@ emulatorConnection.catch((error) => {
 // (after firebase-setup). Display and schedule paths await the same promise; it
 // never rejects (failures are logged inside).
 ensureNotificationChannels();
+
+// A notification tapped while the app was in the background or killed reaches
+// notify-kit's background handler (on iOS, even though the app then comes to
+// the foreground). It is held until Splash routes it (notificationTaps.ts).
+registerNotificationBackgroundHandler();
 
 // Save the original method
 // const originalCreateView = UIManager.createView;

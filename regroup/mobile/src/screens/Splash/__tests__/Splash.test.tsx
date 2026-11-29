@@ -171,6 +171,19 @@ jest.mock("../../../components/SimpleDebugLogViewer", () => ({
 
 // ─── Util mocks ───────────────────────────────────────────────────────────────
 jest.mock("../../../util/logging", () => ({ logException: jest.fn() }));
+
+// ─── Notification taps (S9a) ──────────────────────────────────────────────────
+const mockStopTapSources = jest.fn();
+const mockListenForNotificationTaps = jest.fn(() => mockStopTapSources);
+const mockOnNotificationTap = jest.fn((_l: (screen: string) => void) => jest.fn());
+const mockOpenNotificationScreen = jest.fn(async (..._args: unknown[]) => true);
+jest.mock("../../../services/notifications/notificationTaps", () => ({
+  listenForNotificationTaps: () => mockListenForNotificationTaps(),
+  onNotificationTap: (l: (screen: string) => void) => mockOnNotificationTap(l),
+}));
+jest.mock("../../../services/notifications/notificationTap", () => ({
+  openNotificationScreen: (...args: unknown[]) => mockOpenNotificationScreen(...args),
+}));
 const mockRefreshPlanState = jest.fn();
 jest.mock("../../../services/planState", () => ({
   refreshPlanState: (...args: unknown[]) => mockRefreshPlanState(...args),
@@ -945,6 +958,46 @@ describe("Splash (withSplash HOC)", () => {
         expect(mockRefreshPlanState).toHaveBeenCalledTimes(1);
       });
 
+      const tapListener = () =>
+        (mockOnNotificationTap.mock.calls[0] as any[])[0] as (screen: string) => void;
+
+      it("opens a notification tap's screen for the signed-in user", async () => {
+        renderSplash({ user: signedInUser, loggedIn: true });
+        await act(async () => {});
+        act(() => tapListener()("residentPayment"));
+
+        expect(mockOpenNotificationScreen).toHaveBeenCalledTimes(1);
+        const [screen, getUser] = mockOpenNotificationScreen.mock.calls[0] as [string, () => unknown];
+        expect(screen).toBe("residentPayment");
+        expect(getUser()).toMatchObject({ uid: "u1" });
+      });
+
+      it("holds a notification tap made while anonymous and opens nothing", async () => {
+        renderSplash({ user: { uid: "anon", isAnonymous: true }, loggedIn: true });
+        await act(async () => {});
+        act(() => tapListener()("paymentDashboard"));
+
+        expect(mockDispatch).toHaveBeenCalledWith({
+          type: "user/setPendingAppLink",
+          payload: { kind: "notification", screen: "paymentDashboard" },
+        });
+        expect(mockOpenNotificationScreen).not.toHaveBeenCalled();
+      });
+
+      it("opens a held notification tap once a user is signed in", async () => {
+        renderSplash({
+          user: signedInUser,
+          loggedIn: true,
+          pendingAppLink: { kind: "notification", screen: "residentPayment" },
+          pendingAppLinkReceivedAt: Date.now(),
+        });
+        await act(async () => {});
+
+        expect(mockDispatch).toHaveBeenCalledWith({ type: "user/clearPendingAppLink" });
+        expect(mockOpenNotificationScreen).toHaveBeenCalledTimes(1);
+        expect(mockOpenNotificationScreen.mock.calls[0][0]).toBe("residentPayment");
+      });
+
       it("ignores a link parseAppLink does not claim", async () => {
         renderSplash({ user: signedInUser, loggedIn: true });
         await act(async () => {});
@@ -1010,6 +1063,21 @@ describe("Splash (withSplash HOC)", () => {
       });
 
       expect(mockUnsubscribeAuth).toHaveBeenCalledTimes(1);
+    });
+
+    it("listens for notification taps from mount and stops on unmount", async () => {
+      const offTap = jest.fn();
+      mockOnNotificationTap.mockReturnValueOnce(offTap);
+
+      const { unmount } = renderSplash();
+      await act(async () => {});
+      expect(mockListenForNotificationTaps).toHaveBeenCalledTimes(1);
+      act(() => {
+        unmount();
+      });
+
+      expect(mockStopTapSources).toHaveBeenCalledTimes(1);
+      expect(offTap).toHaveBeenCalledTimes(1);
     });
 
     it("calls the deep link unsubscribe when component unmounts", async () => {

@@ -43,7 +43,8 @@ describe("runOverdueRentCheck", () => {
     expect(mockSendFcm).toHaveBeenCalledWith(
       "house-1",
       "Rent Overdue",
-      expect.stringContaining("overdue")
+      expect.stringContaining("overdue"),
+      "paymentDashboard"
     );
   });
 

@@ -1338,6 +1338,28 @@ describe("payment_intent.succeeded", () => {
     expect(fcmErrors).toHaveLength(0);
   });
 
+  test("tap targets: the resident's receipt opens payment history, the staff push the payment dashboard", async () => {
+    mockConstructEvent.mockReturnValue(
+      makeStripeEvent("payment_intent.succeeded", makePaymentIntent({ amount: 10000 })),
+    );
+    setupForPaymentSucceeded();
+
+    await stripeWebhook(makeRequest({}) as never, makeResponse() as never);
+
+    expect(mockMessagingSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: "token_guest_1",
+        data: { screen: "paymentHistory", houseId: "house_1" },
+      }),
+    );
+    expect(mockMessagingSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: "token_admin_1",
+        data: { screen: "paymentDashboard", houseId: "house_1" },
+      }),
+    );
+  });
+
   test("a redelivered payment_intent.succeeded does not decrement rentOwed twice", async () => {
     // Stripe can deliver the same event more than once, and any retry after a
     // partial failure re-enters this handler. FieldValue.increment is atomic but
@@ -1488,6 +1510,23 @@ describe("payment_intent.payment_failed", () => {
       ...extraProps,
     });
   }
+
+  test("tap target: the resident's failure push opens the payment screen to retry", async () => {
+    mockConstructEvent.mockReturnValue(
+      makeStripeEvent("payment_intent.payment_failed", makeFailedPaymentIntent("card_declined")),
+    );
+    setupForPaymentFailed();
+
+    await stripeWebhook(makeRequest({}) as never, makeResponse() as never);
+
+    expect(mockMessagingSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: "token_guest_1",
+        notification: expect.objectContaining({ title: "Payment Failed" }),
+        data: { screen: "residentPayment", houseId: "house_1" },
+      }),
+    );
+  });
 
   test("records the failed payment amount in cents (#82)", async () => {
     // A failed payment is excluded from the analytics window by status, but
@@ -1691,6 +1730,7 @@ describe("charge.dispute.created", () => {
         notification: expect.objectContaining({
           title: "Payment Dispute Filed",
         }),
+        data: expect.objectContaining({ screen: "paymentDashboard" }),
       }),
     );
   });
@@ -2412,6 +2452,7 @@ describe("account.updated", () => {
         notification: expect.objectContaining({
           title: "Stripe Account Restricted",
         }),
+        data: expect.objectContaining({ screen: "stripeSettings" }),
       }),
     );
   });
@@ -2666,6 +2707,7 @@ describe("payout.failed", () => {
           title: "Payout Failed",
           body: expect.stringContaining("$1500.00"),
         }),
+        data: expect.objectContaining({ screen: "stripeSettings" }),
       }),
     );
   });

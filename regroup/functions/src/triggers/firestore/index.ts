@@ -13,6 +13,7 @@ import { Feedback } from '../../entities/Feedback';
 import { User } from '../../entities/User';
 import { Guest } from '../../entities/Guest';
 import { sendNotification } from '../../util/notifications';
+import { notificationTarget } from '../../util/pushTarget';
 import { sendEmail, regroupEmail } from '../../util/email';
 import { getUser, guestCollection, updateContact } from '../../api/firestore';
 import { getCurrentTime } from '../../util/date';
@@ -38,11 +39,13 @@ export const notify = onDocumentCreated('/notifications/{notificationId}', async
   const data = event.data?.data();
   if (!data) return;
 
-  const notification = data as Notification;
+  const notification = data as Notification & { adminNotification?: unknown };
+  const target = notificationTarget(notification);
   return sendNotification({
     recipientId: notification.userId,
     body: notification.message ?? '',
     title: notification.subject ?? '',
+    ...(target ? { target } : {}),
   });
 });
 

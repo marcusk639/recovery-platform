@@ -198,6 +198,38 @@ describe("sendNotification", () => {
     expect(notifee.data).toEqual(extraData);
   });
 
+  it("puts the tap target in the top-level data and in the notifee data", async () => {
+    mockGetUser.mockResolvedValue(baseUser);
+    mockSendEachForMulticast.mockResolvedValue({ responses: [{ error: null }] });
+
+    await sendNotification({
+      recipientId: "u1",
+      title: "Activity Disputed",
+      body: "Body",
+      target: { screen: "houseDisputes", houseId: "h1" },
+    });
+
+    const call = mockSendEachForMulticast.mock.calls[0][0];
+    expect(call.data).toEqual(
+      expect.objectContaining({ screen: "houseDisputes", houseId: "h1" })
+    );
+    expect(JSON.parse(call.data.notifee).data).toEqual({
+      screen: "houseDisputes",
+      houseId: "h1",
+    });
+  });
+
+  it("sends only the notifee data when there is no tap target", async () => {
+    mockGetUser.mockResolvedValue(baseUser);
+    mockSendEachForMulticast.mockResolvedValue({ responses: [{ error: null }] });
+
+    await sendNotification({ recipientId: "u1", title: "Hi", body: "World" });
+
+    expect(Object.keys(mockSendEachForMulticast.mock.calls[0][0].data)).toEqual([
+      "notifee",
+    ]);
+  });
+
   it("removes tokens flagged as registration-token-not-registered", async () => {
     mockGetUser.mockResolvedValue({
       uid: "u1",
@@ -467,6 +499,30 @@ describe("sendFcmToHouseAdmins", () => {
 
     expect(getDocGetMock("users", "broken-uid")).not.toHaveBeenCalled();
     expect(sentTokens()).toEqual(["t-manager", "t-owner"]);
+  });
+
+  it("sends the tap target (screen and house) when one is given", async () => {
+    getDocGetMock("houses", "house-1").mockResolvedValue(house());
+    getDocGetMock("users", "owner-uid").mockResolvedValue(userWithTokens("t-owner"));
+    mockMessagingSend.mockResolvedValue({});
+
+    await sendFcmToHouseAdmins("house-1", "Rent Overdue", "Body", "paymentDashboard");
+
+    expect(mockMessagingSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { screen: "paymentDashboard", houseId: "house-1" },
+      })
+    );
+  });
+
+  it("sends no data block without a tap target", async () => {
+    getDocGetMock("houses", "house-1").mockResolvedValue(house());
+    getDocGetMock("users", "owner-uid").mockResolvedValue(userWithTokens("t-owner"));
+    mockMessagingSend.mockResolvedValue({});
+
+    await sendFcmToHouseAdmins("house-1", "Title", "Body");
+
+    expect(mockMessagingSend.mock.calls[0][0]).not.toHaveProperty("data");
   });
 
   it("does not throw when the house document does not exist", async () => {

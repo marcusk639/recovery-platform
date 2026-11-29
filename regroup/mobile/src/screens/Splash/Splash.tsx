@@ -33,6 +33,14 @@ import { subscriptionStatus } from "../../util/subscription";
 import { User } from "../../entities/User";
 import { NativeDeepLink } from "../../services/native-deep-links";
 import { displayRemoteMessage } from "../../services/notifications/remoteMessage";
+import {
+  listenForNotificationTaps,
+  onNotificationTap,
+} from "../../services/notifications/notificationTaps";
+import {
+  openNotificationScreen,
+  type TapScreen,
+} from "../../services/notifications/notificationTap";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../navigation/types";
 import { DeepLinkTester } from "../../components/DeepLinkTester";
@@ -144,22 +152,32 @@ export const withSplash = <P extends object>(
       }
     }, [updateTokenIfNecessary]);
 
-    // Parses and delivers an app link (services/appLinks). The listener reads
-    // the signed-in state from `latest`: it is registered once, at mount.
+    // What a delivered link or notification tap may do, read from `latest`
+    // (the listeners are registered once, at mount). A tap opens its screen
+    // for the user signed in when it opens (S9a).
+    const deliveryContext = useCallback(
+      () => ({
+        signedIn: isSignedInUser(latest.current.userState.user),
+        dispatch: latest.current.dispatch,
+        onCheckoutReturn: () => refreshPlanState(queryClient, latest.current.userState.user),
+        onNotificationTap: (screen: TapScreen) => {
+          openNotificationScreen(screen, () => latest.current.userState.user);
+        },
+      }),
+      [],
+    );
+
+    // Parses and delivers an app link (services/appLinks).
     const handleLink = useCallback((link: NativeDeepLink) => {
       const appLink = parseAppLink(link.url);
       logDebug("Splash - Link kind:", appLink?.kind ?? null);
       if (appLink) {
-        deliverAppLink(appLink, {
-          signedIn: isSignedInUser(latest.current.userState.user),
-          dispatch: latest.current.dispatch,
-          onCheckoutReturn: () => refreshPlanState(queryClient, latest.current.userState.user),
-        });
+        deliverAppLink(appLink, deliveryContext());
       } else {
         reportBrokenInvitationLink(link.url);
       }
       return appLink;
-    }, []);
+    }, [deliveryContext]);
 
     const listenToLink = useCallback(() => {
       linkSubscriptionRef.current = onLink(handleLink);
@@ -289,6 +307,20 @@ export const withSplash = <P extends object>(
       };
     }, []); // Empty dependency array - only run once on mount
 
+    // Notification taps (push or rent reminder): every source from mount, each
+    // tap delivered like an app link, so one made signed out is held until
+    // sign-in (services/notifications/notificationTaps.ts).
+    useEffect(() => {
+      const stopSources = listenForNotificationTaps();
+      const stopTaps = onNotificationTap((screen) =>
+        deliverAppLink({ kind: "notification", screen }, deliveryContext()),
+      );
+      return () => {
+        stopTaps();
+        stopSources();
+      };
+    }, [deliveryContext]);
+
     // Foreground pushes: one listener for the component's lifetime, removed on
     // unmount. (Before RN 0.88 this ran in the render body, adding a listener
     // on every render, so one push could show several banners.)
@@ -319,13 +351,9 @@ export const withSplash = <P extends object>(
     useEffect(() => {
       deliverPendingAppLink(
         { pendingAppLink, pendingAppLinkReceivedAt },
-        {
-          signedIn,
-          dispatch,
-          onCheckoutReturn: () => refreshPlanState(queryClient, latest.current.userState.user),
-        },
+        { ...deliveryContext(), signedIn, dispatch },
       );
-    }, [signedIn, pendingAppLink, pendingAppLinkReceivedAt, dispatch]);
+    }, [signedIn, pendingAppLink, pendingAppLinkReceivedAt, dispatch, deliveryContext]);
 
     useEffect(() => {
       const checkResult = appIsReadyCheck();

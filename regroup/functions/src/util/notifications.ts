@@ -12,6 +12,7 @@ import { getTodaysDate } from "./date";
 import { logger } from "firebase-functions";
 import { BatchResponse } from "firebase-admin/lib/messaging/messaging-api";
 import { houseStaffRecipients } from "./staffRecipients";
+import { pushData, type PushScreen, type PushTarget } from "./pushTarget";
 
 const DEFAULT_CHANNEL_ID = "default-channel-id";
 
@@ -20,12 +21,14 @@ interface SendNotificationParams {
   title: string;
   body: string;
   data?: Record<string, unknown>;
+  target?: PushTarget;
 }
 
 export async function sendNotification(
   params: SendNotificationParams
 ): Promise<void> {
-  const { recipientId, title, body, data } = params;
+  const { recipientId, title, body, data, target } = params;
+  const tap = target ? pushData(target) : {};
   try {
     const user = await getUser(recipientId);
 
@@ -37,6 +40,9 @@ export async function sendNotification(
     // background (the app's background handler is a no-op, and iOS doesn't
     // deliver data-only pushes to a backgrounded app). The notifee data is what
     // the app shows itself in the Android foreground, where FCM shows nothing.
+    // The tap target goes in both: the top-level data is what a tap on the
+    // OS-shown notification hands the app, the notifee data what a tap on the
+    // app-shown one does.
     // The channel is `default-channel-id`: the one the app creates at startup
     // (`regroup/mobile/src/services/notifications/service.ts`). An id the app
     // never created falls back to Android's "Miscellaneous" channel.
@@ -48,11 +54,12 @@ export async function sendNotification(
         notifee: JSON.stringify({
           body,
           title,
-          data,
+          data: target ? { ...data, ...tap } : data,
           android: {
             channelId: DEFAULT_CHANNEL_ID,
           },
         }),
+        ...tap,
       },
     });
 
@@ -137,8 +144,8 @@ export async function createInviteNotification(
 // hold admins-record ids, so a manager was never reached). Peer leaders are
 // left out, as from every money screen (isHouseMoneyStaff). Per-user FCM
 // tokens live in `messagingToken` (string[]) on the user document (see
-// `entities/User.ts`). Only the house id is logged, never the text, uids or
-// tokens.
+// `entities/User.ts`). `screen` is where a tap opens the app (PushScreen).
+// Only the house id is logged, never the text, uids or tokens.
 // ---------------------------------------------------------------------------
 
 interface UserMessagingFields {
@@ -148,7 +155,8 @@ interface UserMessagingFields {
 export async function sendFcmToHouseAdmins(
   houseId: string,
   title: string,
-  body: string
+  body: string,
+  screen?: PushScreen
 ): Promise<void> {
   try {
     const db = admin.firestore();
@@ -206,6 +214,7 @@ export async function sendFcmToHouseAdmins(
             token,
             notification: { title, body },
             android: { notification: { channelId: DEFAULT_CHANNEL_ID } },
+            ...(screen ? { data: pushData({ screen, houseId }) } : {}),
           })
           .catch((err: Error) => {
             logger.warn("sendFcmToHouseAdmins: token send failed (non-fatal)", {
