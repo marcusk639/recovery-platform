@@ -307,7 +307,8 @@ jobs:
           # An unknown base (a new branch, a force-push) runs everything.
           if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
             portal=true
-          elif git diff --name-only "${BASE}...${HEAD}" | grep -qE '^(regroup/portal/|regroup/firebase\.portal\.json$)'; then
+          # The browser tests reset and load the emulators with the mobile e2e seed.
+          elif git diff --name-only "${BASE}...${HEAD}" | grep -qE '^(regroup/portal/|regroup/firebase\.portal\.json$|regroup/mobile/maestro/scripts/seed/)'; then
             portal=true
           else
             portal=false

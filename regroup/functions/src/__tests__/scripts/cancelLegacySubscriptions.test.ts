@@ -9,7 +9,9 @@ import {
   listLegacySubscriptions,
   listUnmatched,
   main,
+  REGROUP_STRIPE_ACCOUNT,
 } from '../../scripts/cancelLegacySubscriptions';
+import { EXPECTED_ACCOUNT } from '../../scripts/verifyLiveStripe';
 
 const HOME = 'plan_HFkfwM5lQx6oud';
 const RESIDENT = 'plan_HFkh7QvRnNjMy8';
@@ -22,14 +24,30 @@ const subscription = (id: string, status: string, prices: string[]) => ({
   items: { data: prices.map((p) => ({ price: { id: p }, quantity: 1 })) },
 });
 
-/** A hand-written Stripe: lists the given subscriptions, records writes in order. */
-const fakeStripe = (subs: ReturnType<typeof subscription>[], onWrite?: (call: string) => void) => {
+const REGROUP_ACCOUNT_ID = 'acct_1GfryQKsstp3aqoP';
+
+/**
+ * A hand-written Stripe: the key's own account (an id, or a failed lookup),
+ * lists the given subscriptions, records writes in order.
+ */
+const fakeStripe = (
+  subs: ReturnType<typeof subscription>[],
+  onWrite?: (call: string) => void,
+  account: string | Error = REGROUP_ACCOUNT_ID,
+) => {
   const calls: string[] = [];
   const record = (call: string) => {
     onWrite?.(call);
     calls.push(call);
   };
   const stripe = {
+    accounts: {
+      retrieve: jest.fn(async (...args: unknown[]) => {
+        if (args.length > 0) throw new Error('retrieve the key\'s own account, with no id');
+        if (account instanceof Error) throw account;
+        return { id: account };
+      }),
+    },
     subscriptions: {
       list: jest.fn(() => ({
         async *[Symbol.asyncIterator]() {
@@ -155,8 +173,8 @@ describe('cancelListed', () => {
 });
 
 describe('main', () => {
-  const run = (argv: string[], key?: string) => {
-    const { stripe, calls, fake } = fakeStripe(ACCOUNT);
+  const run = (argv: string[], key?: string, account?: string | Error) => {
+    const { stripe, calls, fake } = fakeStripe(ACCOUNT, undefined, account);
     const makeStripe = jest.fn(() => stripe);
     const log = jest.fn();
     const result = main(argv, { env: key ? { STRIPE_SECRET_KEY: key } : {}, makeStripe, log });
@@ -185,5 +203,81 @@ describe('main', () => {
     expect(printed).toContain('live');
     expect(printed).toContain('sub_legacy');
     expect(printed).toContain('sub_other');
+  });
+
+  describe("the key's Stripe account (S10)", () => {
+    const record = () => tmpRecord();
+    const applyArgs = () => ['--apply', '--ids=sub_legacy', `--record=${record()}`];
+
+    it('is checked before anything is listed', async () => {
+      const { result, fake } = run([], 'rk_live_restricted');
+      await expect(result).resolves.toBeUndefined();
+      expect(fake.accounts.retrieve).toHaveBeenCalledWith();
+      const [lookup] = fake.accounts.retrieve.mock.invocationCallOrder;
+      const [firstList] = fake.subscriptions.list.mock.invocationCallOrder;
+      expect(lookup).toBeLessThan(firstList);
+    });
+
+    it("refuses another account's key before any list or cancel, even with --apply", async () => {
+      const { result, calls, fake, log } = run(applyArgs(), 'rk_live_other', 'acct_someone_else');
+      await expect(result).rejects.toThrow(/acct_someone_else.*acct_1GfryQKsstp3aqoP/);
+      expect(fake.subscriptions.list).not.toHaveBeenCalled();
+      expect(fake.subscriptions.update).not.toHaveBeenCalled();
+      expect(fake.subscriptions.cancel).not.toHaveBeenCalled();
+      expect(calls).toEqual([]);
+      expect(log.mock.calls.join('\n')).not.toMatch(/sub_/);
+    });
+
+    it('refuses when the account lookup fails, before any list or cancel', async () => {
+      const { result, calls, fake } = run(
+        applyArgs(),
+        'rk_live_restricted',
+        new Error('The provided key does not have the required permissions'),
+      );
+      await expect(result).rejects.toThrow(/could not confirm/i);
+      expect(fake.subscriptions.list).not.toHaveBeenCalled();
+      expect(calls).toEqual([]);
+    });
+
+    // Runbook C7b relies on the dry run failing first, before --apply.
+    it("the dry run refuses another account's key before listing anything", async () => {
+      const { result, fake, log } = run([], 'rk_live_other', 'acct_someone_else');
+      await expect(result).rejects.toThrow(/acct_someone_else/);
+      expect(fake.subscriptions.list).not.toHaveBeenCalled();
+      expect(log.mock.calls.join('\n')).not.toMatch(/sub_|Dry run/);
+    });
+
+    it('the dry run refuses a key that cannot read its account, keeping the Stripe error as the cause', async () => {
+      const denied = Object.assign(new Error('The provided key does not have the required permissions'), {
+        type: 'StripePermissionError',
+        statusCode: 403,
+      });
+      const { result, fake, log } = run([], 'rk_live_restricted', denied);
+      const error = await result.then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toMatch(/could not confirm.*required permissions/i);
+      expect((error as Error & { cause?: unknown }).cause).toBe(denied);
+      expect(fake.subscriptions.list).not.toHaveBeenCalled();
+      expect(log.mock.calls.join('\n')).not.toMatch(/sub_|Dry run/);
+    });
+
+    it("proceeds with Regroup's account: lists, then cancels the confirmed ids", async () => {
+      const { result, calls, log } = run(applyArgs(), 'rk_live_restricted');
+      await expect(result).resolves.toBeUndefined();
+      expect(calls).toEqual([
+        'update:sub_legacy:{"metadata":{"regroup_launch_cancel":"true"}}',
+        'cancel:sub_legacy',
+      ]);
+      expect(log.mock.calls.join('\n')).toContain(REGROUP_ACCOUNT_ID);
+    });
+
+    it('expects the same account stripe:verify-live does', () => {
+      expect(REGROUP_STRIPE_ACCOUNT).toBe(EXPECTED_ACCOUNT['phoenix-cleanhouse']);
+      // Pinned to the literal too: the line above holds by construction.
+      expect(REGROUP_STRIPE_ACCOUNT).toBe(REGROUP_ACCOUNT_ID);
+    });
   });
 });
