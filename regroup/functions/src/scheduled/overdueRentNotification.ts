@@ -58,7 +58,7 @@ export async function runOverdueRentCheck(): Promise<void> {
       count === 1
         ? `${guests[0].name} has rent overdue ($${(guests[0].rentOwed / 100).toFixed(2)})`
         : `${count} residents have overdue rent`;
-    return sendFcmToHouseAdmins(houseId, "Rent Overdue", body);
+    return sendFcmToHouseAdmins(houseId, "Rent Overdue", body, "paymentDashboard");
   });
 
   await Promise.allSettled(notifyPromises);

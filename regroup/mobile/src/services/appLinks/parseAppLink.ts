@@ -24,13 +24,20 @@
  * and throws on malformed percent-encoding inside searchParams.
  */
 import { appLinkPrefixes } from '../../navigation/appLinkPrefixes';
+import type { TapScreen } from '../notifications/notificationTap';
 
 export type CheckoutResult = 'success' | 'canceled' | 'portal';
 
+/**
+ * `notification` is never parsed from a URL: Splash makes it from a
+ * notification tap (services/notifications/notificationTaps.ts), so a tap
+ * made signed out is held and delivered at sign-in like a link.
+ */
 export type AppLink =
   | { kind: 'invitation'; token: string }
   | { kind: 'invitation-legacy'; params: Record<string, string> }
-  | { kind: 'checkout-return'; result: CheckoutResult };
+  | { kind: 'checkout-return'; result: CheckoutResult }
+  | { kind: 'notification'; screen: TapScreen };
 
 const CUSTOM_SCHEMES = ['regroup-app', 'com.rats.dev'];
 const CHECKOUT_RESULTS: readonly string[] = ['success', 'canceled', 'portal'];

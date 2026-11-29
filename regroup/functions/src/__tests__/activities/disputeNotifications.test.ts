@@ -5,6 +5,10 @@
 // because the client may only create notifications for itself.
 
 import { logger } from 'firebase-functions';
+// Staff come from the role records (house-roles), keyed by house. adminIds hold
+// admins-record ids from createAdminId(), never uids.
+jest.mock('../../util/houseRoleStore', () => ({ staffUids: jest.fn() }));
+import { staffUids } from '../../util/houseRoleStore';
 import { FakeFirestore, asFirestore } from './fakeFirestore';
 import {
   disputeMessage,
@@ -37,10 +41,15 @@ beforeEach(() => {
   db = new FakeFirestore();
   db.seed('guests', 'g1', { houseId: 'h1', userId: 'resident-uid' });
   db.seed('houses', 'h1', {
-    adminIds: ['manager-uid', 'peer-leader-uid'],
-    superAdminIds: ['owner-uid'],
+    adminIds: ['admins-rec-1', 'admins-rec-2'],
+    superAdminIds: ['admins-rec-1'],
     superAdminId: 'owner-uid',
   });
+  const staff: Record<string, string[]> = {
+    h1: ['owner-uid', 'manager-uid', 'peer-leader-uid'],
+    evil: ['attacker-uid'],
+  };
+  (staffUids as jest.Mock).mockImplementation(async (houseId: string) => staff[houseId] ?? []);
   for (const level of ['info', 'warn', 'error'] as const) {
     jest.spyOn(logger, level).mockImplementation(() => undefined);
   }
@@ -160,6 +169,30 @@ describe('notifyDispute recipients', () => {
     ).toEqual(['manager-uid', 'owner-uid', 'peer-leader-uid', 'resident-uid']);
   });
 
+  it("gives a staff member whose own activity it is the resident's notice, not the staff one (owner rule)", async () => {
+    // A peer leader is a resident promoted in place: their guest doc stays.
+    db.seed('guests', 'g1', { houseId: 'h1', userId: 'peer-leader-uid' });
+    const own = { ...active, loggedBy: 'manager-uid' };
+    await notifyDispute(asFirestore(db), 'evt1', 'a1', own, {
+      ...disputed,
+      loggedBy: 'manager-uid',
+    });
+    const byUser = Object.fromEntries(notifications().map((n) => [n.userId, n]));
+    expect(byUser['peer-leader-uid']).toMatchObject({
+      adminNotification: false,
+      message: 'Your chore completion has been disputed. Reason: Kitchen not cleaned',
+    });
+    expect(byUser['manager-uid'].adminNotification).toBe(false);
+    expect(byUser['owner-uid'].adminNotification).toBe(true);
+  });
+
+  it('addresses staff by uid from the role records, never an adminIds entry', async () => {
+    const r = await notifyDispute(asFirestore(db), 'evt1', 'a1', active, disputed);
+    expect(staffUids).toHaveBeenCalledWith('h1', { peerLeaders: true });
+    expect(r.recipients).not.toContain('admins-rec-1');
+    expect(r.recipients).not.toContain('admins-rec-2');
+  });
+
   it('is idempotent across a redelivered event', async () => {
     await notifyDispute(asFirestore(db), 'evt1', 'a1', active, disputed);
     const again = await notifyDispute(asFirestore(db), 'evt1', 'a1', active, disputed);
@@ -168,7 +201,7 @@ describe('notifyDispute recipients', () => {
   });
 
   it("uses the guest doc's house, not the activity's", async () => {
-    db.seed('houses', 'evil', { adminIds: ['attacker-uid'] });
+    db.seed('houses', 'evil', { superAdminId: 'attacker-uid' });
     const r = await notifyDispute(asFirestore(db), 'evt1', 'a1', active, {
       ...disputed,
       houseId: 'evil',
