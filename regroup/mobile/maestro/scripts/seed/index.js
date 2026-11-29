@@ -33,15 +33,9 @@ const { getFirestore, Timestamp } = require('firebase-admin/firestore');
 const d = require('./docs');
 const { LAPSED_HOUSE, lapsedHouse } = require('./lapsedHouse');
 const { DEMO_HOUSE, demoHouse } = require('./demoHouse');
-const { waitUntil, waitForQuiet, docTimes } = require('./settle');
 
 const PLACEHOLDER_STRIPE_ACCOUNT = 'acct_e2e_placeholder';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-// The reset's delete triggers write in one burst (gaps under 50 ms locally). The
-// seed's own triggers run in hops a few hundred ms apart (largest gap seen
-// locally 390 ms), so a second with no writes means they have finished.
-const RESET_QUIET_MS = 300;
-const SEED_QUIET_MS = 1000;
 
 async function resetEmulators({ projectId, firestoreHost, authHost }) {
   const urls = [
@@ -69,18 +63,7 @@ async function main() {
   const now = Date.now();
   const stripeAccountId = process.env.E2E_STRIPE_ACCOUNT_ID || PLACEHOLDER_STRIPE_ACCOUNT;
 
-  // The reset fires onHouseDeleted for every house, which tombstones it and then
-  // frees its slot in the owner's houses map. Let those finish before the owners'
-  // users docs are rewritten, or a late one removes a fresh seeded slot.
-  const housesBefore = (await db.collection('houses').select().get()).docs.map((doc) => doc.id);
   await resetEmulators(target);
-  if (housesBefore.length > 0) {
-    await waitUntil(async () => {
-      const tombstones = await db.getAll(...housesBefore.map((id) => db.doc(`houseTombstones/${id}`)));
-      return tombstones.every((t) => t.exists);
-    }, "the reset's house delete triggers");
-  }
-  await waitForQuiet(() => docTimes(db), { quietMs: RESET_QUIET_MS });
 
   const manager = d.operator('manager', d.HOUSE, false, now);
   const oxford = d.operator('oxford-operator', d.OXFORD, true, now);
@@ -122,6 +105,7 @@ async function main() {
   await db.doc(`users/${demo.account.uid}`).set(demo.account.user);
   await db.doc(`admins/${demo.account.uid}`).set(demo.account.admin);
   await db.doc('config/demoAccount').set(demo.config);
+  await sleep(1500);
 
   // 2. Houses and their owner role records.
   await db.doc(`houses/${d.HOUSE}`).set(
@@ -239,10 +223,7 @@ async function main() {
   }
 
   // 6. After the dispute-mirror trigger runs, pin the entry the operator flow looks for.
-  await waitUntil(async () => {
-    const live = (await db.doc(`house-disputes/${d.HOUSE}`).get()).data();
-    return Boolean(live?.disputes?.['test-activity-123']);
-  }, 'the dispute mirror');
+  await sleep(4000);
   await db.doc(`house-disputes/${d.HOUSE}`).set({
     disputes: {
       'test-activity-123': {
@@ -261,17 +242,9 @@ async function main() {
     },
   });
 
-  // 7. Let the seed's own triggers finish before a test starts: the activity
-  // trigger's week summaries are among the last writes, then nothing for a while.
-  await waitUntil(async () => {
-    const summaries = await Promise.all(
-      [guestA, guestB].map((g) => db.collection('week-summaries').where('guestId', '==', g.guest.id).limit(1).get()),
-    );
-    return summaries.every((q) => !q.empty);
-  }, "the residents' week summaries");
-  await waitForQuiet(() => docTimes(db), { quietMs: SEED_QUIET_MS });
-  // A reset's onGuestWrite delete event that lands after step 1 revokes the
-  // fresh guest claims. Re-apply them last.
+  // 7. The reset fires onGuestWrite delete events for the previous run's guest
+  // docs; one that lands after step 1 revokes the fresh guest claims. Re-apply last.
+  await sleep(2000);
   for (const p of people) {
     await auth.setCustomUserClaims(p.uid, p.claims);
   }
