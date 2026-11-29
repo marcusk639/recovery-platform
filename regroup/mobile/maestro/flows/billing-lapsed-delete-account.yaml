@@ -71,7 +71,7 @@ tags:
     id: house-tab
 # Sign out so the next flow starts signed out (clearState keeps the iOS keychain).
 - tapOn:
-    text: "Sign out"
+    id: btn-sign-out
 - extendedWaitUntil:
     visible:
       id: initial-landing-screen

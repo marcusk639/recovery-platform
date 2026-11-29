@@ -14,8 +14,8 @@ import { Routes } from '../../navigation/types';
  * signed-out, anonymous and role-less sessions, so any non-anonymous account
  * here is role-less. It opens the same DeleteAccount screen as Personal (App
  * Store 5.1.1(v)), which re-checks the password, so an account without an
- * email gets nothing here. The notice and Sign out for this account are
- * SignedInAccountNotice's.
+ * email gets nothing here. This component is only the delete link: telling
+ * the account why it is here, and its Sign out, are not part of it.
  */
 const LandingDeleteAccount: React.FC = () => {
   const navigation = useNavigation<any>();
