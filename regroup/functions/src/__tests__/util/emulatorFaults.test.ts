@@ -38,6 +38,11 @@ describe('isE2EEmulator', () => {
     ['staging in the emulator', { FUNCTIONS_EMULATOR: 'true', GCLOUD_PROJECT: 'regroup-e2e' }],
     ['another demo project', { FUNCTIONS_EMULATOR: 'true', GCLOUD_PROJECT: 'demo-regroup' }],
     ['demo-regroup-e2e outside the emulator', { GCLOUD_PROJECT: 'demo-regroup-e2e' }],
+    // The payment suite skips email (isEmailFreeEmulator) but never gets the faults.
+    [
+      'the payment suite emulator',
+      { FUNCTIONS_EMULATOR: 'true', GCLOUD_PROJECT: 'demo-regroup-payments' },
+    ],
     [
       'FUNCTIONS_EMULATOR not exactly "true"',
       { FUNCTIONS_EMULATOR: '1', GCLOUD_PROJECT: 'demo-regroup-e2e' },
