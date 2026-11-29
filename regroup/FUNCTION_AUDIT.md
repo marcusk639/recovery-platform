@@ -78,7 +78,7 @@ as a quota stopgap — see that file's comment for the constraint.
 | `notifyNewHouseCreated`              | `regroup/functions/src/triggers/firestore/index.ts:51`             | `/houses/{houseId}`                     | `SENDGRID_API_KEY` |
 | `notifyOperatorOnApplication`        | `regroup/functions/src/triggers/firestore/applicationNotice.ts:19` | `houses/{houseId}/applications/{appId}` | —                  |
 | `reportBug`                          | `regroup/functions/src/triggers/firestore/index.ts:195`            | `/bugs/{bugId}`                         | `SENDGRID_API_KEY` |
-| `sendContactEmail`                   | `regroup/functions/src/triggers/firestore/index.ts:132`            | `/contact/{contactId}`                  | `SENDGRID_API_KEY` |
+| `sendContactEmail`                   | `regroup/functions/src/triggers/firestore/contactEmail.ts`         | `/contact/{contactId}`                  | `SENDGRID_API_KEY` |
 | `setHouseSubscriptionStatusOnCreate` | `regroup/functions/src/triggers/firestore/index.ts:91`             | `/houses/{houseId}`                     | —                  |
 | `submitFeedback`                     | `regroup/functions/src/triggers/firestore/index.ts:223`            | `/feedback/{feedbackId}`                | `SENDGRID_API_KEY` |
 

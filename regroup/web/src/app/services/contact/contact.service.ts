@@ -13,12 +13,14 @@ export class ContactService extends BaseFirestoreService<Contact> {
     super(firestore, 'contact');
   }
 
+  // The caps match the `contact` rule in mobile/firebase/firestore.rules, which
+  // refuses a longer field: without them the submit would fail silently.
   buildForm() {
     return this.formBuilder.group({
-      name: new FormControl('', [Validators.required]),
-      email: new FormControl('', [Validators.email, Validators.required]),
-      message: new FormControl('', [Validators.required]),
-      subject: new FormControl('', [Validators.required])
+      name: new FormControl('', [Validators.required, Validators.maxLength(200)]),
+      email: new FormControl('', [Validators.email, Validators.required, Validators.maxLength(254)]),
+      message: new FormControl('', [Validators.required, Validators.maxLength(5000)]),
+      subject: new FormControl('', [Validators.required, Validators.maxLength(200)])
     });
   }
 }

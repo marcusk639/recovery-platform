@@ -18,7 +18,7 @@ For the one-time production billing setup (which values, in which order, webhook
 | Kind           | Examples                                                                          | Where it lives                                                                     | Visible to                   |
 | -------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------- |
 | Secret         | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SENDGRID_API_KEY`                  | Firebase Secret Manager (production); `functions/.secret.local` (emulators)        | The functions that bind it   |
-| Deploy config  | price ids, `CONNECT_BASE_URL`, `TIER_BILLING_ENABLED`, rent fee rates             | `scripts/stripe-prices.env`, written to `functions/.env.phoenix-cleanhouse`        | Anyone who can read the repo |
+| Deploy config  | price ids, `CONNECT_BASE_URL`, `TIER_BILLING_ENABLED`, rent fee rates, `SUPPORT_EMAIL` (optional `defineString`, default `admin@regroup-app.com`) | `scripts/stripe-prices.env`, written to `functions/.env.phoenix-cleanhouse`        | Anyone who can read the repo |
 | Client-public  | `STRIPE_PUBLISHABLE_KEY`, `RATS_WEB_URL`, Firebase web/app config, the Sentry DSN | Mobile `.env` or build shell; committed Angular `environment*.ts`; Firebase config | Anyone holding the app       |
 | Runtime switch | `config/sales.open`, `config/rentCharges.paused`, `paywall/config.enabled`        | Firestore documents, set with `npm run switch:set` (dry run first)                 | Server; never an env var     |
 

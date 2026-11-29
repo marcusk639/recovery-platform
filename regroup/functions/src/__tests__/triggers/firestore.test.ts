@@ -112,10 +112,20 @@ jest.mock("../../util/email", () => ({
 }));
 
 // ─── api/firestore ────────────────────────────────────────────────────────────
+// The contact doc sendContactEmail reads and marks (triggers/firestore/contactEmail.ts).
 const mockUpdateContact = jest.fn().mockResolvedValue(undefined);
+const mockContactGet = jest.fn();
 const mockGetUser = jest.fn();
+jest.mock("../../util/rateLimit", () => ({
+  enforceAccountRateLimit: jest.fn().mockResolvedValue(undefined),
+}));
 jest.mock("../../api/firestore", () => ({
-  updateContact: (...args: any[]) => mockUpdateContact(...args),
+  contactCollection: {
+    doc: jest.fn((id: string) => ({
+      get: () => mockContactGet(id),
+      update: (patch: unknown) => mockUpdateContact(id, patch),
+    })),
+  },
   createGuestId: jest.fn(() => "guest-id-mock"),
   createHouseId: jest.fn(() => "house-id-mock"),
   // Collections used transitively by util modules
@@ -340,32 +350,32 @@ describe("notifyNewHouseCreated", () => {
 // ─── sendContactEmail ─────────────────────────────────────────────────────────
 
 describe("sendContactEmail", () => {
+  // Moved to triggers/firestore/contactEmail.ts (S6), still exported here;
+  // its full suite is __tests__/triggers/contactEmail.test.ts.
   it("sends an email and updates the contact document", async () => {
-    const event = makeEvent(
-      {
-        name: "Jane Doe",
-        email: "jane@example.com",
-        message: "I need help",
-        subject: "Support Request",
-        date: "",
-      },
-      "contact-1",
-      { contactId: "contact-1" },
-    );
+    const doc = {
+      name: "Jane Doe",
+      email: "jane@example.com",
+      message: "I need help",
+      subject: "Support Request",
+    };
+    mockContactGet.mockResolvedValue({ exists: true, data: () => doc });
+    mockSendEmail.mockResolvedValueOnce(true);
+    const event = makeEvent(doc, "contact-1", { contactId: "contact-1" });
 
     await (sendContactEmail as Function)(event);
 
     expect(mockSendEmail).toHaveBeenCalledTimes(1);
     const emailArg = mockSendEmail.mock.calls[0][0];
-    expect(emailArg.subject).toBe("Support Request");
+    expect(emailArg.subject).toBe("Regroup contact form: Support Request");
+    expect(emailArg.replyTo).toBe("jane@example.com");
     expect(emailArg.text).toContain("Jane Doe");
     expect(emailArg.text).toContain("jane@example.com");
     expect(emailArg.text).toContain("I need help");
 
-    expect(mockUpdateContact).toHaveBeenCalledTimes(1);
-    const [contactId, contactData] = mockUpdateContact.mock.calls[0];
+    const [contactId, lastPatch] = mockUpdateContact.mock.calls.at(-1)!;
     expect(contactId).toBe("contact-1");
-    expect(contactData.date).toBe("2026-02-23T00:00:00Z");
+    expect(lastPatch).toMatchObject({ emailStatus: "sent" });
   });
 
   it("returns early when event.data is missing", async () => {

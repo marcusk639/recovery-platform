@@ -7,15 +7,13 @@ import { auth } from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { Notification } from '../../entities/Notification';
 import { House } from '../../entities/House';
-import { Contact } from '../../entities/Contact';
 import { BugReport } from '../../entities/BugReport';
 import { Feedback } from '../../entities/Feedback';
 import { User } from '../../entities/User';
 import { Guest } from '../../entities/Guest';
 import { sendNotification } from '../../util/notifications';
 import { sendEmail, regroupEmail } from '../../util/email';
-import { getUser, guestCollection, updateContact } from '../../api/firestore';
-import { getCurrentTime } from '../../util/date';
+import { getUser, guestCollection } from '../../api/firestore';
 import { deleteClaim } from '../../util/claims';
 import { SENDGRID_API_KEY } from '../../config';
 import { operatorStatusToHouseStatus } from '../../util/entitlement';
@@ -30,6 +28,7 @@ export { onGuestWrite } from './guestWrite';
 export { onHouseRentSettingsWrite } from './houseRentSettings';
 export { onHouseListingSync } from './houseListing';
 export { notifyOperatorOnApplication } from './applicationNotice';
+export { sendContactEmail } from './contactEmail';
 
 /**
  * Sends a push notification when a new document is created in /notifications/{notificationId}.
@@ -123,36 +122,6 @@ export const setHouseSubscriptionStatusOnCreate = onDocumentCreated(
 
     await event.data!.ref.update({ subscriptionStatus: status });
     logger.info('house.subscription_status_stamped', { houseId, status });
-  },
-);
-
-/**
- * Sends a contact-form email and saves the timestamp when a new document
- * is created in /contact/{contactId}.
- */
-export const sendContactEmail = onDocumentCreated(
-  { document: '/contact/{contactId}', secrets: [SENDGRID_API_KEY] },
-  async (event) => {
-    const data = event.data?.data();
-    if (!data) return;
-
-    const contact = data as Contact;
-    await sendEmail({
-      to: regroupEmail,
-      from: regroupEmail,
-      text: `
-      Contact Name: ${contact.name} \n
-      Contact Email: ${contact.email} \n
-      \n
-      ${contact.message}
-    `,
-      subject: contact.subject,
-    });
-
-    await updateContact(event.params.contactId, {
-      ...contact,
-      date: getCurrentTime(),
-    });
   },
 );
 

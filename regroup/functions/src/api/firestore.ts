@@ -8,7 +8,6 @@ import { User } from '../entities/User';
 import { getGeohashRange } from '../util/location';
 import Stripe from 'stripe';
 import { getQueriesForDocumentsAround } from '../util/geohash';
-import { Contact } from '../entities/Contact';
 
 export const app = admin.app();
 export const ratsFirestore = admin.firestore();
@@ -219,10 +218,6 @@ export function updateDispute(
     const newNoteRef = notificationCollection.doc();
     transaction.set(newNoteRef, notification);
   });
-}
-
-export function updateContact(contactId: string, contact: Contact) {
-  return contactCollection.doc(contactId).set(contact);
 }
 
 export async function updateHouseAdmins(houseId: string, adminId: string) {

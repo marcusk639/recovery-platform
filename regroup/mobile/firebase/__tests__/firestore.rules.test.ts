@@ -1589,6 +1589,50 @@ describe("contact/{contactId} — bounded public create, server-only reads (H-se
     await assertFails(setDoc(contactRef(ctx), payload));
   });
 
+  // S6: exactly the form's four fields, each a capped string.
+  test("DENY submission with a field the form does not send", async () => {
+    const ctx = testEnv.unauthenticatedContext();
+    await assertFails(
+      setDoc(contactRef(ctx), { ...CONTACT_DOC, emailStatus: "sent" }),
+    );
+  });
+
+  test("DENY submission with an oversized name or subject", async () => {
+    const ctx = testEnv.unauthenticatedContext();
+    await assertFails(
+      setDoc(contactRef(ctx), { ...CONTACT_DOC, name: "n".repeat(201) }),
+    );
+    await assertFails(
+      setDoc(contactRef(ctx), { ...CONTACT_DOC, subject: "s".repeat(201) }),
+    );
+  });
+
+  test("DENY submission with a non-string name or an empty message", async () => {
+    const ctx = testEnv.unauthenticatedContext();
+    await assertFails(
+      setDoc(contactRef(ctx), { ...CONTACT_DOC, name: { first: "A" } }),
+    );
+    await assertFails(setDoc(contactRef(ctx), { ...CONTACT_DOC, message: "" }));
+  });
+
+  test("DENY submission with an empty name or subject", async () => {
+    const ctx = testEnv.unauthenticatedContext();
+    await assertFails(setDoc(contactRef(ctx), { ...CONTACT_DOC, name: "" }));
+    await assertFails(setDoc(contactRef(ctx), { ...CONTACT_DOC, subject: "" }));
+  });
+
+  test("ALLOW a submission at every limit", async () => {
+    const ctx = testEnv.unauthenticatedContext();
+    await assertSucceeds(
+      setDoc(contactRef(ctx), {
+        name: "n".repeat(200),
+        subject: "s".repeat(200),
+        email: `${"e".repeat(248)}@x.com`,
+        message: "m".repeat(5000),
+      }),
+    );
+  });
+
   test("DENY signed-in user reading a contact submission", async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(ctx.firestore(), "contact/c1"), CONTACT_DOC);
