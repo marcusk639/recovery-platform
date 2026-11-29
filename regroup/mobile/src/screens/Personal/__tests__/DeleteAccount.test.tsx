@@ -32,7 +32,9 @@ const mockLogException = jest.fn();
 jest.mock("../../../util/logging", () => ({
   logException: (...a: any[]) => mockLogException(...a),
 }));
-const mockDispatch = jest.fn(() => Promise.resolve());
+// dispatch(thunk) returns a promise with unwrap(), like Redux Toolkit's.
+const mockUnwrap = jest.fn(() => Promise.resolve());
+const mockDispatch = jest.fn(() => Object.assign(Promise.resolve(), { unwrap: mockUnwrap }));
 jest.mock("../../../state/store", () => ({
   useAppDispatch: () => mockDispatch,
 }));
@@ -91,6 +93,21 @@ describe("DeleteAccount", () => {
       expect(navigation.navigate).toHaveBeenCalledWith(Routes.PriorAuth)
     );
     expect(mockDeleteMyAccount).toHaveBeenCalledWith("pw");
+    await waitFor(() => expect(mockUnwrap).toHaveBeenCalledTimes(1));
+    expect(mockLogException).not.toHaveBeenCalled();
+  });
+
+  // A rejected logout leaves the deleted account's state behind; it must be logged.
+  it("logs a logout that fails after the deletion", async () => {
+    mockDeleteMyAccount.mockResolvedValueOnce(undefined);
+    const failure = new Error("logout failed");
+    mockUnwrap.mockRejectedValueOnce(failure);
+    const { getByTestId } = setup();
+    fireEvent.press(getByTestId("delete-account-button"));
+    await waitFor(() =>
+      expect(mockLogException).toHaveBeenCalledWith(failure, "Failed to reset state after account deletion")
+    );
+    expect(navigation.navigate).toHaveBeenCalledWith(Routes.PriorAuth);
   });
 
   it.each([
