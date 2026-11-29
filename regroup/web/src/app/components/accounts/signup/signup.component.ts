@@ -4,6 +4,7 @@ import { AuthService } from 'src/app/services/auth/auth-service.service';
 import { FormGroup } from '@angular/forms';
 import { User, createSuperAdmin } from 'src/app/entities/User';
 import { BetaService } from 'src/app/services/beta.service';
+import { signupReturnParams } from 'src/app/util/signup-return';
 import { isPlatformBrowser } from '@angular/common';
 import { AngularFireAnalytics } from '@angular/fire/analytics';
 import { TierCatalogService } from 'src/app/services/subscriptions/tier-catalog.service';
@@ -109,6 +110,16 @@ export class SignupComponent implements OnInit {
 
   get accountQueryParams() {
     return this.fromApp ? { from: 'app' } : {};
+  }
+
+  /**
+   * "Sign In" on the account step (AA-07): /login returns here with the plan
+   * (next=signup), so an existing account checks out signed in (M9). This is
+   * the way in for an account opened from the app's "View plans", whose
+   * browser has no Firebase session.
+   */
+  get signInQueryParams(): { [key: string]: string } {
+    return { next: 'signup', ...signupReturnParams(this.route.snapshot?.queryParamMap) };
   }
 
   get valid() {
@@ -246,7 +257,7 @@ export class SignupComponent implements OnInit {
   async validateEmail(email: string) {
     const userExists = await this.auth.userWithEmailExists(email);
     if (userExists) {
-      this.error = 'This email address is already in use.';
+      this.error = 'This email address already has an account. Sign in below to buy a plan with it.';
       return false;
     }
     return true;

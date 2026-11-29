@@ -262,6 +262,48 @@ describe('SignupComponent', () => {
     });
   });
 
+  // AA-07: the app's "View plans" opens /pricing?from=app in a browser with no
+  // Firebase session, so an existing account reaches the account step signed
+  // out. It is offered Sign In, which comes back here with the plan
+  // (login.component, next=signup) to check out signed in (M9).
+  describe('an existing account on the account step', () => {
+    const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
+    const params = { houseType: 'traditional', tier: 'starter', period: 'month' };
+    async function atAccountStep(from: string | null) {
+      TestBed.resetTestingModule();
+      configure();
+      const query = from ? { ...params, from } : params;
+      (TestBed.inject(ActivatedRoute) as any).snapshot = { queryParamMap: convertToParamMap(query) };
+      await fixture.whenStable();
+      queryParamMap$.next(convertToParamMap(query));
+      fixture.detectChanges();
+    }
+
+    it('with from=app, offers Sign In, which returns here with the plan and from=app', async () => {
+      await atAccountStep('app');
+      expect(el().querySelector('#contact-form')).not.toBeNull();
+      expect(el().querySelector('[data-testid="sign-in-link"]')).not.toBeNull();
+      expect(component.signInQueryParams).toEqual({ next: 'signup', ...params, from: 'app' });
+    });
+
+    it('without from=app, offers Sign In with the plan', async () => {
+      await atAccountStep(null);
+      expect(el().querySelector('[data-testid="sign-in-link"]')).not.toBeNull();
+      expect(component.signInQueryParams).toEqual({ next: 'signup', ...params });
+    });
+
+    it('an email already in use says to sign in instead', async () => {
+      await atAccountStep('app');
+      userWithEmailExistsSpy.and.resolveTo(true);
+      component.formGroup.patchValue({ fullName: 'Op Erator', email: 'op@example.com', password: 'x' });
+      await component.onSubmit();
+      fixture.detectChanges();
+      expect(component.signUpStarted).toBe(false);
+      expect(component.error).toContain('Sign in');
+      expect(el().querySelector('[data-testid="sign-in-link"]')).not.toBeNull();
+    });
+  });
+
   // Launch item M9: an existing account that never had a plan checks out here
   // while signed in. The server refuses one with a plan (util/checkoutGuard).
   describe('signed in to an existing account', () => {
