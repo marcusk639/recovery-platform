@@ -37,7 +37,9 @@ const HANDLER_KEYS = {
 // Native libraries whose compiled code references a sensitive API whether or
 // not the app uses it (checked with strings/nm on a built .app):
 //   - @react-native-community/geolocation calls requestAlwaysAuthorization
-//     (only for authorizationLevel 'always', which the app never sets);
+//     (for authorizationLevel 'always', which the app never sets, or at the
+//     default level when Info.plist has NSLocationAlwaysUsageDescription, so
+//     don't add that key);
 //   - react-native-image-picker calls UIImageWriteToSavedPhotosAlbum (only
 //     with saveToPhotos, which the app never passes), and PHPhotoLibrary and
 //     the camera picker for what it does use.
@@ -60,12 +62,18 @@ const purposeString = (key) => {
 };
 
 const linkedHandlers = () => {
-  const block = read('ios/Podfile').match(/^setup_permissions\(\[([\s\S]*?)\]\)/m);
-  if (!block) throw new Error('ios/Podfile has no setup_permissions([...]) call');
-  return [...block[1].matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]);
+  const calls = [...read('ios/Podfile').matchAll(/^setup_permissions\(\[([\s\S]*?)\]\)/gm)];
+  if (calls.length !== 1) {
+    throw new Error(
+      `ios/Podfile needs exactly one setup_permissions([...]) call, found ${calls.length}`,
+    );
+  }
+  return [...calls[0][1].matchAll(/['"]([A-Za-z]+)['"]/g)].map((m) => m[1]);
 };
 
 describe('iOS purpose strings', () => {
+  // Deliberately exact: linking another handler means editing this list too,
+  // and the next test then checks that handler's purpose strings.
   it('the Podfile links only the LocationWhenInUse handler (the one the JS calls)', () => {
     expect(linkedHandlers()).toEqual(['LocationWhenInUse']);
   });

@@ -284,7 +284,7 @@ describe('checkAndRequestLocationPermissions', () => {
       permRequest.mockResolvedValueOnce('granted');
       const { checkAndRequestLocationPermissions } = loadPermissions('ios');
       await expect(checkAndRequestLocationPermissions()).resolves.toBe(true);
-      expect(permRequest).toHaveBeenCalled();
+      expect(permRequest).toHaveBeenCalledWith('ios.permission.LOCATION_WHEN_IN_USE');
     });
 
     it('returns false when iOS request is denied', async () => {
