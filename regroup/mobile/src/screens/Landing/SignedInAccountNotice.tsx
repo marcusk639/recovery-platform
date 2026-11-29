@@ -4,23 +4,23 @@ import { useAppDispatch, useAppSelector } from '../../state/store';
 import { logout } from '../../state/slices/userSlice';
 import { RatsText } from '../../components/rats-text';
 import { color, fontSize, normalize } from '../../styles/theme';
+import { isRolelessSignedIn } from '../../util/rolelessAccount';
 
 /**
- * AA-30: a signed-in account with no role (no resident, staff or operator
- * record, e.g. an invitation that failed after the account was created) is
- * routed to the landing screen (improved-navigation-service: NO_USER) while
- * still signed in. Say so, and offer Sign out like the paywall and the setup
- * panels do. Nothing for the app's anonymous session.
+ * AA-30: a signed-in account whose user doc has no role flag
+ * (isRolelessSignedIn, e.g. a manager invitation whose redeem failed after
+ * the account was created) is routed to the landing screen
+ * (improved-navigation-service: NO_USER) while still signed in. Say so, and
+ * offer Sign out like the paywall and the setup panels do. Nothing for the
+ * app's anonymous session.
  */
 const SignedInAccountNotice: React.FC = () => {
   const dispatch = useAppDispatch();
   const user = useAppSelector((s) => s.user.user);
 
-  // The same test as getUserState's NO_USER. A sign-in with a role is reset
-  // away from this screen a moment later; it must not flash the notice.
-  const hasRole =
-    !!user?.isGuest || !!user?.isAdmin || !!user?.isSuperAdmin || user?.potentialSuperAdmin === true;
-  if (!user || user.isAnonymous || hasRole) return null;
+  // A sign-in with a role is reset away from this screen a moment later; it
+  // must not flash the notice.
+  if (!user || !isRolelessSignedIn(user)) return null;
 
   const who = user.email ? `You're signed in as ${user.email}` : "You're signed in";
 

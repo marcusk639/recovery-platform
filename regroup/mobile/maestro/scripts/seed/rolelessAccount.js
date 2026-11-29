@@ -3,7 +3,7 @@
  * or operator record, and not a would-be operator (potentialSuperAdmin false).
  * The app routes it to the landing screen while still signed in (AA-30), for
  * landing-signed-in-sign-out.yaml. Shaped like docs.js's staff() and
- * resident() user docs, minus every role field.
+ * resident() user docs, with every role flag false, no houseId and no claims.
  */
 const accounts = require('../../../e2e/setup/testAccounts.json').accounts;
 

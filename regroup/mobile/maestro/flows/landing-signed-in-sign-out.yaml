@@ -2,8 +2,8 @@
 # signed in. It is told so and can sign out from there; before, the landing
 # screen had no way out.
 # Persona: no-role (seed/rolelessAccount.js): no claims and no resident, staff
-# or operator record. The login steps are login.yaml's, which ends on house-tab:
-# this account never sees it.
+# or operator record. The login steps are login.yaml's, inlined so the
+# anonymous landing screen can be checked for no notice before sign-in.
 # Run: maestro/scripts/run-flows.sh landing-signed-in-sign-out
 appId: ${APP_ID}
 tags:

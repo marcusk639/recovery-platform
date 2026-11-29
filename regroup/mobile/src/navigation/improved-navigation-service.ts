@@ -13,6 +13,7 @@ import {
 } from './types';
 import { User } from '../entities/User';
 import { logDebug } from '../util/simple-debug-logger';
+import { isRolelessSignedIn } from '../util/rolelessAccount';
 
 export const navigationRef =
   createRef<NavigationContainerRef<RootStackParamList>>();
@@ -50,6 +51,8 @@ class ImprovedNavigationService {
   private getUserState(user: User | null): UserState {
     if (!user) return UserState.NO_USER;
     if (user.isAnonymous) return UserState.ANONYMOUS;
+    // No role flag (AA-30): the same test the landing screen's notice uses.
+    if (isRolelessSignedIn(user)) return UserState.NO_USER;
 
     if (user.isGuest) {
       return user.infoEntered
@@ -69,14 +72,11 @@ class ImprovedNavigationService {
         : UserState.SUPER_ADMIN_INCOMPLETE;
     }
 
-    // An operator who signed up but has not finished setup: the user-doc
-    // potentialSuperAdmin flag is set at signup, while isSuperAdmin is written
-    // only once setup completes (same rule as useSubscriptionGate).
-    if (user.potentialSuperAdmin === true && !user.orgSetupCompleted) {
-      return UserState.SUPER_ADMIN_INCOMPLETE;
-    }
-
-    return UserState.NO_USER;
+    // The only role left (isRolelessSignedIn): an operator who signed up but
+    // has not finished setup. The user-doc potentialSuperAdmin flag is set at
+    // signup, while isSuperAdmin is written only once setup completes (same
+    // rule as useSubscriptionGate).
+    return UserState.SUPER_ADMIN_INCOMPLETE;
   }
 
   /**

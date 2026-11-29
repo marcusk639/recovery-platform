@@ -54,6 +54,21 @@ describe('SignedInAccountNotice', () => {
     expect(queryByTestId('landing-signed-in-notice')).toBeNull();
   });
 
+  // getUserState routes this account to the landing screen (NO_USER):
+  // isSuperAdmin is written once setup completes, so the signup-time flag
+  // alone is no role here.
+  it('shows the notice for potentialSuperAdmin once setup completed without isSuperAdmin', () => {
+    mockUser = {
+      uid: 'u1',
+      isAnonymous: false,
+      email: 'r@x.com',
+      potentialSuperAdmin: true,
+      orgSetupCompleted: true,
+    };
+    const { getByTestId } = render(<SignedInAccountNotice />);
+    expect(getByTestId('landing-signed-in-notice')).toBeTruthy();
+  });
+
   it('shows nothing with no user', () => {
     const { queryByTestId } = render(<SignedInAccountNotice />);
     expect(queryByTestId('landing-signed-in-notice')).toBeNull();

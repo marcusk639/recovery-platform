@@ -163,9 +163,10 @@ const SignUpFormView: React.FC<SignUpFormProps & FormikProps<SignUpFormValues>> 
           />
         </View>
       )}
-      {/* AA-31: an invitation signs up with its own email (SignUpForm's
-          handleUserInvitation), the only one redeemInvitation accepts, so the
-          field is locked to it instead of editable and then ignored. */}
+      {/* AA-31: an invitation always signs up with its own email
+          (SignUpForm's handleUserInvitation overwrites the typed value;
+          redeemInvitation also refuses any other), so the field is locked to
+          it instead of editable and then ignored. */}
       <Field
         component={RatsTextInput}
         name="email"
