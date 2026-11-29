@@ -11,6 +11,7 @@ import { Notification } from "../entities/Notification";
 import { getTodaysDate } from "./date";
 import { logger } from "firebase-functions";
 import { BatchResponse } from "firebase-admin/lib/messaging/messaging-api";
+import { houseStaffRecipients } from "./staffRecipients";
 
 const DEFAULT_CHANNEL_ID = "default-channel-id";
 
@@ -131,19 +132,14 @@ export async function createInviteNotification(
 // rent). Errors are logged but never rethrown — notification failures must
 // not surface as fatal errors for the caller.
 //
-// Admin identification follows the canonical pattern used in
-// `triggers/firestore/index.ts`: read the house document and union the
-// admin/owner id fields. Per-user FCM tokens live in `messagingToken`
-// (string[]) on the user document — see `entities/User.ts`.
+// Recipients are uids from util/staffRecipients.ts: the owner and manager role
+// records plus the house's superAdminId, never adminIds / superAdminIds (those
+// hold admins-record ids, so a manager was never reached). Peer leaders are
+// left out, as from every money screen (isHouseMoneyStaff). Per-user FCM
+// tokens live in `messagingToken` (string[]) on the user document (see
+// `entities/User.ts`). Only the house id is logged, never the text, uids or
+// tokens.
 // ---------------------------------------------------------------------------
-
-interface HouseAdminFields {
-  adminIds?: string[];
-  adminId?: string;
-  superAdminIds?: string[];
-  superAdminId?: string;
-  ownerId?: string;
-}
 
 interface UserMessagingFields {
   messagingToken?: string[] | string;
@@ -163,21 +159,14 @@ export async function sendFcmToHouseAdmins(
       return;
     }
 
-    const houseData = (houseDoc.data() ?? {}) as HouseAdminFields;
-
-    // Build deduplicated set of admin user IDs from the canonical house fields.
     const adminUserIdSet = new Set<string>(
-      [
-        ...(houseData.adminIds ?? []),
-        ...(houseData.adminId ? [houseData.adminId] : []),
-        ...(houseData.superAdminIds ?? []),
-        ...(houseData.superAdminId ? [houseData.superAdminId] : []),
-        ...(houseData.ownerId ? [houseData.ownerId] : []),
-      ].filter(Boolean)
+      await houseStaffRecipients(houseId, houseDoc.data(), {
+        peerLeaders: false,
+      })
     );
 
     if (adminUserIdSet.size === 0) {
-      logger.info("sendFcmToHouseAdmins: no admin IDs on house", { houseId });
+      logger.info("sendFcmToHouseAdmins: no staff to notify", { houseId });
       return;
     }
 
