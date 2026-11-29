@@ -177,7 +177,7 @@ const SignUpFormView: React.FC<SignUpFormProps & FormikProps<SignUpFormValues>> 
       {!!invitation?.email && (
         <RatsText
           testID="signup-email-locked-note"
-          style={{ fontSize: fontSize.regular, color: color.dark_grey }}
+          style={styles.emailLockedNote}
           text="This invitation is for this email address."
         />
       )}

@@ -2,7 +2,8 @@
  * An account that signed up but holds no role: no claims, no resident, staff
  * or operator record, and not a would-be operator (potentialSuperAdmin false).
  * The app routes it to the landing screen while still signed in (AA-30), for
- * landing-signed-in-sign-out.yaml.
+ * landing-signed-in-sign-out.yaml. Shaped like docs.js's staff() and
+ * resident() user docs, minus every role field.
  */
 const accounts = require('../../../e2e/setup/testAccounts.json').accounts;
 
@@ -21,6 +22,7 @@ function rolelessAccount() {
       email: a.email,
       firstName: a.firstName,
       lastName: a.lastName,
+      phoneNumber: a.phone,
       isGuest: false,
       isAdmin: false,
       isSuperAdmin: false,
