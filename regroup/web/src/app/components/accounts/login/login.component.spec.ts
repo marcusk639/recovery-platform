@@ -91,6 +91,11 @@ describe("LoginComponent", () => {
       expect(navigate).toHaveBeenCalledWith(["/signup"], { queryParams: {} });
     });
 
+    it("ignores next=foo and goes to my-account", async () => {
+      const navigate = await signInWith({ next: "foo" });
+      expect(navigate).toHaveBeenCalledWith(["my-account"]);
+    });
+
     it("ignores any other next value and goes to my-account", async () => {
       const navigate = await signInWith({ next: "https://evil.example", from: "app" });
       expect(navigate).toHaveBeenCalledWith(["my-account"], { queryParams: { from: "app" } });
@@ -106,6 +111,11 @@ describe("LoginComponent", () => {
     it("keeps the plan and from=app when sign-in came from /signup", () => {
       withParams({ next: "signup", from: "app", houseType: "oxford", tier: "pro" });
       expect(component.signUpQueryParams).toEqual({ houseType: "oxford", tier: "pro", from: "app" });
+    });
+
+    it("is the same object on every read while the params are unchanged", () => {
+      withParams({ next: "signup", tier: "pro" });
+      expect(component.signUpQueryParams).toBe(component.signUpQueryParams);
     });
 
     it("keeps from=app alone otherwise", () => {

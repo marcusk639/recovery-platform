@@ -303,6 +303,11 @@ describe('SignupComponent', () => {
       expect(component.signInQueryParams).toEqual({ next: 'signup', ...params, from: 'app' });
     });
 
+    it('the Sign In params are the same object on every read', async () => {
+      await atAccountStep('app');
+      expect(component.signInQueryParams).toBe(component.signInQueryParams);
+    });
+
     it('without from=app, offers Sign In with the plan', async () => {
       await atAccountStep(null);
       expect(el().querySelector('[data-testid="sign-in-link"]')).not.toBeNull();

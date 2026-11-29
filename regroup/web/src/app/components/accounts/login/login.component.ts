@@ -3,7 +3,7 @@ import { isPlatformBrowser } from "@angular/common";
 import { AuthService } from "src/app/services/auth/auth-service.service";
 import { FormGroup } from "@angular/forms";
 import { ActivatedRoute, Router } from "@angular/router";
-import { signupReturnParams } from "src/app/util/signup-return";
+import { cachedByParamMap, signupReturnParams } from "src/app/util/signup-return";
 
 @Component({
   selector: "login",
@@ -40,8 +40,10 @@ export class LoginComponent implements OnInit {
 
   /** "Sign Up" goes back to /signup with the plan and from=app it came with. */
   get signUpQueryParams() {
-    return signupReturnParams(this.route.snapshot?.queryParamMap);
+    return this.signUpParams(this.route.snapshot?.queryParamMap);
   }
+
+  private readonly signUpParams = cachedByParamMap(signupReturnParams);
 
   get valid() {
     return this.formGroup.valid;

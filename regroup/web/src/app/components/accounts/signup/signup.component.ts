@@ -4,7 +4,7 @@ import { AuthService } from 'src/app/services/auth/auth-service.service';
 import { FormGroup } from '@angular/forms';
 import { User, createSuperAdmin } from 'src/app/entities/User';
 import { BetaService } from 'src/app/services/beta.service';
-import { signupReturnParams } from 'src/app/util/signup-return';
+import { cachedByParamMap, signupReturnParams } from 'src/app/util/signup-return';
 import { APP_STORE_URL, PLAY_STORE_URL } from '../../app-link-landing/app-link-landing.component';
 import { isPlatformBrowser } from '@angular/common';
 import { AngularFireAnalytics } from '@angular/fire/analytics';
@@ -123,8 +123,13 @@ export class SignupComponent implements OnInit {
    * browser has no Firebase session.
    */
   get signInQueryParams(): { [key: string]: string } {
-    return { next: 'signup', ...signupReturnParams(this.route.snapshot?.queryParamMap) };
+    return this.signInParams(this.route.snapshot?.queryParamMap);
   }
+
+  private readonly signInParams = cachedByParamMap((params) => ({
+    next: 'signup',
+    ...signupReturnParams(params),
+  }));
 
   get valid() {
     return this.formGroup.valid;

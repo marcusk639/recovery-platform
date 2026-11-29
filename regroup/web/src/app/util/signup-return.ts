@@ -25,3 +25,25 @@ export function signupReturnParams(params: ParamMap | null | undefined): { [key:
   }
   return out;
 }
+
+/**
+ * Wraps a builder of [queryParams] so a template getter returns the same
+ * object until the route's ParamMap changes. Angular reads the getter every
+ * change-detection cycle, and a new object each time makes RouterLink rebuild
+ * its URL tree each time.
+ */
+export function cachedByParamMap<T>(
+  build: (params: ParamMap | null | undefined) => T,
+): (params: ParamMap | null | undefined) => T {
+  let built = false;
+  let lastParams: ParamMap | null | undefined;
+  let last: T;
+  return (params) => {
+    if (!built || params !== lastParams) {
+      last = build(params);
+      lastParams = params;
+      built = true;
+    }
+    return last;
+  };
+}
