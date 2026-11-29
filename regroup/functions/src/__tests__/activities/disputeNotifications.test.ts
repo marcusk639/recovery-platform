@@ -169,6 +169,23 @@ describe('notifyDispute recipients', () => {
     ).toEqual(['manager-uid', 'owner-uid', 'peer-leader-uid', 'resident-uid']);
   });
 
+  it("gives a staff member whose own activity it is the resident's notice, not the staff one (owner rule)", async () => {
+    // A peer leader is a resident promoted in place: their guest doc stays.
+    db.seed('guests', 'g1', { houseId: 'h1', userId: 'peer-leader-uid' });
+    const own = { ...active, loggedBy: 'manager-uid' };
+    await notifyDispute(asFirestore(db), 'evt1', 'a1', own, {
+      ...disputed,
+      loggedBy: 'manager-uid',
+    });
+    const byUser = Object.fromEntries(notifications().map((n) => [n.userId, n]));
+    expect(byUser['peer-leader-uid']).toMatchObject({
+      adminNotification: false,
+      message: 'Your chore completion has been disputed. Reason: Kitchen not cleaned',
+    });
+    expect(byUser['manager-uid'].adminNotification).toBe(false);
+    expect(byUser['owner-uid'].adminNotification).toBe(true);
+  });
+
   it('addresses staff by uid from the role records, never an adminIds entry', async () => {
     const r = await notifyDispute(asFirestore(db), 'evt1', 'a1', active, disputed);
     expect(staffUids).toHaveBeenCalledWith('h1', { peerLeaders: true });

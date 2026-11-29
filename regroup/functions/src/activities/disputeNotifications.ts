@@ -90,10 +90,7 @@ export async function notifyDispute(
 
   const guestId = typeof after.guestId === 'string' ? after.guestId : '';
   const guestSnap = guestId ? await db.collection('guests').doc(guestId).get() : undefined;
-  const guest = trustedGuestFrom(
-    guestId,
-    guestSnap?.exists ? (guestSnap.data()) : undefined,
-  );
+  const guest = trustedGuestFrom(guestId, guestSnap?.exists ? guestSnap.data() : undefined);
   if (!guest) {
     logger.warn('dispute_notify.skipped_no_guest', { activityId, guestId });
     return { recipients: [] };
@@ -113,8 +110,12 @@ export async function notifyDispute(
   if (!reopened && actor && (actor === guest.residentUid || actor === after.loggedBy)) {
     logger.warn('dispute_notify.self_dispute', { activityId, guestId });
   }
+  // Owner rule: whoever did the activity (the resident, or whoever logged it)
+  // never decides it, so a staff member who is either gets the resident's
+  // notice, not the staff one that opens the Disputes screen.
+  const ownActivity = (uid: string) => uid === guest.residentUid || uid === after.loggedBy;
   const recipients = new Map<string, boolean>(); // uid -> forAdmin
-  for (const uid of admins) recipients.set(uid, true);
+  for (const uid of admins) recipients.set(uid, !ownActivity(uid));
   if (guest.residentUid && !recipients.has(guest.residentUid))
     recipients.set(guest.residentUid, false);
   recipients.delete(actor);
