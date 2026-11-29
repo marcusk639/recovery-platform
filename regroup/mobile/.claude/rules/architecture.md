@@ -99,7 +99,7 @@ Key modal routes: OxfordDashboard, OfficerManagement, EESTracker, BusinessMeetin
 | `notifications/remoteMessage.ts`| FCM message handling                                      |
 | `notifications/notificationTaps.ts` | Notification tap sources (RNFirebase, notify-kit) and the hub Splash listens to |
 | `notifications/notificationTap.ts`  | A tap's `screen` (and `houseId`) → route, by role (in that house, by claims) or the web billing link-out; switches house, then opens it once the signed-in navigator shows |
-| `notifications/notificationTapEnv.ts` | What a tap reads (user, claims, selected house) and does (`selectHouseById`, `openWebBilling('my-account')`), for Splash |
+| `notifications/notificationTapEnv.ts` | What a tap reads (user, claims) and does (`selectHouseById`, `openWebBilling('my-account')`), for Splash |
 | `organization.ts`               | Multi-house organization management                       |
 | `payments.ts`                   | Payment intent creation, history (calls Cloud Functions)  |
 | `paywall.ts`                    | `paywallConfigRef` only (the `paywall/config` kill switch) |

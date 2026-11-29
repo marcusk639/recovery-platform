@@ -14,30 +14,24 @@ import { notificationTapEnv, type TapStateSnapshot } from '../notificationTapEnv
 beforeEach(() => jest.clearAllMocks());
 
 describe('notificationTapEnv', () => {
-  it('reads the user, the claims and the selected house each time it is asked', () => {
+  it('reads the user and the claims each time it is asked', () => {
     let snapshot: TapStateSnapshot = {
       user: { isAdmin: true },
       token: { claims: { superAdmin: {}, admin: { hA: true }, guest: {} } },
-      selectedHouseId: 'hA',
     };
     const env = notificationTapEnv(() => snapshot, jest.fn());
 
     expect(env.getUser()).toEqual({ isAdmin: true });
     expect(env.getClaims()).toEqual({ superAdmin: {}, admin: { hA: true }, guest: {} });
-    expect(env.getSelectedHouseId()).toBe('hA');
 
-    snapshot = { user: null, token: null, selectedHouseId: null };
+    snapshot = { user: null, token: null };
     expect(env.getUser()).toBeNull();
     expect(env.getClaims()).toBeNull();
-    expect(env.getSelectedHouseId()).toBeNull();
   });
 
   it('switches house with the house switcher’s own action (selectHouseById)', () => {
     const dispatch = jest.fn();
-    const env = notificationTapEnv(
-      () => ({ user: null, token: null, selectedHouseId: null }),
-      dispatch,
-    );
+    const env = notificationTapEnv(() => ({ user: null, token: null }), dispatch);
 
     env.selectHouse('hB');
 
@@ -45,14 +39,13 @@ describe('notificationTapEnv', () => {
     expect(dispatch).toHaveBeenCalledWith(selectHouseById('hB'));
   });
 
-  it('opens the my-account billing page, as the paywall does', () => {
-    const env = notificationTapEnv(
-      () => ({ user: null, token: null, selectedHouseId: null }),
-      jest.fn(),
-    );
+  it('opens the my-account billing page, as the paywall does, and passes on whether it opened', async () => {
+    const env = notificationTapEnv(() => ({ user: null, token: null }), jest.fn());
 
-    env.openBilling();
-
+    await expect(env.openBilling()).resolves.toBe(true);
     expect(mockOpenWebBilling).toHaveBeenCalledWith('my-account');
+
+    mockOpenWebBilling.mockResolvedValueOnce(false);
+    await expect(env.openBilling()).resolves.toBe(false);
   });
 });

@@ -43,17 +43,17 @@ const operatorClaims: TapClaims = { superAdmin: { hA: true, hB: true }, admin: {
 const managerClaims: TapClaims = { superAdmin: {}, admin: { hA: true }, guest: {} };
 const residentClaims: TapClaims = { superAdmin: {}, admin: {}, guest: { hA: true } };
 
-function makeEnv(user: TapUser | null, claims: TapClaims | null, selected: string | null) {
+function makeEnv(user: TapUser | null, claims: TapClaims | null, opens = true) {
   const calls: string[] = [];
   const env: TapEnv = {
     getUser: () => user,
     getClaims: () => claims,
-    getSelectedHouseId: () => selected,
     selectHouse: jest.fn((houseId: string) => {
       calls.push(`select:${houseId}`);
     }),
-    openBilling: jest.fn(() => {
+    openBilling: jest.fn(async () => {
       calls.push('billing');
+      return opens;
     }),
   };
   mockNav.navigate.mockImplementation((route: string) => {
@@ -211,7 +211,7 @@ describe('openNotificationScreen: switching house', () => {
   afterEach(() => jest.useRealTimers());
 
   it("switches to the push's house before it opens the screen", async () => {
-    const { env, calls } = makeEnv(operator, operatorClaims, 'hA');
+    const { env, calls } = makeEnv(operator, operatorClaims);
     const opened = openNotificationScreen({ screen: 'paymentDashboard', houseId: 'hB' }, env);
     await jest.advanceTimersByTimeAsync(0);
 
@@ -219,17 +219,26 @@ describe('openNotificationScreen: switching house', () => {
     expect(calls).toEqual(['select:hB', `navigate:${Routes.PaymentDashboard}`]);
   });
 
-  it('does not switch when that house is already selected', async () => {
-    const { env, calls } = makeEnv(operator, operatorClaims, 'hB');
+  it('selects the house on every house-scoped open: the switch is idempotent, and a selection read a tick earlier can be stale', async () => {
+    const { env, calls } = makeEnv(operator, operatorClaims);
     const opened = openNotificationScreen({ screen: 'houseDisputes', houseId: 'hB' }, env);
     await jest.advanceTimersByTimeAsync(0);
 
     await expect(opened).resolves.toBe(true);
-    expect(calls).toEqual([`navigate:${Routes.HouseDisputes}`]);
+    expect(calls).toEqual(['select:hB', `navigate:${Routes.HouseDisputes}`]);
+  });
+
+  it('selects no house for a tap that names none (the rent reminder)', async () => {
+    const { env, calls } = makeEnv(resident, residentClaims);
+    const opened = openNotificationScreen({ screen: 'residentPayment' }, env);
+    await jest.advanceTimersByTimeAsync(0);
+
+    await expect(opened).resolves.toBe(true);
+    expect(calls).toEqual([`navigate:${Routes.ResidentPayment}`]);
   });
 
   it('neither switches nor opens for a house the account has no role in', async () => {
-    const { env, calls } = makeEnv(manager, managerClaims, 'hA');
+    const { env, calls } = makeEnv(manager, managerClaims);
     const opened = openNotificationScreen({ screen: 'paymentDashboard', houseId: 'hB' }, env);
     await jest.advanceTimersByTimeAsync(0);
 
@@ -241,7 +250,7 @@ describe('openNotificationScreen: switching house', () => {
   it('decides from the claims when it opens, after the navigator shows', async () => {
     mockNav.isReady.mockReturnValue(false);
     let claims: TapClaims | null = null;
-    const { env, calls } = makeEnv(operator, null, 'hA');
+    const { env, calls } = makeEnv(operator, null);
     env.getClaims = () => claims;
     const opened = openNotificationScreen({ screen: 'paymentDashboard', houseId: 'hB' }, env);
     claims = operatorClaims;

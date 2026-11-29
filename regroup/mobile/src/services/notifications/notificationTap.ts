@@ -19,7 +19,12 @@
  *   gets the payment dashboard instead, since Connect setup is the owner's).
  *   The app then switches the selected house to it, with the house switcher's
  *   own action, before it opens the screen. A house the account has no such
- *   claim in is never selected.
+ *   claim in is never selected. The claims are the ID token's, so for the
+ *   minutes until the claims-updates refresh lands (services/claimsUpdates.ts)
+ *   a token from before a removal can still select a house the account just
+ *   left. Accepted: the rules read the same token, but every callable and the
+ *   refreshed token refuse it, and the guarded screens show only what the
+ *   rules allow; nothing here forces a token refresh.
  * - A tap that names none (the rent reminder) opens the screen for the
  *   selected house, by the account's role flags.
  * - `webBilling` (the operator's subscription pushes) opens the billing page
@@ -73,11 +78,10 @@ export interface TapClaims {
 export interface TapEnv {
   getUser: () => TapUser | null | undefined;
   getClaims: () => TapClaims | null | undefined;
-  getSelectedHouseId: () => string | null | undefined;
-  /** The house switcher's own action (selectHouseById). */
+  /** The house switcher's own action (selectHouseById); idempotent. */
   selectHouse: (houseId: string) => void;
-  /** The paywall's billing link-out (webBilling.ts, my-account). */
-  openBilling: () => void;
+  /** The paywall's billing link-out (webBilling.ts, my-account): whether the browser opened. */
+  openBilling: () => Promise<boolean>;
 }
 
 export type TapAction = { kind: 'route'; route: Routes; houseId?: string } | { kind: 'webBilling' };
@@ -179,15 +183,16 @@ function signedInNavigatorShowing(): boolean {
   return !!name && name !== Routes.PriorAuth;
 }
 
-function perform(action: TapAction, env: TapEnv): void {
-  if (action.kind === 'webBilling') {
-    env.openBilling();
-    return;
-  }
-  if (action.houseId && action.houseId !== env.getSelectedHouseId()) {
-    env.selectHouse(action.houseId);
-  }
+/**
+ * Does the action; resolves whether it opened. A house-scoped route always
+ * selects its house first: the action is idempotent, and comparing with a
+ * selection read a tick earlier could skip a switch that was needed.
+ */
+async function perform(action: TapAction, env: TapEnv): Promise<boolean> {
+  if (action.kind === 'webBilling') return env.openBilling();
+  if (action.houseId) env.selectHouse(action.houseId);
   navigationRef.current?.navigate(action.route as never);
+  return true;
 }
 
 const POLL_MS = 250;
@@ -195,8 +200,8 @@ const GIVE_UP_MS = 10_000;
 
 /**
  * Opens the tap once the signed-in navigator shows, for the role it is meant
- * for (switching house first when it names another one). Resolves whether it
- * opened. Gives up after 10 s.
+ * for (selecting its house first when it names one). Resolves whether it
+ * opened (for billing: whether the browser opened). Gives up after 10 s.
  */
 export function openNotificationScreen(target: TapTarget, env: TapEnv): Promise<boolean> {
   return new Promise((resolve) => {
@@ -204,9 +209,12 @@ export function openNotificationScreen(target: TapTarget, env: TapEnv): Promise<
     const attempt = () => {
       if (signedInNavigatorShowing()) {
         const action = tapAction(target, env.getUser(), env.getClaims());
-        if (action) perform(action, env);
-        else logDebug('notificationTap - not for this account; staying put');
-        resolve(action !== null);
+        if (action) {
+          perform(action, env).then(resolve, () => resolve(false));
+        } else {
+          logDebug('notificationTap - not for this account; staying put');
+          resolve(false);
+        }
       } else if (Date.now() - started >= GIVE_UP_MS) {
         logDebug('notificationTap - the app never reached a signed-in screen');
         resolve(false);

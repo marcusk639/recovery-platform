@@ -84,7 +84,6 @@ export const withSplash = <P extends object>(
   const Splash: React.FC<SplashProps> = (props) => {
     const dispatch = useAppDispatch();
     const userState = useAppSelector((state) => state.user);
-    const selectedHouseId = useAppSelector((state) => state.houses.selectedHouseId);
 
     const [appIsReady, setAppIsReady] = useState(false);
     const [secondsWithoutTransition, setSecondsWithoutTransition] = useState(0);
@@ -99,10 +98,10 @@ export const withSplash = <P extends object>(
     // listener is registered once at mount, before autoLogin sets the user),
     // so they read the user and dispatch from here, never from a render's
     // closure. That also keeps them stable, so the token is read once per user.
-    const latest = useRef({ userState, dispatch, selectedHouseId });
+    const latest = useRef({ userState, dispatch });
     useEffect(() => {
-      latest.current = { userState, dispatch, selectedHouseId };
-    }, [userState, dispatch, selectedHouseId]);
+      latest.current = { userState, dispatch };
+    }, [userState, dispatch]);
 
     const initBackgroundMessageHandler = useCallback(() => {
       setBackgroundMessageHandler(getMessaging(), async (_message) => {
@@ -169,7 +168,6 @@ export const withSplash = <P extends object>(
               () => ({
                 user: latest.current.userState.user,
                 token: latest.current.userState.token,
-                selectedHouseId: latest.current.selectedHouseId,
               }),
               latest.current.dispatch,
             ),

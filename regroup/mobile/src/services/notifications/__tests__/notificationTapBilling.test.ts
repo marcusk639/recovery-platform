@@ -41,17 +41,17 @@ const operatorClaims: TapClaims = { superAdmin: { hA: true, hB: true }, admin: {
 const managerClaims: TapClaims = { superAdmin: {}, admin: { hA: true }, guest: {} };
 const residentClaims: TapClaims = { superAdmin: {}, admin: {}, guest: { hA: true } };
 
-function makeEnv(user: TapUser | null, claims: TapClaims | null, selected: string | null) {
+function makeEnv(user: TapUser | null, claims: TapClaims | null, opens = true) {
   const calls: string[] = [];
   const env: TapEnv = {
     getUser: () => user,
     getClaims: () => claims,
-    getSelectedHouseId: () => selected,
     selectHouse: jest.fn((houseId: string) => {
       calls.push(`select:${houseId}`);
     }),
-    openBilling: jest.fn(() => {
+    openBilling: jest.fn(async () => {
       calls.push('billing');
+      return opens;
     }),
   };
   mockNav.navigate.mockImplementation((route: string) => {
@@ -110,7 +110,7 @@ describe('openNotificationScreen: web billing', () => {
 
   it('opens the billing link-out for the subscription owner, once signed in, without navigating', async () => {
     mockNav.getRootState.mockReturnValue({ index: 0, routes: [{ name: Routes.PriorAuth }] });
-    const { env, calls } = makeEnv(operator, operatorClaims, 'hA');
+    const { env, calls } = makeEnv(operator, operatorClaims);
     const opened = openNotificationScreen({ screen: 'webBilling' }, env);
     await jest.advanceTimersByTimeAsync(500);
     expect(env.openBilling).not.toHaveBeenCalled();
@@ -122,8 +122,17 @@ describe('openNotificationScreen: web billing', () => {
     expect(calls).toEqual(['billing']);
   });
 
+  it('resolves false when the browser does not open', async () => {
+    const { env, calls } = makeEnv(operator, operatorClaims, false);
+    const opened = openNotificationScreen({ screen: 'webBilling' }, env);
+    await jest.advanceTimersByTimeAsync(0);
+
+    await expect(opened).resolves.toBe(false);
+    expect(calls).toEqual(['billing']);
+  });
+
   it('opens nothing for an account that owns no subscription', async () => {
-    const { env, calls } = makeEnv(manager, managerClaims, 'hA');
+    const { env, calls } = makeEnv(manager, managerClaims);
     const opened = openNotificationScreen({ screen: 'webBilling' }, env);
     await jest.advanceTimersByTimeAsync(0);
 

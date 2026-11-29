@@ -282,10 +282,7 @@ jest.mock("../../../state/slices/userMessagingToken", () => ({
 jest.mock("../../../state/store", () => ({
   useAppDispatch: () => (global as any).__splashTestDispatch,
   useAppSelector: (selector: (state: any) => any) =>
-    selector({
-      user: (global as any).__splashTestUserState,
-      houses: (global as any).__splashTestHousesState ?? { selectedHouseId: null },
-    }),
+    selector({ user: (global as any).__splashTestUserState }),
 }));
 
 // ─── Imports (must come after all jest.mock() calls) ─────────────────────────
@@ -981,33 +978,23 @@ describe("Splash (withSplash HOC)", () => {
         expect(env.getUser()).toMatchObject({ uid: "u1" });
       });
 
-      it("opens a tap for the push's house with the claims, selection and switcher of the store", async () => {
-        (global as any).__splashTestHousesState = { selectedHouseId: "hA" };
-        try {
-          renderSplash({
-            user: signedInUser,
-            loggedIn: true,
-            token: { claims: { superAdmin: { hA: true, hB: true }, admin: {}, guest: {} } },
-          } as any);
-          await act(async () => {});
-          act(() => tapListener()({ screen: "paymentDashboard", houseId: "hB" }));
+      it("opens a tap for the push's house with the claims of state.user.token and the house switcher", async () => {
+        renderSplash({
+          user: signedInUser,
+          loggedIn: true,
+          token: { claims: { superAdmin: { hA: true, hB: true }, admin: {}, guest: {} } },
+        } as any);
+        await act(async () => {});
+        act(() => tapListener()({ screen: "paymentDashboard", houseId: "hB" }));
 
-          const [target, env] = mockOpenNotificationScreen.mock.calls[0] as [
-            unknown,
-            {
-              getClaims: () => unknown;
-              getSelectedHouseId: () => unknown;
-              selectHouse: (houseId: string) => void;
-            },
-          ];
-          expect(target).toEqual({ screen: "paymentDashboard", houseId: "hB" });
-          expect(env.getClaims()).toEqual({ superAdmin: { hA: true, hB: true }, admin: {}, guest: {} });
-          expect(env.getSelectedHouseId()).toBe("hA");
-          env.selectHouse("hB");
-          expect(mockDispatch).toHaveBeenCalledWith({ type: "houses/selectHouseById", payload: "hB" });
-        } finally {
-          (global as any).__splashTestHousesState = undefined;
-        }
+        const [target, env] = mockOpenNotificationScreen.mock.calls[0] as [
+          unknown,
+          { getClaims: () => unknown; selectHouse: (houseId: string) => void },
+        ];
+        expect(target).toEqual({ screen: "paymentDashboard", houseId: "hB" });
+        expect(env.getClaims()).toEqual({ superAdmin: { hA: true, hB: true }, admin: {}, guest: {} });
+        env.selectHouse("hB");
+        expect(mockDispatch).toHaveBeenCalledWith({ type: "houses/selectHouseById", payload: "hB" });
       });
 
       it("holds a notification tap made while anonymous and opens nothing", async () => {

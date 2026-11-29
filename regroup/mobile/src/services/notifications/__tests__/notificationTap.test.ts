@@ -26,14 +26,13 @@ import {
   type TapUser,
 } from '../notificationTap';
 
-// Taps that name no house: only the user decides (the claims, the selection
-// and the switch are for taps that name one; notificationTapHouse.test.ts).
+// Taps that name no house: only the user decides (the claims and the switch
+// are for taps that name one; notificationTapHouse.test.ts).
 const envFor = (getUser: TapEnv['getUser']): TapEnv => ({
   getUser,
   getClaims: () => null,
-  getSelectedHouseId: () => null,
   selectHouse: jest.fn(),
-  openBilling: jest.fn(),
+  openBilling: jest.fn(async () => true),
 });
 
 const resident: TapUser = { isGuest: true, isAdmin: false, isSuperAdmin: false, isAnonymous: false };

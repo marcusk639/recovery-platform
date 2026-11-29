@@ -3,8 +3,8 @@
  *
  * What a notification tap reads and does in the app (notificationTap.ts
  * TapEnv), for Splash. Each read is made when the tap opens, from `read`
- * (Splash's latest store values), so the decision uses the account, claims and
- * selected house of that moment.
+ * (Splash's latest store values), so the decision uses the account and claims
+ * of that moment.
  *
  * - The house switch is the house switcher's own action, `selectHouseById`
  *   (screens/HousesOverview), so everything that follows the selected house
@@ -21,7 +21,6 @@ export interface TapStateSnapshot {
   user: TapUser | null | undefined;
   /** state.user.token: the ID token result, whose claims hold the house roles. */
   token: { claims?: TapClaims | null } | null | undefined;
-  selectedHouseId: string | null | undefined;
 }
 
 export function notificationTapEnv(
@@ -31,13 +30,10 @@ export function notificationTapEnv(
   return {
     getUser: () => read().user ?? null,
     getClaims: () => read().token?.claims ?? null,
-    getSelectedHouseId: () => read().selectedHouseId ?? null,
     selectHouse: (houseId) => {
       dispatch(selectHouseById(houseId));
     },
-    openBilling: () => {
-      // It never rejects: a browser that won't open is an alert and a log.
-      openWebBilling('my-account');
-    },
+    // Resolves false, after an alert and a log, when the browser won't open.
+    openBilling: () => openWebBilling('my-account'),
   };
 }
