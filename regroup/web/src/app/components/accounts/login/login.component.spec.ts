@@ -100,6 +100,24 @@ describe("LoginComponent", () => {
       const navigate = await signInWith({ next: "https://evil.example", from: "app" });
       expect(navigate).toHaveBeenCalledWith(["my-account"], { queryParams: { from: "app" } });
     });
+
+    // next is never a redirect target: only the literal "signup" is honoured.
+    for (const next of [
+      "//evil.example",
+      "/admin",
+      "javascript:alert(1)",
+      "%2F%2Fevil.example",
+      "\\evil.example",
+      "/signup",
+      "Signup",
+      "signup ",
+    ]) {
+      it(`ignores next=${next} and goes to my-account`, async () => {
+        const navigate = await signInWith({ next, tier: "pro" });
+        expect(navigate).toHaveBeenCalledTimes(1);
+        expect(navigate).toHaveBeenCalledWith(["my-account"]);
+      });
+    }
   });
 
   describe("the Sign Up link", () => {
@@ -116,6 +134,16 @@ describe("LoginComponent", () => {
     it("is the same object on every read while the params are unchanged", () => {
       withParams({ next: "signup", tier: "pro" });
       expect(component.signUpQueryParams).toBe(component.signUpQueryParams);
+    });
+
+    // The binding on the rendered link, not just the getter.
+    it("renders the Sign Up link with the plan and from=app", () => {
+      withParams({ next: "signup", from: "app", houseType: "oxford", tier: "pro" });
+      fixture.detectChanges();
+      const link = Array.from(fixture.nativeElement.querySelectorAll("a") as NodeListOf<HTMLAnchorElement>).find(
+        (a) => a.textContent.trim() === "Sign Up",
+      );
+      expect(link.getAttribute("href")).toBe("/signup?houseType=oxford&tier=pro&from=app");
     });
 
     it("keeps from=app alone otherwise", () => {

@@ -2,6 +2,7 @@ import { async, ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { FormGroup, FormControl } from '@angular/forms';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { By } from '@angular/platform-browser';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { SignupComponent } from './signup.component';
 import { AuthService } from 'src/app/services/auth/auth-service.service';
@@ -301,6 +302,14 @@ describe('SignupComponent', () => {
       expect(el().querySelector('#contact-form')).not.toBeNull();
       expect(el().querySelector('[data-testid="sign-in-link"]')).not.toBeNull();
       expect(component.signInQueryParams).toEqual({ next: 'signup', ...params, from: 'app' });
+    });
+
+    // The bindings on the rendered link, not just the getter.
+    it('binds the Sign In link to /login with next=signup, the plan and from=app', async () => {
+      await atAccountStep('app');
+      const link = fixture.debugElement.query(By.css('[data-testid="sign-in-link"]'));
+      expect(link.properties.routerLink).toEqual(['/login']);
+      expect(link.properties.queryParams).toEqual({ next: 'signup', ...params, from: 'app' });
     });
 
     it('the Sign In params are the same object on every read', async () => {

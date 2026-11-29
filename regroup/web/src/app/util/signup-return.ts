@@ -7,7 +7,8 @@ const PLAN_PARAMS = ['houseType', 'tier', 'period'];
  * The query that takes an account back to /signup with its plan (AA-07):
  * /signup's "Sign In" sends these to /login with next=signup, and /login
  * returns them after sign-in. Only the plan and from=app pass, so nothing else
- * in the URL travels and next can't point anywhere but /signup.
+ * in the URL travels (next included). next is never a redirect target:
+ * LoginComponent honours only next=signup, and navigates to a fixed /signup.
  */
 export function signupReturnParams(params: ParamMap | null | undefined): { [key: string]: string } {
   const out: { [key: string]: string } = {};

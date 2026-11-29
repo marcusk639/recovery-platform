@@ -38,7 +38,7 @@ export class LoginComponent implements OnInit {
     return typeof win.isMobile === "function" && win.isMobile();
   }
 
-  /** "Sign Up" goes back to /signup with the plan and from=app it came with. */
+  /** "Sign Up" carries over the plan and from=app, if present. */
   get signUpQueryParams() {
     return this.signUpParams(this.route.snapshot?.queryParamMap);
   }
@@ -59,7 +59,7 @@ export class LoginComponent implements OnInit {
       );
       const params = this.route.snapshot?.queryParamMap;
       // AA-07: from /signup's "Sign In" (next=signup), back to /signup with the
-      // plan, which checks out the signed-in account (M9). No other next value.
+      // plan, where the signed-in checkout (M9) takes over. No other next value.
       if (params?.get("next") === "signup") {
         this.router.navigate(["/signup"], { queryParams: signupReturnParams(params) });
       } else if (params?.get("from") === "app") {
