@@ -42,6 +42,15 @@ describe("LoginComponent", () => {
 
   // Launch P5 Task 11: from=app survives sign-in, so my-account can hand back.
   describe("after sign-in", () => {
+    const signInWith = async (params: { [key: string]: string }) => {
+      (TestBed.inject(ActivatedRoute) as any).snapshot = {
+        queryParamMap: convertToParamMap(params),
+      };
+      (TestBed.inject(AuthService) as any).login = () => Promise.resolve();
+      const navigate = spyOn(TestBed.inject(Router), "navigate").and.resolveTo(true);
+      await component.onSubmit();
+      return navigate;
+    };
     const signIn = async (from: string | null) => {
       (TestBed.inject(ActivatedRoute) as any).snapshot = {
         queryParamMap: convertToParamMap(from ? { from } : {}),
@@ -62,26 +71,99 @@ describe("LoginComponent", () => {
       expect(navigate).toHaveBeenCalledWith(["my-account"]);
     });
 
-    // /delete-account sends a signed-out visitor here with next=delete-account
-    // (the Play Console delete-account URL), so sign-in returns to it.
-    const signInWithNext = async (next: string) => {
-      (TestBed.inject(ActivatedRoute) as any).snapshot = {
-        queryParamMap: convertToParamMap({ next }),
-      };
-      (TestBed.inject(AuthService) as any).login = () => Promise.resolve();
-      const navigate = spyOn(TestBed.inject(Router), "navigate").and.resolveTo(true);
-      await component.onSubmit();
-      return navigate;
-    };
-
-    it("returns to delete-account after sign-in when sent from there", async () => {
-      const navigate = await signInWithNext("delete-account");
-      expect(navigate).toHaveBeenCalledWith(["delete-account"]);
+    // AA-07: "Sign In" on /signup comes back to /signup with the plan, so an
+    // existing account opened from the app's "View plans" checks out signed in.
+    it("with next=signup, returns to /signup with the plan and from=app", async () => {
+      const navigate = await signInWith({
+        next: "signup",
+        from: "app",
+        houseType: "traditional",
+        tier: "starter",
+        period: "year",
+      });
+      expect(navigate).toHaveBeenCalledWith(["/signup"], {
+        queryParams: { houseType: "traditional", tier: "starter", period: "year", from: "app" },
+      });
     });
 
-    it("ignores any other next value (no open redirect)", async () => {
-      const navigate = await signInWithNext("https://evil.example");
+    it("with next=signup and no plan, returns to /signup with only what it was given", async () => {
+      const navigate = await signInWith({ next: "signup", utm: "x" });
+      expect(navigate).toHaveBeenCalledWith(["/signup"], { queryParams: {} });
+    });
+
+    // /delete-account sends a signed-out visitor here with next=delete-account
+    // (the Play Console delete-account URL); nothing else in the query travels.
+    it("with next=delete-account, returns to /delete-account and carries nothing", async () => {
+      const navigate = await signInWith({ next: "delete-account", from: "app", tier: "pro" });
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(navigate).toHaveBeenCalledWith(["/delete-account"]);
+    });
+
+    it("ignores next=foo and goes to my-account", async () => {
+      const navigate = await signInWith({ next: "foo" });
       expect(navigate).toHaveBeenCalledWith(["my-account"]);
+    });
+
+    it("ignores any other next value and goes to my-account", async () => {
+      const navigate = await signInWith({ next: "https://evil.example", from: "app" });
+      expect(navigate).toHaveBeenCalledWith(["my-account"], { queryParams: { from: "app" } });
+    });
+
+    // next is never a redirect target: only the literal "signup" and
+    // "delete-account" are honoured (loginReturnTarget).
+    for (const next of [
+      "//evil.example",
+      "/admin",
+      "javascript:alert(1)",
+      "%2F%2Fevil.example",
+      "\\evil.example",
+      "/signup",
+      "Signup",
+      "signup ",
+      "/delete-account",
+      "Delete-account",
+      "delete-account ",
+      "deleteAccount",
+      "constructor",
+      "__proto__",
+    ]) {
+      it(`ignores next=${next} and goes to my-account`, async () => {
+        const navigate = await signInWith({ next, tier: "pro" });
+        expect(navigate).toHaveBeenCalledTimes(1);
+        expect(navigate).toHaveBeenCalledWith(["my-account"]);
+      });
+    }
+  });
+
+  describe("the Sign Up link", () => {
+    const withParams = (params: { [key: string]: string }) =>
+      ((TestBed.inject(ActivatedRoute) as any).snapshot = {
+        queryParamMap: convertToParamMap(params),
+      });
+
+    it("keeps the plan and from=app when sign-in came from /signup", () => {
+      withParams({ next: "signup", from: "app", houseType: "oxford", tier: "pro" });
+      expect(component.signUpQueryParams).toEqual({ houseType: "oxford", tier: "pro", from: "app" });
+    });
+
+    it("is the same object on every read while the params are unchanged", () => {
+      withParams({ next: "signup", tier: "pro" });
+      expect(component.signUpQueryParams).toBe(component.signUpQueryParams);
+    });
+
+    // The binding on the rendered link, not just the getter.
+    it("renders the Sign Up link with the plan and from=app", () => {
+      withParams({ next: "signup", from: "app", houseType: "oxford", tier: "pro" });
+      fixture.detectChanges();
+      const link = Array.from(fixture.nativeElement.querySelectorAll("a") as NodeListOf<HTMLAnchorElement>).find(
+        (a) => a.textContent.trim() === "Sign Up",
+      );
+      expect(link.getAttribute("href")).toBe("/signup?houseType=oxford&tier=pro&from=app");
+    });
+
+    it("keeps from=app alone otherwise", () => {
+      withParams({ from: "app" });
+      expect(component.signUpQueryParams).toEqual({ from: "app" });
     });
   });
 });

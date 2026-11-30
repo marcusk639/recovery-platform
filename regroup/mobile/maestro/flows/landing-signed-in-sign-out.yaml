@@ -1,0 +1,65 @@
+# AA-30 — a signed-in account with no role lands on the landing screen still
+# signed in. It is told so and can sign out from there; before, the landing
+# screen had no way out.
+# Persona: no-role (seed/rolelessAccount.js): no claims and no resident, staff
+# or operator record. The login steps are login.yaml's, inlined so the
+# anonymous landing screen can be checked for no notice before sign-in.
+# Run: maestro/scripts/run-flows.sh landing-signed-in-sign-out
+appId: ${APP_ID}
+tags:
+  - auth
+---
+- runFlow: ../subflows/guard-e2e-app.yaml
+- launchApp:
+    clearState: true
+    arguments:
+      IS_E2E_TEST: "1"
+- extendedWaitUntil:
+    visible:
+      id: "initial-landing-screen"
+    timeout: 30000
+# The anonymous session gets no notice.
+- assertNotVisible:
+    id: "landing-signed-in-notice"
+- tapOn:
+    id: "sign-in-button"
+- extendedWaitUntil:
+    visible:
+      id: "email-input"
+    timeout: 15000
+- tapOn:
+    id: "email-input"
+- inputText: test-no-role@rats-e2e.com
+- waitForAnimationToEnd
+- tapOn:
+    id: "password-input"
+    retryTapIfNoChange: true
+- waitForAnimationToEnd
+- inputText: ${E2E_TEST_PASSWORD}
+- tapOn:
+    id: "login-button"
+- tapOn:
+    text: "Not Now"
+    optional: true
+# Back on the landing screen, signed in, with the notice and Sign out.
+- extendedWaitUntil:
+    visible:
+      id: "landing-signed-in-notice"
+    timeout: 60000
+- assertVisible:
+    id: "initial-landing-screen"
+- assertVisible:
+    text: ".*test-no-role@rats-e2e.com.*"
+- assertNotVisible:
+    id: "house-tab"
+- tapOn:
+    id: "landing-sign-out"
+# Signed out: the landing screen on the anonymous session, no notice.
+- extendedWaitUntil:
+    notVisible:
+      id: "landing-signed-in-notice"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "initial-landing-screen"
+    timeout: 30000

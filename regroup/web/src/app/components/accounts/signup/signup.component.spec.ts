@@ -2,6 +2,7 @@ import { async, ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { FormGroup, FormControl } from '@angular/forms';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { By } from '@angular/platform-browser';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { SignupComponent } from './signup.component';
 import { AuthService } from 'src/app/services/auth/auth-service.service';
@@ -10,6 +11,7 @@ import { AngularFireAnalytics } from '@angular/fire/analytics';
 import { TierCatalogService } from 'src/app/services/subscriptions/tier-catalog.service';
 import { TierCatalog } from 'src/app/entities/TierCatalog';
 import { OrderSummaryComponent } from '../../pricing/order-summary/order-summary.component';
+import { APP_STORE_URL, PLAY_STORE_URL } from '../../app-link-landing/app-link-landing.component';
 
 const catalog: TierCatalog = {
   currency: 'usd',
@@ -181,6 +183,22 @@ describe('SignupComponent', () => {
       expect(component.fromApp).toBe(false);
     });
 
+    // AA-18: a web-first operator is told where to get the app and which
+    // email to sign in with, with both store links.
+    it('without from=app, the success card links to both stores and names the email', () => {
+      setFrom(null);
+      component.user = { email: 'op@example.com' } as any;
+      component.signUpStarted = true;
+      component.setBillingCompleted(true);
+      fixture.detectChanges();
+      const card = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="signup-success"]');
+      expect(card).not.toBeNull();
+      const hrefs = Array.from(card.querySelectorAll('a')).map((a) => a.getAttribute('href'));
+      expect(hrefs).toContain(APP_STORE_URL);
+      expect(hrefs).toContain(PLAY_STORE_URL);
+      expect(card.textContent).toContain('op@example.com');
+    });
+
     it('does not hand back before billing completes', () => {
       setFrom('app');
       component.setBillingCompleted(false);
@@ -259,6 +277,61 @@ describe('SignupComponent', () => {
       expect(text()).not.toMatch(/\d+-day/i);
       expect(el().querySelector('#contact-form')).toBeNull();
       expect(el().querySelector('billing-info')).toBeNull();
+    });
+  });
+
+  // AA-07: the app's "View plans" opens /pricing?from=app in a browser with no
+  // Firebase session, so an existing account reaches the account step signed
+  // out. It is offered Sign In, which comes back here with the plan
+  // (login.component, next=signup) to check out signed in (M9).
+  describe('an existing account on the account step', () => {
+    const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
+    const params = { houseType: 'traditional', tier: 'starter', period: 'month' };
+    async function atAccountStep(from: string | null) {
+      TestBed.resetTestingModule();
+      configure();
+      const query = from ? { ...params, from } : params;
+      (TestBed.inject(ActivatedRoute) as any).snapshot = { queryParamMap: convertToParamMap(query) };
+      await fixture.whenStable();
+      queryParamMap$.next(convertToParamMap(query));
+      fixture.detectChanges();
+    }
+
+    it('with from=app, offers Sign In, which returns here with the plan and from=app', async () => {
+      await atAccountStep('app');
+      expect(el().querySelector('#contact-form')).not.toBeNull();
+      expect(el().querySelector('[data-testid="sign-in-link"]')).not.toBeNull();
+      expect(component.signInQueryParams).toEqual({ next: 'signup', ...params, from: 'app' });
+    });
+
+    // The bindings on the rendered link, not just the getter.
+    it('binds the Sign In link to /login with next=signup, the plan and from=app', async () => {
+      await atAccountStep('app');
+      const link = fixture.debugElement.query(By.css('[data-testid="sign-in-link"]'));
+      expect(link.properties.routerLink).toEqual(['/login']);
+      expect(link.properties.queryParams).toEqual({ next: 'signup', ...params, from: 'app' });
+    });
+
+    it('the Sign In params are the same object on every read', async () => {
+      await atAccountStep('app');
+      expect(component.signInQueryParams).toBe(component.signInQueryParams);
+    });
+
+    it('without from=app, offers Sign In with the plan', async () => {
+      await atAccountStep(null);
+      expect(el().querySelector('[data-testid="sign-in-link"]')).not.toBeNull();
+      expect(component.signInQueryParams).toEqual({ next: 'signup', ...params });
+    });
+
+    it('an email already in use says to sign in instead', async () => {
+      await atAccountStep('app');
+      userWithEmailExistsSpy.and.resolveTo(true);
+      component.formGroup.patchValue({ fullName: 'Op Erator', email: 'op@example.com', password: 'x' });
+      await component.onSubmit();
+      fixture.detectChanges();
+      expect(component.signUpStarted).toBe(false);
+      expect(component.error).toContain('Sign in');
+      expect(el().querySelector('[data-testid="sign-in-link"]')).not.toBeNull();
     });
   });
 

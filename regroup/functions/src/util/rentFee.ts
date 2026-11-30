@@ -62,9 +62,29 @@ const num = (value: number | undefined): number =>
  */
 
 export function computeApplicationFee(
-  { amountCents, paymentMethodType }: ComputeApplicationFeeParams,
+  params: ComputeApplicationFeeParams,
   feeConfig: RentFeeConfig = RENT_FEE,
 ): number {
+  return computeRentFee(params, feeConfig).totalCents;
+}
+
+/** The application fee and the platform margin inside it, in integer cents. */
+export interface RentFee {
+  /** What Stripe is told to take: margin + estimated Stripe cost, capped at the rent. */
+  totalCents: number;
+  /**
+   * The platform's own part. Recorded on the charge (metadata.platformMarginCents)
+   * so a refund or lost dispute gives the house back only this part
+   * (webhooks/houseShare.ts). Never more than totalCents.
+   */
+  marginCents: number;
+}
+
+/** computeApplicationFee, with the platform margin reported on its own. */
+export function computeRentFee(
+  { amountCents, paymentMethodType }: ComputeApplicationFeeParams,
+  feeConfig: RentFeeConfig = RENT_FEE,
+): RentFee {
   // Normalize the rent amount to a non-negative integer cents value up front.
   // Callers may pass a float (legacy data) or a non-positive amount; Stripe
   // rejects a non-integer or negative `application_fee_amount`, which would
@@ -75,7 +95,7 @@ export function computeApplicationFee(
       ? Math.round(amountCents)
       : 0;
   if (amount === 0) {
-    return 0;
+    return { totalCents: 0, marginCents: 0 };
   }
 
   if (isBankTransfer(paymentMethodType)) {
@@ -98,7 +118,7 @@ export function computeApplicationFee(
     // last: a fractional *_CENTS config (RENT_FEE_STRIPE_ACH_CAP_CENTS=500.5,
     // the dollars-for-cents slip) otherwise reached Stripe as a non-integer
     // and failed the charge.
-    return Math.round(Math.min(margin + stripeCost, amount));
+    return feeOf(margin, stripeCost, amount);
   }
 
   // card (default)
@@ -108,5 +128,11 @@ export function computeApplicationFee(
     num(feeConfig.stripeCardFixedCents);
   // Rounded last, for the same reason as the ACH branch above: a fractional
   // RENT_FEE_STRIPE_CARD_FIXED_CENTS=0.30 produced 1825.3 on a $500 charge.
-  return Math.round(Math.min(margin + stripeCost, amount));
+  return feeOf(margin, stripeCost, amount);
+}
+
+/** Total capped at the rent and rounded last; the margin rounded and kept within it. */
+function feeOf(margin: number, stripeCost: number, amount: number): RentFee {
+  const totalCents = Math.round(Math.min(margin + stripeCost, amount));
+  return { totalCents, marginCents: Math.min(Math.round(margin), totalCents) };
 }

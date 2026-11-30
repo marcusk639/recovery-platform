@@ -139,6 +139,8 @@ Firebase custom claims: `guest`, `admin`, `superAdmin`, `potentialSuperAdmin`.
 
 `isAdmin()` in Firestore rules returns true for both `admin` and `superAdmin` — always use it instead of checking individual roles.
 
+**No role:** a signed-in, non-anonymous account whose user doc has no role flag (`isGuest`, `isAdmin`, `isSuperAdmin`, or `potentialSuperAdmin` with setup unfinished) is routed to the landing screen still signed in (`getUserState` → `NO_USER`). `isRolelessSignedIn` (`src/util/rolelessAccount.ts`) is that one test, for `getUserState` and the landing screen. `SignedInAccountNotice` (`src/screens/Landing/`) tells it so and offers Sign out (`logout` thunk), AA-30. An invitation sign-up always creates the account with the invited email (`SignUpForm` `handleUserInvitation` overwrites the typed value; `redeemInvitation` also refuses any other), so `SignUpFormView` locks the email field to it (AA-31).
+
 **`auth` is a singleton** — the modular `Auth` instance from `firebase-setup.ts`: use `auth.currentUser` and pass `auth` to modular functions (`signOut(auth)`), never `auth()`.
 
 ## Subscription & Paywall
@@ -149,7 +151,7 @@ The gate is `SubscriptionGate` (`src/components/subscription/SubscriptionGate.ts
 - **Guests:** 7-day grace window after operator lapses → dismissible banner → `ResidentLimitedView` (`grace_expired`, which a plan-required house also gives): only their own Payment History (with CSV export) and their own Documents, read-only, plus sign out and Delete account (the same `DeleteAccount` root modal). Modal routes sit outside the gate, so none may be deep-linkable (the `linking` allowlist; `limitedViewLinks.test.ts` pins these two and DeleteAccount).
 - **potentialSuperAdmin / setup-incomplete users:** not gated (routed to SetupStack before gate runs)
 
-Account deletion (App Store 5.1.1(v)) stays reachable in every state: Personal, the paywall, the limited view, and the landing screen for a signed-in account with no role (`src/screens/Landing/LandingDeleteAccount.tsx`, AA-30). Each opens the one `DeleteAccount` root modal; there is no other deletion path in the app. The web's is `my-account` (`regroup/web`).
+Account deletion (App Store 5.1.1(v)) stays reachable in every state: Personal, the paywall, the limited view, and the landing screen for a signed-in account with no role (`isRolelessSignedIn`; `src/screens/Landing/LandingDeleteAccount.tsx`, AA-30). Each opens the one `DeleteAccount` root modal; there is no other deletion path in the app. The web's is `my-account` (`regroup/web`).
 
 A resident's document access (owner decision 2026-11-26): their own documents only, read-only, from GuestHome's **My Documents** card (`my-documents-card`) in an active house or from `ResidentLimitedView` in a blocked one; staff keep the **Documents** card. The rules read the ID token's guest claim, so a resident who moved out still sees their own document list (names only) for up to an hour, until the token refreshes; accepted for launch. `getDocumentLink` reads live claims, so the files don't open.
 
