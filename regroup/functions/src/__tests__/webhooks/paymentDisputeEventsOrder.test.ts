@@ -25,6 +25,7 @@ jest.mock('../../webhooks/disputeRentRestore', () => ({
 }));
 
 import type Stripe from 'stripe';
+import { logger } from 'firebase-functions';
 import { handlePaymentDisputeEvent } from '../../webhooks/paymentDisputeEvents';
 import { ctx, db, dispute, fakeStripe, run } from './paymentDisputeFakes';
 
@@ -42,10 +43,12 @@ describe('handlePaymentDisputeEvent: order, notices and non-rent charges', () =>
     const { stripe, state } = fakeStripe();
     await run('closed', dispute('won'), stripe); // no reversal yet, so nothing to return
     state.pinnedStatus = 'won';
+    mockRecord.mockResolvedValue(false); // the record says 'won' was told at the close
 
     const notify = await run('funds_withdrawn', dispute('needs_response'), stripe);
 
     expect(state.reversals).toHaveLength(0);
+    expect(mockRecord.mock.calls[1][3]).toBe('won'); // a stage from Stripe's status, not the payload
     expect(notify).not.toHaveBeenCalled();
   });
 
@@ -69,15 +72,48 @@ describe('handlePaymentDisputeEvent: order, notices and non-rent charges', () =>
     );
   });
 
-  it('a failed push is not marked told, so the retry sends it', async () => {
+  it('a push no token took is not marked told, and the event retries', async () => {
+    // deliverToHouseAdmins reports 'failed' when every FCM send was rejected
+    // for a reason that may pass (houseDelivery.test.ts has the FCM shapes).
     const { stripe } = fakeStripe();
     (stripe as any).__state.payload = dispute('needs_response');
-    const notify = jest.fn().mockRejectedValue(new Error('fcm down'));
+    const notify = jest.fn().mockResolvedValue({ outcome: 'failed', failed: 2 });
 
     await expect(
       handlePaymentDisputeEvent('created', dispute('needs_response'), { stripe, db, ctx, notify }),
-    ).rejects.toThrow('fcm down');
+    ).rejects.toThrow(/not delivered/);
     expect(mockMarkSent).not.toHaveBeenCalled();
+  });
+
+  it('a house nobody can be reached at is marked told and logged, not retried forever', async () => {
+    const { stripe } = fakeStripe();
+    (stripe as any).__state.payload = dispute('needs_response');
+    const notify = jest.fn().mockResolvedValue({ outcome: 'noRecipients' });
+
+    await handlePaymentDisputeEvent('created', dispute('needs_response'), {
+      stripe,
+      db,
+      ctx,
+      notify,
+    });
+
+    expect(mockMarkSent).toHaveBeenCalledWith(db, 'dp_1', 'chargeback');
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('no reachable staff'), {
+      disputeId: 'dp_1',
+      houseId: 'house_1',
+      stage: 'chargeback',
+    });
+  });
+
+  it('a won notice says the share came back only when a payback transfer exists', async () => {
+    const { stripe } = fakeStripe();
+    await run('created', dispute('needs_response'), stripe);
+
+    const notify = await run('closed', dispute('won'), stripe);
+
+    expect(notify.mock.calls[0][2]).toMatch(
+      /\$794\.00 taken back from your balance has been returned/,
+    );
   });
 
   it("an ACH reversal later won: returns the share and takes the rent back off the resident's balance", async () => {

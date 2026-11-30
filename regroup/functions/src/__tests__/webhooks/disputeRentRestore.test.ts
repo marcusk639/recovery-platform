@@ -131,11 +131,12 @@ describe('restoreDisputedRent', () => {
 });
 
 describe('undoDisputedRent: a dispute won after its rent was put back', () => {
-  // ACH disputes are documented as final, but an ACH dispute that follows a
-  // proof-of-authorization inquiry can close won
-  // (https://docs.stripe.com/payments/ach-direct-debit#proof-of-authorization).
-  // Then the payment stands: the share goes back to the house and the rent
-  // comes off the resident's balance again, or the house is paid twice.
+  // Defensive, not expected to run: Stripe documents ACH disputes as final
+  // (https://docs.stripe.com/payments/ach-direct-debit#disputes), and its
+  // proof-of-authorization case is an inquiry, which never restores rent.
+  // If a dispute that restored rent ever does close won, the payment stands:
+  // the share goes back to the house and the rent comes off the resident's
+  // balance again, or the house is paid twice.
   it('takes back exactly what that dispute put on the balance, once', async () => {
     const docs = rentPayment();
     const db = fakeDb(docs);

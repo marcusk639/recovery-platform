@@ -14,6 +14,12 @@ describe('disputeStage', () => {
     ['created', 'lost', 'us_bank_account', 'achFinal'],
     ['funds_withdrawn', 'needs_response', 'card', 'chargeback'],
     ['funds_withdrawn', 'lost', 'us_bank_account', 'achFinal'],
+    // A late created or funds_withdrawn event reads the dispute as it is now,
+    // so its notice says where the dispute stands, not where it started.
+    ['created', 'lost', 'card', 'lost'],
+    ['funds_withdrawn', 'lost', 'card', 'lost'],
+    ['created', 'won', 'card', 'won'],
+    ['funds_withdrawn', 'won', 'us_bank_account', 'won'],
     ['closed', 'won', 'card', 'won'],
     ['closed', 'lost', 'card', 'lost'],
     ['closed', 'lost', 'us_bank_account', 'lost'],
@@ -110,5 +116,18 @@ describe('houseNoticeFor', () => {
     expect(houseNoticeFor('lost', { amountCents: 80000, takenCents: 79400 }).body).toMatch(
       /Regroup paid the bank's dispute fees/,
     );
+  });
+
+  it('says the share came back only when it really did', () => {
+    // A won dispute whose original transfer had no destination is never paid
+    // back (transferReversals logs it); the push must not claim it was.
+    const none = houseNoticeFor('won', { amountCents: 80000, takenCents: 79400, returnedCents: 0 });
+    expect(none.body).not.toMatch(/returned/);
+    const paid = houseNoticeFor('won', {
+      amountCents: 80000,
+      takenCents: 79400,
+      returnedCents: 79400,
+    });
+    expect(paid.body).toMatch(/\$794\.00 taken back from your balance has been returned/);
   });
 });

@@ -83,7 +83,7 @@ export const run = async (
   d: Stripe.Dispute,
   s: Stripe,
 ) => {
-  const notify = jest.fn(async (..._a: any[]) => undefined);
+  const notify = jest.fn(async (..._a: any[]) => ({ outcome: 'sent' as const, sent: 1 }));
   (s as any).__state.payload = d;
   await handlePaymentDisputeEvent(event, d, { stripe: s, db, ctx, notify });
   return notify;

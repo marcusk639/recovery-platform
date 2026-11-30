@@ -32,9 +32,13 @@ export function disputeStage(
     if (status === 'lost') return 'lost';
     return null; // warning_closed: an inquiry that never escalated
   }
+  // The status is Stripe's current one, so a late event says where the
+  // dispute stands now: a decision already made is told as that decision.
+  if (status === 'won') return 'won';
   if (event === 'created' && status.startsWith('warning_')) return 'inquiry';
   if (!MONEY_TAKEN.has(status)) return null;
-  return method === 'us_bank_account' ? 'achFinal' : 'chargeback';
+  if (method === 'us_bank_account') return 'achFinal';
+  return status === 'lost' ? 'lost' : 'chargeback';
 }
 
 /** Whether the stage's notice still has to go out, given the stages already told. */
@@ -56,12 +60,20 @@ export interface DisputeAmounts {
   restoredCents?: number;
   /** What a won dispute took back off the resident's balance again (0 when nothing). */
   undoneCents?: number;
+  /** What a won dispute actually paid back to the house (0 when nothing was). */
+  returnedCents?: number;
 }
 
 /** Title and body of the push to the house's money staff. */
 export function houseNoticeFor(
   stage: DisputeStage,
-  { amountCents, takenCents, restoredCents = 0, undoneCents = 0 }: DisputeAmounts,
+  {
+    amountCents,
+    takenCents,
+    restoredCents = 0,
+    undoneCents = 0,
+    returnedCents = 0,
+  }: DisputeAmounts,
 ): { title: string; body: string } {
   const amount = dollars(amountCents);
   const taken = takenCents > 0 ? dollars(takenCents) : null;
@@ -98,7 +110,9 @@ export function houseNoticeFor(
         title: 'Dispute won',
         body:
           `The bank ruled for you on a ${amount} rent payment.` +
-          (taken ? ` The ${taken} taken back from your balance has been returned.` : '') +
+          (returnedCents > 0
+            ? ` The ${dollars(returnedCents)} taken back from your balance has been returned.`
+            : '') +
           (undoneCents > 0
             ? ` The ${dollars(undoneCents)} put back on the resident's balance has come off again.`
             : ''),

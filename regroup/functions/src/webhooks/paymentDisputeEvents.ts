@@ -15,8 +15,10 @@
  * 2. Rent. When the payment is lost for good (a lost dispute, or an ACH
  *    reversal, which can't be contested), put it back on the resident's
  *    balance. disputeRentRestore.ts.
- *    A win after that (an ACH dispute can close won after a proof-of-
- *    authorization inquiry) takes it back off again.
+ *    A win after that takes it back off again. That is a defensive path,
+ *    not expected to run: Stripe documents ACH disputes as final
+ *    (https://docs.stripe.com/payments/ach-direct-debit#disputes), and its
+ *    proof-of-authorization case is an inquiry, which never restores rent.
  * 3. Record and notice. Upsert paymentDisputes/{id} and tell the house's money
  *    staff once per stage; a stage counts as told only after its push went
  *    out. paymentDisputeRecord.ts, paymentDisputeNotice.ts.
@@ -32,7 +34,7 @@ import type * as admin from 'firebase-admin';
 import type Stripe from 'stripe';
 import { logger } from 'firebase-functions';
 import { isResourceMissing } from '../util/stripe';
-import { sendFcmToHouseAdmins } from '../util/notifications';
+import { deliverToHouseAdmins } from '../util/notifications';
 import {
   restoreTransferAfterWonDispute,
   reverseTransferForDispute,
@@ -52,7 +54,7 @@ export interface DisputeDeps {
   stripe: Stripe;
   db: admin.firestore.Firestore;
   ctx: EventContext;
-  notify?: typeof sendFcmToHouseAdmins;
+  notify?: typeof deliverToHouseAdmins;
 }
 
 const idOf = (v: string | { id: string } | null | undefined): string | null =>
@@ -126,7 +128,7 @@ async function disputedPayment(
 export async function handlePaymentDisputeEvent(
   event: DisputeEvent,
   payload: Stripe.Dispute,
-  { stripe, db, ctx, notify = sendFcmToHouseAdmins }: DisputeDeps,
+  { stripe, db, ctx, notify = deliverToHouseAdmins }: DisputeDeps,
 ): Promise<void> {
   const dispute = await currentDispute(stripe, payload, ctx);
   if (!dispute) return;
@@ -172,7 +174,27 @@ export async function handlePaymentDisputeEvent(
     takenCents: payment.takenCents,
     restoredCents,
     undoneCents,
+    returnedCents: stage === 'won' ? await returnedToHouse(stripe, dispute.id) : 0,
   });
-  await notify(payment.houseId, title, body, 'paymentDashboard');
+  const delivery = await notify(payment.houseId, title, body, 'paymentDashboard');
+  // Not delivered: leave the stage untold so Stripe's retry sends it. Nobody
+  // reachable at all: a retry would change nothing, so mark it and say so.
+  if (delivery.outcome === 'failed') {
+    throw new Error(`paymentDisputes: ${stage} notice not delivered (${dispute.id})`);
+  }
+  if (delivery.outcome === 'noRecipients') {
+    logger.warn('paymentDisputes: house has no reachable staff; notice marked told', {
+      disputeId: dispute.id,
+      houseId: payment.houseId,
+      stage,
+    });
+  }
   await markNoticeSent(db, dispute.id, stage);
+}
+
+/** What the won-dispute payback actually transferred to the house (0 when none). */
+async function returnedToHouse(stripe: Stripe, disputeId: string): Promise<number> {
+  const group = `dispute-restore-${disputeId}`;
+  const transfers = (await stripe.transfers.list({ transfer_group: group, limit: 10 })).data;
+  return transfers.reduce((sum, t) => sum + (t.amount ?? 0), 0);
 }

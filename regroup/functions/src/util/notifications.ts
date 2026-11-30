@@ -162,75 +162,118 @@ export async function sendFcmToHouseAdmins(
   screen?: PushScreen
 ): Promise<void> {
   try {
-    const db = admin.firestore();
-
-    const houseDoc = await db.collection("houses").doc(houseId).get();
-    if (!houseDoc.exists) {
-      logger.info("sendFcmToHouseAdmins: house not found", { houseId });
-      return;
-    }
-
-    const adminUserIdSet = new Set<string>(
-      await houseStaffRecipients(houseId, houseDoc.data(), {
-        peerLeaders: false,
-      })
-    );
-
-    if (adminUserIdSet.size === 0) {
-      logger.warn("sendFcmToHouseAdmins: no staff to notify", { houseId });
-      return;
-    }
-
-    // Fetch admin user docs in parallel.
-    const userDocs = await Promise.all(
-      Array.from(adminUserIdSet).map((uid) =>
-        db.collection("users").doc(uid).get()
-      )
-    );
-
-    // Collect FCM tokens — canonical field is `messagingToken` (string[]).
-    const tokens: string[] = [];
-    userDocs.forEach((doc) => {
-      if (!doc.exists) return;
-      const userData = (doc.data() ?? {}) as UserMessagingFields;
-      const messagingToken = userData.messagingToken;
-      if (!messagingToken) return;
-      if (Array.isArray(messagingToken)) {
-        tokens.push(...messagingToken.filter(Boolean));
-      } else if (typeof messagingToken === "string") {
-        tokens.push(messagingToken);
-      }
-    });
-
-    if (tokens.length === 0) {
-      logger.info("sendFcmToHouseAdmins: no FCM tokens for admins", {
-        houseId,
-      });
-      return;
-    }
-
-    const messaging = admin.messaging();
-    await Promise.allSettled(
-      tokens.map((token) =>
-        messaging
-          .send({
-            token,
-            notification: { title, body },
-            android: { notification: { channelId: DEFAULT_CHANNEL_ID } },
-            ...(screen ? { data: pushData({ screen, houseId }) } : {}),
-          })
-          .catch((err: Error) => {
-            logger.warn("sendFcmToHouseAdmins: token send failed (non-fatal)", {
-              houseId,
-              ...sendFailure(token, err),
-            });
-          })
-      )
-    );
+    await deliverToHouseAdmins(houseId, title, body, screen);
   } catch (err) {
     logger.warn("sendFcmToHouseAdmins error (non-fatal)", {
       houseId,
       err: (err as Error).message,
     });
   }
+}
+
+/**
+ * What a money-staff push achieved. `noRecipients`: nobody can be reached (no
+ * house, no staff, no tokens, or every token is dead for good), so a retry
+ * would change nothing. `failed`: every send failed and at least one for a
+ * reason that may pass, so a retry may deliver.
+ */
+export type HouseDelivery =
+  | { outcome: "sent"; sent: number }
+  | { outcome: "failed"; failed: number }
+  | { outcome: "noRecipients" };
+
+/** FCM errors that mean the token will never work again (the device unregistered). */
+const DEAD_TOKEN_CODES = new Set([
+  "messaging/registration-token-not-registered",
+  "messaging/invalid-registration-token",
+]);
+
+/**
+ * sendFcmToHouseAdmins with the outcome visible, for callers that must not
+ * record a notice as delivered when nothing went out (rent disputes). Decided
+ * from FCM's per-token results. Throws when the recipients can't be read, so
+ * the caller can retry; sendFcmToHouseAdmins swallows that.
+ */
+export async function deliverToHouseAdmins(
+  houseId: string,
+  title: string,
+  body: string,
+  screen?: PushScreen
+): Promise<HouseDelivery> {
+  const db = admin.firestore();
+
+  const houseDoc = await db.collection("houses").doc(houseId).get();
+  if (!houseDoc.exists) {
+    logger.info("sendFcmToHouseAdmins: house not found", { houseId });
+    return { outcome: "noRecipients" };
+  }
+
+  const adminUserIdSet = new Set<string>(
+    await houseStaffRecipients(houseId, houseDoc.data(), {
+      peerLeaders: false,
+    })
+  );
+
+  if (adminUserIdSet.size === 0) {
+    logger.warn("sendFcmToHouseAdmins: no staff to notify", { houseId });
+    return { outcome: "noRecipients" };
+  }
+
+  // Fetch admin user docs in parallel.
+  const userDocs = await Promise.all(
+    Array.from(adminUserIdSet).map((uid) =>
+      db.collection("users").doc(uid).get()
+    )
+  );
+
+  // Collect FCM tokens — canonical field is `messagingToken` (string[]).
+  const tokens: string[] = [];
+  userDocs.forEach((doc) => {
+    if (!doc.exists) return;
+    const userData = (doc.data() ?? {}) as UserMessagingFields;
+    const messagingToken = userData.messagingToken;
+    if (!messagingToken) return;
+    if (Array.isArray(messagingToken)) {
+      tokens.push(...messagingToken.filter(Boolean));
+    } else if (typeof messagingToken === "string") {
+      tokens.push(messagingToken);
+    }
+  });
+
+  if (tokens.length === 0) {
+    logger.info("sendFcmToHouseAdmins: no FCM tokens for admins", {
+      houseId,
+    });
+    return { outcome: "noRecipients" };
+  }
+
+  const messaging = admin.messaging();
+  const results = await Promise.allSettled(
+    tokens.map((token) =>
+      messaging.send({
+        token,
+        notification: { title, body },
+        android: { notification: { channelId: DEFAULT_CHANNEL_ID } },
+        ...(screen ? { data: pushData({ screen, houseId }) } : {}),
+      })
+    )
+  );
+  let sent = 0;
+  let retryable = 0;
+  results.forEach((result, i) => {
+    if (result.status === "fulfilled") {
+      sent += 1;
+      return;
+    }
+    logger.warn("sendFcmToHouseAdmins: token send failed (non-fatal)", {
+      houseId,
+      ...sendFailure(tokens[i], result.reason),
+    });
+    const code = (result.reason as { code?: unknown } | null)?.code;
+    if (!(typeof code === "string" && DEAD_TOKEN_CODES.has(code))) retryable += 1;
+  });
+  if (sent > 0) return { outcome: "sent", sent };
+  return retryable > 0
+    ? { outcome: "failed", failed: retryable }
+    : { outcome: "noRecipients" };
 }

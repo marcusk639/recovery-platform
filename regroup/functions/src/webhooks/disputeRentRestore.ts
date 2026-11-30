@@ -71,6 +71,10 @@ export async function restoreDisputedRent(
  * back, once, and records it in `disputeRestoreUndone.{id}`; the restore entry
  * stays (at 0) so no later event restores it again. One transaction.
  *
+ * Defensive, not expected to run: Stripe documents ACH disputes as final
+ * (https://docs.stripe.com/payments/ach-direct-debit#disputes), and its
+ * proof-of-authorization case is an inquiry, which never restores rent.
+ *
  * Returns the cents taken back off the balance (0 when there was nothing to do).
  */
 export async function undoDisputedRent(
