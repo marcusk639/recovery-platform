@@ -102,10 +102,11 @@ describe('notice claims under concurrency', () => {
     );
   });
 
-  it("a live achFinal claim suppresses 'lost' as a sent one would", async () => {
+  it("'lost' blocked only by a live achFinal claim is held, so its retry sees how achFinal ended", async () => {
+    // notDue here would lose both notices if that achFinal push then failed.
     const docs: Record<string, Doc> = {
       'paymentDisputes/dp_1': {
-        status: 'needs_response',
+        status: 'lost',
         noticesSent: [],
         noticeClaims: { achFinal: 4_990_000 },
       },
@@ -120,6 +121,23 @@ describe('notice claims under concurrency', () => {
         { ...payment, method: 'us_bank_account' },
         'lost',
       ),
-    ).toBe('notDue');
+    ).toBe('held');
+  });
+
+  it('an ACH reversal is still told when the record already reads lost', async () => {
+    const docs: Record<string, Doc> = {
+      'paymentDisputes/dp_1': { status: 'lost', closedAt: 'then', noticesSent: [] },
+    };
+    const { db, endRace } = racingDb(docs, 1);
+    endRace();
+
+    expect(
+      await recordDisputeStage(
+        db,
+        dispute('lost'),
+        { ...payment, method: 'us_bank_account' },
+        'achFinal',
+      ),
+    ).toBe('due');
   });
 });

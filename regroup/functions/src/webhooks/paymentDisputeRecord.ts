@@ -42,7 +42,9 @@ export const CLOSED_STATUSES: ReadonlySet<string> = new Set([
   'warning_closed',
   'prevented',
 ]);
-const CLOSING_STAGES = new Set(['won', 'lost']);
+// Stages still told on a closed record: the decision itself, and an ACH
+// reversal (final from the start, so it can arrive with the record 'lost').
+const CLOSING_STAGES = new Set(['won', 'lost', 'achFinal']);
 
 /** How long a claimed notice stays claimed if its event dies before releasing it. */
 export const NOTICE_CLAIM_MS = 10 * 60 * 1000;
@@ -94,15 +96,17 @@ export async function recordDisputeStage(
     const claims: Record<string, unknown> =
       stored.noticeClaims && typeof stored.noticeClaims === 'object' ? stored.noticeClaims : {};
     const nowMs = Date.now();
-    // A stage in flight under a live claim counts as told for suppression
-    // (an achFinal being sent rules out a later 'lost').
+    // A stage due but blocked by a live claim (its own, or an achFinal in
+    // flight, which would rule out a later 'lost') is held: the event fails
+    // and its retry sees how that claim ended, so nothing is lost if it
+    // fails.
     const inFlight = Object.keys(claims).filter((k) => claimIsLive(claims[k], nowMs));
     const owed =
+      stage !== null && noticeDue(stage, sent) && (!wasClosed || CLOSING_STAGES.has(stage));
+    const held =
+      owed &&
       stage !== null &&
-      noticeDue(stage, [...sent, ...inFlight.filter((k) => k !== stage)]) &&
-      noticeDue(stage, sent) &&
-      (!wasClosed || CLOSING_STAGES.has(stage));
-    const held = owed && stage !== null && inFlight.includes(stage);
+      (inFlight.includes(stage) || !noticeDue(stage, [...sent, ...inFlight]));
     const due = owed && !held;
     const state: NoticeState = due ? 'due' : held ? 'held' : 'notDue';
 

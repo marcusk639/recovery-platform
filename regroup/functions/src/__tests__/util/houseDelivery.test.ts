@@ -114,13 +114,32 @@ describe('deliverToHouseAdmins', () => {
     });
   });
 
-  it("treats another project's token (mismatched-credential) as dead too", async () => {
+  it('a mismatched-credential token beside an unregistered one is dead', async () => {
     seedStaff();
-    mockMessagingSend.mockRejectedValue(fcmError('messaging/mismatched-credential'));
+    mockMessagingSend
+      .mockRejectedValueOnce(fcmError('messaging/mismatched-credential'))
+      .mockRejectedValueOnce(fcmError('messaging/registration-token-not-registered'));
 
     await expect(deliverToHouseAdmins('house-1', 'T', 'B')).resolves.toEqual({
       outcome: 'noRecipients',
     });
+  });
+
+  it('every token failing mismatched-credential is a project-level problem: failed, logged at error', async () => {
+    // firebase-admin maps a project-wide PERMISSION_DENIED (IAM or the FCM
+    // API off) to mismatched-credential; marking that "nobody reachable"
+    // would silently drop every notice during the outage.
+    seedStaff();
+    mockMessagingSend.mockRejectedValue(fcmError('messaging/mismatched-credential'));
+
+    await expect(deliverToHouseAdmins('house-1', 'T', 'B')).resolves.toEqual({
+      outcome: 'failed',
+      failed: 2,
+    });
+    expect(logger.error).toHaveBeenCalledWith(
+      'sendFcmToHouseAdmins: push credentials rejected for every token',
+      { houseId: 'house-1', code: 'messaging/mismatched-credential' },
+    );
   });
 
   it('drops a non-string or empty token before sending, instead of failing the whole push', async () => {
@@ -151,8 +170,9 @@ describe('deliverToHouseAdmins', () => {
       outcome: 'failed',
       failed: 2,
     });
+    expect(logger.error).toHaveBeenCalledTimes(1); // once per push, not per token
     expect(logger.error).toHaveBeenCalledWith(
-      'sendFcmToHouseAdmins: push setup problem (APNs auth)',
+      'sendFcmToHouseAdmins: push auth problem (APNs or FCM credentials)',
       { houseId: 'house-1', code: 'messaging/third-party-auth-error' },
     );
   });

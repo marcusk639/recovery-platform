@@ -273,6 +273,8 @@ export async function deliverToHouseAdmins(
   );
   let sent = 0;
   let retryable = 0;
+  let authProblem = false;
+  const codes = new Set<string>();
   results.forEach((result, i) => {
     if (result.status === "fulfilled") {
       sent += 1;
@@ -283,14 +285,29 @@ export async function deliverToHouseAdmins(
       ...sendFailure(tokens[i], result.reason),
     });
     const code = (result.reason as { code?: unknown } | null)?.code;
-    // The app's APNs setup is broken: retryable (a retry delivers once it is
+    if (typeof code === "string") codes.add(code);
+    // APNs or FCM credentials rejected: retryable (a retry delivers once
     // fixed), but loud, so someone fixes it.
-    if (code === "messaging/third-party-auth-error") {
-      logger.error("sendFcmToHouseAdmins: push setup problem (APNs auth)", { houseId, code });
-    }
+    if (code === "messaging/third-party-auth-error") authProblem = true;
     if (!(typeof code === "string" && DEAD_TOKEN_CODES.has(code))) retryable += 1;
   });
+  if (authProblem) {
+    logger.error("sendFcmToHouseAdmins: push auth problem (APNs or FCM credentials)", {
+      houseId,
+      code: "messaging/third-party-auth-error",
+    });
+  }
   if (sent > 0) return { outcome: "sent", sent };
+  // firebase-admin also reports a project-wide PERMISSION_DENIED (IAM, or the
+  // FCM API off) as mismatched-credential. Every token failing that way is an
+  // outage, not a house with only foreign tokens: retry, and say so loudly.
+  if (codes.size === 1 && codes.has("messaging/mismatched-credential")) {
+    logger.error("sendFcmToHouseAdmins: push credentials rejected for every token", {
+      houseId,
+      code: "messaging/mismatched-credential",
+    });
+    return { outcome: "failed", failed: results.length };
+  }
   return retryable > 0
     ? { outcome: "failed", failed: retryable }
     : { outcome: "noRecipients" };
