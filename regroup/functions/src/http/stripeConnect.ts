@@ -24,12 +24,8 @@ import * as admin from "firebase-admin";
 import Stripe from "stripe";
 import { createStripeClient } from "../util/stripe";
 import { connectRefreshUrl, connectReturnUrl } from "../util/connectUrls";
-import {
-  consumeConnectRefreshToken,
-  issueConnectRefreshToken,
-  type ConnectRefreshGrant,
-} from "../util/connectRefreshTokens";
-import { isHouseAdmin, type HouseAdminFields } from "../util/houseAuth";
+import { issueConnectRefreshToken } from "../util/connectRefreshTokens";
+import { createLinkRetryingOnce, resolveGrant } from "../util/connectReauth";
 
 // Lazily instantiated to avoid constructing the Stripe client at module load
 // (Firebase source analysis loads modules without secrets bound, so eager
@@ -57,75 +53,6 @@ function renderReauthPage(heading: string): string {
     "<p>Reopen Stripe setup from the Regroup app (House Settings, then " +
     "Stripe) to get a new link.</p></body></html>"
   );
-}
-
-const LINK_EXPIRED = "This setup link has expired.";
-
-/**
- * The account the token grants, or the status and page to refuse with. The
- * house must still hold that account (not disconnected or replaced since), and
- * whoever started setup must still be a house admin.
- */
-async function resolveGrant(
-  token: string,
-): Promise<
-  | { grant: ConnectRefreshGrant }
-  | { refuse: { status: number; heading: string; reason: string } }
-> {
-  const grant = await consumeConnectRefreshToken(token);
-  if (!grant) {
-    return { refuse: { status: 410, heading: LINK_EXPIRED, reason: "token" } };
-  }
-  const snap = await admin
-    .firestore()
-    .collection("houses")
-    .doc(grant.houseId)
-    .get();
-  const house = snap.exists
-    ? (snap.data() as HouseAdminFields & { stripeAccountId?: string })
-    : undefined;
-  if (!house || house.stripeAccountId !== grant.stripeAccountId) {
-    return { refuse: { status: 410, heading: LINK_EXPIRED, reason: "account" } };
-  }
-  if (!isHouseAdmin(grant.issuedBy, house)) {
-    return {
-      refuse: {
-        status: 403,
-        heading: "Only house admins can set up Stripe.",
-        reason: "not_admin",
-      },
-    };
-  }
-  return { grant };
-}
-
-/** Stripe errors worth one more try: network, rate limit, Stripe's own 5xx. */
-function isTransientStripeError(err: unknown): boolean {
-  const e = err as { type?: unknown; statusCode?: unknown } | null;
-  if (
-    e?.type === "StripeConnectionError" ||
-    e?.type === "StripeAPIError" ||
-    e?.type === "StripeRateLimitError"
-  ) {
-    return true;
-  }
-  return typeof e?.statusCode === "number" && (e.statusCode === 429 || e.statusCode >= 500);
-}
-
-/**
- * The token is already spent when this runs, so a transient Stripe failure is
- * retried once before the operator is sent back to the app. Creating a second
- * Account Link is harmless: only the one we redirect to is ever visited.
- */
-async function createLinkRetryingOnce(
-  params: Stripe.AccountLinkCreateParams,
-): Promise<Stripe.AccountLink> {
-  try {
-    return await getStripe().accountLinks.create(params);
-  } catch (err) {
-    if (!isTransientStripeError(err)) throw err;
-    return getStripe().accountLinks.create(params);
-  }
 }
 
 export const stripeConnectReauth = onRequest(
@@ -171,7 +98,7 @@ export const stripeConnectReauth = onRequest(
       step = "issue_token";
       const nextToken = await issueConnectRefreshToken(grant);
       step = "stripe";
-      const accountLink = await createLinkRetryingOnce({
+      const accountLink = await createLinkRetryingOnce(getStripe(), {
         account: grant.stripeAccountId,
         refresh_url: connectRefreshUrl(nextToken),
         return_url: returnUrl,

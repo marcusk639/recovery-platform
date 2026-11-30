@@ -111,6 +111,18 @@ describe("sendContactEmail", () => {
     expect(mockSendEmail.mock.calls[0][0].to).toBe("help@regroup-app.com");
   });
 
+  it("sends to the site's published address when SUPPORT_EMAIL is unset or blank", async () => {
+    await run();
+    process.env.SUPPORT_EMAIL = "   ";
+    mockStored = { ...SUBMISSION };
+    await run();
+    expect(mockSendEmail.mock.calls.map((c) => c[0].to)).toEqual([
+      "admin@regroup-app.com",
+      "admin@regroup-app.com",
+    ]);
+    expect(logger.error).not.toHaveBeenCalledWith("contact_email.bad_support_address");
+  });
+
   it("falls back to the site's published address when SUPPORT_EMAIL is not an email", async () => {
     process.env.SUPPORT_EMAIL = "not-an-email";
     await run();
