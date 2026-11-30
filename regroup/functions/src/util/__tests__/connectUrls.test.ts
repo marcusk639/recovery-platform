@@ -65,22 +65,23 @@ describe("connectReturnUrl / connectRefreshUrl", () => {
     expect(connectReturnUrl()).toBe(
       "https://regroup-app.com/connect/stripe-return",
     );
-    expect(connectRefreshUrl("acct_123")).toBe(
-      "https://regroup-app.com/connect/stripe-refresh?stripeAccountId=acct_123",
+    expect(connectRefreshUrl("tok_123")).toBe(
+      "https://regroup-app.com/connect/stripe-refresh?token=tok_123",
     );
   });
 
   it("uses the rewrite paths, not the function names", () => {
     // stripeConnectReturn / stripeConnectReauth are the function ids the
     // rewrites target; they must not leak into the operator-facing URL.
-    const urls = [connectReturnUrl(), connectRefreshUrl("acct_1")].join(" ");
+    const urls = [connectReturnUrl(), connectRefreshUrl("tok_1")].join(" ");
     expect(urls).not.toContain("stripeConnectReturn");
     expect(urls).not.toContain("stripeConnectReauth");
   });
 
-  it("encodes the account id into the query string", () => {
-    expect(connectRefreshUrl("acct_a&b=c")).toContain(
-      "stripeAccountId=acct_a%26b%3Dc",
-    );
+  it("encodes the token into the query string, and never carries an account id", () => {
+    const url = connectRefreshUrl("a&b=c");
+    expect(url).toContain("token=a%26b%3Dc");
+    // S12: the refresh endpoint no longer takes a raw account id.
+    expect(url).not.toContain("stripeAccountId");
   });
 });

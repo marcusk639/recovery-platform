@@ -65,8 +65,8 @@ as a quota stopgap — see that file's comment for the constraint.
 | Function                                | Source                                                 | Deployed | Secrets                                                                                  |
 | --------------------------------------- | ------------------------------------------------------ | -------- | ---------------------------------------------------------------------------------------- |
 | `handleStripeConnectWebhook`            | `regroup/functions/src/webhooks/stripeWebhook.ts:1918` | yes      | `STRIPE_SECRET_KEY, STRIPE_CONNECT_WEBHOOK_SECRET, STRIPE_CONNECT_TEST_WEBHOOK_SECRET`   |
-| `stripeConnectReauth`                   | `regroup/functions/src/http/stripeConnect.ts:43`       | yes      | `STRIPE_SECRET_KEY`                                                                      |
-| `stripeConnectReturn`                   | `regroup/functions/src/http/stripeConnect.ts:149`      | yes      | `STRIPE_SECRET_KEY`                                                                      |
+| `stripeConnectReauth`                   | `regroup/functions/src/http/stripeConnect.ts:131`       | yes      | `STRIPE_SECRET_KEY`                                                                      |
+| `stripeConnectReturn`                   | `regroup/functions/src/http/stripeConnect.ts:252`      | yes      | `STRIPE_SECRET_KEY`                                                                      |
 | `stripeEvents` (source `stripeWebhook`) | `regroup/functions/src/webhooks/stripeWebhook.ts:1604` | yes      | `STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_TEST_WEBHOOK_SECRET, SENDGRID_API_KEY` |
 | `universal`                             | `regroup/functions/src/http/universal.ts:12`           | yes      | —                                                                                        |
 
@@ -77,17 +77,17 @@ as a quota stopgap — see that file's comment for the constraint.
 | `notify`                             | `regroup/functions/src/triggers/firestore/index.ts:36`             | `/notifications/{notificationId}`       | —                  |
 | `notifyNewHouseCreated`              | `regroup/functions/src/triggers/firestore/index.ts:51`             | `/houses/{houseId}`                     | `SENDGRID_API_KEY` |
 | `notifyOperatorOnApplication`        | `regroup/functions/src/triggers/firestore/applicationNotice.ts:19` | `houses/{houseId}/applications/{appId}` | —                  |
-| `reportBug`                          | `regroup/functions/src/triggers/firestore/index.ts:195`            | `/bugs/{bugId}`                         | `SENDGRID_API_KEY` |
-| `sendContactEmail`                   | `regroup/functions/src/triggers/firestore/index.ts:132`            | `/contact/{contactId}`                  | `SENDGRID_API_KEY` |
+| `reportBug`                          | `regroup/functions/src/triggers/firestore/index.ts:168`            | `/bugs/{bugId}`                         | `SENDGRID_API_KEY` |
+| `sendContactEmail`                   | `regroup/functions/src/triggers/firestore/contactEmail.ts:73`         | `/contact/{contactId}`                  | `SENDGRID_API_KEY` |
 | `setHouseSubscriptionStatusOnCreate` | `regroup/functions/src/triggers/firestore/index.ts:91`             | `/houses/{houseId}`                     | —                  |
-| `submitFeedback`                     | `regroup/functions/src/triggers/firestore/index.ts:223`            | `/feedback/{feedbackId}`                | `SENDGRID_API_KEY` |
+| `submitFeedback`                     | `regroup/functions/src/triggers/firestore/index.ts:196`            | `/feedback/{feedbackId}`                | `SENDGRID_API_KEY` |
 
 ## Firestore triggers — document updated
 
 | Function                      | Source                                                            | Path              | Secrets            |
 | ----------------------------- | ----------------------------------------------------------------- | ----------------- | ------------------ |
 | `onUserAdminProfileSync`      | `regroup/functions/src/triggers/firestore/adminProfileSync.ts:17` | `/users/{userId}` | —                  |
-| `sendSubscriptionUpdateEmail` | `regroup/functions/src/triggers/firestore/index.ts:162`           | `/users/{userId}` | `SENDGRID_API_KEY` |
+| `sendSubscriptionUpdateEmail` | `regroup/functions/src/triggers/firestore/index.ts:135`           | `/users/{userId}` | `SENDGRID_API_KEY` |
 
 ## Firestore triggers — document written
 

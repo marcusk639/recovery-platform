@@ -105,13 +105,17 @@ collection.
    **Firestore transaction** (`:424-438`) so two concurrent onboarding calls can't create
    two accounts — the transaction re-checks `current.stripeAccountId` and reuses it if a
    racing call already wrote one.
-3. Create an `account_onboarding` AccountLink (`:472-476`) whose refresh URL is
-   `${hostedBaseUrl}/stripeConnectReauth?stripeAccountId=${stripeAccountId}` (`:467`).
+3. Create an `account_onboarding` AccountLink whose refresh URL is
+   `${CONNECT_BASE_URL}/stripe-refresh?token=<refresh token>`: an opaque, single-use,
+   one-hour token issued to the authenticated house admin (`util/connectRefreshTokens.ts`).
 
 **Re-auth endpoint:** `functions/src/http/stripeConnect.ts` exports `stripeConnectReauth`
 — when an AccountLink expires before the operator finishes, Stripe redirects here with
-`?stripeAccountId=`; it mints a fresh `account_onboarding` link and redirects back
-(`:40-63`). Missing param → 400.
+`?token=`. It consumes the token, checks the house still holds that account and the
+issuer is still a house admin, issues the next token (same expiry), mints a fresh
+`account_onboarding` link and redirects back. A missing, used, expired or raw-account-id
+link gets a page telling the operator to reopen setup from the app (S12: the account id
+is readable by every resident, and Stripe leaves authenticating the holder to the platform).
 
 ### 3.2 Taking rent (destination charge)
 

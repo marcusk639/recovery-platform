@@ -360,7 +360,7 @@ The five per-timezone `scheduledWeeklyTransfer*` jobs were consolidated into `we
 **HTTP Handlers:**
 
 - `universal` — Health check endpoint (`/health`, `/healthz` → 200; anything else 404). Not the SSR function.
-- `stripeConnectReauth` — Handles expired Stripe AccountLinks; generates fresh onboarding link
+- `stripeConnectReauth` — Handles expired Stripe AccountLinks; given the single-use refresh token `connectStripeAccount` issued (never a raw account id), generates a fresh onboarding link
 - `stripeConnectReturn` — Stripe redirect post-onboarding; a read-only status page that shows `house.stripeStatus` and writes nothing. The status itself is synced by the `account.updated` webhook.
 
 **Stripe webhooks** (`src/webhooks/stripeWebhook.ts`, both signature-verified with live and test secrets):
