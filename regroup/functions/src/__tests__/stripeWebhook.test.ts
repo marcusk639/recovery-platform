@@ -1689,7 +1689,7 @@ describe("payment_intent.payment_failed", () => {
 
 describe("charge.dispute.created", () => {
   test("happy path: payment doc marked disputed, admin notified", async () => {
-    const dispute = makeDispute();
+    const dispute = makeDispute({ status: "needs_response" });
     const event = makeStripeEvent("charge.dispute.created", dispute);
     mockConstructEvent.mockReturnValue(event);
 
@@ -1751,14 +1751,16 @@ describe("charge.dispute.created", () => {
     expect(mockMessagingSend).toHaveBeenCalledWith(
       expect.objectContaining({
         notification: expect.objectContaining({
-          title: "Payment Dispute Filed",
+          title: "Rent payment disputed",
         }),
         data: expect.objectContaining({ screen: "paymentDashboard" }),
       }),
     );
   });
 
-  test("charge retrieve fails: no crash, returns 200", async () => {
+  // A transient Stripe error used to be swallowed, losing the disputed mark
+  // and the notice for good; now the event is released and Stripe retries it.
+  test("charge retrieve fails: the event is released for retry", async () => {
     const dispute = makeDispute();
     const event = makeStripeEvent("charge.dispute.created", dispute);
     mockConstructEvent.mockReturnValue(event);
@@ -1777,7 +1779,7 @@ describe("charge.dispute.created", () => {
     const res = makeResponse();
     await stripeWebhook(makeRequest({}) as never, res as never);
 
-    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.status).toHaveBeenCalledWith(500);
   });
 });
 

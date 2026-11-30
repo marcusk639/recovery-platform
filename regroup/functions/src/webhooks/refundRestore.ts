@@ -28,7 +28,10 @@ export async function restoreRefundedRent(
     if (!(await txn.get(guestRef)).exists) return 0;
 
     const applied = Number(payment.get("rentAppliedAmountCents") ?? payment.get("amount") ?? 0);
-    const target = Math.min(amountRefundedCents, applied);
+    // Shared cap with lost disputes (disputeRentRestore.ts): together they
+    // never put back more than the payment took off.
+    const byDisputes = Number(payment.get("disputeRestoredCents") ?? 0);
+    const target = Math.min(amountRefundedCents, Math.max(0, applied - byDisputes));
     const already = Number(payment.get("refundRestoredCents") ?? 0);
     const delta = target - already;
     if (!(delta > 0)) return 0;

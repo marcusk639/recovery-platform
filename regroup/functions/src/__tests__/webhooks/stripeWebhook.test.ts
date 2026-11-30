@@ -72,6 +72,17 @@ jest.mock("../../webhooks/refundRestore", () => ({
   restoreRefundedRent: (...args: any[]) => mockRestoreRefundedRent(...args),
 }));
 
+// The dispute record and the lost-dispute rent restore have their own suites
+// (paymentDisputeRecord, disputeRentRestore); here only the routing is checked.
+const mockRecordDisputeStage = jest.fn((..._args: any[]) => Promise.resolve(true));
+jest.mock("../../webhooks/paymentDisputeRecord", () => ({
+  recordDisputeStage: (...args: any[]) => mockRecordDisputeStage(...args),
+}));
+const mockRestoreDisputedRent = jest.fn((..._args: any[]) => Promise.resolve(0));
+jest.mock("../../webhooks/disputeRentRestore", () => ({
+  restoreDisputedRent: (...args: any[]) => mockRestoreDisputedRent(...args),
+}));
+
 jest.mock("firebase-admin", () => {
   const firestoreFn = jest.fn(() => ({
     collection: mockCollectionFn,
@@ -1388,6 +1399,64 @@ describe("stripeWebhook — transfer reversals", () => {
       expect.objectContaining({ amount: 48500, destination: "acct_house" }),
       { idempotencyKey: "dispute-restore-dp_1" },
     );
+  });
+
+  it("charge.dispute.funds_withdrawn pulls the house's share (an inquiry that escalated)", async () => {
+    const res = await deliver("charge.dispute.funds_withdrawn", {
+      id: "dp_1",
+      charge: "ch_rent",
+      amount: 50000,
+      status: "needs_response",
+    });
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(mockCreateReversal).toHaveBeenCalledWith(
+      "tr_rent",
+      expect.objectContaining({ amount: 48500, metadata: expect.objectContaining({ disputeId: "dp_1" }) }),
+      { idempotencyKey: "dispute-reversal-dp_1" },
+    );
+    expect(mockRecordDisputeStage).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ id: "dp_1" }),
+      expect.objectContaining({ chargeId: "ch_rent" }),
+      "chargeback",
+    );
+  });
+
+  it("charge.dispute.created for an inquiry takes no money", async () => {
+    const res = await deliver("charge.dispute.created", {
+      id: "dp_1",
+      charge: "ch_rent",
+      amount: 50000,
+      status: "warning_needs_response",
+    });
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(mockCreateReversal).not.toHaveBeenCalled();
+    expect(mockRecordDisputeStage.mock.calls[0][3]).toBe("inquiry");
+  });
+
+  it("charge.dispute.closed (lost) puts the rent back on the resident's balance", async () => {
+    mockChargesRetrieve.mockResolvedValue({
+      id: "ch_rent",
+      amount: 50000,
+      application_fee_amount: 1500,
+      transfer: "tr_rent",
+      payment_intent: "pi_rent",
+      metadata: {},
+    });
+
+    const res = await deliver("charge.dispute.closed", {
+      id: "dp_1",
+      charge: "ch_rent",
+      amount: 50000,
+      status: "lost",
+    });
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(mockRestoreDisputedRent).toHaveBeenCalledWith(expect.anything(), "pi_rent", "dp_1", 50000);
+    expect(mockTransfersCreate).not.toHaveBeenCalled();
+    expect(mockRecordDisputeStage.mock.calls[0][3]).toBe("lost");
   });
 
   it("a Stripe failure while reversing releases the event for retry", async () => {
