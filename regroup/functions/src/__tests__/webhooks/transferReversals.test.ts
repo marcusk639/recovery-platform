@@ -16,8 +16,8 @@ jest.mock('firebase-functions', () => ({
 
 import type Stripe from 'stripe';
 import { logger } from 'firebase-functions';
+import { houseNetShare } from '../../webhooks/houseShare';
 import {
-  houseNetShare,
   restoreTransferAfterWonDispute,
   reverseTransferForDispute,
   reverseTransfersForRefunds,

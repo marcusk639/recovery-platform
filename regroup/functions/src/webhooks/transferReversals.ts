@@ -38,7 +38,6 @@ const FUNDS_WITHDRAWN: ReadonlySet<Stripe.Dispute.Status> = new Set([
   'lost',
 ]);
 
-export { houseNetShare } from './houseShare';
 
 function transferIdOf(charge: Stripe.Charge): string | null {
   const t = charge.transfer;
@@ -150,10 +149,21 @@ export async function reverseTransfersForRefunds(
   const refunds = (await stripe.refunds.list({ charge: chargeId, limit: 100 })).data
     .filter((r) => r.status === 'succeeded' && !r.transfer_reversal)
     .sort((a, b) => (a.created ?? 0) - (b.created ?? 0) || a.id.localeCompare(b.id));
+  const succeeded = new Set(refunds.map((r) => r.id));
   const reversedByRefund = new Map<string, number>();
   for (const r of await existingReversals(stripe, transferId)) {
     const id = r.metadata?.refundId;
-    if (id) reversedByRefund.set(id, (reversedByRefund.get(id) ?? 0) + r.amount);
+    if (!id) continue;
+    reversedByRefund.set(id, (reversedByRefund.get(id) ?? 0) + r.amount);
+    // A refund that failed after its reversal leaves the house short; putting
+    // it back is a manual step (refunds runbook). Ids only.
+    if (!succeeded.has(id)) {
+      logger.warn('transferReversals: reversal for a refund that is no longer succeeded', {
+        chargeId,
+        refundId: id,
+        reversalId: r.id,
+      });
+    }
   }
 
   // With a recorded margin, each new reversal is the share of everything
@@ -200,6 +210,11 @@ export async function reverseTransfersForRefunds(
 
 /**
  * Pull the house's share of a dispute (houseShareOf) once Stripe has taken the money.
+ *
+ * Refunds and disputes don't count each other's reversals, by design: when a
+ * charge is both refunded and lost to a chargeback, the platform has paid the
+ * rent out twice, so the second path takes whatever the first left on the
+ * transfer, margin included. The transfer remainder is the cap.
  * Inquiries (`warning_*`) and `prevented` disputes take nothing, so nothing is
  * pulled. Returns true when a reversal was created.
  */

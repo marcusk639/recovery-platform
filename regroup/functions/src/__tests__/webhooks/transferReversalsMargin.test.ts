@@ -9,6 +9,7 @@ jest.mock('firebase-functions', () => ({
 }));
 
 import type Stripe from 'stripe';
+import { logger } from 'firebase-functions';
 import {
   restoreTransferAfterWonDispute,
   reverseTransferForDispute,
@@ -178,6 +179,22 @@ describe('refunds on a charge with a recorded margin', () => {
     expect(f.state.reversals[1]).toMatchObject({ amount: 9925, metadata: { refundId: 're_2' } });
   });
 
+  it('warns, with ids only, about a reversal whose refund is no longer succeeded', async () => {
+    // The reversal stays: undoing it is a manual step (refunds runbook). The
+    // log is what tells someone to take it.
+    const f = fakeStripe({ ...CARD, refunds: [refund('re_1', 10000, 1)] });
+    await reverseTransfersForRefunds(f.stripe, 'ch_1', ctx);
+    f.state.refunds = [refund('re_1', 10000, 1, { status: 'failed' })];
+    (logger.warn as jest.Mock).mockClear();
+
+    await reverseTransfersForRefunds(f.stripe, 'ch_1', ctx);
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('no longer succeeded'),
+      { chargeId: 'ch_1', refundId: 're_1', reversalId: 'trr_1' },
+    );
+  });
+
   it('never reverses more than is left on the transfer', async () => {
     const f = fakeStripe({ ...CARD, refunds: [refund('re_1', 100000, 1)] });
     f.state.transfer.amount_reversed = 95000;
@@ -200,6 +217,19 @@ describe('disputes on a charge with a recorded margin', () => {
 
     expect(f.state.reversals[0]).toMatchObject({ amount: 99250, metadata: { disputeId: 'dp_1' } });
     expect(f.state.restores[0]).toMatchObject({ amount: 99250, destination: 'acct_house' });
+  });
+
+  it('a full refund and a lost chargeback on one charge take up to the whole transfer, never more', async () => {
+    // Intended (coordinator decision 2026-11-29): the platform paid the rent
+    // out twice, so the second path takes what the first left, margin
+    // included, and the transfer is the cap.
+    const f = fakeStripe({ ...CARD, refunds: [refund('re_1', 100000, 1)] });
+    await reverseTransfersForRefunds(f.stripe, 'ch_1', ctx);
+
+    await reverseTransferForDispute(f.stripe, dispute('lost'), ctx);
+
+    expect(f.state.reversals.map((r) => r.amount)).toEqual([99250, 750]);
+    expect(totalReversed(f.state)).toBe(f.state.transfer.amount);
   });
 
   it('a refund then a dispute on the same charge never take more than the transfer', async () => {
