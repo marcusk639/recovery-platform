@@ -13,9 +13,11 @@
  *     handles their taps by default). The background handler is registered
  *     at startup (index.js, registerNotificationBackgroundHandler).
  *
- * One tap can arrive through two of these, so a repeat of the same screen
- * within 3 s is dropped. A tap before the listener exists (cold start,
- * background press) is held for up to a minute. Payloads are never logged.
+ * Each tap is handed over as its screen and, when the push names one, its
+ * house (notificationTap.ts tapTargetOf). One tap can arrive through two of
+ * these, so a repeat of the same screen and house within 3 s is dropped. A
+ * tap before the listener exists (cold start, background press) is held for
+ * up to a minute. Payloads are never logged.
  */
 import {
   getInitialNotification,
@@ -24,24 +26,26 @@ import {
 } from '@react-native-firebase/messaging';
 import notifee, { EventType, type Event } from 'react-native-notify-kit';
 import { logException } from '../../util/logging';
-import { tapScreenOf, type TapScreen } from './notificationTap';
+import { tapTargetOf, type TapTarget } from './notificationTap';
 
-type Listener = (screen: TapScreen) => void;
+type Listener = (target: TapTarget) => void;
 
 const REPEAT_MS = 3_000;
 const HOLD_MS = 60_000;
 
 let listener: Listener | null = null;
-let held: { screen: TapScreen; at: number } | null = null;
-let last: { screen: TapScreen; at: number } | null = null;
+let held: { target: TapTarget; at: number } | null = null;
+let last: { target: TapTarget; at: number } | null = null;
+
+const sameTap = (a: TapTarget, b: TapTarget) => a.screen === b.screen && a.houseId === b.houseId;
 
 export function reportNotificationTap(data: unknown, now: number = Date.now()): void {
-  const screen = tapScreenOf(data);
-  if (!screen) return;
-  if (last && last.screen === screen && now - last.at < REPEAT_MS) return;
-  last = { screen, at: now };
-  if (listener) listener(screen);
-  else held = { screen, at: now };
+  const target = tapTargetOf(data);
+  if (!target) return;
+  if (last && sameTap(last.target, target) && now - last.at < REPEAT_MS) return;
+  last = { target, at: now };
+  if (listener) listener(target);
+  else held = { target, at: now };
 }
 
 /** Sets the one listener; a held tap under a minute old is handed to it now. */
@@ -49,7 +53,7 @@ export function onNotificationTap(next: Listener, now: number = Date.now()): () 
   listener = next;
   const pending = held;
   held = null;
-  if (pending && now - pending.at <= HOLD_MS) next(pending.screen);
+  if (pending && now - pending.at <= HOLD_MS) next(pending.target);
   return () => {
     if (listener === next) listener = null;
   };

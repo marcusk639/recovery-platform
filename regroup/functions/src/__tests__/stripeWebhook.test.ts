@@ -2065,6 +2065,21 @@ describe("invoice.payment_failed", () => {
       }),
     );
   });
+
+  test("tap target: the operator's payment-failure push opens web billing, naming no house", async () => {
+    const invoice = makeInvoice({ attempt_count: 2 });
+    mockConstructEvent.mockReturnValue(makeStripeEvent("invoice.payment_failed", invoice));
+    setupSubLookup();
+
+    await stripeWebhook(makeRequest({}) as never, makeResponse() as never);
+
+    expect(mockMessagingSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        notification: expect.objectContaining({ title: "Subscription Payment Failed" }),
+        data: { screen: "webBilling" },
+      }),
+    );
+  });
 });
 
 // ===========================================================================
@@ -2148,6 +2163,13 @@ describe("customer.subscription.deleted", () => {
         notification: expect.objectContaining({
           title: "Subscription Canceled",
         }),
+      }),
+    );
+    // Tap target: the operator's billing page on the web, no house.
+    expect(mockMessagingSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        notification: expect.objectContaining({ title: "Subscription Canceled" }),
+        data: { screen: "webBilling" },
       }),
     );
   });
@@ -2288,6 +2310,24 @@ describe("customer.subscription.updated", () => {
         notification: expect.objectContaining({
           title: "Subscription Past Due",
         }),
+      }),
+    );
+  });
+
+  test("tap target: the operator's past-due push opens web billing, naming no house", async () => {
+    const sub = makeSubscription({
+      status: "past_due" as Stripe.Subscription["status"],
+      metadata: { guestCount: "5", userId: "admin_1" },
+    });
+    mockConstructEvent.mockReturnValue(makeStripeEvent("customer.subscription.updated", sub));
+    setupForSubUpdated("active");
+
+    await stripeWebhook(makeRequest({}) as never, makeResponse() as never);
+
+    expect(mockMessagingSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        notification: expect.objectContaining({ title: "Subscription Past Due" }),
+        data: { screen: "webBilling" },
       }),
     );
   });

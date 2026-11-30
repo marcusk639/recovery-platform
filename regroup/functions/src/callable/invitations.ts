@@ -344,7 +344,7 @@ export const redeemInvitation = onCall(async (request) => {
   if (willGrant) {
     await assertInviterStillMayIssue(inv);
     await assertRedeemerMayAccept(inv, callerUid);
-    residentOwnerId = await assertSlotForRole(inv.houseId, inv.role);
+    residentOwnerId = await assertSlotForRole(inv.houseId, inv.role, token);
   }
 
   // Consume the invitation first, in a transaction, so of two concurrent
