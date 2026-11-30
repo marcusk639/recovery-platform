@@ -15,8 +15,10 @@ import {
 
 /**
  * Where contact-form submissions go. Defaults to admin@regroup-app.com, the
- * address the site's contact page, privacy policy and terms publish. Set at
- * deploy (the CLI offers the default) or in functions/.env.<project>.
+ * address the site's contact page, privacy policy and terms publish. To
+ * route the form elsewhere, add SUPPORT_EMAIL to scripts/stripe-prices.env:
+ * env:write copies every key into functions/.env.<project>, which is never
+ * hand-edited.
  */
 export const SUPPORT_EMAIL = defineString("SUPPORT_EMAIL", {
   default: regroupEmail,
@@ -27,8 +29,10 @@ export const SUPPORT_EMAIL = defineString("SUPPORT_EMAIL", {
  * One limit for the whole form: it is unauthenticated, so there is no account
  * to count per. It bounds the SendGrid spend and the support inbox, not the
  * Firestore writes (the rules cap each doc's size; App Check would cap the
- * rate). Over the limit, a submission stays in Firestore, marked `throttled`,
- * for support to read in the console.
+ * rate). Over the limit, the event is retried, not dropped: anyone can write
+ * the form, so junk can use up a window, and a real message that arrives then
+ * is sent once a later window has room. A flood that outlasts the retry cutoff
+ * leaves the doc `failed` (logged at error), still readable in the console.
  */
 const CONTACT_RATE_LIMIT = {
   bucket: "contactEmail",
@@ -39,7 +43,7 @@ const CONTACT_RATE_LIMIT = {
 const RATE_LIMIT_KEY = "contact-form";
 
 /** Statuses after which the doc is never emailed again. */
-const FINAL = new Set(["sent", "rejected", "throttled", "failed"]);
+const FINAL = new Set(["sent", "rejected", "failed"]);
 
 function supportAddress(): string {
   const configured = SUPPORT_EMAIL.value().trim();
@@ -52,15 +56,16 @@ function supportAddress(): string {
 /**
  * Emails each website contact-form submission (`contact/{contactId}`, written
  * by regroup/web's ContactService) to support, with reply-to set to the
- * submitter.
+ * submitter when their address is usable. An unusable one is shown, flagged,
+ * with no reply-to: the message is not dropped over a typo in the address.
  *
- * Retried: a failed send (sendEmail resolves false) throws, and the event is
- * redelivered until it is older than util/eventAge's cutoff, when the doc is
- * marked `failed`. The doc records its progress in `emailStatus`: `pending`
- * once counted against the limit (a retry is not counted again), then `sent`,
- * or `rejected` (invalid, `emailRejectReason`), `throttled` or `failed`; a doc
- * in a final state is skipped, so a redelivery after a successful send sends
- * nothing. Delivery is still at-least-once: a crash between the send and the
+ * Retried: a failed send (sendEmail resolves false) or a submission over the
+ * limit throws, and the event is redelivered until it is older than
+ * util/eventAge's cutoff, when the doc is marked `failed`. The doc records its
+ * progress in `emailStatus`: `rejected` (no message, `emailRejectReason`)
+ * directly; otherwise `pending` once counted against the limit (a retry is not
+ * counted again), then `sent`, or `failed` at the cutoff. A doc in a final
+ * state is skipped, so a redelivery after a successful send sends nothing. Delivery is still at-least-once: a crash between the send and the
  * `sent` write, or two deliveries of one event running at once, sends twice.
  *
  * Logs ids and reasons only, never the message, name or address.
@@ -99,8 +104,9 @@ export const sendContactEmail = onDocumentCreated(
 
     if (status !== "pending") {
       if (!(await countSubmission(contactId))) {
-        await ref.update({ emailStatus: "throttled" });
-        return;
+        // Not final: the limiter does not count a refused submission, so a
+        // redelivery is counted in a later window and sent then.
+        throw new Error(`contact_email.throttled: ${contactId}`);
       }
       await ref.update({ emailStatus: "pending" });
     }

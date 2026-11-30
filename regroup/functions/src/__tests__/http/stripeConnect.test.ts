@@ -165,6 +165,7 @@ const makeRes = () => {
   res.send = jest.fn(() => res);
   res.json = jest.fn(() => res);
   res.redirect = jest.fn(() => res);
+  res.set = jest.fn(() => res);
   return res;
 };
 
@@ -277,6 +278,10 @@ describe("stripeConnectReauth", () => {
     await (stripeConnectReauth as any)(makeReq({ token: TOKEN }), res);
 
     expect(mockConsumeRefreshToken).toHaveBeenCalledWith(TOKEN);
+    // The checks below read the house the token names, not some other doc.
+    expect(mockCollectionFn).toHaveBeenCalledWith("houses");
+    const houses = mockCollectionFn.mock.results[0].value;
+    expect(houses.doc).toHaveBeenCalledWith("house_1");
     expect(mockAccountLinksCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         account: "acct_reauth_1",
@@ -291,6 +296,8 @@ describe("stripeConnectReauth", () => {
       expiresAtMs: EXPIRES_AT,
     });
     expect(res.redirect).toHaveBeenCalledWith(303, onboardingUrl);
+    expect(res.set).toHaveBeenCalledWith("Cache-Control", "no-store");
+    expect(res.set).toHaveBeenCalledWith("Referrer-Policy", "no-referrer");
   });
 
   it("returns 410 and calls Stripe for nothing when the token is unknown, used or expired", async () => {
@@ -316,6 +323,30 @@ describe("stripeConnectReauth", () => {
     expect(res.send).toHaveBeenCalledWith(
       expect.stringContaining("Reopen Stripe setup from the Regroup app"),
     );
+  });
+
+  it("logs which step failed and for which house, without the message", async () => {
+    mockAccountLinksCreate.mockRejectedValue(
+      Object.assign(new Error("No such account"), {
+        type: "StripeInvalidRequestError",
+        statusCode: 400,
+        requestId: "req_123",
+      }),
+    );
+    seedGrant("acct_step");
+
+    await (stripeConnectReauth as any)(makeReq({ token: TOKEN }), makeRes());
+
+    const { logger } = jest.requireMock("firebase-functions");
+    expect(logger.error).toHaveBeenCalledWith("stripeConnectReauth: failed", {
+      step: "stripe",
+      houseId: "house_1",
+      name: "Error",
+      type: "StripeInvalidRequestError",
+      code: undefined,
+      statusCode: 400,
+      requestId: "req_123",
+    });
   });
 
   it("retries a transient Stripe failure once, since the token is already spent", async () => {
@@ -481,7 +512,14 @@ describe("stripeConnectReauth", () => {
   });
 
   it("never logs the token", async () => {
-    mockAccountLinksCreate.mockRejectedValue(new Error("Stripe API error"));
+    // A Stripe error about refresh_url can echo the URL, and the next token.
+    const echoed = `Invalid URL: https://regroup-app.test/connect/stripe-refresh?token=${NEXT_TOKEN}`;
+    mockAccountLinksCreate.mockRejectedValue(
+      Object.assign(new Error(echoed), {
+        type: "StripeInvalidRequestError",
+        raw: { message: echoed, param: "refresh_url" },
+      }),
+    );
     seedGrant("acct_log");
     await (stripeConnectReauth as any)(makeReq({ token: TOKEN }), makeRes());
     mockConsumeRefreshToken.mockResolvedValue(null);

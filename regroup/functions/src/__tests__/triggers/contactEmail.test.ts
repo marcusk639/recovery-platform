@@ -115,7 +115,7 @@ describe("sendContactEmail", () => {
     );
   });
 
-  it.each(["sent", "rejected", "throttled", "failed"])(
+  it.each(["sent", "rejected", "failed"])(
     "does nothing for a doc already %s (a redelivered event)",
     async (emailStatus) => {
       mockStored = { ...SUBMISSION, emailStatus };
@@ -126,20 +126,50 @@ describe("sendContactEmail", () => {
     },
   );
 
-  it("marks an invalid submission rejected without emailing or counting it", async () => {
-    mockStored = { ...SUBMISSION, email: "nope" };
-    await run({ ...SUBMISSION, email: "nope" });
-    expect(mockSendEmail).not.toHaveBeenCalled();
-    expect(mockRateLimit).not.toHaveBeenCalled();
-    expect(mockStored).toMatchObject({ emailStatus: "rejected", emailRejectReason: "invalid_email" });
+  it("emails a submission whose address is not usable, without a reply-to", async () => {
+    mockStored = { ...SUBMISSION, email: "jane@gmailcom" };
+    await run();
+    expect(mockSendEmail).toHaveBeenCalledTimes(1);
+    expect(mockSendEmail.mock.calls[0][0]).not.toHaveProperty("replyTo");
+    expect(mockSendEmail.mock.calls[0][0].text).toContain("My private message about rent");
+    expect(mockStored).toMatchObject({ emailStatus: "sent" });
   });
 
-  it("marks a submission over the limit throttled and does not email it", async () => {
-    mockRateLimit.mockRejectedValue(new HttpsError("resource-exhausted", "slow down"));
+  it("marks a submission with no message rejected without emailing or counting it", async () => {
+    mockStored = { ...SUBMISSION, message: "  \n " };
     await run();
     expect(mockSendEmail).not.toHaveBeenCalled();
-    expect(mockStored).toMatchObject({ emailStatus: "throttled" });
+    expect(mockRateLimit).not.toHaveBeenCalled();
+    expect(mockStored).toMatchObject({ emailStatus: "rejected", emailRejectReason: "empty_message" });
+  });
+
+  it("throws, so the event retries, for a submission over the limit, and leaves it unmarked", async () => {
+    // Anyone can write the form, so junk can use up a window; a real message
+    // that arrives then must not be dropped.
+    mockRateLimit.mockRejectedValue(new HttpsError("resource-exhausted", "slow down"));
+    await expect(run()).rejects.toThrow(/contact_email.throttled/);
+    expect(mockSendEmail).not.toHaveBeenCalled();
+    expect(mockStored?.emailStatus).toBeUndefined();
     expect(logger.warn).toHaveBeenCalledWith("contact_email.throttled", { contactId: "contact-1" });
+  });
+
+  it("sends a throttled submission on a redelivery once the window has room", async () => {
+    mockRateLimit.mockRejectedValueOnce(new HttpsError("resource-exhausted", "slow down"));
+    await expect(run()).rejects.toThrow();
+    await run();
+    expect(mockRateLimit).toHaveBeenCalledTimes(2);
+    expect(mockSendEmail).toHaveBeenCalledTimes(1);
+    expect(mockStored).toMatchObject({ emailStatus: "sent" });
+  });
+
+  it("marks a submission still throttled at the retry cutoff failed, at error", async () => {
+    await run(SUBMISSION, new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString());
+    expect(mockRateLimit).not.toHaveBeenCalled();
+    expect(mockStored).toMatchObject({ emailStatus: "failed" });
+    expect(logger.error).toHaveBeenCalledWith(
+      "contact_email.stale_event",
+      expect.objectContaining({ contactId: "contact-1" }),
+    );
   });
 
   it("throws, so the event retries, when the limit cannot be checked", async () => {
@@ -187,11 +217,11 @@ describe("sendContactEmail", () => {
     expect(mockContactUpdate).not.toHaveBeenCalled();
   });
 
-  it("marks a list of addresses rejected rather than retrying it until stale", async () => {
+  it("never puts a list of addresses in reply-to, which SendGrid would refuse until stale", async () => {
     mockStored = { ...SUBMISSION, email: "a@b.co,x@y.co" };
     await run();
-    expect(mockSendEmail).not.toHaveBeenCalled();
-    expect(mockStored).toMatchObject({ emailStatus: "rejected", emailRejectReason: "invalid_email" });
+    expect(mockSendEmail.mock.calls[0][0]).not.toHaveProperty("replyTo");
+    expect(mockStored).toMatchObject({ emailStatus: "sent" });
   });
 
   it("does nothing when the event has no data or the doc is gone", async () => {
@@ -209,8 +239,14 @@ describe("sendContactEmail", () => {
   it("never logs the message, the name or the sender's address", async () => {
     mockSendEmail.mockResolvedValueOnce(false);
     await run().catch(() => undefined);
-    mockStored = { ...SUBMISSION, email: "bad" };
+    mockStored = { ...SUBMISSION, message: " " };
     await run();
+    mockStored = { ...SUBMISSION };
+    mockRateLimit.mockRejectedValueOnce(new HttpsError("resource-exhausted", "slow down"));
+    await run().catch(() => undefined);
+    await run();
+    mockStored = { ...SUBMISSION };
+    await run(SUBMISSION, new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString());
     const logged = JSON.stringify((logger as any).info.mock.calls)
       + JSON.stringify((logger as any).warn.mock.calls)
       + JSON.stringify((logger as any).error.mock.calls);

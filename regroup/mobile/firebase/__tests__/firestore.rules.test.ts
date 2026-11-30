@@ -1592,9 +1592,25 @@ describe("contact/{contactId} — bounded public create, server-only reads (H-se
   // S6: exactly the form's four fields, each a capped string.
   test("DENY submission with a field the form does not send", async () => {
     const ctx = testEnv.unauthenticatedContext();
+    // emailStatus is the trigger's: "pending" would skip the form-wide limit,
+    // a final status would skip the email.
+    for (const emailStatus of ["pending", "sent", "rejected", "failed"]) {
+      await assertFails(
+        setDoc(contactRef(ctx), { ...CONTACT_DOC, emailStatus }),
+      );
+    }
+  });
+
+  test("DENY submission with a missing, oversized, undersized or non-string email", async () => {
+    const ctx = testEnv.unauthenticatedContext();
+    const noEmail: Record<string, unknown> = { ...CONTACT_DOC };
+    delete noEmail.email;
+    await assertFails(setDoc(contactRef(ctx), noEmail));
     await assertFails(
-      setDoc(contactRef(ctx), { ...CONTACT_DOC, emailStatus: "sent" }),
+      setDoc(contactRef(ctx), { ...CONTACT_DOC, email: `${"a".repeat(249)}@x.com` }),
     );
+    await assertFails(setDoc(contactRef(ctx), { ...CONTACT_DOC, email: "a@" }));
+    await assertFails(setDoc(contactRef(ctx), { ...CONTACT_DOC, email: 42 }));
   });
 
   test("DENY submission with an oversized name or subject", async () => {

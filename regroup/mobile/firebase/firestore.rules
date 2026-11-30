@@ -129,9 +129,10 @@ service cloud.firestore {
     // }
     match /contact/{contactId} {
       // Public contact form (regroup/web ContactService): anyone, signed out
-      // included, can submit. Exactly the form's four string fields, each
-      // capped (the limits match functions util/contactSubmission.ts
-      // CONTACT_LIMITS), so a submission stays small. The sendContactEmail
+      // included, can submit. At most the form's four string fields (email
+      // and message required, name and subject optional), each capped (the
+      // limits match functions util/contactSubmission.ts CONTACT_LIMITS), so a
+      // submission stays small and cannot set the trigger's `emailStatus`. The sendContactEmail
       // trigger emails it to support under a form-wide hourly limit and records
       // `emailStatus` with the Admin SDK (S6). All client reads, updates and
       // deletes are denied. Rules cannot rate-limit a signed-out writer; App

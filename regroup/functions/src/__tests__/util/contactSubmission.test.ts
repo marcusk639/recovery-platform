@@ -24,6 +24,7 @@ describe("parseContactSubmission", () => {
         email: "jane@example.com",
         subject: "Billing question",
         message: "Hello,\nI have a question.",
+        replyTo: "jane@example.com",
       },
     });
   });
@@ -50,12 +51,18 @@ describe("parseContactSubmission", () => {
     ["with a backslash", "ja\\ne@example.com"],
     ["with a colon", "mailto:jane@example.com"],
     ["with a control character", "jane\u0007@example.com"],
+    ["with a C1 control character", "ja\u0085ne@example.com"],
     ["too long", `${"a".repeat(250)}@x.com`],
-  ])("rejects an email that is %s", (_label, email) => {
-    expect(parseContactSubmission({ ...valid, email })).toEqual({
-      ok: false,
-      reason: "invalid_email",
-    });
+  ])("keeps the message but gives no reply-to for an email that is %s", (_label, email) => {
+    // Not rejected: the web form accepts addresses the server does not, and the
+    // submitter would be told it was sent while support never saw it.
+    const parsed = parseContactSubmission({ ...valid, email });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.replyTo).toBeNull();
+    expect(parsed.value.email).toContain("(not a usable address, no reply-to)");
+    expect(parsed.value.email).not.toMatch(/[\r\n\u0000-\u001f\u007f-\u009f]/);
+    expect(parsed.value.message).toBe("Hello,\nI have a question.");
   });
 
   it.each([
@@ -73,7 +80,13 @@ describe("parseContactSubmission", () => {
     const parsed = parseContactSubmission({ email: "a@b.co", message: "hi", name: 7 });
     expect(parsed).toEqual({
       ok: true,
-      value: { name: "(no name)", email: "a@b.co", subject: "(no subject)", message: "hi" },
+      value: {
+        name: "(no name)",
+        email: "a@b.co",
+        subject: "(no subject)",
+        message: "hi",
+        replyTo: "a@b.co",
+      },
     });
   });
 
@@ -116,6 +129,11 @@ describe("isPlausibleEmail", () => {
     expect(isPlausibleEmail("support@regroup-app.com")).toBe(true);
     expect(isPlausibleEmail("")).toBe(false);
   });
+
+  it("refuses C1 control characters, which the other fields strip too", () => {
+    expect(isPlausibleEmail("ja\u0085ne@example.com")).toBe(false);
+    expect(isPlausibleEmail("ja\u009bne@example.com")).toBe(false);
+  });
 });
 
 describe("buildContactEmail", () => {
@@ -136,6 +154,20 @@ describe("buildContactEmail", () => {
     expect(email.text).toContain("jane@example.com");
     expect(email.text).toContain("Hello,\nI have a question.");
     expect(email.text).toContain("contact/contact-1");
+  });
+
+  it("has no reply-to when the submitter's address is not usable", () => {
+    const bad = parseContactSubmission({ ...valid, email: "jane@gmailcom" });
+    if (!bad.ok) throw new Error("expected a parsed submission");
+    const email = buildContactEmail(bad.value, "support@regroup-app.com", "c");
+    expect(email).not.toHaveProperty("replyTo");
+    expect(email.text).toContain("Email: jane@gmailcom (not a usable address, no reply-to)");
+  });
+
+  it("puts the client-chosen doc id on one line", () => {
+    const email = buildContactEmail(value, "support@regroup-app.com", "x\n\nFake: line");
+    expect(email.text).toContain("Firestore: contact/x Fake: line");
+    expect(email.text).not.toContain("\nFake: line");
   });
 
   it("sends plain text only, so nothing in the message is rendered as HTML", () => {

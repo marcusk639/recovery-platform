@@ -19,12 +19,17 @@ export const CONTACT_LIMITS = {
 
 export interface ContactSubmission {
   name: string;
+  /** The address as given, one line; flagged when it is not usable. */
   email: string;
   subject: string;
   message: string;
+  /** The submitter's address, or null when it is not one SendGrid can reply to. */
+  replyTo: string | null;
 }
 
-export type ContactRejectReason = "not_object" | "invalid_email" | "empty_message";
+// An unusable address is not a reason: the web form and the rule accept some
+// the server does not (`jane@gmailcom`), and the message still reaches support.
+export type ContactRejectReason = "not_object" | "empty_message";
 
 export type ParsedContact =
   | { ok: true; value: ContactSubmission }
@@ -33,7 +38,7 @@ export type ParsedContact =
 // One address only: no whitespace, control characters, or the characters that
 // separate or quote addresses (a comma would turn reply-to into a list, and an
 // address SendGrid refuses is retried until the event goes stale).
-const ADDR_CHAR = '[^\\s\\u0000-\\u001f\\u007f@<>"(),;:\\[\\]\\\\]';
+const ADDR_CHAR = '[^\\s\\u0000-\\u001f\\u007f-\\u009f@<>"(),;:\\[\\]\\\\]';
 const EMAIL_RE = new RegExp(`^${ADDR_CHAR}+@${ADDR_CHAR}+\\.${ADDR_CHAR}+$`);
 
 /** A deliverable-looking address: one @, a dotted domain, nothing that separates addresses. */
@@ -65,17 +70,20 @@ export function parseContactSubmission(data: unknown): ParsedContact {
     return { ok: false, reason: "not_object" };
   }
   const raw = data as Record<string, unknown>;
-  const email = typeof raw.email === "string" ? raw.email.trim() : "";
-  if (!isPlausibleEmail(email)) return { ok: false, reason: "invalid_email" };
   const message = messageText(raw.message);
   if (message === "") return { ok: false, reason: "empty_message" };
+  const address = typeof raw.email === "string" ? raw.email.trim() : "";
+  const replyTo = isPlausibleEmail(address) ? address : null;
   return {
     ok: true,
     value: {
       name: oneLine(raw.name, CONTACT_LIMITS.name, "(no name)"),
-      email,
+      email:
+        replyTo ??
+        `${oneLine(raw.email, CONTACT_LIMITS.email, "(none)")} (not a usable address, no reply-to)`,
       subject: oneLine(raw.subject, CONTACT_LIMITS.subject, "(no subject)"),
       message,
+      replyTo,
     },
   };
 }
@@ -83,7 +91,8 @@ export function parseContactSubmission(data: unknown): ParsedContact {
 /**
  * The email to support. Sent from the verified sender (SendGrid refuses any
  * other from address), with reply-to set to the submitter so support can
- * answer directly. Carries the doc path so a reply can be traced to it.
+ * answer directly. Carries the doc path so a reply can be traced to it; the id
+ * is client-chosen, so it is flattened to one line too.
  */
 export function buildContactEmail(
   contact: ContactSubmission,
@@ -93,7 +102,7 @@ export function buildContactEmail(
   return {
     to,
     from: regroupEmail,
-    replyTo: contact.email,
+    ...(contact.replyTo ? { replyTo: contact.replyTo } : {}),
     subject: `Regroup contact form: ${contact.subject}`,
     text: [
       "A message from the contact form on the Regroup website.",
@@ -104,7 +113,7 @@ export function buildContactEmail(
       "",
       contact.message,
       "",
-      `Firestore: contact/${contactId}`,
+      `Firestore: contact/${oneLine(contactId, 1500, "(no id)")}`,
     ].join("\n"),
   };
 }

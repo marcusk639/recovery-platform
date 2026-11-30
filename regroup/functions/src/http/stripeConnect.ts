@@ -37,7 +37,6 @@ import { isHouseAdmin, type HouseAdminFields } from "../util/houseAuth";
 let _stripe: Stripe | undefined;
 const getStripe = (): Stripe => (_stripe ??= createStripeClient());
 
-
 // ---------------------------------------------------------------------------
 // stripeConnectReauth
 // ---------------------------------------------------------------------------
@@ -134,6 +133,10 @@ export const stripeConnectReauth = onRequest(
   // leave the service with no allUsers invoker and the redirect gets 403.
   { invoker: "public", secrets: [STRIPE_SECRET_KEY] },
   async (req, res) => {
+    // The URL carries a token, and the redirect a fresh Account Link: neither
+    // may be cached by Hosting's CDN or the browser, nor leak as a referrer.
+    res.set("Cache-Control", "no-store");
+    res.set("Referrer-Policy", "no-referrer");
     const token = req.query.token;
     // A raw stripeAccountId (the pre-S12 link shape) is refused here too: it is
     // not a credential.
@@ -150,6 +153,8 @@ export const stripeConnectReauth = onRequest(
     // Everything is inside the try: an uncaught throw (a missing
     // CONNECT_BASE_URL, a Firestore error) would reject the handler with an
     // unlogged generic 500.
+    let step = "resolve";
+    let houseId: string | undefined;
     try {
       const resolved = await resolveGrant(token);
       if ("refuse" in resolved) {
@@ -159,9 +164,13 @@ export const stripeConnectReauth = onRequest(
         return;
       }
       const { grant } = resolved;
+      houseId = grant.houseId;
+      step = "config";
       const returnUrl = connectReturnUrl();
       // The next refresh gets the next token, with this chain's expiry.
+      step = "issue_token";
       const nextToken = await issueConnectRefreshToken(grant);
+      step = "stripe";
       const accountLink = await createLinkRetryingOnce({
         account: grant.stripeAccountId,
         refresh_url: connectRefreshUrl(nextToken),
@@ -176,12 +185,23 @@ export const stripeConnectReauth = onRequest(
       res.redirect(303, accountLink.url);
     } catch (err) {
       // Not the message: a Stripe error about refresh_url could echo the URL,
-      // and with it a live token.
-      const e = err as { name?: unknown; type?: unknown; code?: unknown } | null;
-      logger.error("stripeConnectReauth: failed to create account link", {
+      // and with it a live token. The step and Stripe's request id say where
+      // to look instead.
+      const e = err as {
+        name?: unknown;
+        type?: unknown;
+        code?: unknown;
+        statusCode?: unknown;
+        requestId?: unknown;
+      } | null;
+      logger.error("stripeConnectReauth: failed", {
+        step,
+        houseId,
         name: e?.name,
         type: e?.type,
         code: e?.code,
+        statusCode: e?.statusCode,
+        requestId: e?.requestId,
       });
       res
         .status(500)
