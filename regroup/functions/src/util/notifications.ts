@@ -182,10 +182,16 @@ export type HouseDelivery =
   | { outcome: "failed"; failed: number }
   | { outcome: "noRecipients" };
 
-/** FCM errors that mean the token will never work again (the device unregistered). */
+/**
+ * FCM errors that mean the token will never work again, as firebase-admin 13
+ * reports them: the device unregistered, the token is malformed
+ * (invalid-argument), or it belongs to another Firebase project
+ * (mismatched-credential).
+ */
 const DEAD_TOKEN_CODES = new Set([
   "messaging/registration-token-not-registered",
-  "messaging/invalid-registration-token",
+  "messaging/invalid-argument",
+  "messaging/mismatched-credential",
 ]);
 
 /**
@@ -227,18 +233,25 @@ export async function deliverToHouseAdmins(
   );
 
   // Collect FCM tokens — canonical field is `messagingToken` (string[]).
+  // Anything but a non-empty string is dropped: firebase-admin throws on it
+  // before sending, which would fail the whole push.
   const tokens: string[] = [];
+  let dropped = 0;
+  const take = (value: unknown) => {
+    if (typeof value === "string" && value !== "") tokens.push(value);
+    else dropped += 1;
+  };
   userDocs.forEach((doc) => {
     if (!doc.exists) return;
     const userData = (doc.data() ?? {}) as UserMessagingFields;
-    const messagingToken = userData.messagingToken;
+    const messagingToken: unknown = userData.messagingToken;
     if (!messagingToken) return;
-    if (Array.isArray(messagingToken)) {
-      tokens.push(...messagingToken.filter(Boolean));
-    } else if (typeof messagingToken === "string") {
-      tokens.push(messagingToken);
-    }
+    if (Array.isArray(messagingToken)) messagingToken.forEach(take);
+    else take(messagingToken);
   });
+  if (dropped > 0) {
+    logger.warn("sendFcmToHouseAdmins: unusable tokens dropped", { houseId, dropped });
+  }
 
   if (tokens.length === 0) {
     logger.info("sendFcmToHouseAdmins: no FCM tokens for admins", {

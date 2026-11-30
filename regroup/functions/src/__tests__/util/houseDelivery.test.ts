@@ -40,6 +40,7 @@ jest.mock('firebase-functions', () => ({
   logger: { info: jest.fn(), error: jest.fn(), warn: jest.fn() },
 }));
 
+import { logger } from 'firebase-functions';
 import { deliverToHouseAdmins, sendFcmToHouseAdmins } from '../../util/notifications';
 
 const house = {
@@ -101,14 +102,44 @@ describe('deliverToHouseAdmins', () => {
   });
 
   it('reports no reachable recipient when every token is dead for good', async () => {
-    // Retrying would never succeed: the devices unregistered.
+    // Retrying would never succeed: the device unregistered, or the token is
+    // malformed (firebase-admin 13 reports that as invalid-argument).
     seedStaff();
     mockMessagingSend
       .mockRejectedValueOnce(fcmError('messaging/registration-token-not-registered'))
-      .mockRejectedValueOnce(fcmError('messaging/invalid-registration-token'));
+      .mockRejectedValueOnce(fcmError('messaging/invalid-argument'));
 
     await expect(deliverToHouseAdmins('house-1', 'T', 'B')).resolves.toEqual({
       outcome: 'noRecipients',
+    });
+  });
+
+  it("treats another project's token (mismatched-credential) as dead too", async () => {
+    seedStaff();
+    mockMessagingSend.mockRejectedValue(fcmError('messaging/mismatched-credential'));
+
+    await expect(deliverToHouseAdmins('house-1', 'T', 'B')).resolves.toEqual({
+      outcome: 'noRecipients',
+    });
+  });
+
+  it('drops a non-string or empty token before sending, instead of failing the whole push', async () => {
+    // firebase-admin throws on a non-string token before any send, which
+    // would make the event retry for days.
+    getDocGetMock('users', 'owner-uid').mockResolvedValue({
+      exists: true,
+      data: () => ({ messagingToken: ['t-owner', 42, '', null, { x: 1 }] }),
+    });
+    mockMessagingSend.mockResolvedValue('projects/x/messages/1');
+
+    await expect(deliverToHouseAdmins('house-1', 'T', 'B')).resolves.toEqual({
+      outcome: 'sent',
+      sent: 1,
+    });
+    expect(mockMessagingSend.mock.calls.map((c) => c[0].token)).toEqual(['t-owner']);
+    expect(logger.warn).toHaveBeenCalledWith('sendFcmToHouseAdmins: unusable tokens dropped', {
+      houseId: 'house-1',
+      dropped: 4,
     });
   });
 

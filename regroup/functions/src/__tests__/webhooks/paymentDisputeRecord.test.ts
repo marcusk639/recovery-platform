@@ -1,8 +1,6 @@
 // paymentDisputes/{disputeId}: the platform's record of a dispute (server-only;
-// the rules' default deny keeps clients out). Named apart from `disputes`,
-// which is the house activity-dispute model. A stage counts as told only once
-// its push has gone (markNoticeSent), so a crash between the record and the
-// push repeats the push rather than losing it.
+// not `disputes`, the house activity-dispute model). A stage counts as told only
+// once its push has gone (markNoticeSent), so a crash repeats it, never loses it.
 let mockClock = 1_000_000;
 jest.mock('firebase-admin', () => ({
   firestore: {
@@ -123,6 +121,15 @@ describe('recordDisputeStage', () => {
 
     expect(await recordDisputeStage(db, dispute('won'), payment, 'won')).toBe(true);
     expect(await recordDisputeStage(db, dispute('won'), payment, 'won')).toBe(false);
+  });
+
+  it('claims lost the same way, on a record already closed', async () => {
+    const docs: Record<string, Doc> = {
+      'paymentDisputes/dp_1': { status: 'lost', noticesSent: [] },
+    };
+    const db = fakeDb(docs, { plainWrites: true });
+    expect(await recordDisputeStage(db, dispute('lost'), payment, 'lost')).toBe(true);
+    expect(await recordDisputeStage(db, dispute('lost'), payment, 'lost')).toBe(false);
   });
 
   it('a released claim (push not delivered) lets the retry send it', async () => {
