@@ -33,6 +33,7 @@ const { getFirestore, Timestamp } = require('firebase-admin/firestore');
 const d = require('./docs');
 const { LAPSED_HOUSE, lapsedHouse } = require('./lapsedHouse');
 const { DEMO_HOUSE, demoHouse } = require('./demoHouse');
+const { rolelessAccount } = require('./rolelessAccount');
 const { waitUntil, waitForQuiet, docTimes } = require('./settle');
 
 const PLACEHOLDER_STRIPE_ACCOUNT = 'acct_e2e_placeholder';
@@ -93,7 +94,20 @@ async function main() {
   const peerLeader = d.staff('peer-leader', 'peerLeader');
   // A blocked house and its resident, for resident-limited-view.yaml.
   const lapsed = lapsedHouse(now, Timestamp);
-  const people = [manager, oxford, oxfordNew, lapsed.operator, guestA, guestB, lapsed.resident, staffManager, peerLeader];
+  // Signed up with no role (AA-30), for landing-signed-in-sign-out.yaml.
+  const roleless = rolelessAccount();
+  const people = [
+    manager,
+    oxford,
+    oxfordNew,
+    lapsed.operator,
+    guestA,
+    guestB,
+    lapsed.resident,
+    staffManager,
+    peerLeader,
+    roleless,
+  ];
 
   // 1. Accounts, claims and users docs, before houses: the subscription trigger reads them.
   for (const p of people) {

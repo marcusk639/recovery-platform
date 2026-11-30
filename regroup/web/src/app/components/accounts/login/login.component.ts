@@ -3,6 +3,7 @@ import { isPlatformBrowser } from "@angular/common";
 import { AuthService } from "src/app/services/auth/auth-service.service";
 import { FormGroup } from "@angular/forms";
 import { ActivatedRoute, Router } from "@angular/router";
+import { cachedByParamMap, signupReturnParams } from "src/app/util/signup-return";
 
 @Component({
   selector: "login",
@@ -37,6 +38,13 @@ export class LoginComponent implements OnInit {
     return typeof win.isMobile === "function" && win.isMobile();
   }
 
+  /** "Sign Up" carries over the plan and from=app, if present. */
+  get signUpQueryParams() {
+    return this.signUpParams(this.route.snapshot?.queryParamMap);
+  }
+
+  private readonly signUpParams = cachedByParamMap(signupReturnParams);
+
   get valid() {
     return this.formGroup.valid;
   }
@@ -49,8 +57,13 @@ export class LoginComponent implements OnInit {
         this.formGroup.get("email").value,
         this.formGroup.get("password").value,
       );
-      // Keep ?from=app (opened from the mobile app) so my-account can hand back.
-      if (this.route.snapshot?.queryParamMap?.get("from") === "app") {
+      const params = this.route.snapshot?.queryParamMap;
+      // AA-07: from /signup's "Sign In" (next=signup), back to /signup with the
+      // plan, where the signed-in checkout (M9) takes over. No other next value.
+      if (params?.get("next") === "signup") {
+        this.router.navigate(["/signup"], { queryParams: signupReturnParams(params) });
+      } else if (params?.get("from") === "app") {
+        // Keep ?from=app (opened from the mobile app) so my-account can hand back.
         this.router.navigate(["my-account"], { queryParams: { from: "app" } });
       } else {
         this.router.navigate(["my-account"]);

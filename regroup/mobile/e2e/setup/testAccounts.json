@@ -98,6 +98,14 @@
       "role": "guest",
       "houseId": "test-house-lapsed",
       "phone": "555-0601"
+    },
+    {
+      "id": "no-role",
+      "email": "test-no-role@rats-e2e.com",
+      "firstName": "Nora",
+      "lastName": "Norole",
+      "role": "none",
+      "phone": "555-0300"
     }
   ]
 }

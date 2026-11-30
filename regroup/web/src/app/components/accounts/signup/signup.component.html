@@ -100,9 +100,9 @@
                       Next
                     </button>
                   </div>
-                  <div *ngIf="!fromApp" class="col-12">
-                    <span class="d-block pt-2 mt-4 border-top">Already have an account? <a
-                        [routerLink]="['/login']">Sign In</a></span>
+                  <div class="col-12">
+                    <span class="d-block pt-2 mt-4 border-top">Already have an account? <a data-testid="sign-in-link"
+                        [routerLink]="['/login']" [queryParams]="signInQueryParams">Sign In</a></span>
                   </div>
                 </div>
               </form>
@@ -138,12 +138,19 @@
             </div>
           </div>
           <div *ngIf="signUpStarted && billingCompleted" class="col-12 col-md-8 col-lg-5">
-            <div class="contact-box bg-white text-center rounded p-4 p-sm-5 mt-5 mt-lg-0 shadow-lg">
+            <div class="contact-box bg-white text-center rounded p-4 p-sm-5 mt-5 mt-lg-0 shadow-lg"
+              data-testid="signup-success">
               <div>
                 <div *ngIf="!loading" class="contact-top">
                   <h3 class="contact-title">Success!</h3>
-                  <h5 class="text-secondary fw-3 py-3">Your subscription has been set up. Download the app and start
-                    managing your homes!</h5>
+                  <h5 class="text-secondary fw-3 py-3">Your subscription has been set up. Download the Regroup app and
+                    sign in<ng-container *ngIf="user?.email"> with {{ user.email }}</ng-container> to start managing
+                    your homes.</h5>
+                  <!-- AA-18: the store links, as on the app-link landing page -->
+                  <a class="btn btn-bordered w-100 mt-2" data-testid="success-app-store" [href]="appStoreUrl"
+                    target="_blank" rel="noopener">App Store</a>
+                  <a class="btn btn-bordered w-100 mt-2" data-testid="success-play-store" [href]="playStoreUrl"
+                    target="_blank" rel="noopener">Google Play</a>
                 </div>
                 <div *ngIf="loading">
                   <span><i [class]="'fas fa-spinner fa-3x fa-spin'"></i></span>

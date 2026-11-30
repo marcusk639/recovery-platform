@@ -2,6 +2,11 @@ import { StyleSheet } from 'react-native';
 import { color, fontSize, normalize, fontFamily } from '../../styles/theme';
 
 const styles = StyleSheet.create({
+  // AA-31: under the invitation's locked email field.
+  emailLockedNote: {
+    fontSize: fontSize.regular,
+    color: color.dark_grey,
+  },
   container: {
     // paddingTop: normalize(50),
     flexGrow: 1,

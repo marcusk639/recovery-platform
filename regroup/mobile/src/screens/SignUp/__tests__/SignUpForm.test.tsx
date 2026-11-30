@@ -119,7 +119,7 @@ describe("SignUpFormWrapper", () => {
     const mockSetError = jest.fn();
     const mockSetSubmittingForm = jest.fn();
 
-    const submit = async () => {
+    const submit = async (email: string = mockInvitation.email) => {
       jest.useFakeTimers();
       try {
         render(
@@ -131,7 +131,7 @@ describe("SignUpFormWrapper", () => {
         );
         await act(async () => {
           await capturedProps.setValues({
-            email: mockInvitation.email,
+            email,
             password: "Passw0rd!Strong1",
             confirmPassword: "Passw0rd!Strong1",
             termsOfService: true,
@@ -213,6 +213,43 @@ describe("SignUpFormWrapper", () => {
       expect(mockUpdateSubscriptionGuests).not.toHaveBeenCalled();
       expect(mockNavigate).toHaveBeenCalledWith(Routes.NewAccount);
       expect(mockSetError).not.toHaveBeenCalled();
+    });
+
+    // AA-31: the account is always created with the invited email, so
+    // redeemInvitation's email check passes; the view locks the field to it.
+    it("creates the account with the invited email, not a changed one", async () => {
+      mockInvitation = {
+        type: "guest",
+        token: "t1",
+        houseId: "h1",
+        ownerId: "",
+        email: "r@x.com",
+      };
+      await submit("someone-else@x.com");
+      expect(mockCreateUserThunkCreator).toHaveBeenCalledWith(
+        expect.objectContaining({ email: "r@x.com" })
+      );
+      expect(mockRedeemInvitation).toHaveBeenCalledWith("t1");
+    });
+
+    // AA-31: the locked field opens filled with the invited email.
+    it("fills the email field with the invited email", () => {
+      mockInvitation = {
+        type: "guest",
+        token: "t1",
+        houseId: "h1",
+        ownerId: "",
+        email: "r@x.com",
+      };
+      render(
+        <SignUpFormWrapper
+          navigation={{ navigate: mockNavigate } as any}
+          setError={mockSetError}
+          setSubmittingForm={mockSetSubmittingForm}
+        />
+      );
+      expect(capturedProps.values.email).toBe("r@x.com");
+      expect(capturedProps.invitation).toEqual(mockInvitation);
     });
 
     it("a createGuest failure still surfaces an error", async () => {
