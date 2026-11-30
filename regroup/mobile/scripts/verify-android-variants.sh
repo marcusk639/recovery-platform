@@ -56,9 +56,12 @@ package_name() {
 }
 
 # All distinct E2E bundle markers in the APK's JS bundle, comma-separated.
+# Match the three values exactly: Hermes packs its string table with no
+# separators, so the next string's letters can follow the marker
+# ("regroup-e2e-variant=nonet.host.name" in a release bundle).
 bundle_markers() {
   unzip -p "$1" assets/index.android.bundle 2>/dev/null |
-    LC_ALL=C grep -a -o 'regroup-e2e-variant=[a-z]*' | sort -u | paste -sd, -
+    LC_ALL=C grep -a -o -E 'regroup-e2e-variant=(emulator|staging|none)' | sort -u | paste -sd, -
 }
 
 # The value of string/project_id in the APK's resource table.
@@ -190,7 +193,7 @@ for v in "${VARIANTS[@]}"; do
       verify e2eStaging com.regroup.app.e2e.stg "Regroup e2e stg" regroup-e2e \
         regroup-e2e-variant=staging none ;;
     release)
-      verify release com.regroup.app rats phoenix-cleanhouse \
+      verify release com.regroup.app Regroup phoenix-cleanhouse \
         regroup-e2e-variant=none none ;;
     *)
       echo "unknown variant: $v (expected e2eEmulator, e2eStaging or release)" >&2

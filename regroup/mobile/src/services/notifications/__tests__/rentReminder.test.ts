@@ -32,7 +32,12 @@ import { Platform } from 'react-native';
 import notifee, { AuthorizationStatus, TriggerType } from 'react-native-notify-kit';
 import { ensureNotificationChannels } from '../channels';
 import { logException } from '../../../util/logging';
-import { scheduleRentReminder, cancelRentReminder, nextFridayAt9am } from '../rentReminder';
+import {
+  scheduleRentReminder,
+  cancelRentReminder,
+  nextFridayAt9am,
+  nextMonthlyReminderAt,
+} from '../rentReminder';
 import { Guest } from '../../../entities/Guest';
 
 const createTrigger = notifee.createTriggerNotification as jest.Mock;
@@ -379,6 +384,43 @@ describe('nextFridayAt9am — day-of-week coverage (via scheduleRentReminder)', 
       expect(mondayAfterFriday.getDay()).toBe(1);
     },
   );
+});
+
+// ---------------------------------------------------------------------------
+// 4b. Monthly houses (S9b): rent is charged on the 1st, so the reminder fires
+// at 9am three days before the next 1st, not every Friday.
+// ---------------------------------------------------------------------------
+describe('scheduleRentReminder — monthly houses', () => {
+  const local = (y: number, m: number, d: number, h = 0, min = 0) =>
+    new RealDate(y, m - 1, d, h, min, 0, 0);
+
+  it.each([
+    ['early in the month', local(2026, 11, 10, 12), local(2026, 11, 28, 9)],
+    ['the reminder day, before 9am', local(2026, 11, 28, 8), local(2026, 11, 28, 9)],
+    ['the reminder day, after 9am', local(2026, 11, 28, 10), local(2026, 12, 29, 9)],
+    ['after the reminder day', local(2026, 11, 29, 12), local(2026, 12, 29, 9)],
+    ['February (28 days)', local(2027, 2, 1, 12), local(2027, 2, 26, 9)],
+    ['December, into the new year', local(2026, 12, 15, 12), local(2026, 12, 29, 9)],
+  ])('%s', async (_label, now, expected) => {
+    mockToday(now.toISOString());
+    expect(nextMonthlyReminderAt().getTime()).toBe(expected.getTime());
+
+    await scheduleRentReminder(mockGuest, 'monthly');
+    expect(getScheduledDate().getTime()).toBe(expected.getTime());
+  });
+
+  it('replaces the same reminder (one per guest, whatever the cadence)', async () => {
+    await scheduleRentReminder(mockGuest, 'weekly');
+    await scheduleRentReminder(mockGuest, 'monthly');
+    const [weekly, monthly] = createTrigger.mock.calls.map((c) => c[0].id);
+    expect(monthly).toBe(weekly);
+  });
+
+  it('keeps the weekly Friday reminder when no cadence is given', async () => {
+    mockToday(local(2026, 11, 10, 12).toISOString());
+    await scheduleRentReminder(mockGuest);
+    expect(getScheduledDate().getDay()).toBe(5);
+  });
 });
 
 // ---------------------------------------------------------------------------

@@ -259,19 +259,22 @@ const GuestHome: React.FC<Props> = ({ navigation }) => {
   // cancel it once nothing is owed (rent settled outside the app must not
   // leave a reminder pending). Both resolve and log their own failures.
   // Deps are stable primitives so we avoid a stale-closure over currentGuest.
+  // The reminder follows the house's cadence (monthly: before the 1st; any
+  // other value, charging off included: weekly), rescheduled when it changes.
   const _guestId = currentGuest?.id;
   const _rentOwed = currentGuest?.rentOwed ?? 0;
+  const _cadence = house?.rentFrequency === "monthly" ? "monthly" : "weekly";
   React.useEffect(() => {
     // Staff also view residents here; the reminder is only for the person who owes.
     if (!currentGuest || currentGuest.userId !== user?.id) {
       return;
     }
     if (_rentOwed > 0) {
-      scheduleRentReminder(currentGuest as Guest);
+      scheduleRentReminder(currentGuest as Guest, _cadence);
     } else {
       cancelRentReminder(currentGuest as Guest);
     }
-  }, [_guestId, _rentOwed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [_guestId, _rentOwed, _cadence]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Compliance check for this week (hooks must be called before early returns)
   // We pass an empty-shell guest/house when they are not yet loaded so the hook

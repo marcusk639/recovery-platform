@@ -139,6 +139,44 @@ describe('checkout hand-back while signed out', () => {
   });
 });
 
+// S9a: a notification tap is held like a checkout return while signed out,
+// then opened by role once a user signs in (Splash's onNotificationTap).
+describe('notification taps', () => {
+  const tap: AppLink = { kind: 'notification', screen: 'residentPayment' };
+
+  it('holds a tap made while signed out and opens nothing', () => {
+    const store = makeStore();
+    const onNotificationTap = jest.fn();
+    deliverAppLink(tap, { signedIn: false, dispatch: store.dispatch, onNotificationTap });
+    expect(store.getState().user.pendingAppLink).toEqual(tap);
+    expect(onNotificationTap).not.toHaveBeenCalled();
+  });
+
+  it('opens a tap made while signed in, holding nothing', () => {
+    const store = makeStore();
+    const onNotificationTap = jest.fn();
+    deliverAppLink(tap, { signedIn: true, dispatch: store.dispatch, onNotificationTap });
+    expect(onNotificationTap).toHaveBeenCalledWith('residentPayment');
+    expect(store.getState().user.pendingAppLink).toBeNull();
+    expect(navigateToInvitation).not.toHaveBeenCalled();
+  });
+
+  it('opens a held tap once at sign-in', () => {
+    const store = makeStore();
+    const onNotificationTap = jest.fn();
+    deliverAppLink(tap, { signedIn: false, dispatch: store.dispatch, onNotificationTap });
+    const held = {
+      pendingAppLink: store.getState().user.pendingAppLink,
+      pendingAppLinkReceivedAt: store.getState().user.pendingAppLinkReceivedAt,
+    };
+    expect(
+      deliverPendingAppLink(held, { signedIn: true, dispatch: store.dispatch, onNotificationTap }),
+    ).toBe(true);
+    expect(onNotificationTap).toHaveBeenCalledTimes(1);
+    expect(store.getState().user.pendingAppLink).toBeNull();
+  });
+});
+
 describe('deliverPendingAppLink', () => {
   it('delivers the held link once on sign-in and clears it', () => {
     const store = makeStore();

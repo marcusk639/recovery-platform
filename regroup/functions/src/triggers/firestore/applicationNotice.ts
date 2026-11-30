@@ -1,7 +1,7 @@
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { logger } from 'firebase-functions';
 import { houseCollection, notificationCollection, ratsFirestore } from '../../api/firestore';
-import { staffUids } from '../../util/houseRoleStore';
+import { houseStaffRecipients } from '../../util/staffRecipients';
 
 /**
  * Notifies the house's staff when a new resident application is submitted.
@@ -10,11 +10,10 @@ import { staffUids } from '../../util/houseRoleStore';
  * Action:   creates a /notifications/{id} document per recipient, which
  *           triggers `notify` to send the push.
  *
- * Recipients are uids: the owner and manager role records (the tiers the
- * rules let read and decide applications; peer leaders may not, owner decision
- * 2026-11-27) plus the house's superAdminId. house.adminIds is deliberately not read: it holds admin-record
- * ids from createAdminId(), not uids, so a notification addressed to one
- * reached nobody.
+ * Recipients are uids (util/staffRecipients.ts): the owner and manager role
+ * records (the tiers the rules let read and decide applications; peer leaders
+ * may not, owner decision 2026-11-27) plus the house's superAdminId, never
+ * house.adminIds (admins-record ids, not uids).
  */
 export const notifyOperatorOnApplication = onDocumentCreated(
   'houses/{houseId}/applications/{appId}',
@@ -29,10 +28,9 @@ export const notifyOperatorOnApplication = onDocumentCreated(
       const houseSnap = await houseCollection.doc(houseId).get();
       if (!houseSnap.exists) return;
 
-      const superAdminId: string = houseSnap.data()?.superAdminId ?? '';
-      const recipientIds = [
-        ...new Set([...(await staffUids(houseId, { peerLeaders: false })), superAdminId].filter(Boolean)),
-      ];
+      const recipientIds = await houseStaffRecipients(houseId, houseSnap.data(), {
+        peerLeaders: false,
+      });
       if (recipientIds.length === 0) return;
 
       const batch = ratsFirestore.batch();
