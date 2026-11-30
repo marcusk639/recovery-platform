@@ -332,6 +332,23 @@ cd mobile && npm run deploy:indexes && cd ..
 **Expected result:** `firebase firestore:indexes --project phoenix-cleanhouse` includes the two
 `drug-tests` and two `chat` indexes. Index builds can take minutes.
 
+#### C5b. TTL policies on the server-only expiring docs (after C3)
+
+Two server-only collections carry an `expireAt` Timestamp that nothing deletes until a TTL policy
+does: `rateLimits` (the meeting-search and contact-form counters, a day after their window) and
+`connectRefreshTokens` (S12's single-use Stripe Connect refresh tokens, an hour after issue). The
+code already refuses an expired token, so this is storage cleanup, not security. One-time, per
+project:
+
+```sh
+gcloud firestore fields ttls update expireAt --collection-group=rateLimits --enable-ttl --project phoenix-cleanhouse
+gcloud firestore fields ttls update expireAt --collection-group=connectRefreshTokens --enable-ttl --project phoenix-cleanhouse
+```
+
+**Expected result:** `gcloud firestore fields ttls list --project phoenix-cleanhouse` shows both
+`expireAt` policies, `CREATING` at first, then `ACTIVE`. Firestore deletes an expired doc within
+about 24 hours of its `expireAt`, not at once.
+
 #### C6. Web hosting (the `/connect` rewrites)
 
 ```bash
