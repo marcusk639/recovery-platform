@@ -21,7 +21,7 @@
  * are re-planned (two reads each) and deleted.
  */
 import { logger } from 'firebase-functions/v2';
-import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { onSchedule } from '../util/sentry/scheduler';
 import { houseCollection, houseListingCollection, ratsFirestore } from '../api/firestore';
 import { syncHouseListing } from '../triggers/firestore/houseListing';
 import { evaluateEntitlement } from '../util/entitlement';

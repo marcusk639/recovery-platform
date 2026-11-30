@@ -32,3 +32,10 @@ tags:
     timeout: 30000
 - assertVisible:
     text: "e2e-invitee@rats-e2e.com"
+# AA-31: the account is always created with the invited email, so the field is
+# locked to it, with a note saying so.
+- scrollUntilVisible:
+    element:
+      id: "signup-email-locked-note"
+    direction: DOWN
+    timeout: 5000

@@ -1,4 +1,4 @@
-import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated } from '../../util/sentry/firestore';
 import { logger } from 'firebase-functions';
 import { houseCollection, notificationCollection, ratsFirestore } from '../../api/firestore';
 import { houseStaffRecipients } from '../../util/staffRecipients';

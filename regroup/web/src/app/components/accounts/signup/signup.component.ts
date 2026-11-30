@@ -4,6 +4,8 @@ import { AuthService } from 'src/app/services/auth/auth-service.service';
 import { FormGroup } from '@angular/forms';
 import { User, createSuperAdmin } from 'src/app/entities/User';
 import { BetaService } from 'src/app/services/beta.service';
+import { cachedByParamMap, signupReturnParams } from 'src/app/util/signup-return';
+import { APP_STORE_URL, PLAY_STORE_URL } from '../../app-link-landing/app-link-landing.component';
 import { isPlatformBrowser } from '@angular/common';
 import { AngularFireAnalytics } from '@angular/fire/analytics';
 import { TierCatalogService } from 'src/app/services/subscriptions/tier-catalog.service';
@@ -83,6 +85,9 @@ export class SignupComponent implements OnInit {
   checkingAccount = true;
   accountNotice: AccountNotice | null = null;
   private catalogTiers: TierCatalogEntry[] | null = null;
+  // The success card's store links (AA-18), the same ones the app-link landing page shows.
+  readonly appStoreUrl = APP_STORE_URL;
+  readonly playStoreUrl = PLAY_STORE_URL;
 
   constructor(
     private auth: AuthService,
@@ -110,6 +115,21 @@ export class SignupComponent implements OnInit {
   get accountQueryParams() {
     return this.fromApp ? { from: 'app' } : {};
   }
+
+  /**
+   * "Sign In" on the account step (AA-07): /login returns here with the plan
+   * (next=signup), so an existing account checks out signed in (M9). This is
+   * the way in for an account opened from the app's "View plans", whose
+   * browser has no Firebase session.
+   */
+  get signInQueryParams(): { [key: string]: string } {
+    return this.signInParams(this.route.snapshot?.queryParamMap);
+  }
+
+  private readonly signInParams = cachedByParamMap((params) => ({
+    next: 'signup',
+    ...signupReturnParams(params),
+  }));
 
   get valid() {
     return this.formGroup.valid;
@@ -246,7 +266,7 @@ export class SignupComponent implements OnInit {
   async validateEmail(email: string) {
     const userExists = await this.auth.userWithEmailExists(email);
     if (userExists) {
-      this.error = 'This email address is already in use.';
+      this.error = 'This email address already has an account. Sign in below to buy a plan with it.';
       return false;
     }
     return true;

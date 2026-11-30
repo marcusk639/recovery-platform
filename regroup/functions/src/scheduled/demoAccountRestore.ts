@@ -4,7 +4,7 @@
  * account (util/demoAccountState.ts). Does nothing until the owner has run
  * `npm run demo:mark-account -- --apply`. Logs ids and booleans only.
  */
-import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { onSchedule } from '../util/sentry/scheduler';
 import { logger } from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { restoreDemoAccount as restore } from '../util/demoAccountState';
