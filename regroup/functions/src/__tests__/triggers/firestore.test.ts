@@ -286,6 +286,45 @@ describe("notify", () => {
     });
   });
 
+  it("a staff dispute notice opens the house's disputes on tap", async () => {
+    const event = makeEvent({
+      userId: "manager-uid",
+      houseId: "h1",
+      message: "A chore completion has been disputed.",
+      subject: "Activity Disputed",
+      type: "dispute",
+      adminNotification: true,
+    });
+    await (notify as Function)(event);
+    expect(mockSendNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ target: { screen: "houseDisputes", houseId: "h1" } }),
+    );
+  });
+
+  it("a new application opens the application list on tap", async () => {
+    const event = makeEvent({
+      userId: "owner-uid",
+      houseId: "h1",
+      subject: "New Application Received",
+      type: "application-received",
+    });
+    await (notify as Function)(event);
+    expect(mockSendNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ target: { screen: "applicationList", houseId: "h1" } }),
+    );
+  });
+
+  it("a resident's dispute notice and other types carry no tap target", async () => {
+    for (const data of [
+      { userId: "resident-uid", houseId: "h1", type: "dispute", adminNotification: false },
+      { userId: "u1", houseId: "h1", type: "invite" },
+    ]) {
+      mockSendNotification.mockClear();
+      await (notify as Function)(makeEvent(data));
+      expect(mockSendNotification.mock.calls[0][0].target).toBeUndefined();
+    }
+  });
+
   it("returns early when event.data is missing", async () => {
     const event = { data: undefined, params: {} };
     await (notify as Function)(event);

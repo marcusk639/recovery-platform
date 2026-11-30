@@ -40,6 +40,8 @@ import {
   reverseTransfersForRefunds,
 } from "./transferReversals";
 import { sendFcmToHouseAdmins } from "../util/notifications";
+import { pushData, type PushTarget } from "../util/pushTarget";
+import { sendFailure } from "../util/fcmLog";
 import { syncOperatorTier } from "./syncOperatorTier";
 import { syncOperatorStatus } from "./subscriptionState";
 import {
@@ -117,6 +119,7 @@ async function sendFcmToUser(
   userId: string,
   title: string,
   body: string,
+  target?: PushTarget,
 ): Promise<void> {
   try {
     const db = admin.firestore();
@@ -130,9 +133,13 @@ async function sendFcmToUser(
     const messaging = admin.messaging();
     const sendPromises = tokens.map((token) =>
       messaging
-        .send({ token, notification: { title, body } })
+        .send({
+          token,
+          notification: { title, body },
+          ...(target ? { data: pushData(target) } : {}),
+        })
         .catch((err: Error) => {
-          logger.warn("FCM send failed for token", { token, err: err.message });
+          logger.warn("sendFcmToUser: send failed (non-fatal)", sendFailure(token, err));
         }),
     );
     await Promise.all(sendPromises);
@@ -652,6 +659,7 @@ async function handlePaymentIntentSucceeded(
       guestData.userId,
       "Payment Received",
       `Your payment of $${amountDollars.toFixed(2)} was received.`,
+      { screen: "paymentHistory", houseId },
     );
 
     // 4. Notify house admins
@@ -660,6 +668,7 @@ async function handlePaymentIntentSucceeded(
       houseId,
       "Rent Payment Received",
       `Resident ${guestName} paid $${amountDollars.toFixed(2)} rent.`,
+      "paymentDashboard",
     );
 
     // 5. Send email receipt to guest (non-fatal)
@@ -806,7 +815,10 @@ async function handlePaymentIntentFailed(
   }
 
   // 2. Notify guest
-  await sendFcmToUser(guestData.userId, "Payment Failed", userMessage);
+  await sendFcmToUser(guestData.userId, "Payment Failed", userMessage, {
+    screen: "residentPayment",
+    houseId,
+  });
 
   // 3. Notify house admins
   await sendFcmToHouseAdmins(
@@ -815,6 +827,7 @@ async function handlePaymentIntentFailed(
     `Payment of $${amountDollars.toFixed(
       2,
     )} from ${guestName} failed (${failureCode}).`,
+    "paymentDashboard",
   );
 }
 
@@ -876,6 +889,7 @@ async function handleDisputeCreated(
       `A payment dispute has been filed for a charge of $${(
         dispute.amount / 100
       ).toFixed(2)}. Please respond promptly.`,
+      "paymentDashboard",
     );
   } else {
     logger.warn(
@@ -1436,6 +1450,7 @@ async function handleAccountUpdated(accountId: string): Promise<void> {
       house.id,
       "Stripe Account Restricted",
       "Your Stripe account has been restricted. Please complete the required verification steps to restore payment processing.",
+      "stripeSettings",
     );
   }
 }
@@ -1471,6 +1486,7 @@ async function handlePayoutFailed(
     `A payout of $${amountDollars.toFixed(
       2,
     )} to your bank account failed: ${reason}. Please check your Stripe dashboard.`,
+    "stripeSettings",
   );
 }
 

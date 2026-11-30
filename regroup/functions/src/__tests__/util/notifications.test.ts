@@ -17,8 +17,19 @@ const getDocGetMock = (collection: string, id: string): jest.Mock => {
   }
   return docGetMocks[key];
 };
+// house-roles/{houseId}_{uid} records, shaped as recordRoleGrant writes them.
+let roleRecords: { id: string; data: Record<string, unknown> }[] = [];
+const seedRole = (houseId: string, uid: string, tier: string) =>
+  roleRecords.push({ id: `${houseId}_${uid}`, data: { houseId, tier } });
 const mockFirestoreCollection = jest.fn((collection: string) => ({
   doc: jest.fn((id: string) => ({ get: getDocGetMock(collection, id) })),
+  where: jest.fn((field: string, _op: string, value: unknown) => ({
+    get: jest.fn(async () => ({
+      docs: roleRecords
+        .filter((r) => collection === "house-roles" && r.data[field] === value)
+        .map((r) => ({ id: r.id, data: () => r.data })),
+    })),
+  })),
 }));
 const mockFirestore = jest.fn(() => ({ collection: mockFirestoreCollection }));
 
@@ -61,6 +72,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   // Reset per-doc Firestore mocks between tests
   Object.keys(docGetMocks).forEach((k) => delete docGetMocks[k]);
+  roleRecords = [];
 });
 
 // ---------------------------------------------------------------------------
@@ -186,6 +198,38 @@ describe("sendNotification", () => {
     expect(notifee.data).toEqual(extraData);
   });
 
+  it("puts the tap target in the top-level data and in the notifee data", async () => {
+    mockGetUser.mockResolvedValue(baseUser);
+    mockSendEachForMulticast.mockResolvedValue({ responses: [{ error: null }] });
+
+    await sendNotification({
+      recipientId: "u1",
+      title: "Activity Disputed",
+      body: "Body",
+      target: { screen: "houseDisputes", houseId: "h1" },
+    });
+
+    const call = mockSendEachForMulticast.mock.calls[0][0];
+    expect(call.data).toEqual(
+      expect.objectContaining({ screen: "houseDisputes", houseId: "h1" })
+    );
+    expect(JSON.parse(call.data.notifee).data).toEqual({
+      screen: "houseDisputes",
+      houseId: "h1",
+    });
+  });
+
+  it("sends only the notifee data when there is no tap target", async () => {
+    mockGetUser.mockResolvedValue(baseUser);
+    mockSendEachForMulticast.mockResolvedValue({ responses: [{ error: null }] });
+
+    await sendNotification({ recipientId: "u1", title: "Hi", body: "World" });
+
+    expect(Object.keys(mockSendEachForMulticast.mock.calls[0][0].data)).toEqual([
+      "notifee",
+    ]);
+  });
+
   it("removes tokens flagged as registration-token-not-registered", async () => {
     mockGetUser.mockResolvedValue({
       uid: "u1",
@@ -222,6 +266,31 @@ describe("sendNotification", () => {
     expect(mockUserDocUpdate).toHaveBeenCalledWith({
       messagingToken: ["good"],
     });
+  });
+
+  it("logs a failed send by error code and device marker, never the token", async () => {
+    const { logger } = jest.requireMock("firebase-functions");
+    mockGetUser.mockResolvedValue({ uid: "u1", messagingToken: ["secret-device-token"] });
+    mockSendEachForMulticast.mockResolvedValue({
+      responses: [
+        {
+          error: {
+            code: "messaging/registration-token-not-registered",
+            message: "Requested entity was not found.",
+          },
+        },
+      ],
+    });
+
+    await sendNotification({ recipientId: "u1", title: "Hi", body: "Body" });
+
+    const logged = JSON.stringify([
+      ...logger.info.mock.calls,
+      ...logger.warn.mock.calls,
+      ...logger.error.mock.calls,
+    ]);
+    expect(logged).toContain("messaging/registration-token-not-registered");
+    expect(logged).not.toContain("secret-device-token");
   });
 
   it("does not call update when all tokens are valid", async () => {
@@ -322,38 +391,53 @@ describe("createInviteNotification", () => {
 // sendFcmToHouseAdmins
 // ---------------------------------------------------------------------------
 describe("sendFcmToHouseAdmins", () => {
-  it("sends FCM to all admins of a house using messagingToken", async () => {
-    getDocGetMock("houses", "house-1").mockResolvedValue({
-      exists: true,
-      data: () => ({ adminIds: ["uid-1"] }),
-    });
-    getDocGetMock("users", "uid-1").mockResolvedValue({
-      exists: true,
-      data: () => ({ messagingToken: ["test-token-123"] }),
-    });
+  // As createHouses writes a house: the owner's uid in superAdminId and
+  // ownerId, admins-record ids (never uids) in adminIds / superAdminIds.
+  const house = (extra: Record<string, unknown> = {}) => ({
+    exists: true,
+    data: () => ({
+      superAdminId: "owner-uid",
+      ownerId: "owner-uid",
+      adminIds: ["admins-rec-1"],
+      superAdminIds: ["admins-rec-1"],
+      ...extra,
+    }),
+  });
+  const userWithTokens = (...tokens: string[]) => ({
+    exists: true,
+    data: () => ({ messagingToken: tokens }),
+  });
+  const sentTokens = () =>
+    mockMessagingSend.mock.calls.map((c) => c[0].token).sort();
+
+  it("sends to the owner and to a manager from the role records", async () => {
+    getDocGetMock("houses", "house-1").mockResolvedValue(house());
+    seedRole("house-1", "owner-uid", "owner");
+    seedRole("house-1", "manager-uid", "manager");
+    getDocGetMock("users", "owner-uid").mockResolvedValue(
+      userWithTokens("t-owner"),
+    );
+    getDocGetMock("users", "manager-uid").mockResolvedValue(
+      userWithTokens("t-manager"),
+    );
     mockMessagingSend.mockResolvedValue({});
 
-    await expect(
-      sendFcmToHouseAdmins("house-1", "Test Title", "Test Body")
-    ).resolves.not.toThrow();
+    await sendFcmToHouseAdmins("house-1", "Test Title", "Test Body");
 
+    expect(sentTokens()).toEqual(["t-manager", "t-owner"]);
     expect(mockMessagingSend).toHaveBeenCalledWith(
       expect.objectContaining({
-        token: "test-token-123",
+        token: "t-manager",
         notification: { title: "Test Title", body: "Test Body" },
-      })
+      }),
     );
   });
 
   it("names the android channel the app creates, not one it lacks", async () => {
-    getDocGetMock("houses", "house-1").mockResolvedValue({
-      exists: true,
-      data: () => ({ adminIds: ["uid-1"] }),
-    });
-    getDocGetMock("users", "uid-1").mockResolvedValue({
-      exists: true,
-      data: () => ({ messagingToken: ["test-token-123"] }),
-    });
+    getDocGetMock("houses", "house-1").mockResolvedValue(house());
+    getDocGetMock("users", "owner-uid").mockResolvedValue(
+      userWithTokens("t-owner"),
+    );
     mockMessagingSend.mockResolvedValue({});
 
     await sendFcmToHouseAdmins("house-1", "Title", "Body");
@@ -361,43 +445,109 @@ describe("sendFcmToHouseAdmins", () => {
     expect(mockMessagingSend).toHaveBeenCalledWith(
       expect.objectContaining({
         android: { notification: { channelId: "default-channel-id" } },
-      })
+      }),
     );
   });
 
-  it("deduplicates admin IDs across adminIds, adminId, superAdminIds, superAdminId, and ownerId", async () => {
-    getDocGetMock("houses", "house-1").mockResolvedValue({
-      exists: true,
-      data: () => ({
-        adminIds: ["uid-1"],
-        adminId: "uid-1", // duplicate of adminIds
-        superAdminIds: ["uid-2"],
-        superAdminId: "uid-3",
-        ownerId: "uid-4",
-      }),
-    });
-    getDocGetMock("users", "uid-1").mockResolvedValue({
-      exists: true,
-      data: () => ({ messagingToken: ["t1"] }),
-    });
-    getDocGetMock("users", "uid-2").mockResolvedValue({
-      exists: true,
-      data: () => ({ messagingToken: ["t2"] }),
-    });
-    getDocGetMock("users", "uid-3").mockResolvedValue({
-      exists: true,
-      data: () => ({ messagingToken: ["t3"] }),
-    });
-    getDocGetMock("users", "uid-4").mockResolvedValue({
-      exists: true,
-      data: () => ({ messagingToken: ["t4"] }),
-    });
+  it("sends once to an owner named by both the role record and superAdminId", async () => {
+    getDocGetMock("houses", "house-1").mockResolvedValue(house());
+    seedRole("house-1", "owner-uid", "owner");
+    getDocGetMock("users", "owner-uid").mockResolvedValue(
+      userWithTokens("t-owner"),
+    );
     mockMessagingSend.mockResolvedValue({});
 
     await sendFcmToHouseAdmins("house-1", "Title", "Body");
 
-    // Should be called 4 times (uid-1 deduped), once per unique token.
-    expect(mockMessagingSend).toHaveBeenCalledTimes(4);
+    expect(mockMessagingSend).toHaveBeenCalledTimes(1);
+    expect(getDocGetMock("users", "owner-uid")).toHaveBeenCalledTimes(1);
+  });
+
+  it("never addresses an adminIds or superAdminIds entry (admins-record ids, not uids)", async () => {
+    getDocGetMock("houses", "house-1").mockResolvedValue(house());
+    getDocGetMock("users", "owner-uid").mockResolvedValue(
+      userWithTokens("t-owner"),
+    );
+    getDocGetMock("users", "admins-rec-1").mockResolvedValue(
+      userWithTokens("t-wrong"),
+    );
+    mockMessagingSend.mockResolvedValue({});
+
+    await sendFcmToHouseAdmins("house-1", "Title", "Body");
+
+    expect(getDocGetMock("users", "admins-rec-1")).not.toHaveBeenCalled();
+    expect(sentTokens()).toEqual(["t-owner"]);
+  });
+
+  it("leaves out peer leaders and residents: money pushes go to owners and managers", async () => {
+    getDocGetMock("houses", "house-1").mockResolvedValue(house());
+    seedRole("house-1", "manager-uid", "manager");
+    seedRole("house-1", "peer-uid", "peerLeader");
+    seedRole("house-1", "resident-uid", "resident");
+    seedRole("house-2", "other-manager-uid", "manager");
+    for (const uid of [
+      "owner-uid",
+      "manager-uid",
+      "peer-uid",
+      "resident-uid",
+      "other-manager-uid",
+    ]) {
+      getDocGetMock("users", uid).mockResolvedValue(userWithTokens(`t-${uid}`));
+    }
+    mockMessagingSend.mockResolvedValue({});
+
+    await sendFcmToHouseAdmins("house-1", "Title", "Body");
+
+    expect(sentTokens()).toEqual(["t-manager-uid", "t-owner-uid"]);
+  });
+
+  it("skips a staff member whose user doc is gone and still reaches the rest", async () => {
+    getDocGetMock("houses", "house-1").mockResolvedValue(house());
+    seedRole("house-1", "removed-uid", "manager");
+    seedRole("house-1", "manager-uid", "manager");
+    seedRole("house-1", "broken-uid", "not-a-tier");
+    getDocGetMock("users", "removed-uid").mockResolvedValue({
+      exists: false,
+      data: () => undefined,
+    });
+    getDocGetMock("users", "manager-uid").mockResolvedValue(
+      userWithTokens("t-manager"),
+    );
+    getDocGetMock("users", "owner-uid").mockResolvedValue(
+      userWithTokens("t-owner"),
+    );
+    mockMessagingSend.mockResolvedValue({});
+
+    await expect(
+      sendFcmToHouseAdmins("house-1", "Title", "Body"),
+    ).resolves.toBeUndefined();
+
+    expect(getDocGetMock("users", "broken-uid")).not.toHaveBeenCalled();
+    expect(sentTokens()).toEqual(["t-manager", "t-owner"]);
+  });
+
+  it("sends the tap target (screen and house) when one is given", async () => {
+    getDocGetMock("houses", "house-1").mockResolvedValue(house());
+    getDocGetMock("users", "owner-uid").mockResolvedValue(userWithTokens("t-owner"));
+    mockMessagingSend.mockResolvedValue({});
+
+    await sendFcmToHouseAdmins("house-1", "Rent Overdue", "Body", "paymentDashboard");
+
+    expect(mockMessagingSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { screen: "paymentDashboard", houseId: "house-1" },
+      })
+    );
+  });
+
+  it("sends no data block without a tap target", async () => {
+    getDocGetMock("houses", "house-1").mockResolvedValue(house());
+    getDocGetMock("users", "owner-uid").mockResolvedValue(userWithTokens("t-owner"));
+    mockMessagingSend.mockResolvedValue({});
+
+    await sendFcmToHouseAdmins("house-1", "Title", "Body");
+
+    expect(mockMessagingSend.mock.calls[0][0]).not.toHaveProperty("data");
   });
 
   it("does not throw when the house document does not exist", async () => {
@@ -407,65 +557,91 @@ describe("sendFcmToHouseAdmins", () => {
     });
 
     await expect(
-      sendFcmToHouseAdmins("house-1", "Test Title", "Test Body")
+      sendFcmToHouseAdmins("house-1", "Test Title", "Test Body"),
     ).resolves.not.toThrow();
 
     expect(mockMessagingSend).not.toHaveBeenCalled();
   });
 
-  it("does not throw when the house has no admin IDs", async () => {
+  it("does not throw when the house has no staff records and no superAdminId, and warns", async () => {
     getDocGetMock("houses", "house-1").mockResolvedValue({
       exists: true,
-      data: () => ({ adminIds: [], superAdminIds: [] }),
+      data: () => ({ adminIds: ["admins-rec-1"], superAdminIds: [] }),
     });
 
     await expect(
-      sendFcmToHouseAdmins("house-1", "Test Title", "Test Body")
+      sendFcmToHouseAdmins("house-1", "Test Title", "Test Body"),
     ).resolves.not.toThrow();
 
     expect(mockMessagingSend).not.toHaveBeenCalled();
+    const { logger } = jest.requireMock("firebase-functions");
+    expect(logger.warn).toHaveBeenCalledWith("sendFcmToHouseAdmins: no staff to notify", {
+      houseId: "house-1",
+    });
   });
 
   it("does not throw when admins have no messagingToken", async () => {
-    getDocGetMock("houses", "house-1").mockResolvedValue({
-      exists: true,
-      data: () => ({ adminIds: ["uid-1"] }),
-    });
-    getDocGetMock("users", "uid-1").mockResolvedValue({
+    getDocGetMock("houses", "house-1").mockResolvedValue(house());
+    getDocGetMock("users", "owner-uid").mockResolvedValue({
       exists: true,
       data: () => ({}),
     });
 
     await expect(
-      sendFcmToHouseAdmins("house-1", "Test Title", "Test Body")
+      sendFcmToHouseAdmins("house-1", "Test Title", "Test Body"),
     ).resolves.not.toThrow();
 
     expect(mockMessagingSend).not.toHaveBeenCalled();
   });
 
   it("swallows per-token send errors without throwing", async () => {
-    getDocGetMock("houses", "house-1").mockResolvedValue({
-      exists: true,
-      data: () => ({ adminIds: ["uid-1"] }),
-    });
-    getDocGetMock("users", "uid-1").mockResolvedValue({
-      exists: true,
-      data: () => ({ messagingToken: ["bad-token"] }),
-    });
+    getDocGetMock("houses", "house-1").mockResolvedValue(house());
+    getDocGetMock("users", "owner-uid").mockResolvedValue(
+      userWithTokens("bad-token"),
+    );
     mockMessagingSend.mockRejectedValue(new Error("invalid token"));
 
     await expect(
-      sendFcmToHouseAdmins("house-1", "Test Title", "Test Body")
+      sendFcmToHouseAdmins("house-1", "Test Title", "Test Body"),
     ).resolves.not.toThrow();
   });
 
   it("does not throw when firestore house lookup fails", async () => {
     getDocGetMock("houses", "house-1").mockRejectedValue(
-      new Error("firestore down")
+      new Error("firestore down"),
     );
 
     await expect(
-      sendFcmToHouseAdmins("house-1", "Test Title", "Test Body")
+      sendFcmToHouseAdmins("house-1", "Test Title", "Test Body"),
     ).resolves.not.toThrow();
+  });
+
+  it("never logs the message text, uids or device tokens", async () => {
+    const { logger } = jest.requireMock("firebase-functions");
+    getDocGetMock("houses", "house-1").mockResolvedValue(house());
+    seedRole("house-1", "manager-uid", "manager");
+    getDocGetMock("users", "manager-uid").mockResolvedValue(
+      userWithTokens("t-manager"),
+    );
+    getDocGetMock("users", "owner-uid").mockResolvedValue(
+      userWithTokens("t-owner"),
+    );
+    mockMessagingSend
+      .mockRejectedValueOnce(new Error("send failed"))
+      .mockResolvedValue({});
+
+    await sendFcmToHouseAdmins(
+      "house-1",
+      "Rent Payment Received",
+      "Resident Jane Doe paid $500.00 rent.",
+    );
+
+    const logged = JSON.stringify([
+      ...logger.info.mock.calls,
+      ...logger.warn.mock.calls,
+      ...logger.error.mock.calls,
+    ]);
+    expect(logged).not.toMatch(/Jane|Doe|500\.00|Rent Payment/);
+    expect(logged).not.toMatch(/t-manager|t-owner|manager-uid|owner-uid/);
   });
 });

@@ -76,6 +76,23 @@ describe('app entry (index.js)', () => {
     expect(ensureNotificationChannels).toHaveBeenCalledTimes(1);
     expect(startupOrder).toEqual(['firebase-setup', 'notification channels']);
   });
+
+  // S9a: a tap made with the app in the background reaches this handler only.
+  it('registers the notification background handler that routes taps', () => {
+    const registerNotificationBackgroundHandler = jest.fn();
+    jest.isolateModules(() => {
+      jest.doMock('../../firebase-setup', () => ({ emulatorConnection: Promise.resolve() }));
+      jest.doMock('../services/notifications/channels', () => ({ ensureNotificationChannels }));
+      jest.doMock('../services/notifications/notificationTaps', () => ({
+        registerNotificationBackgroundHandler,
+      }));
+      const { AppRegistry } = require('react-native');
+      jest.spyOn(AppRegistry, 'registerComponent').mockImplementation(() => 'rats');
+      require('../../index');
+    });
+
+    expect(registerNotificationBackgroundHandler).toHaveBeenCalledTimes(1);
+  });
 });
 
 // A module, so its top-level names do not collide with other test files.

@@ -7,9 +7,9 @@
  * created with the caller's own userId, so the app's own dispute batch was
  * denied for every recipient but the caller.
  *
- * Recipients: every admin of the guest's house (house.adminIds,
- * house.superAdminIds, house.superAdminId; the house roster that
- * notifyOperatorOnApplication already uses) plus the resident
+ * Recipients: the staff of the guest's house by uid (owner, manager and
+ * peer-leader role records plus house.superAdminId, util/staffRecipients.ts;
+ * peer leaders decide disputes too) plus the resident
  * (guests.userId), minus whoever raised the dispute (disputerOf: the
  * disputer field this write set, which the rules tie to the caller). The
  * house comes from the
@@ -30,6 +30,7 @@
 import { logger } from 'firebase-functions';
 import { trustedGuestFrom } from './activityTrust';
 import { isReopen } from './disputeDecisions';
+import { houseStaffRecipients } from '../util/staffRecipients';
 
 type Firestore = FirebaseFirestore.Firestore;
 type Data = Record<string, unknown>;
@@ -66,9 +67,6 @@ export function disputerOf(before: Data | undefined, after: Data | undefined): s
   return '';
 }
 
-const strings = (v: unknown): string[] =>
-  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x !== '') : [];
-
 export const REOPENED_MESSAGE = 'A dispute decision was undone; the dispute is open again.';
 
 export function disputeMessage(activity: Data, forAdmin: boolean): string {
@@ -92,20 +90,13 @@ export async function notifyDispute(
 
   const guestId = typeof after.guestId === 'string' ? after.guestId : '';
   const guestSnap = guestId ? await db.collection('guests').doc(guestId).get() : undefined;
-  const guest = trustedGuestFrom(
-    guestId,
-    guestSnap?.exists ? (guestSnap.data()) : undefined,
-  );
+  const guest = trustedGuestFrom(guestId, guestSnap?.exists ? guestSnap.data() : undefined);
   if (!guest) {
     logger.warn('dispute_notify.skipped_no_guest', { activityId, guestId });
     return { recipients: [] };
   }
   const house = (await db.collection('houses').doc(guest.houseId).get()).data() ?? {};
-  const admins = new Set([
-    ...strings(house.adminIds),
-    ...strings(house.superAdminIds),
-    ...strings([house.superAdminId]),
-  ]);
+  const admins = new Set(await houseStaffRecipients(guest.houseId, house, { peerLeaders: true }));
 
   const reopened = isReopen(before, after);
   // Whoever acted: the reopening admin, or the disputer.
@@ -119,8 +110,12 @@ export async function notifyDispute(
   if (!reopened && actor && (actor === guest.residentUid || actor === after.loggedBy)) {
     logger.warn('dispute_notify.self_dispute', { activityId, guestId });
   }
+  // Owner rule: whoever did the activity (the resident, or whoever logged it)
+  // never decides it, so a staff member who is either gets the resident's
+  // notice, not the staff one that opens the Disputes screen.
+  const ownActivity = (uid: string) => uid === guest.residentUid || uid === after.loggedBy;
   const recipients = new Map<string, boolean>(); // uid -> forAdmin
-  for (const uid of admins) recipients.set(uid, true);
+  for (const uid of admins) recipients.set(uid, !ownActivity(uid));
   if (guest.residentUid && !recipients.has(guest.residentUid))
     recipients.set(guest.residentUid, false);
   recipients.delete(actor);

@@ -292,6 +292,30 @@ describe("sendOfficerTermReminders", () => {
     expect(mockUpdate).toHaveBeenCalledWith({ messagingToken: [] });
   });
 
+  it("logs a failed send by error code and device marker, never the token", async () => {
+    const { logger } = jest.requireMock("firebase-functions");
+    mockCollectionGroupGet.mockResolvedValue({ docs: [makeOfficerDoc()], empty: false });
+    mockGetAll.mockResolvedValue([makeUserSnap("user-1", ["secret-device-token"])]);
+    mockSendEachForMulticast.mockResolvedValue({
+      successCount: 0,
+      failureCount: 1,
+      responses: [
+        { error: { code: "messaging/registration-token-not-registered", message: "gone" } },
+      ],
+    });
+    mockUserCollectionDoc.mockReturnValue({ update: jest.fn().mockResolvedValue(undefined) });
+
+    await sendOfficerTermReminders();
+
+    const logged = JSON.stringify([
+      ...logger.info.mock.calls,
+      ...logger.warn.mock.calls,
+      ...logger.error.mock.calls,
+    ]);
+    expect(logged).toContain("messaging/registration-token-not-registered");
+    expect(logged).not.toContain("secret-device-token");
+  });
+
   it("does not call update when all tokens are valid", async () => {
     const officerDoc = makeOfficerDoc();
     mockCollectionGroupGet.mockResolvedValue({
