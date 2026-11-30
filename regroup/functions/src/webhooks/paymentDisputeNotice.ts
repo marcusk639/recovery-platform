@@ -52,16 +52,24 @@ export interface DisputeAmounts {
   amountCents: number;
   /** What was taken back from the house's balance for it (0 when nothing was). */
   takenCents: number;
+  /** What the dispute put back on the resident's balance (lost or ACH; 0 when nothing). */
+  restoredCents?: number;
+  /** What a won dispute took back off the resident's balance again (0 when nothing). */
+  undoneCents?: number;
 }
 
 /** Title and body of the push to the house's money staff. */
 export function houseNoticeFor(
   stage: DisputeStage,
-  { amountCents, takenCents }: DisputeAmounts,
+  { amountCents, takenCents, restoredCents = 0, undoneCents = 0 }: DisputeAmounts,
 ): { title: string; body: string } {
   const amount = dollars(amountCents);
   const taken = takenCents > 0 ? dollars(takenCents) : null;
-  const backOnBalance = `${amount} is back on the resident's balance so you can collect it.`;
+  // Only what really went back: the refund cap can leave less, or nothing.
+  const backOnBalance =
+    restoredCents > 0
+      ? ` ${dollars(restoredCents)} is back on the resident's balance so you can collect it.`
+      : '';
   switch (stage) {
     case 'inquiry':
       return {
@@ -82,15 +90,18 @@ export function houseNoticeFor(
         title: 'Bank payment reversed',
         body:
           `A resident's bank reversed a ${amount} bank payment. Bank reversals are final.` +
-          (taken ? ` ${taken} was taken back from your balance, and` : '') +
-          ` ${backOnBalance}`,
+          (taken ? ` ${taken} was taken back from your balance.` : '') +
+          backOnBalance,
       };
     case 'won':
       return {
         title: 'Dispute won',
         body:
           `The bank ruled for you on a ${amount} rent payment.` +
-          (taken ? ` The ${taken} taken back from your balance has been returned.` : ''),
+          (taken ? ` The ${taken} taken back from your balance has been returned.` : '') +
+          (undoneCents > 0
+            ? ` The ${dollars(undoneCents)} put back on the resident's balance has come off again.`
+            : ''),
       };
     case 'lost':
       return {
@@ -98,7 +109,8 @@ export function houseNoticeFor(
         body:
           `The bank ruled for the resident on a ${amount} rent payment.` +
           (taken ? ` The ${taken} taken back from your balance is not returned.` : '') +
-          ` ${backOnBalance} Regroup paid the bank's dispute fees.`,
+          backOnBalance +
+          " Regroup paid the bank's dispute fees.",
       };
   }
 }

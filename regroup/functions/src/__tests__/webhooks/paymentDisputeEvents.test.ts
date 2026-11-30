@@ -9,95 +9,34 @@ jest.mock('firebase-functions', () => ({
 // The notifier is injected; the real one loads the Firestore app at import.
 jest.mock('../../util/notifications', () => ({ sendFcmToHouseAdmins: jest.fn() }));
 const mockRecord = jest.fn((..._a: any[]) => Promise.resolve(true));
+const mockMarkSent = jest.fn((..._a: any[]) => Promise.resolve());
+const mockStoredStatus = jest.fn((..._a: any[]) => Promise.resolve<string | null>(null));
 jest.mock('../../webhooks/paymentDisputeRecord', () => ({
   recordDisputeStage: (...a: any[]) => mockRecord(...a),
+  markNoticeSent: (...a: any[]) => mockMarkSent(...a),
+  storedDisputeStatus: (...a: any[]) => mockStoredStatus(...a),
+  CLOSED_STATUSES: new Set(['won', 'lost', 'warning_closed', 'prevented']),
 }));
 const mockRestoreRent = jest.fn((..._a: any[]) => Promise.resolve(0));
+const mockUndoRent = jest.fn((..._a: any[]) => Promise.resolve(0));
+const mockRestoredFor = jest.fn((..._a: any[]) => Promise.resolve(0));
 jest.mock('../../webhooks/disputeRentRestore', () => ({
   restoreDisputedRent: (...a: any[]) => mockRestoreRent(...a),
+  undoDisputedRent: (...a: any[]) => mockUndoRent(...a),
+  rentRestoredFor: (...a: any[]) => mockRestoredFor(...a),
 }));
 
 import type Stripe from 'stripe';
 import { handlePaymentDisputeEvent } from '../../webhooks/paymentDisputeEvents';
-
-const ctx = { eventId: 'evt_1', eventType: 'test', deployedLivemode: false };
-const db = { marker: 'db' } as any;
-
-// $800 rent, fee 2950 with a 600 margin: the house's share is 79400.
-function fakeStripe(chargeExtra: Record<string, unknown> = {}) {
-  const state = {
-    reversals: [] as Array<{
-      id: string;
-      amount: number;
-      currency: string;
-      metadata: Record<string, string>;
-    }>,
-    restores: [] as Array<Record<string, unknown>>,
-    transfer: { id: 'tr_1', amount: 80000, amount_reversed: 0, destination: 'acct_house' },
-  };
-  const charge = {
-    id: 'ch_1',
-    amount: 80000,
-    application_fee_amount: 2950,
-    transfer: 'tr_1',
-    payment_intent: 'pi_1',
-    metadata: { houseId: 'house_1', platformMarginCents: '600' },
-    payment_method_details: { type: 'card' },
-    ...chargeExtra,
-  };
-  const stripe = {
-    charges: { retrieve: jest.fn(async () => charge) },
-    transfers: {
-      retrieve: jest.fn(async () => ({ ...state.transfer })),
-      listReversals: jest.fn(async () => ({ data: state.reversals })),
-      createReversal: jest.fn(
-        async (_t: string, p: { amount: number; metadata: Record<string, string> }) => {
-          const r = {
-            id: `trr_${state.reversals.length + 1}`,
-            amount: p.amount,
-            currency: 'usd',
-            metadata: p.metadata,
-          };
-          state.reversals.push(r);
-          state.transfer.amount_reversed += p.amount;
-          return r;
-        },
-      ),
-      create: jest.fn(async (p: Record<string, unknown>) => {
-        state.restores.push(p);
-        return { id: 'tr_back', ...p };
-      }),
-      list: jest.fn(async (p: { transfer_group?: string }) => ({
-        data: state.restores.filter((t) => t.transfer_group === p.transfer_group),
-      })),
-    },
-  } as unknown as Stripe;
-  return { stripe, state };
-}
-
-const dispute = (status: string, amount = 80000) =>
-  ({
-    id: 'dp_1',
-    charge: 'ch_1',
-    amount,
-    status,
-    reason: 'fraudulent',
-    currency: 'usd',
-  }) as unknown as Stripe.Dispute;
-
-const run = async (
-  event: 'created' | 'funds_withdrawn' | 'closed',
-  d: Stripe.Dispute,
-  s: Stripe,
-) => {
-  const notify = jest.fn(async (..._a: any[]) => undefined);
-  await handlePaymentDisputeEvent(event, d, { stripe: s, db, ctx, notify });
-  return notify;
-};
+import { ctx, db, dispute, fakeStripe, run } from './paymentDisputeFakes';
 
 beforeEach(() => {
   mockRecord.mockReset().mockResolvedValue(true);
+  mockMarkSent.mockReset().mockResolvedValue(undefined);
+  mockStoredStatus.mockReset().mockResolvedValue(null);
   mockRestoreRent.mockReset().mockResolvedValue(0);
+  mockUndoRent.mockReset().mockResolvedValue(0);
+  mockRestoredFor.mockReset().mockResolvedValue(80000);
 });
 
 describe('handlePaymentDisputeEvent', () => {
@@ -189,7 +128,7 @@ describe('handlePaymentDisputeEvent', () => {
     expect(notify.mock.calls[0][2]).toMatch(/dispute fees/);
   });
 
-  it('a lost dispute whose earlier events never arrived still takes the house\'s share', async () => {
+  it("a lost dispute whose earlier events never arrived still takes the house's share", async () => {
     const { stripe, state } = fakeStripe();
 
     await run('closed', dispute('lost'), stripe);
@@ -235,6 +174,7 @@ describe('handlePaymentDisputeEvent', () => {
     (stripe.transfers.createReversal as jest.Mock).mockRejectedValue(new Error('rate_limit'));
 
     const notify = jest.fn();
+    (stripe as any).__state.payload = dispute('needs_response');
     await expect(
       handlePaymentDisputeEvent('created', dispute('needs_response'), { stripe, db, ctx, notify }),
     ).rejects.toThrow('rate_limit');
@@ -245,6 +185,7 @@ describe('handlePaymentDisputeEvent', () => {
   it('a failed rent restore releases the event before the record says it was handled', async () => {
     const { stripe } = fakeStripe();
     mockRestoreRent.mockRejectedValue(new Error('unavailable'));
+    (stripe as any).__state.payload = dispute('lost');
 
     await expect(
       handlePaymentDisputeEvent('closed', dispute('lost'), { stripe, db, ctx, notify: jest.fn() }),
@@ -262,6 +203,7 @@ describe('handlePaymentDisputeEvent', () => {
     );
 
     const notify = jest.fn();
+    (stripe as any).__state.payload = dispute('needs_response');
     await handlePaymentDisputeEvent('created', dispute('needs_response'), {
       stripe,
       db,

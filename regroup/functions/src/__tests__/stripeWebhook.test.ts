@@ -45,6 +45,7 @@ jest.mock("firebase-admin", () => {
     serverTimestamp: jest.fn(() => "__FieldValue.serverTimestamp__"),
     increment: jest.fn((n: number) => ({ __increment: n })),
     delete: jest.fn(() => "__FieldValue.delete__"),
+    arrayUnion: jest.fn((...v: unknown[]) => ({ __arrayUnion: v })),
   };
   return {
     initializeApp: jest.fn(),
@@ -95,6 +96,11 @@ jest.mock("stripe", () => {
     },
     charges: {
       retrieve: mockChargesRetrieve,
+    },
+    // The dispute handler re-reads the dispute; here it is the event's object.
+    disputes: {
+      retrieve: (..._a: unknown[]) =>
+        Promise.resolve(mockConstructEvent.mock.results.at(-1)?.value?.data?.object),
     },
     accounts: { retrieve: mockV1AccountsRetrieve },
     subscriptions: { retrieve: mockSubscriptionsRetrieve },
@@ -1738,6 +1744,19 @@ describe("charge.dispute.created", () => {
         }),
       };
     });
+
+    // The disputed mark is written in the dispute record's transaction.
+    mockRunTransaction.mockImplementation(async (fn: (txn: unknown) => Promise<unknown>) =>
+      fn({
+        get: jest.fn().mockResolvedValue({
+          exists: false,
+          get: () => undefined,
+          data: () => undefined,
+        }),
+        set: (_ref: unknown, data: unknown, opts: unknown) => mockSet(data, opts),
+        update: jest.fn(),
+      }),
+    );
 
     await stripeWebhook(makeRequest({}) as never, makeResponse() as never);
 

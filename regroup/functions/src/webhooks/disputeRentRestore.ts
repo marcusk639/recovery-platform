@@ -62,3 +62,66 @@ export async function restoreDisputedRent(
   }
   return restored;
 }
+
+/**
+ * Undoes a dispute's rent restore when the dispute is won after it: the
+ * payment stands, so the rent comes off the resident's balance again
+ * (otherwise the house would be paid twice, once by the returned share and
+ * once by the resident). Takes back exactly what `disputeRestores.{id}` put
+ * back, once, and records it in `disputeRestoreUndone.{id}`; the restore entry
+ * stays (at 0) so no later event restores it again. One transaction.
+ *
+ * Returns the cents taken back off the balance (0 when there was nothing to do).
+ */
+export async function undoDisputedRent(
+  db: admin.firestore.Firestore,
+  paymentIntentId: string,
+  disputeId: string,
+): Promise<number> {
+  if (!/^[A-Za-z0-9_]+$/.test(disputeId)) return 0;
+  const paymentRef = db.collection('payments').doc(paymentIntentId);
+  const undone = await db.runTransaction(async (txn) => {
+    const payment = await txn.get(paymentRef);
+    if (!payment.exists) return 0;
+    const restored = Number(payment.get(`disputeRestores.${disputeId}`) ?? 0);
+    if (!(restored > 0)) return 0;
+    const guestId = payment.get('guestId');
+    const guestRef =
+      typeof guestId === 'string' && guestId ? db.collection('guests').doc(guestId) : null;
+    const guestExists = guestRef ? (await txn.get(guestRef)).exists : false;
+
+    if (guestRef && guestExists) {
+      txn.update(guestRef, { rentOwed: admin.firestore.FieldValue.increment(-restored) });
+    }
+    txn.update(paymentRef, {
+      disputeRestoredCents: Math.max(
+        0,
+        Number(payment.get('disputeRestoredCents') ?? 0) - restored,
+      ),
+      [`disputeRestores.${disputeId}`]: 0,
+      [`disputeRestoreUndone.${disputeId}`]: restored,
+    });
+    return restored;
+  });
+  if (undone > 0) {
+    logger.info('dispute: won after its rent was put back; taken off the balance again', {
+      paymentIntentId,
+      disputeId,
+      undoneCents: undone,
+    });
+  }
+  return undone;
+}
+
+/** What this dispute has put back on the resident's balance so far (0 for none). */
+export async function rentRestoredFor(
+  db: admin.firestore.Firestore,
+  paymentIntentId: string,
+  disputeId: string,
+): Promise<number> {
+  if (!/^[A-Za-z0-9_]+$/.test(disputeId)) return 0;
+  const snap = await db.collection('payments').doc(paymentIntentId).get();
+  if (!snap.exists) return 0;
+  const cents = Number(snap.get(`disputeRestores.${disputeId}`) ?? 0);
+  return cents > 0 ? cents : 0;
+}

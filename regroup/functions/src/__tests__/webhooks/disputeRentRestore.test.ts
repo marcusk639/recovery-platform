@@ -10,14 +10,23 @@ jest.mock('firebase-functions', () => ({
   logger: { info: jest.fn(), warn: jest.fn() },
 }));
 
-import { restoreDisputedRent } from '../../webhooks/disputeRentRestore';
+import {
+  rentRestoredFor,
+  restoreDisputedRent,
+  undoDisputedRent,
+} from '../../webhooks/disputeRentRestore';
 import { restoreRefundedRent } from '../../webhooks/refundRestore';
 
 type Doc = Record<string, any>;
 
 // Just enough Firestore for one transaction. update() takes dotted paths.
 function fakeDb(docs: Record<string, Doc>) {
-  const ref = (path: string) => ({ path });
+  const read = (path: string) => ({
+    exists: path in docs,
+    get: (field: string) =>
+      field.split('.').reduce((n: any, k) => (n == null ? undefined : n[k]), docs[path]),
+  });
+  const ref = (path: string) => ({ path, get: async () => read(path) });
   const write = (path: string, data: Doc) => {
     const target = (docs[path] = docs[path] ?? {});
     for (const [key, value] of Object.entries(data)) {
@@ -118,5 +127,68 @@ describe('restoreDisputedRent', () => {
     const docs = rentPayment();
     expect(await restoreDisputedRent(fakeDb(docs), 'pi_1', 'dp.1', 15000)).toBe(0);
     expect(docs['guests/g1'].rentOwed).toBe(0);
+  });
+});
+
+describe('undoDisputedRent: a dispute won after its rent was put back', () => {
+  // ACH disputes are documented as final, but an ACH dispute that follows a
+  // proof-of-authorization inquiry can close won
+  // (https://docs.stripe.com/payments/ach-direct-debit#proof-of-authorization).
+  // Then the payment stands: the share goes back to the house and the rent
+  // comes off the resident's balance again, or the house is paid twice.
+  it('takes back exactly what that dispute put on the balance, once', async () => {
+    const docs = rentPayment();
+    const db = fakeDb(docs);
+    await restoreDisputedRent(db, 'pi_1', 'dp_1', 15000);
+
+    expect(await undoDisputedRent(db, 'pi_1', 'dp_1')).toBe(15000);
+    expect(await undoDisputedRent(db, 'pi_1', 'dp_1')).toBe(0);
+    expect(docs['guests/g1'].rentOwed).toBe(0);
+    expect(docs['payments/pi_1']).toMatchObject({
+      disputeRestoredCents: 0,
+      disputeRestores: { dp_1: 0 },
+      disputeRestoreUndone: { dp_1: 15000 },
+    });
+  });
+
+  it('leaves another dispute and the refunds alone', async () => {
+    const docs = rentPayment({ refundRestoredCents: 2000 });
+    const db = fakeDb(docs);
+    await restoreDisputedRent(db, 'pi_1', 'dp_1', 5000);
+    await restoreDisputedRent(db, 'pi_1', 'dp_2', 3000);
+
+    expect(await undoDisputedRent(db, 'pi_1', 'dp_1')).toBe(5000);
+    expect(docs['guests/g1'].rentOwed).toBe(3000);
+    expect(docs['payments/pi_1']).toMatchObject({
+      disputeRestoredCents: 3000,
+      refundRestoredCents: 2000,
+    });
+  });
+
+  it('a restore after the undo adds nothing (the dispute is done)', async () => {
+    const docs = rentPayment();
+    const db = fakeDb(docs);
+    await restoreDisputedRent(db, 'pi_1', 'dp_1', 15000);
+    await undoDisputedRent(db, 'pi_1', 'dp_1');
+
+    expect(await restoreDisputedRent(db, 'pi_1', 'dp_1', 15000)).toBe(0);
+    expect(docs['guests/g1'].rentOwed).toBe(0);
+  });
+
+  it('does nothing for a dispute that never put rent back', async () => {
+    const docs = rentPayment();
+    expect(await undoDisputedRent(fakeDb(docs), 'pi_1', 'dp_1')).toBe(0);
+    expect(docs['guests/g1'].rentOwed).toBe(0);
+  });
+});
+
+describe('rentRestoredFor', () => {
+  it("is what the dispute put back on the balance, also on a retry's second look", async () => {
+    const docs = rentPayment({ refundRestoredCents: 5000 });
+    const db = fakeDb(docs);
+    await restoreDisputedRent(db, 'pi_1', 'dp_1', 15000);
+    expect(await rentRestoredFor(db, 'pi_1', 'dp_1')).toBe(10000);
+    expect(await rentRestoredFor(db, 'pi_1', 'dp_2')).toBe(0);
+    expect(await rentRestoredFor(db, 'pi_2', 'dp_1')).toBe(0);
   });
 });

@@ -1,25 +1,47 @@
-// paymentDisputes/{disputeId}: the platform's record of a rent dispute
-// (server-only; the rules' default deny keeps clients out). Named apart from
-// `disputes`, which is the house activity-dispute model. It remembers which
-// notices went out, so created, funds_withdrawn and their redeliveries tell
-// the house once per stage.
+// paymentDisputes/{disputeId}: the platform's record of a dispute (server-only;
+// the rules' default deny keeps clients out). Named apart from `disputes`,
+// which is the house activity-dispute model. A stage counts as told only once
+// its push has gone (markNoticeSent), so a crash between the record and the
+// push repeats the push rather than losing it.
 jest.mock('firebase-admin', () => ({
   firestore: {
-    FieldValue: { serverTimestamp: () => '__now__' },
+    FieldValue: {
+      serverTimestamp: () => '__now__',
+      arrayUnion: (...v: unknown[]) => ({ __arrayUnion: v }),
+    },
     Timestamp: { fromMillis: (ms: number) => ({ __ms: ms }) },
   },
 }));
 
 import type Stripe from 'stripe';
-import { recordDisputeStage } from '../../webhooks/paymentDisputeRecord';
+import {
+  markNoticeSent,
+  recordDisputeStage,
+  storedDisputeStatus,
+} from '../../webhooks/paymentDisputeRecord';
 
 type Doc = Record<string, any>;
 
-function fakeDb(docs: Record<string, Doc>) {
+const merge = (target: Doc | undefined, data: Doc): Doc => {
+  const out = { ...(target ?? {}) };
+  for (const [k, v] of Object.entries(data)) {
+    out[k] =
+      v && typeof v === 'object' && '__arrayUnion' in v
+        ? [...new Set([...(out[k] ?? []), ...v.__arrayUnion])]
+        : v;
+  }
+  return out;
+};
+
+// Plain writes are allowed only where the module is meant to make them
+// (markNoticeSent); every other write must go through the transaction.
+function fakeDb(docs: Record<string, Doc>, { plainWrites = false } = {}) {
   const ref = (path: string) => ({
     path,
-    set: async (data: Doc, opts?: { merge?: boolean }) => {
-      docs[path] = opts?.merge ? { ...(docs[path] ?? {}), ...data } : data;
+    get: async () => ({ exists: path in docs, data: () => docs[path] }),
+    set: async (data: Doc) => {
+      if (!plainWrites) throw new Error(`write outside the transaction: ${path}`);
+      docs[path] = merge(docs[path], data);
     },
   });
   return {
@@ -31,9 +53,9 @@ function fakeDb(docs: Record<string, Doc>) {
           if (wrote) throw new Error('read after write in a transaction');
           return { exists: path in docs, data: () => docs[path] };
         },
-        set: ({ path }: { path: string }, data: Doc, opts?: { merge?: boolean }) => {
+        set: ({ path }: { path: string }, data: Doc) => {
           wrote = true;
-          docs[path] = opts?.merge ? { ...(docs[path] ?? {}), ...data } : data;
+          docs[path] = merge(docs[path], data);
         },
       });
     },
@@ -57,10 +79,11 @@ const payment = {
   houseId: 'house_1',
   method: 'card',
   takenCents: 79400,
+  isRent: true,
 };
 
 describe('recordDisputeStage', () => {
-  it("writes the record and says the stage's notice is due", async () => {
+  it('writes the record and marks the payment disputed, both in the transaction', async () => {
     const docs: Record<string, Doc> = {};
 
     expect(
@@ -78,17 +101,20 @@ describe('recordDisputeStage', () => {
       method: 'card',
       status: 'needs_response',
       dueBy: { __ms: 1767225600000 },
-      noticesSent: ['chargeback'],
       createdAt: '__now__',
     });
     expect(docs['payments/pi_1']).toMatchObject({ disputed: true });
   });
 
-  it("says a stage's notice is due only once", async () => {
+  it('keeps a stage due until its push is marked sent', async () => {
     const docs: Record<string, Doc> = {};
-    const db = fakeDb(docs);
+    const db = fakeDb(docs, { plainWrites: true });
     await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback');
 
+    expect(await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback')).toBe(
+      true,
+    );
+    await markNoticeSent(db, 'dp_1', 'chargeback');
     expect(await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback')).toBe(
       false,
     );
@@ -104,28 +130,42 @@ describe('recordDisputeStage', () => {
       },
     };
 
-    await recordDisputeStage(fakeDb(docs), dispute('needs_response'), payment, 'chargeback');
+    expect(
+      await recordDisputeStage(fakeDb(docs), dispute('needs_response'), payment, 'chargeback'),
+    ).toBe(true);
 
     expect(docs['paymentDisputes/dp_1']).toMatchObject({
       createdAt: 'first',
-      noticesSent: ['inquiry', 'chargeback'],
+      noticesSent: ['inquiry'],
       status: 'needs_response',
     });
   });
 
-  it("never moves a closed dispute's status back to open (late redelivery)", async () => {
+  it('never moves a closed dispute back to open, and tells nothing about the earlier stage', async () => {
     const docs: Record<string, Doc> = {
       'paymentDisputes/dp_1': {
         createdAt: 'first',
-        noticesSent: ['chargeback', 'won'],
+        noticesSent: ['won'],
         status: 'won',
         closedAt: 'then',
       },
     };
 
-    await recordDisputeStage(fakeDb(docs), dispute('needs_response'), payment, 'chargeback');
+    expect(
+      await recordDisputeStage(fakeDb(docs), dispute('needs_response'), payment, 'chargeback'),
+    ).toBe(false);
 
     expect(docs['paymentDisputes/dp_1']).toMatchObject({ status: 'won', closedAt: 'then' });
+  });
+
+  it('treats a prevented dispute as closed', async () => {
+    const docs: Record<string, Doc> = {
+      'paymentDisputes/dp_1': { createdAt: 'first', noticesSent: [], status: 'prevented' },
+    };
+
+    await recordDisputeStage(fakeDb(docs), dispute('needs_response'), payment, 'chargeback');
+
+    expect(docs['paymentDisputes/dp_1'].status).toBe('prevented');
   });
 
   it('stamps closedAt when the dispute closes', async () => {
@@ -143,15 +183,16 @@ describe('recordDisputeStage', () => {
       false,
     );
 
-    expect(docs['paymentDisputes/dp_1']).toMatchObject({
-      status: 'warning_closed',
-      noticesSent: [],
-    });
+    expect(docs['paymentDisputes/dp_1'].status).toBe('warning_closed');
   });
 
   it("does not follow a final bank reversal with a 'lost' notice", async () => {
     const docs: Record<string, Doc> = {
-      'paymentDisputes/dp_1': { createdAt: 'first', noticesSent: ['achFinal'], status: 'lost' },
+      'paymentDisputes/dp_1': {
+        createdAt: 'first',
+        noticesSent: ['achFinal'],
+        status: 'needs_response',
+      },
     };
 
     expect(
@@ -164,17 +205,24 @@ describe('recordDisputeStage', () => {
     ).toBe(false);
   });
 
-  it('writes no payments stub when the charge had no PaymentIntent', async () => {
-    const docs: Record<string, Doc> = {};
-
+  it('writes no payments doc for a charge that is not rent, or has no PaymentIntent', async () => {
+    const notRent: Record<string, Doc> = {};
     await recordDisputeStage(
-      fakeDb(docs),
+      fakeDb(notRent),
+      dispute('needs_response'),
+      { ...payment, isRent: false, houseId: null },
+      'chargeback',
+    );
+    expect(Object.keys(notRent)).toEqual(['paymentDisputes/dp_1']);
+
+    const noIntent: Record<string, Doc> = {};
+    await recordDisputeStage(
+      fakeDb(noIntent),
       dispute('needs_response'),
       { ...payment, paymentIntentId: null },
       'chargeback',
     );
-
-    expect(Object.keys(docs)).toEqual(['paymentDisputes/dp_1']);
+    expect(Object.keys(noIntent)).toEqual(['paymentDisputes/dp_1']);
   });
 
   it('records no deadline when Stripe gave none', async () => {
@@ -188,5 +236,13 @@ describe('recordDisputeStage', () => {
     );
 
     expect(docs['paymentDisputes/dp_1'].dueBy).toBeNull();
+  });
+});
+
+describe('storedDisputeStatus', () => {
+  it("is the stored status, or null when there's no record", async () => {
+    const docs: Record<string, Doc> = { 'paymentDisputes/dp_1': { status: 'won' } };
+    expect(await storedDisputeStatus(fakeDb(docs), 'dp_1')).toBe('won');
+    expect(await storedDisputeStatus(fakeDb(docs), 'dp_2')).toBeNull();
   });
 });

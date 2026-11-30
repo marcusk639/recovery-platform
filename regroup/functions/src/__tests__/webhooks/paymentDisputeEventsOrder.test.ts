@@ -1,0 +1,161 @@
+// Review follow-ups on the dispute lifecycle: events out of order, a stage
+// told only after its push went out, an ACH dispute won after its reversal,
+// rent that wasn't put back, and disputes on charges that aren't rent.
+jest.mock('firebase-functions', () => ({
+  logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
+}));
+// The notifier is injected; the real one loads the Firestore app at import.
+jest.mock('../../util/notifications', () => ({ sendFcmToHouseAdmins: jest.fn() }));
+const mockRecord = jest.fn((..._a: any[]) => Promise.resolve(true));
+const mockMarkSent = jest.fn((..._a: any[]) => Promise.resolve());
+const mockStoredStatus = jest.fn((..._a: any[]) => Promise.resolve<string | null>(null));
+jest.mock('../../webhooks/paymentDisputeRecord', () => ({
+  recordDisputeStage: (...a: any[]) => mockRecord(...a),
+  markNoticeSent: (...a: any[]) => mockMarkSent(...a),
+  storedDisputeStatus: (...a: any[]) => mockStoredStatus(...a),
+  CLOSED_STATUSES: new Set(['won', 'lost', 'warning_closed', 'prevented']),
+}));
+const mockRestoreRent = jest.fn((..._a: any[]) => Promise.resolve(0));
+const mockUndoRent = jest.fn((..._a: any[]) => Promise.resolve(0));
+const mockRestoredFor = jest.fn((..._a: any[]) => Promise.resolve(0));
+jest.mock('../../webhooks/disputeRentRestore', () => ({
+  restoreDisputedRent: (...a: any[]) => mockRestoreRent(...a),
+  undoDisputedRent: (...a: any[]) => mockUndoRent(...a),
+  rentRestoredFor: (...a: any[]) => mockRestoredFor(...a),
+}));
+
+import type Stripe from 'stripe';
+import { handlePaymentDisputeEvent } from '../../webhooks/paymentDisputeEvents';
+import { ctx, db, dispute, fakeStripe, run } from './paymentDisputeFakes';
+
+beforeEach(() => {
+  mockRecord.mockReset().mockResolvedValue(true);
+  mockMarkSent.mockReset().mockResolvedValue(undefined);
+  mockStoredStatus.mockReset().mockResolvedValue(null);
+  mockRestoreRent.mockReset().mockResolvedValue(0);
+  mockUndoRent.mockReset().mockResolvedValue(0);
+  mockRestoredFor.mockReset().mockResolvedValue(80000);
+});
+
+describe('handlePaymentDisputeEvent: order, notices and non-rent charges', () => {
+  it('a stale event after the dispute was won takes nothing (Stripe says won now)', async () => {
+    const { stripe, state } = fakeStripe();
+    await run('closed', dispute('won'), stripe); // no reversal yet, so nothing to return
+    state.pinnedStatus = 'won';
+
+    const notify = await run('funds_withdrawn', dispute('needs_response'), stripe);
+
+    expect(state.reversals).toHaveLength(0);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('takes nothing when the stored record is already closed', async () => {
+    const { stripe, state } = fakeStripe();
+    mockStoredStatus.mockResolvedValue('won');
+
+    await run('created', dispute('needs_response'), stripe);
+
+    expect(state.reversals).toHaveLength(0);
+  });
+
+  it('marks a stage told only after its push went out', async () => {
+    const { stripe } = fakeStripe();
+
+    const notify = await run('created', dispute('needs_response'), stripe);
+
+    expect(mockMarkSent).toHaveBeenCalledWith(db, 'dp_1', 'chargeback');
+    expect(notify.mock.invocationCallOrder[0]).toBeLessThan(
+      mockMarkSent.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('a failed push is not marked told, so the retry sends it', async () => {
+    const { stripe } = fakeStripe();
+    (stripe as any).__state.payload = dispute('needs_response');
+    const notify = jest.fn().mockRejectedValue(new Error('fcm down'));
+
+    await expect(
+      handlePaymentDisputeEvent('created', dispute('needs_response'), { stripe, db, ctx, notify }),
+    ).rejects.toThrow('fcm down');
+    expect(mockMarkSent).not.toHaveBeenCalled();
+  });
+
+  it("an ACH reversal later won: returns the share and takes the rent back off the resident's balance", async () => {
+    const { stripe, state } = fakeStripe({ payment_method_details: { type: 'us_bank_account' } });
+    await run('created', dispute('needs_response'), stripe);
+    mockUndoRent.mockResolvedValue(80000);
+
+    const notify = await run('closed', dispute('won'), stripe);
+
+    expect(state.restores).toEqual([expect.objectContaining({ amount: 79400 })]);
+    expect(mockUndoRent).toHaveBeenCalledWith(db, 'pi_1', 'dp_1');
+    expect(notify.mock.calls[0][2]).toMatch(
+      /\$800\.00 put back on the resident's balance has come off again/,
+    );
+  });
+
+  it("names only the rent really put back on the resident's balance", async () => {
+    const { stripe } = fakeStripe();
+    mockRestoredFor.mockResolvedValue(0);
+
+    const notify = await run('closed', dispute('lost'), stripe);
+
+    expect(notify.mock.calls[0][2]).not.toMatch(/resident's balance/);
+  });
+
+  it('retries, not acknowledges, a same-mode platform event whose charge is missing', async () => {
+    const { stripe } = fakeStripe();
+    (stripe.charges.retrieve as jest.Mock).mockRejectedValue(
+      Object.assign(new Error('gone'), {
+        type: 'StripeInvalidRequestError',
+        code: 'resource_missing',
+      }),
+    );
+    (stripe as any).__state.payload = dispute('warning_needs_response');
+
+    await expect(
+      handlePaymentDisputeEvent('created', dispute('warning_needs_response'), {
+        stripe,
+        db,
+        ctx,
+        notify: jest.fn(),
+      }),
+    ).rejects.toThrow('gone');
+  });
+
+  it("acknowledges an event whose dispute this key can't see on another account", async () => {
+    const { stripe } = fakeStripe();
+    (stripe.disputes.retrieve as jest.Mock).mockRejectedValue(
+      Object.assign(new Error('gone'), {
+        type: 'StripeInvalidRequestError',
+        code: 'resource_missing',
+      }),
+    );
+
+    await handlePaymentDisputeEvent('created', dispute('needs_response'), {
+      stripe,
+      db,
+      ctx: { ...ctx, account: 'acct_other' },
+      notify: jest.fn(),
+    });
+    expect(mockRecord).not.toHaveBeenCalled();
+  });
+
+  it("a dispute on an operator's subscription invoice never touches rent or a house", async () => {
+    // Subscription invoices are platform charges with no transfer and no
+    // house or guest in their metadata.
+    const { stripe, state } = fakeStripe({
+      transfer: null,
+      payment_intent: 'pi_invoice',
+      metadata: {},
+      application_fee_amount: null,
+    });
+
+    const notify = await run('closed', dispute('lost'), stripe);
+
+    expect(state.reversals).toHaveLength(0);
+    expect(mockRestoreRent).not.toHaveBeenCalled();
+    expect(mockRecord.mock.calls[0][2]).toMatchObject({ isRent: false, houseId: null });
+    expect(notify).not.toHaveBeenCalled();
+  });
+});

@@ -77,10 +77,15 @@ jest.mock("../../webhooks/refundRestore", () => ({
 const mockRecordDisputeStage = jest.fn((..._args: any[]) => Promise.resolve(true));
 jest.mock("../../webhooks/paymentDisputeRecord", () => ({
   recordDisputeStage: (...args: any[]) => mockRecordDisputeStage(...args),
+  markNoticeSent: () => Promise.resolve(),
+  storedDisputeStatus: () => Promise.resolve(null),
+  CLOSED_STATUSES: new Set(["won", "lost", "warning_closed", "prevented"]),
 }));
 const mockRestoreDisputedRent = jest.fn((..._args: any[]) => Promise.resolve(0));
 jest.mock("../../webhooks/disputeRentRestore", () => ({
   restoreDisputedRent: (...args: any[]) => mockRestoreDisputedRent(...args),
+  undoDisputedRent: () => Promise.resolve(0),
+  rentRestoredFor: () => Promise.resolve(0),
 }));
 
 jest.mock("firebase-admin", () => {
@@ -170,6 +175,12 @@ const mockV2AccountsRetrieve = jest.fn();
 jest.mock("stripe", () => {
   return jest.fn().mockImplementation(() => ({
     webhooks: { constructEvent: mockConstructEvent },
+    // The dispute handler acts on the dispute as Stripe holds it now; here
+    // that is the event's own object.
+    disputes: {
+      retrieve: (..._a: unknown[]) =>
+        Promise.resolve(mockConstructEvent.mock.results.at(-1)?.value?.data?.object),
+    },
     charges: { retrieve: mockChargesRetrieve },
     refunds: { list: mockRefundsList },
     transfers: {

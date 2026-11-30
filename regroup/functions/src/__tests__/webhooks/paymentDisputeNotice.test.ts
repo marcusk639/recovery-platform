@@ -76,12 +76,34 @@ describe('houseNoticeFor', () => {
     );
   });
 
-  it("tells the house the rent is back on the resident's balance when it is lost for good", () => {
+  it("tells the house what went back on the resident's balance when it is lost for good", () => {
     for (const stage of ['achFinal', 'lost'] as const) {
-      expect(houseNoticeFor(stage, { amountCents: 80000, takenCents: 79400 }).body).toMatch(
-        /back on the resident's balance/,
-      );
+      const body = houseNoticeFor(stage, {
+        amountCents: 80000,
+        takenCents: 79400,
+        restoredCents: 60000,
+      }).body;
+      expect(body).toMatch(/\$600\.00 is back on the resident's balance/);
     }
+  });
+
+  it("claims nothing about the resident's balance when nothing went back on it", () => {
+    for (const stage of ['achFinal', 'lost'] as const) {
+      const body = houseNoticeFor(stage, { amountCents: 80000, takenCents: 79400 }).body;
+      expect(body).not.toMatch(/resident's balance/);
+    }
+  });
+
+  it("says the rent came off the resident's balance again on a win after an ACH reversal", () => {
+    const body = houseNoticeFor('won', {
+      amountCents: 80000,
+      takenCents: 79400,
+      undoneCents: 80000,
+    }).body;
+    expect(body).toMatch(/\$800\.00 put back on the resident's balance has come off again/);
+    expect(houseNoticeFor('won', { amountCents: 80000, takenCents: 79400 }).body).not.toMatch(
+      /resident's balance/,
+    );
   });
 
   it('tells the house the platform paid the dispute fees on a loss', () => {
