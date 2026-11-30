@@ -365,7 +365,7 @@ The five per-timezone `scheduledWeeklyTransfer*` jobs were consolidated into `we
 
 **Stripe webhooks** (`src/webhooks/stripeWebhook.ts`, both signature-verified with live and test secrets):
 
-- **`stripeEvents`** (exported from the module as `stripeWebhook`, deployed as `stripeEvents`), the platform endpoint: `payment_intent.succeeded` / `payment_intent.payment_failed` (record the payment in cents, decrement `rentOwed`, notify), `charge.refunded`, `charge.refund.updated`, `charge.dispute.created`, `charge.dispute.closed`, `invoice.payment_succeeded`, `invoice.payment_failed`, `invoice.payment_action_required`, `customer.subscription.created` / `updated` / `deleted` / `trial_will_end`, `account.updated` and `payout.failed`. The endpoint event list to subscribe is in `regroup/scripts/stripe-product-values.md` §4a.
+- **`stripeEvents`** (exported from the module as `stripeWebhook`, deployed as `stripeEvents`), the platform endpoint: `payment_intent.succeeded` / `payment_intent.payment_failed` (record the payment in cents, decrement `rentOwed`, notify), `charge.refunded`, `charge.refund.updated`, `charge.dispute.created`, `charge.dispute.funds_withdrawn`, `charge.dispute.closed` (`webhooks/paymentDisputeEvents.ts`), `invoice.payment_succeeded`, `invoice.payment_failed`, `invoice.payment_action_required`, `customer.subscription.created` / `updated` / `deleted` / `trial_will_end`, `account.updated` and `payout.failed`. The endpoint event list to subscribe is in `regroup/scripts/stripe-product-values.md` §4a.
 - **`handleStripeConnectWebhook`**, the Connect endpoint: `account.updated` (syncs `house.stripeStatus`) and `account.application.deauthorized`.
 
 ### 3.5 Backend Utilities

@@ -149,8 +149,9 @@ in the live `regroup-app.com` account (`acct_1GfryQKsstp3aqoP`), were created
 
 - `payment_intent.succeeded`
 - `payment_intent.payment_failed`
-- `charge.dispute.created` — also reverses the house's net share of the disputed rent
-- `charge.dispute.closed` — returns that share to the house if the dispute is won
+- `charge.dispute.created` — reverses the house's share of the disputed rent (rent less the platform margin) once the dispute holds the money, records it in `paymentDisputes` and tells the house's money staff
+- `charge.dispute.funds_withdrawn` — the same reversal for an inquiry that escalates after its `created` event took no money
+- `charge.dispute.closed` — returns that share to the house if the dispute is won; puts the rent back on the resident's balance if it is lost
 - `charge.refunded` — also reverses the house's net share of each settled refund
 - `charge.refund.updated` — reverses a refund that was still pending when `charge.refunded` fired
 - `invoice.payment_succeeded`
