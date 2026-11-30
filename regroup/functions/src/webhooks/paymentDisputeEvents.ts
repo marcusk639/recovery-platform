@@ -149,7 +149,8 @@ export async function handlePaymentDisputeEvent(
 
   const payment = await disputedPayment(stripe, dispute, ctx);
   if (!payment) return;
-  const stage = disputeStage(event, dispute.status ?? '', payment.method);
+  // Only rent disputes have a house to tell, so only they get a stage.
+  const stage = payment.isRent ? disputeStage(event, dispute.status ?? '', payment.method) : null;
 
   // Rent, for rent charges only.
   let restoredCents = 0;
@@ -163,13 +164,19 @@ export async function handlePaymentDisputeEvent(
     }
   }
 
-  const due = await recordDisputeStage(db, dispute, payment, stage);
-  if (!due || !stage || !payment.isRent) return;
+  const notice = await recordDisputeStage(db, dispute, payment, stage);
+  if (notice === 'held') {
+    // Another event is sending this stage. Fail so Stripe retries: by then it
+    // is told, or that event's claim has expired and this one sends it.
+    throw new Error(`paymentDisputes: ${stage} notice held by another event (${dispute.id})`);
+  }
+  if (notice !== 'due' || !stage) return;
   if (!payment.houseId) {
     logger.warn('paymentDisputes: no houseId on the charge; house not told', {
       disputeId: dispute.id,
       stage,
     });
+    await markNoticeSent(db, dispute.id, stage);
     return;
   }
   const { title, body } = houseNoticeFor(stage, {
@@ -179,19 +186,24 @@ export async function handlePaymentDisputeEvent(
     undoneCents,
     returnedCents,
   });
-  const delivery = await notify(payment.houseId, title, body, 'paymentDashboard');
-  // Not delivered: leave the stage untold so Stripe's retry sends it. Nobody
-  // reachable at all: a retry would change nothing, so mark it and say so.
-  if (delivery.outcome === 'failed') {
-    await releaseNoticeClaim(db, dispute.id, stage);
-    throw new Error(`paymentDisputes: ${stage} notice not delivered (${dispute.id})`);
+  // Any failure before the stage is marked releases the claim, so the retry
+  // (the 500 below) sends it rather than finding it held.
+  let marked = false;
+  try {
+    const delivery = await notify(payment.houseId, title, body, 'paymentDashboard');
+    if (delivery.outcome === 'failed') {
+      throw new Error(`paymentDisputes: ${stage} notice not delivered (${dispute.id})`);
+    }
+    if (delivery.outcome === 'noRecipients') {
+      logger.warn('paymentDisputes: house has no reachable staff; notice marked told', {
+        disputeId: dispute.id,
+        houseId: payment.houseId,
+        stage,
+      });
+    }
+    await markNoticeSent(db, dispute.id, stage);
+    marked = true;
+  } finally {
+    if (!marked) await releaseNoticeClaim(db, dispute.id, stage);
   }
-  if (delivery.outcome === 'noRecipients') {
-    logger.warn('paymentDisputes: house has no reachable staff; notice marked told', {
-      disputeId: dispute.id,
-      houseId: payment.houseId,
-      stage,
-    });
-  }
-  await markNoticeSent(db, dispute.id, stage);
 }

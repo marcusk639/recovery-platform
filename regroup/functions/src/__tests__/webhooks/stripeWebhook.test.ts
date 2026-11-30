@@ -74,7 +74,7 @@ jest.mock("../../webhooks/refundRestore", () => ({
 
 // The dispute record and the lost-dispute rent restore have their own suites
 // (paymentDisputeRecord, disputeRentRestore); here only the routing is checked.
-const mockRecordDisputeStage = jest.fn((..._args: any[]) => Promise.resolve(true));
+const mockRecordDisputeStage = jest.fn((..._args: any[]) => Promise.resolve("due"));
 jest.mock("../../webhooks/paymentDisputeRecord", () => ({
   recordDisputeStage: (...args: any[]) => mockRecordDisputeStage(...args),
   markNoticeSent: () => Promise.resolve(),

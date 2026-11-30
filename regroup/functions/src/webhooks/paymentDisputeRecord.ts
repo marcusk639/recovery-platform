@@ -63,13 +63,21 @@ export async function storedDisputeStatus(
   return typeof status === 'string' ? status : null;
 }
 
-/** Upserts the record. Returns true when this stage's notice still has to go out. */
+/**
+ * What the record says about this stage's notice: `due` (claimed now by this
+ * event, so send it), `notDue` (told already, suppressed, or no stage) or
+ * `held` (due, but another event holds a live claim: fail this event so
+ * Stripe retries it after that one finishes or its claim expires).
+ */
+export type NoticeState = 'due' | 'notDue' | 'held';
+
+/** Upserts the record and claims the stage's notice when it is due. */
 export async function recordDisputeStage(
   db: admin.firestore.Firestore,
   dispute: Stripe.Dispute,
   payment: DisputePayment,
   stage: DisputeStage | null,
-): Promise<boolean> {
+): Promise<NoticeState> {
   const ref = recordRef(db, dispute.id);
   const now = admin.firestore.FieldValue.serverTimestamp();
   const dueBy = dispute.evidence_details?.due_by;
@@ -86,11 +94,17 @@ export async function recordDisputeStage(
     const claims: Record<string, unknown> =
       stored.noticeClaims && typeof stored.noticeClaims === 'object' ? stored.noticeClaims : {};
     const nowMs = Date.now();
-    const due =
-      noticeDue(stage, sent) &&
-      (!wasClosed || (stage !== null && CLOSING_STAGES.has(stage))) &&
+    // A stage in flight under a live claim counts as told for suppression
+    // (an achFinal being sent rules out a later 'lost').
+    const inFlight = Object.keys(claims).filter((k) => claimIsLive(claims[k], nowMs));
+    const owed =
       stage !== null &&
-      !claimIsLive(claims[stage], nowMs);
+      noticeDue(stage, [...sent, ...inFlight.filter((k) => k !== stage)]) &&
+      noticeDue(stage, sent) &&
+      (!wasClosed || CLOSING_STAGES.has(stage));
+    const held = owed && stage !== null && inFlight.includes(stage);
+    const due = owed && !held;
+    const state: NoticeState = due ? 'due' : held ? 'held' : 'notDue';
 
     txn.set(
       ref,
@@ -121,7 +135,7 @@ export async function recordDisputeStage(
         { merge: true },
       );
     }
-    return due;
+    return state;
   });
 }
 

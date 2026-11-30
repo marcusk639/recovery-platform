@@ -8,7 +8,7 @@ jest.mock('firebase-functions', () => ({
 }));
 // The notifier is injected; the real one loads the Firestore app at import.
 jest.mock('../../util/notifications', () => ({ sendFcmToHouseAdmins: jest.fn() }));
-const mockRecord = jest.fn((..._a: any[]) => Promise.resolve(true));
+const mockRecord = jest.fn((..._a: any[]) => Promise.resolve<string>('due'));
 const mockMarkSent = jest.fn((..._a: any[]) => Promise.resolve());
 const mockStoredStatus = jest.fn((..._a: any[]) => Promise.resolve<string | null>(null));
 jest.mock('../../webhooks/paymentDisputeRecord', () => ({
@@ -32,7 +32,7 @@ import { handlePaymentDisputeEvent } from '../../webhooks/paymentDisputeEvents';
 import { ctx, db, dispute, fakeStripe, run } from './paymentDisputeFakes';
 
 beforeEach(() => {
-  mockRecord.mockReset().mockResolvedValue(true);
+  mockRecord.mockReset().mockResolvedValue('due');
   mockMarkSent.mockReset().mockResolvedValue(undefined);
   mockStoredStatus.mockReset().mockResolvedValue(null);
   mockRestoreRent.mockReset().mockResolvedValue(0);
@@ -97,7 +97,7 @@ describe('handlePaymentDisputeEvent', () => {
   it('created and funds_withdrawn for one dispute reverse once', async () => {
     const { stripe, state } = fakeStripe();
     await run('created', dispute('needs_response'), stripe);
-    mockRecord.mockResolvedValue(false); // the record says this stage was already told
+    mockRecord.mockResolvedValue('notDue'); // the record says this stage was already told
 
     const notify = await run('funds_withdrawn', dispute('needs_response'), stripe);
 

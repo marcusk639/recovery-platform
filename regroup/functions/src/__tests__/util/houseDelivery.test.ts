@@ -143,6 +143,20 @@ describe('deliverToHouseAdmins', () => {
     });
   });
 
+  it('an Apple push setup problem is retryable and logged at error with its code', async () => {
+    seedStaff();
+    mockMessagingSend.mockRejectedValue(fcmError('messaging/third-party-auth-error'));
+
+    await expect(deliverToHouseAdmins('house-1', 'T', 'B')).resolves.toEqual({
+      outcome: 'failed',
+      failed: 2,
+    });
+    expect(logger.error).toHaveBeenCalledWith(
+      'sendFcmToHouseAdmins: push setup problem (APNs auth)',
+      { houseId: 'house-1', code: 'messaging/third-party-auth-error' },
+    );
+  });
+
   it('a transient failure beside a dead token is still a failure (worth a retry)', async () => {
     seedStaff();
     mockMessagingSend

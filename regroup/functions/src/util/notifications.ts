@@ -283,6 +283,11 @@ export async function deliverToHouseAdmins(
       ...sendFailure(tokens[i], result.reason),
     });
     const code = (result.reason as { code?: unknown } | null)?.code;
+    // The app's APNs setup is broken: retryable (a retry delivers once it is
+    // fixed), but loud, so someone fixes it.
+    if (code === "messaging/third-party-auth-error") {
+      logger.error("sendFcmToHouseAdmins: push setup problem (APNs auth)", { houseId, code });
+    }
     if (!(typeof code === "string" && DEAD_TOKEN_CODES.has(code))) retryable += 1;
   });
   if (sent > 0) return { outcome: "sent", sent };

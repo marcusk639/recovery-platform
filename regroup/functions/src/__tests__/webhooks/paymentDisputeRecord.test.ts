@@ -94,7 +94,7 @@ describe('recordDisputeStage', () => {
 
     expect(
       await recordDisputeStage(fakeDb(docs), dispute('needs_response'), payment, 'chargeback'),
-    ).toBe(true);
+    ).toBe('due');
 
     expect(docs['paymentDisputes/dp_1']).toMatchObject({
       disputeId: 'dp_1',
@@ -119,8 +119,8 @@ describe('recordDisputeStage', () => {
     const docs: Record<string, Doc> = {};
     const db = fakeDb(docs, { plainWrites: true });
 
-    expect(await recordDisputeStage(db, dispute('won'), payment, 'won')).toBe(true);
-    expect(await recordDisputeStage(db, dispute('won'), payment, 'won')).toBe(false);
+    expect(await recordDisputeStage(db, dispute('won'), payment, 'won')).toBe('due');
+    expect(await recordDisputeStage(db, dispute('won'), payment, 'won')).toBe('held');
   });
 
   it('claims lost the same way, on a record already closed', async () => {
@@ -128,8 +128,8 @@ describe('recordDisputeStage', () => {
       'paymentDisputes/dp_1': { status: 'lost', noticesSent: [] },
     };
     const db = fakeDb(docs, { plainWrites: true });
-    expect(await recordDisputeStage(db, dispute('lost'), payment, 'lost')).toBe(true);
-    expect(await recordDisputeStage(db, dispute('lost'), payment, 'lost')).toBe(false);
+    expect(await recordDisputeStage(db, dispute('lost'), payment, 'lost')).toBe('due');
+    expect(await recordDisputeStage(db, dispute('lost'), payment, 'lost')).toBe('held');
   });
 
   it('a released claim (push not delivered) lets the retry send it', async () => {
@@ -139,9 +139,7 @@ describe('recordDisputeStage', () => {
 
     await releaseNoticeClaim(db, 'dp_1', 'chargeback');
 
-    expect(await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback')).toBe(
-      true,
-    );
+    expect(await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback')).toBe('due');
   });
 
   it('a claim left by a crash expires, so the stage is sent again rather than lost', async () => {
@@ -151,9 +149,7 @@ describe('recordDisputeStage', () => {
 
     mockClock += 11 * 60 * 1000;
 
-    expect(await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback')).toBe(
-      true,
-    );
+    expect(await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback')).toBe('due');
   });
 
   it('keeps a stage due until its push is marked sent, then never again', async () => {
@@ -162,14 +158,10 @@ describe('recordDisputeStage', () => {
     await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback');
     await releaseNoticeClaim(db, 'dp_1', 'chargeback');
 
-    expect(await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback')).toBe(
-      true,
-    );
+    expect(await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback')).toBe('due');
     await markNoticeSent(db, 'dp_1', 'chargeback');
     mockClock += 11 * 60 * 1000;
-    expect(await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback')).toBe(
-      false,
-    );
+    expect(await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback')).toBe('notDue');
     expect(docs['paymentDisputes/dp_1'].noticesSent).toEqual(['chargeback']);
   });
 
@@ -184,7 +176,7 @@ describe('recordDisputeStage', () => {
 
     expect(
       await recordDisputeStage(fakeDb(docs), dispute('needs_response'), payment, 'chargeback'),
-    ).toBe(true);
+    ).toBe('due');
 
     expect(docs['paymentDisputes/dp_1']).toMatchObject({
       createdAt: 'first',
@@ -205,7 +197,7 @@ describe('recordDisputeStage', () => {
 
     expect(
       await recordDisputeStage(fakeDb(docs), dispute('needs_response'), payment, 'chargeback'),
-    ).toBe(false);
+    ).toBe('notDue');
 
     expect(docs['paymentDisputes/dp_1']).toMatchObject({ status: 'won', closedAt: 'then' });
   });
@@ -231,9 +223,7 @@ describe('recordDisputeStage', () => {
   it('records a stage with no notice (a closed inquiry)', async () => {
     const docs: Record<string, Doc> = {};
 
-    expect(await recordDisputeStage(fakeDb(docs), dispute('warning_closed'), payment, null)).toBe(
-      false,
-    );
+    expect(await recordDisputeStage(fakeDb(docs), dispute('warning_closed'), payment, null)).toBe('notDue');
 
     expect(docs['paymentDisputes/dp_1'].status).toBe('warning_closed');
   });
@@ -254,7 +244,7 @@ describe('recordDisputeStage', () => {
         { ...payment, method: 'us_bank_account' },
         'lost',
       ),
-    ).toBe(false);
+    ).toBe('notDue');
   });
 
   it('writes no payments doc for a charge that is not rent, or has no PaymentIntent', async () => {

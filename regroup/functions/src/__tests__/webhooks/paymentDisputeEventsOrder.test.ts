@@ -6,7 +6,7 @@ jest.mock('firebase-functions', () => ({
 }));
 // The notifier is injected; the real one loads the Firestore app at import.
 jest.mock('../../util/notifications', () => ({ sendFcmToHouseAdmins: jest.fn() }));
-const mockRecord = jest.fn((..._a: any[]) => Promise.resolve(true));
+const mockRecord = jest.fn((..._a: any[]) => Promise.resolve<string>('due'));
 const mockMarkSent = jest.fn((..._a: any[]) => Promise.resolve());
 const mockReleaseClaim = jest.fn((..._a: any[]) => Promise.resolve());
 const mockStoredStatus = jest.fn((..._a: any[]) => Promise.resolve<string | null>(null));
@@ -32,7 +32,7 @@ import { handlePaymentDisputeEvent } from '../../webhooks/paymentDisputeEvents';
 import { ctx, db, dispute, fakeStripe, run } from './paymentDisputeFakes';
 
 beforeEach(() => {
-  mockRecord.mockReset().mockResolvedValue(true);
+  mockRecord.mockReset().mockResolvedValue('due');
   mockMarkSent.mockReset().mockResolvedValue(undefined);
   mockReleaseClaim.mockReset().mockResolvedValue(undefined);
   mockStoredStatus.mockReset().mockResolvedValue(null);
@@ -86,6 +86,36 @@ describe('handlePaymentDisputeEvent: order, notices and non-rent charges', () =>
     ).rejects.toThrow(/not delivered/);
     expect(mockMarkSent).not.toHaveBeenCalled();
     expect(mockReleaseClaim).toHaveBeenCalledWith(db, 'dp_1', 'chargeback');
+  });
+
+  it('a notifier that throws releases the claim and fails the event, so the retry delivers', async () => {
+    const { stripe } = fakeStripe();
+    (stripe as any).__state.payload = dispute('needs_response');
+    const notify = jest.fn().mockRejectedValue(new Error('firestore unavailable'));
+
+    await expect(
+      handlePaymentDisputeEvent('created', dispute('needs_response'), { stripe, db, ctx, notify }),
+    ).rejects.toThrow('firestore unavailable');
+    expect(mockReleaseClaim).toHaveBeenCalledWith(db, 'dp_1', 'chargeback');
+    expect(mockMarkSent).not.toHaveBeenCalled();
+
+    const retry = await run('created', dispute('needs_response'), stripe);
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(mockMarkSent).toHaveBeenCalledWith(db, 'dp_1', 'chargeback');
+  });
+
+  it('a stage held by another live claim fails the event instead of answering it done', async () => {
+    // Stripe retries it after the holder finishes (then: told) or the claim
+    // expires (then: this event sends it).
+    const { stripe } = fakeStripe();
+    (stripe as any).__state.payload = dispute('needs_response');
+    mockRecord.mockResolvedValue('held');
+    const notify = jest.fn();
+
+    await expect(
+      handlePaymentDisputeEvent('created', dispute('needs_response'), { stripe, db, ctx, notify }),
+    ).rejects.toThrow(/held/);
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('a house nobody can be reached at is marked told and logged, not retried forever', async () => {
