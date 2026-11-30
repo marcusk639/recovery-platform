@@ -46,7 +46,7 @@ describe('the tap hub', () => {
     const listener = jest.fn();
     onNotificationTap(listener);
     reportNotificationTap({ screen: 'residentPayment' });
-    expect(listener).toHaveBeenCalledWith('residentPayment');
+    expect(listener).toHaveBeenCalledWith({ screen: 'residentPayment' });
   });
 
   it('holds a tap that comes before the listener (cold start) and hands it over once', () => {
@@ -55,7 +55,7 @@ describe('the tap hub', () => {
     onNotificationTap(listener);
     onNotificationTap(listener);
     expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener).toHaveBeenCalledWith('paymentDashboard');
+    expect(listener).toHaveBeenCalledWith({ screen: 'paymentDashboard' });
   });
 
   it('drops a held tap older than a minute', () => {
@@ -72,6 +72,30 @@ describe('the tap hub', () => {
     reportNotificationTap({ screen: 'residentPayment' }, 5_500);
     reportNotificationTap({ screen: 'residentPayment' }, 9_000);
     expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("hands over the push's house with its screen", () => {
+    const listener = jest.fn();
+    onNotificationTap(listener);
+    reportNotificationTap({ screen: 'paymentDashboard', houseId: 'hB' });
+    expect(listener).toHaveBeenCalledWith({ screen: 'paymentDashboard', houseId: 'hB' });
+  });
+
+  it('holds the house with a tap that comes before the listener', () => {
+    reportNotificationTap({ screen: 'houseDisputes', houseId: 'hB' });
+    const listener = jest.fn();
+    onNotificationTap(listener);
+    expect(listener).toHaveBeenCalledWith({ screen: 'houseDisputes', houseId: 'hB' });
+  });
+
+  it('opens taps on the same screen for two houses, but one tap on one house once', () => {
+    const listener = jest.fn();
+    onNotificationTap(listener);
+    reportNotificationTap({ screen: 'paymentDashboard', houseId: 'hA' }, 5_000);
+    reportNotificationTap({ screen: 'paymentDashboard', houseId: 'hB' }, 5_100);
+    reportNotificationTap({ screen: 'paymentDashboard', houseId: 'hB' }, 5_200);
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(listener).toHaveBeenLastCalledWith({ screen: 'paymentDashboard', houseId: 'hB' });
   });
 
   it('ignores data with no allowed screen', () => {
@@ -99,7 +123,7 @@ describe('listenForNotificationTaps', () => {
     mockMessaging.getInitialNotification.mockResolvedValue({ data: { screen: 'paymentHistory' } });
     listenForNotificationTaps();
     await flush();
-    expect(listener).toHaveBeenCalledWith('paymentHistory');
+    expect(listener).toHaveBeenCalledWith({ screen: 'paymentHistory' });
   });
 
   it('reports the reminder or app-shown push that cold-started the app (notify-kit)', async () => {
@@ -111,7 +135,7 @@ describe('listenForNotificationTaps', () => {
     });
     listenForNotificationTaps();
     await flush();
-    expect(listener).toHaveBeenCalledWith('residentPayment');
+    expect(listener).toHaveBeenCalledWith({ screen: 'residentPayment' });
   });
 
   it('reports a push opened from the background (RNFirebase)', () => {
@@ -120,7 +144,7 @@ describe('listenForNotificationTaps', () => {
     listenForNotificationTaps();
     const opened = mockMessaging.onNotificationOpenedApp.mock.calls[0][0];
     opened({ data: { screen: 'stripeSettings', houseId: 'h1' } });
-    expect(listener).toHaveBeenCalledWith('stripeSettings');
+    expect(listener).toHaveBeenCalledWith({ screen: 'stripeSettings', houseId: 'h1' });
   });
 
   it('reports a foreground press, and nothing for other notify-kit events', () => {
@@ -131,7 +155,7 @@ describe('listenForNotificationTaps', () => {
     handler({ type: EventType.DELIVERED, detail: { notification: { data: { screen: 'houseDisputes' } } } });
     expect(listener).not.toHaveBeenCalled();
     handler({ type: EventType.PRESS, detail: { notification: { data: { screen: 'houseDisputes' } } } });
-    expect(listener).toHaveBeenCalledWith('houseDisputes');
+    expect(listener).toHaveBeenCalledWith({ screen: 'houseDisputes' });
   });
 
   it('removes both listeners when stopped', () => {
@@ -159,7 +183,7 @@ describe('handleNotificationBackgroundEvent', () => {
       type: EventType.PRESS,
       detail: { notification: { data: { screen: 'residentPayment' } } },
     });
-    expect(listener).toHaveBeenCalledWith('residentPayment');
+    expect(listener).toHaveBeenCalledWith({ screen: 'residentPayment' });
   });
 
   it('ignores a dismissal', async () => {

@@ -1,5 +1,5 @@
 // src/__tests__/util/pushTarget.test.ts
-import { notificationTarget, pushData } from '../../util/pushTarget';
+import { notificationTarget, pushData, SUBSCRIPTION_PUSH_TARGET } from '../../util/pushTarget';
 
 describe('pushData', () => {
   it('carries the screen and the house as strings', () => {
@@ -11,6 +11,12 @@ describe('pushData', () => {
 
   it('leaves out a missing house', () => {
     expect(pushData({ screen: 'residentPayment' })).toEqual({ screen: 'residentPayment' });
+  });
+});
+
+describe('SUBSCRIPTION_PUSH_TARGET', () => {
+  it("opens web billing and names no house: a subscription is the operator's, not a house's", () => {
+    expect(pushData(SUBSCRIPTION_PUSH_TARGET)).toEqual({ screen: 'webBilling' });
   });
 });
 
