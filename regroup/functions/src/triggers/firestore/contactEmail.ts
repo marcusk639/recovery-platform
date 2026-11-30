@@ -1,5 +1,4 @@
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
-import { defineString } from "firebase-functions/params";
 import { HttpsError } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions";
 import { contactCollection } from "../../api/firestore";
@@ -19,11 +18,12 @@ import {
  * route the form elsewhere, add SUPPORT_EMAIL to scripts/stripe-prices.env:
  * env:write copies every key into functions/.env.<project>, which is never
  * hand-edited.
+ *
+ * A plain env var, like the rest of this codebase's config, not a
+ * `defineString` param: the CLI resolves a param only from a .env file and
+ * otherwise prompts, so a non-interactive deploy (no TTY, --non-interactive,
+ * or an agent) would fail for every function in the codebase.
  */
-export const SUPPORT_EMAIL = defineString("SUPPORT_EMAIL", {
-  default: regroupEmail,
-  description: "Inbox that receives the website contact form",
-});
 
 /**
  * One limit for the whole form: it is unauthenticated, so there is no account
@@ -46,7 +46,7 @@ const RATE_LIMIT_KEY = "contact-form";
 const FINAL = new Set(["sent", "rejected", "failed"]);
 
 function supportAddress(): string {
-  const configured = SUPPORT_EMAIL.value().trim();
+  const configured = (process.env.SUPPORT_EMAIL ?? "").trim();
   if (configured === "") return regroupEmail;
   if (isPlausibleEmail(configured)) return configured;
   logger.error("contact_email.bad_support_address");

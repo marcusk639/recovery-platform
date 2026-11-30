@@ -14,8 +14,13 @@ jest.mock("firebase-functions", () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
 
+// Records declared params on globalThis: they are declared at import time,
+// before beforeEach's clearAllMocks could wipe calls recorded on the mock.
 jest.mock("firebase-functions/params", () => ({
-  defineString: jest.fn(() => ({ value: () => process.env.SUPPORT_EMAIL ?? "" })),
+  defineString: jest.fn((name: string) => {
+    ((globalThis as any).__contactParams ??= []).push(name);
+    return { value: () => process.env.SUPPORT_EMAIL ?? "" };
+  }),
 }));
 
 jest.mock("../../config", () => ({ SENDGRID_API_KEY: "SENDGRID_API_KEY" }));
@@ -92,6 +97,12 @@ describe("sendContactEmail", () => {
     expect(email.text).toContain("My private message about rent");
     expect(mockStored).toMatchObject({ emailStatus: "sent" });
     expect(typeof mockStored?.emailedAt).toBe("string");
+  });
+
+  it("declares no deploy param, so a non-interactive deploy needs no value for it", () => {
+    // firebase-tools resolves a param only from a .env file and otherwise
+    // prompts; with no TTY (or under an agent) the whole codebase's deploy fails.
+    expect((globalThis as any).__contactParams ?? []).toEqual([]);
   });
 
   it("sends to SUPPORT_EMAIL when it is configured", async () => {
