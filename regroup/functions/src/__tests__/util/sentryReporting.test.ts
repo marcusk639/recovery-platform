@@ -214,6 +214,12 @@ describe('with a recording Sentry client', () => {
     expect(event).not.toHaveProperty('extra');
     expect(event).not.toHaveProperty('breadcrumbs');
     expect(event.tags).toEqual({ kind: 'webhook', handler: 'stripeWebhook', eventType: 'x.y' });
+    // The envelope header (built after beforeSend) carries no trace or user data either.
+    const header = sent[0][0] as Record<string, unknown>;
+    expect(Object.keys(header).every((k) => ['event_id', 'sent_at', 'sdk', 'dsn'].includes(k))).toBe(
+      true,
+    );
+    expect(JSON.stringify(header)).not.toContain('jane@example.com');
     Sentry.setUser(null);
   });
 

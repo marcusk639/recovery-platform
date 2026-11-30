@@ -68,8 +68,13 @@ export function initBrowserErrorReporting(env: SentryEnvironment): boolean {
   if (!options) {
     return false;
   }
-  Sentry.init(options);
-  return true;
+  try {
+    Sentry.init(options);
+    return true;
+  } catch (e) {
+    // Called before bootstrap: reporting must never stop the site from starting.
+    return false;
+  }
 }
 
 /** Reports one error; a no-op when Sentry is off. Never throws. */

@@ -32,6 +32,9 @@ type Json = { [key: string]: unknown };
 
 const MAX_STRING = 500;
 const MAX_TAG = 100;
+// Input is cut to this before the rules run, so a huge message (a reflected
+// payload) can't make the regexes take seconds; the output is cut to MAX_STRING.
+const MAX_INPUT = MAX_STRING * 4;
 
 // Order matters: tokens and URLs first, so the digit rules below never see
 // half of a secret.
@@ -44,7 +47,11 @@ const REDACTIONS: Array<[RegExp, string]> = [
   [/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [token]'],
   // A URL keeps its path; its query and fragment can carry tokens or emails.
   [/(https?:\/\/[^\s?#'"]*)[?#][^\s'"]*/g, '$1?[redacted]'],
-  [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]'],
+  [/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\.[A-Za-z]{2,}/g, '[email]'],
+  // Bare high-entropy tokens (invitation and Connect refresh tokens, hex
+  // digests), after emails so a long local part is redacted whole. Firestore
+  // auto-ids are 20 characters and Stripe ids shorter, so those stay readable.
+  [/(^|[^A-Za-z0-9_-])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9_-])/g, '$1[token]'],
   // Phone numbers and other long digit runs (card numbers, account numbers),
   // with or without separators. Stripe/Firestore ids mix letters into their
   // digits, so the boundaries leave them alone. No lookbehind: Safari before
@@ -53,9 +60,18 @@ const REDACTIONS: Array<[RegExp, string]> = [
   [/(^|[^A-Za-z0-9_])\d(?:[\s-]?\d){6,}(?![A-Za-z0-9_])/g, '$1[number]'],
 ];
 
-/** Redacts emails, phone numbers, long digit runs, secrets and URL queries. */
+/**
+ * Redacts emails, phone numbers, long digit runs, tokens, secrets and URL
+ * queries. It cannot recognise a name or a street address: code must never put
+ * one in an error message (repo CLAUDE.md, "Privacy").
+ */
 export function redactText(value: string): string {
   let out = value;
+  if (out.length > MAX_INPUT) {
+    // Cut at a space, so no email or token is split into an unrecognisable half.
+    const space = out.lastIndexOf(' ', MAX_INPUT);
+    out = out.slice(0, space > 0 ? space : MAX_INPUT);
+  }
   for (const [pattern, replacement] of REDACTIONS) {
     out = out.replace(pattern, replacement);
   }

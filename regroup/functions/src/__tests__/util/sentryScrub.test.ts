@@ -163,7 +163,29 @@ describe.each(COPIES)('Sentry scrubber copy: %s', (_label, file) => {
   });
 
   it('truncates very long messages', () => {
-    expect(mod.redactText('a'.repeat(2000)).length).toBeLessThanOrEqual(501);
+    expect(mod.redactText('a b'.repeat(2000)).length).toBeLessThanOrEqual(501);
+  });
+
+  it('stays fast on huge input (no quadratic blow-up before the cut)', () => {
+    for (const input of ['1'.repeat(100_000), 'a.'.repeat(50_000), 'x'.repeat(100_000)]) {
+      const started = Date.now();
+      mod.redactText(input);
+      expect(Date.now() - started).toBeLessThan(250);
+    }
+  });
+
+  it('cuts huge input at a space, so an email at the cut is not left half-redacted', () => {
+    const input = `${'word '.repeat(399)}jane.doe@example.com ${'x '.repeat(5000)}`;
+    expect(mod.redactText(input)).not.toContain('jane');
+  });
+
+  it('redacts bare high-entropy tokens but not Firestore or Stripe ids', () => {
+    const hex = 'a3f9'.repeat(16);
+    const b64 = 'Zm9vYmFyYmF6cXV4_-'.repeat(3);
+    expect(mod.redactText(`invite ${hex} refresh ${b64}`)).toBe('invite [token] refresh [token]');
+    expect(mod.redactText('houses/Ab3dE5gH7jK9mN1pQ3sT/guests/x and pi_3Nx8Qw2LkZ')).toBe(
+      'houses/Ab3dE5gH7jK9mN1pQ3sT/guests/x and pi_3Nx8Qw2LkZ',
+    );
   });
 
   it('never keeps a breadcrumb', () => {

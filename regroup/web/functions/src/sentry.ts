@@ -30,24 +30,29 @@ export function initSsrErrorReporting(
   const dsn = (env.SENTRY_DSN ?? '').trim();
   if (!dsn || env.FUNCTIONS_EMULATOR === 'true') return false;
   const project = env.GCLOUD_PROJECT ?? '';
-  Sentry.init({
-    dsn,
-    environment: ENVIRONMENTS[project] ?? (project || 'unknown'),
-    release: env.SENTRY_RELEASE || undefined,
-    defaultIntegrations: false,
-    integrations: [
-      Sentry.eventFiltersIntegration(),
-      Sentry.functionToStringIntegration(),
-      Sentry.linkedErrorsIntegration(),
-      Sentry.dedupeIntegration(),
-    ],
-    sendDefaultPii: false,
-    includeLocalVariables: false,
-    maxBreadcrumbs: 0,
-    beforeBreadcrumb: dropBreadcrumb,
-    beforeSend: (event) => scrubEvent(event, { allowedTagKeys: TAG_KEYS }),
-  });
-  return true;
+  try {
+    Sentry.init({
+      dsn,
+      environment: ENVIRONMENTS[project] ?? (project || 'unknown'),
+      release: env.SENTRY_RELEASE || undefined,
+      defaultIntegrations: false,
+      integrations: [
+        Sentry.eventFiltersIntegration(),
+        Sentry.functionToStringIntegration(),
+        Sentry.linkedErrorsIntegration(),
+        Sentry.dedupeIntegration(),
+      ],
+      sendDefaultPii: false,
+      includeLocalVariables: false,
+      maxBreadcrumbs: 0,
+      beforeBreadcrumb: dropBreadcrumb,
+      beforeSend: (event) => scrubEvent(event, { allowedTagKeys: TAG_KEYS }),
+    });
+    return true;
+  } catch {
+    // Reporting must never stop the site from rendering.
+    return false;
+  }
 }
 
 /**

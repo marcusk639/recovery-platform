@@ -79,8 +79,13 @@ export function sentryInitOptions(env: Env): Sentry.NodeOptions | null {
 export function initErrorReporting(env: Env = process.env): boolean {
   const options = sentryInitOptions(env);
   if (!options) return false;
-  Sentry.init(options);
-  return true;
+  try {
+    Sentry.init(options);
+    return true;
+  } catch {
+    // Every function loads this module first: reporting must never stop them.
+    return false;
+  }
 }
 
 function isHttpsError(err: unknown): err is Error & { code: string } {
