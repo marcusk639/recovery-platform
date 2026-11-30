@@ -86,6 +86,22 @@ describe('DeleteAccountComponent', () => {
     expect(el.textContent).toContain('cannot be undone');
   }));
 
+  // operatorRecords.ts closes every house the operator owns; the paywall then
+  // gives its residents the limited view. The web can't list owned houses (the
+  // rules deny that query), so "operator" is the server's hasSubscription test.
+  it('warns an operator that their houses close, and not a resident', fakeAsync(() => {
+    const operator = setup({
+      account: { id: 'op1', subscriptionMetadata: { status: 'canceled', customerId: 'cus_1', subscriptionId: '' } },
+    });
+    expect(q(operator, 'operator-warning').textContent).toContain('closes the houses you own');
+    TestBed.resetTestingModule();
+    // signedInAccount() always fills subscriptionMetadata, with empty ids for a resident.
+    const resident = setup({
+      account: { id: 'res1', subscriptionMetadata: { status: '', customerId: '', subscriptionId: '' } },
+    });
+    expect(q(resident, 'operator-warning')).toBeNull();
+  }));
+
   it('needs the password before it can start, and asks for confirmation before deleting', fakeAsync(() => {
     const el = setup();
     expect((q(el, 'delete-start') as HTMLButtonElement).disabled).toBe(true);

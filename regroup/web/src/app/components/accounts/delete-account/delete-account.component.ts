@@ -2,6 +2,7 @@ import { Component, Inject, OnInit, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
+import { User } from 'src/app/entities/User';
 import { AuthService } from 'src/app/services/auth/auth-service.service';
 import {
   AccountDeletionService,
@@ -14,6 +15,7 @@ import {
   GENERIC_MESSAGE,
   KEPT_ITEMS,
   NO_PASSWORD_MESSAGE,
+  OPERATOR_HOUSES_WARNING,
   OTHER_EFFECTS,
   TOO_MANY_ATTEMPTS_MESSAGE,
   WRONG_PASSWORD_MESSAGE,
@@ -34,6 +36,18 @@ const codeOf = (err: Failure): string =>
   typeof err?.code === 'string' ? err.code.replace(/^functions\//, '') : '';
 
 /**
+ * The server's operator test is `ownsHouses || hasSubscription`
+ * (accountDeletion/targets.ts). The web can't list owned houses (house reads
+ * need a house claim, so a query by ownerId is denied), so this is
+ * hasSubscription as the server reads it: a subscription or customer id on the
+ * stored user doc. signedInAccount() fills empty ids for everyone else.
+ */
+const holdsSubscription = (account: User): boolean => {
+  const meta = account?.subscriptionMetadata;
+  return !!(meta?.subscriptionId || meta?.customerId);
+};
+
+/**
  * /delete-account: deletes the signed-in account (owner request 2026-11-29).
  * Needs only a signed-in, non-anonymous Firebase Auth account, not the
  * `users` doc, so an operator in any billing state, staff, a resident, or an
@@ -50,9 +64,11 @@ export class DeleteAccountComponent implements OnInit {
   readonly deletedItems = DELETED_ITEMS;
   readonly keptItems = KEPT_ITEMS;
   readonly otherEffects = OTHER_EFFECTS;
+  readonly operatorWarning = OPERATOR_HOUSES_WARNING;
   readonly password = new FormControl('');
 
   checking = true;
+  isOperator = false;
   confirming = false;
   deleting = false;
   signedOut = false;
@@ -73,6 +89,7 @@ export class DeleteAccountComponent implements OnInit {
       this.toLogin();
       return;
     }
+    this.isOperator = holdsSubscription(account);
     this.checking = false;
   }
 

@@ -27,6 +27,14 @@ export const OTHER_EFFECTS: readonly string[] = [
   'If you have a Regroup subscription, it is cancelled immediately and houses you own are closed.',
 ];
 
+/**
+ * Operators only. operatorRecords.ts closes every house the operator owns
+ * (subscriptionStatus canceled, Connect account unlinked); the paywall
+ * (mobile util/entitlement.ts) then gives residents the limited view.
+ */
+export const OPERATOR_HOUSES_WARNING =
+  "Deleting your account closes the houses you own. Residents keep their own payment history and documents, but house features stop and rent can't be paid in the app.";
+
 export const WRONG_PASSWORD_MESSAGE = 'That password is incorrect.';
 export const TOO_MANY_ATTEMPTS_MESSAGE = 'Too many attempts. Wait a few minutes, then try again.';
 export const NO_PASSWORD_MESSAGE =

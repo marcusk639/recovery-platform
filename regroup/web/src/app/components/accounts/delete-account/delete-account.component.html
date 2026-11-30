@@ -28,6 +28,8 @@
               <li *ngFor="let item of otherEffects">{{ item }}</li>
             </ul>
 
+            <div *ngIf="isOperator" class="alert alert-warning mt-3" role="note" data-testid="operator-warning">{{ operatorWarning }}</div>
+
             <div *ngIf="error" class="alert alert-danger mt-3" role="alert" data-testid="delete-error">{{ error }}</div>
 
             <a *ngIf="signedOut" class="button" routerLink="/login" [queryParams]="{ next: 'delete-account' }"
