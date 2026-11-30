@@ -16,6 +16,7 @@
  */
 import * as admin from 'firebase-admin';
 import type Stripe from 'stripe';
+import { evidenceStateFor } from '../disputes/evidenceState';
 import { noticeDue, type DisputeStage } from './paymentDisputeNotice';
 
 /** What the handler learned about the disputed payment from its charge. */
@@ -125,6 +126,15 @@ export async function recordDisputeStage(
         dueBy:
           typeof dueBy === 'number' ? admin.firestore.Timestamp.fromMillis(dueBy * 1000) : null,
         status: keepClosed ? stored.status : dispute.status,
+        // Whether Regroup answers it, and whether an escalation reopens it
+        // (disputes/evidenceState.ts; the hourly evidence job reads it).
+        evidenceState: evidenceStateFor(
+          stored.evidenceState,
+          stored.status,
+          dispute.status,
+          payment.method,
+          payment.isRent,
+        ),
         updatedAt: now,
         ...(snap.exists ? {} : { createdAt: now, noticesSent: [] }),
         ...(closingNow ? { closedAt: now } : {}),

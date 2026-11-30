@@ -50,13 +50,27 @@ import {
   storedDisputeStatus,
   type DisputePayment,
 } from './paymentDisputeRecord';
+import { stageDisputeEvidence } from '../disputes/evidenceSubmit';
+import { bucketStorage } from '../disputes/bucketStorage';
 import { disputeStage, houseNoticeFor, type DisputeEvent } from './paymentDisputeNotice';
+
+const errorTag = (err: unknown): string => {
+  const e = err as { type?: unknown; code?: unknown } | null;
+  return [
+    typeof e?.type === 'string' ? e.type : 'Error',
+    typeof e?.code === 'string' ? e.code : null,
+  ]
+    .filter(Boolean)
+    .join(':');
+};
 
 export interface DisputeDeps {
   stripe: Stripe;
   db: admin.firestore.Firestore;
   ctx: EventContext;
   notify?: typeof deliverToHouseAdmins;
+  /** Stages the dispute's evidence (disputes/evidenceSubmit.ts); best effort. */
+  stageEvidence?: (disputeId: string) => Promise<unknown>;
 }
 
 const idOf = (v: string | { id: string } | null | undefined): string | null =>
@@ -130,7 +144,13 @@ async function disputedPayment(
 export async function handlePaymentDisputeEvent(
   event: DisputeEvent,
   payload: Stripe.Dispute,
-  { stripe, db, ctx, notify = deliverToHouseAdmins }: DisputeDeps,
+  {
+    stripe,
+    db,
+    ctx,
+    notify = deliverToHouseAdmins,
+    stageEvidence = (id) => stageDisputeEvidence({ db, stripe, storage: bucketStorage() }, id),
+  }: DisputeDeps,
 ): Promise<void> {
   const dispute = await currentDispute(stripe, payload, ctx);
   if (!dispute) return;
@@ -165,6 +185,15 @@ export async function handlePaymentDisputeEvent(
   }
 
   const notice = await recordDisputeStage(db, dispute, payment, stage);
+  // Evidence, best effort: the hourly job stages it too if this fails, and a
+  // staging error must not fail the money and notice steps.
+  if (payment.isRent && event !== 'closed') {
+    try {
+      await stageEvidence(dispute.id);
+    } catch (err) {
+      logger.warn('dispute_evidence.stage_failed', { disputeId: dispute.id, error: errorTag(err) });
+    }
+  }
   if (notice === 'held') {
     // Another event is sending this stage. Fail so Stripe retries: by then it
     // is told, or that event's claim has expired and this one sends it.
