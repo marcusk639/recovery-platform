@@ -6,8 +6,9 @@
  * that repeats nothing:
  * 1. Money. While the dispute holds the money, pull the house's share back
  *    (once per dispute; funds_withdrawn catches an inquiry that escalates
- *    after its created event took nothing). On a won dispute, return exactly
- *    what was pulled. transferReversals.ts.
+ *    after its created event took nothing, and a lost close covers both if
+ *    they never arrived). On a won dispute, return exactly what was pulled.
+ *    transferReversals.ts.
  * 2. Rent. When the payment is lost for good (a lost dispute, or an ACH
  *    reversal, which can't be contested), put it back on the resident's
  *    balance. disputeRentRestore.ts.
@@ -82,8 +83,14 @@ export async function handlePaymentDisputeEvent(
   dispute: Stripe.Dispute,
   { stripe, db, ctx, notify = sendFcmToHouseAdmins }: DisputeDeps,
 ): Promise<void> {
-  if (event === 'closed') await restoreTransferAfterWonDispute(stripe, dispute, ctx);
-  else await reverseTransferForDispute(stripe, dispute, ctx);
+  // Anything but a win: take the share if the dispute holds the money (a no-op
+  // for inquiries, and once per dispute). On a lost close it also covers a
+  // created or funds_withdrawn event that never arrived.
+  if (event === 'closed' && dispute.status === 'won') {
+    await restoreTransferAfterWonDispute(stripe, dispute, ctx);
+  } else {
+    await reverseTransferForDispute(stripe, dispute, ctx);
+  }
 
   const payment = await disputedPayment(stripe, dispute, ctx);
   if (!payment) return;

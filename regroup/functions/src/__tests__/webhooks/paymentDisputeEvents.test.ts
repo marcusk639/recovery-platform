@@ -189,6 +189,15 @@ describe('handlePaymentDisputeEvent', () => {
     expect(notify.mock.calls[0][2]).toMatch(/dispute fees/);
   });
 
+  it('a lost dispute whose earlier events never arrived still takes the house\'s share', async () => {
+    const { stripe, state } = fakeStripe();
+
+    await run('closed', dispute('lost'), stripe);
+
+    expect(state.reversals).toEqual([expect.objectContaining({ amount: 79400 })]);
+    expect(mockRestoreRent).toHaveBeenCalledWith(db, 'pi_1', 'dp_1', 80000);
+  });
+
   it("a won dispute returns what was taken and leaves the resident's balance alone", async () => {
     const { stripe, state } = fakeStripe();
     await run('created', dispute('needs_response'), stripe);
