@@ -3,7 +3,10 @@
  * `screen` from the message data (regroup/mobile
  * src/services/notifications/notificationTap.ts, which keeps the same list and
  * checks the user's role before opening it). `houseId` names the house the
- * push is about. Dependency-free, so every sender can import it.
+ * push is about: the app switches to that house before it opens the screen.
+ * `webBilling` is not a screen: it opens the operator's billing page on the
+ * web (my-account), for the account that owns the subscription. Dependency-
+ * free, so every sender can import it.
  */
 export type PushScreen =
   | "residentPayment"
@@ -11,12 +14,21 @@ export type PushScreen =
   | "paymentDashboard"
   | "stripeSettings"
   | "houseDisputes"
-  | "applicationList";
+  | "applicationList"
+  | "webBilling";
 
 export interface PushTarget {
   screen: PushScreen;
   houseId?: string;
 }
+
+/**
+ * The tap target of every subscription push to the operator (payment failed,
+ * past due, canceled, trial ending, payment action required): their billing
+ * page on the web. A subscription belongs to the operator, not to a house, so
+ * it names none.
+ */
+export const SUBSCRIPTION_PUSH_TARGET: PushTarget = { screen: "webBilling" };
 
 /** The message data for a tap target (FCM data values must be strings). */
 export const pushData = (target: PushTarget): Record<string, string> => ({

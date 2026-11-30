@@ -156,9 +156,19 @@ describe('notification taps', () => {
     const store = makeStore();
     const onNotificationTap = jest.fn();
     deliverAppLink(tap, { signedIn: true, dispatch: store.dispatch, onNotificationTap });
-    expect(onNotificationTap).toHaveBeenCalledWith('residentPayment');
+    expect(onNotificationTap).toHaveBeenCalledWith({ screen: 'residentPayment' });
     expect(store.getState().user.pendingAppLink).toBeNull();
     expect(navigateToInvitation).not.toHaveBeenCalled();
+  });
+
+  it("holds and delivers the push's house with its screen", () => {
+    const store = makeStore();
+    const onNotificationTap = jest.fn();
+    const houseTap: AppLink = { kind: 'notification', screen: 'paymentDashboard', houseId: 'hB' };
+    deliverAppLink(houseTap, { signedIn: false, dispatch: store.dispatch, onNotificationTap });
+    expect(store.getState().user.pendingAppLink).toEqual(houseTap);
+    deliverAppLink(houseTap, { signedIn: true, dispatch: store.dispatch, onNotificationTap });
+    expect(onNotificationTap).toHaveBeenCalledWith({ screen: 'paymentDashboard', houseId: 'hB' });
   });
 
   it('opens a held tap once at sign-in', () => {

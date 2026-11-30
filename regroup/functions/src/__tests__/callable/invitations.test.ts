@@ -872,6 +872,57 @@ describe('resident capacity enforcement', () => {
       );
     });
 
+    // The invitation being redeemed is still pending (no redeemedAt) when the
+    // cap is re-checked, so it must not take its own slot (SUB-037: the
+    // resident who fills the cap could never accept).
+    it('ALLOW: the invitation being redeemed does not count against its own slot', async () => {
+      mockInvitationsDocGet.mockResolvedValue({
+        exists: true,
+        data: () => ({ ...VALID_GUEST }),
+      });
+      mockGetHouse.mockResolvedValue({ ownerId: 'owner-uid' });
+      mockGetUser.mockResolvedValue({ subscriptionMetadata: ownerMeta(10, 9) });
+      mockGetInvitationsForHouse.mockResolvedValue([{ ...VALID_GUEST }]);
+      mockCreateClaims.mockResolvedValue({ guest: ['house-1'] });
+
+      const result = await call(
+        redeemInvitation,
+        { token: 'TEST_TOKEN_FIXED' },
+        { uid: 'alice-uid', token: { email: 'alice@x.com' } },
+      );
+      expect(result).toEqual({ houseId: 'house-1', role: 'guest' });
+      expect(mockUpdateUser).toHaveBeenCalledWith(
+        'owner-uid',
+        expect.objectContaining({
+          subscriptionMetadata: expect.objectContaining({
+            houses: expect.objectContaining({ 'house-1': { numberOfGuests: 10 } }),
+          }),
+        }),
+      );
+    });
+
+    it('DENY: another pending invitation still counts when one is redeemed', async () => {
+      mockInvitationsDocGet.mockResolvedValue({
+        exists: true,
+        data: () => ({ ...VALID_GUEST }),
+      });
+      mockGetHouse.mockResolvedValue({ ownerId: 'owner-uid' });
+      mockGetUser.mockResolvedValue({ subscriptionMetadata: ownerMeta(10, 9) });
+      mockGetInvitationsForHouse.mockResolvedValue([
+        { ...VALID_GUEST },
+        { ...VALID_GUEST, token: 'OTHER_TOKEN', invitedEmail: 'bob@x.com' },
+      ]);
+
+      await expect(
+        call(
+          redeemInvitation,
+          { token: 'TEST_TOKEN_FIXED' },
+          { uid: 'alice-uid', token: { email: 'alice@x.com' } },
+        ),
+      ).rejects.toMatchObject({ code: 'failed-precondition' });
+      expect(mockAddHouseRoles).not.toHaveBeenCalled();
+    });
+
     it('ALLOW: admin-role redemption skips the resident cap and occupancy recording', async () => {
       mockInvitationsDocGet.mockResolvedValue({
         exists: true,
