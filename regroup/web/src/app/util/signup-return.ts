@@ -8,7 +8,8 @@ const PLAN_PARAMS = ['houseType', 'tier', 'period'];
  * /signup's "Sign In" sends these to /login with next=signup, and /login
  * returns them after sign-in. Only the plan and from=app pass, so nothing else
  * in the URL travels (next included). next is never a redirect target:
- * LoginComponent honours only next=signup, and navigates to a fixed /signup.
+ * LoginComponent honours only the values in LOGIN_RETURN_TARGETS, and
+ * navigates to a fixed route for each.
  */
 export function signupReturnParams(params: ParamMap | null | undefined): { [key: string]: string } {
   const out: { [key: string]: string } = {};
@@ -47,4 +48,30 @@ export function cachedByParamMap<T>(
     }
     return last;
   };
+}
+
+/**
+ * The one allowlist of /login's `next` (exact match, nothing else honoured, so
+ * an absolute URL, `//host` or a path is refused and sign-in goes to
+ * my-account):
+ * - `signup` (AA-07): back to /signup with the plan and from=app.
+ * - `delete-account`: back to /delete-account, which sends signed-out
+ *   visitors here (the Play Console delete-account URL). Nothing else travels.
+ */
+const LOGIN_RETURN_TARGETS: {
+  [next: string]: (params: ParamMap) => { commands: string[]; queryParams?: { [key: string]: string } };
+} = {
+  signup: (params) => ({ commands: ['/signup'], queryParams: signupReturnParams(params) }),
+  'delete-account': () => ({ commands: ['/delete-account'] }),
+};
+
+/** Where sign-in returns to for this query, or null for the default (my-account). */
+export function loginReturnTarget(
+  params: ParamMap | null | undefined,
+): { commands: string[]; queryParams?: { [key: string]: string } } | null {
+  const next = params?.get('next');
+  if (!next || !Object.prototype.hasOwnProperty.call(LOGIN_RETURN_TARGETS, next)) {
+    return null;
+  }
+  return LOGIN_RETURN_TARGETS[next](params);
 }
