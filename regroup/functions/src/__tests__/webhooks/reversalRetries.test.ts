@@ -81,6 +81,11 @@ jest.mock('firebase-functions', () => ({
 jest.mock('stripe', () =>
   jest.fn().mockImplementation(() => ({
     webhooks: { constructEvent: mockConstructEvent },
+    // The dispute handler re-reads the dispute; here it is the event's object.
+    disputes: {
+      retrieve: (..._a: unknown[]) =>
+        Promise.resolve(mockConstructEvent.mock.results.at(-1)?.value?.data?.object),
+    },
     charges: { retrieve: mockChargesRetrieve },
     refunds: { list: mockRefundsList },
     transfers: {

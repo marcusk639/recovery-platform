@@ -219,6 +219,26 @@ describe('disputes on a charge with a recorded margin', () => {
     expect(f.state.restores[0]).toMatchObject({ amount: 99250, destination: 'acct_house' });
   });
 
+  it('reports what the won-dispute payback returned, also on a replay', async () => {
+    const f = fakeStripe(CARD);
+    await reverseTransferForDispute(f.stripe, dispute('needs_response'), ctx);
+
+    expect(await restoreTransferAfterWonDispute(f.stripe, dispute('won'), ctx)).toBe(99250);
+    expect(await restoreTransferAfterWonDispute(f.stripe, dispute('won'), ctx)).toBe(99250);
+    expect(f.state.restores).toHaveLength(1);
+  });
+
+  it('reports 0 when nothing could be paid back (no reversal, or no destination)', async () => {
+    const none = fakeStripe(CARD);
+    expect(await restoreTransferAfterWonDispute(none.stripe, dispute('won'), ctx)).toBe(0);
+
+    const f = fakeStripe(CARD);
+    await reverseTransferForDispute(f.stripe, dispute('needs_response'), ctx);
+    (f.state.transfer as { destination: string | null }).destination = null;
+    expect(await restoreTransferAfterWonDispute(f.stripe, dispute('won'), ctx)).toBe(0);
+    expect(f.state.restores).toHaveLength(0);
+  });
+
   it('a full refund and a lost chargeback on one charge take up to the whole transfer, never more', async () => {
     // Intended (coordinator decision 2026-11-29): the platform paid the rent
     // out twice, so the second path takes what the first left, margin
