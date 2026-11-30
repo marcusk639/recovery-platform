@@ -1,6 +1,7 @@
 import { logger } from 'firebase-functions';
 import { stripe } from './stripe';
 import { isResourceMissing } from '../util/stripe';
+import { discardAbandonedCheckoutCustomers } from './abandonedCheckoutCustomers';
 
 /**
  * Stripe calls used by account deletion. Kept apart from `api/stripe.ts` so that
@@ -181,3 +182,13 @@ export const closeOperatorBilling = async (
   }
   await deleteCustomer(customerId);
 };
+
+/**
+ * Deletes the checkout customers an abandoned 3-D Secure step left for this
+ * account (api/abandonedCheckoutCustomers.ts): the operator's email and card,
+ * with no subscription and no record naming them. Their `metadata.userId` is
+ * the ownership proof. Any age; the metadata search can miss one made in the
+ * last minute. Never throws.
+ */
+export const deleteAbandonedCheckoutCustomers = (uid: string): Promise<number> =>
+  discardAbandonedCheckoutCustomers(stripe, uid);

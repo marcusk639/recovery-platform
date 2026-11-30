@@ -9,7 +9,9 @@ import {
   BillingInterval,
   storedBillingInterval,
 } from "../util/tierPricing";
-import { assertPaymentMethodUsable } from "./cardValidation";
+import { assertPaymentMethodUsable, CHECKOUT_SETUP_PURPOSE } from "./cardValidation";
+import { discardAbandonedCheckoutCustomers } from "./abandonedCheckoutCustomers";
+import { authenticatedCheckoutCustomer } from "./checkoutCardSetup";
 import { periodEndSeconds } from "../util/subscriptionPeriod";
 import { isResourceMissing, isStripeRefusal } from "../util/stripe";
 import { operatorStatusFromStripe } from "../webhooks/subscriptionState";
@@ -93,6 +95,7 @@ export const createCustomer = async (
   email: string,
   paymentMethod: string,
   idempotencyKey?: string,
+  metadata?: Record<string, string>,
 ) => {
   const params = {
     email,
@@ -100,6 +103,7 @@ export const createCustomer = async (
     invoice_settings: {
       default_payment_method: paymentMethod,
     },
+    ...(metadata ? { metadata } : {}),
   };
   // Omit the options object entirely when unkeyed, rather than passing
   // undefined — callers and tests assert on the argument list.
@@ -659,6 +663,29 @@ const deleteUnusedCustomer = async (customerId: string, userId: string): Promise
 };
 
 /**
+ * A new customer whose card passed the SetupIntent check (api/cardValidation.ts),
+ * or an error, the customer then deleted, except for a card needing 3-D Secure,
+ * whose customer waits for the browser step. Tagged with the operator, so one
+ * left by an abandoned step is found and deleted: here, on the operator's next
+ * checkout, and by account deletion (api/abandonedCheckoutCustomers.ts).
+ */
+const createValidatedCustomer = async (
+  email: string,
+  paymentMethod: string,
+  userId: string,
+  attemptKey: string,
+): Promise<{ id: string }> => {
+  await discardAbandonedCheckoutCustomers(stripe, userId, { email });
+  const customer = await createCustomer(email, paymentMethod, `cust-${userId}-${attemptKey}`, {
+    userId,
+    purpose: CHECKOUT_SETUP_PURPOSE,
+  });
+  // Same guard as the legacy path: validate before the subscription exists.
+  await assertPaymentMethodUsable(stripe, customer.id, paymentMethod, { authenticateFor: userId });
+  return customer;
+};
+
+/**
  * Tier-model customer initialization. Mirrors initializeCustomer but creates a
  * single-item flat-fee tier subscription and returns the single
  * subscriptionItemId (there is no separate house/guest item in the tier model).
@@ -671,30 +698,36 @@ export const initializeTierCustomer = async (
   userId: string,
   billingInterval: BillingInterval = "month",
   attempt: StripeAttempt = dayAttempt(),
+  // The SetupIntent the browser authenticated (3-D Secure, S4): its customer,
+  // made by the first call, is subscribed instead of a new one.
+  setupIntentId?: string,
 ) => {
   // Without these keys a retry inside the attempt (Stripe's own network
   // retries) creates a SECOND real customer and subscription; Firestore keeps
   // whichever finishes last, orphaning the other to bill forever with nothing
   // pointing at it. A second attempt is refused by the checkout lock, and one
   // whose subscription went unrecorded by findLiveSubscriptionForUser.
-  let customer: Awaited<ReturnType<typeof createCustomer>>;
+  let customer: { id: string };
+  // A SetupIntent's customer is shared by every call that names it, and one
+  // that took the lock over may have subscribed it: only this attempt's own
+  // customer is deleted when it stops (an unused shared one is swept later).
+  const deleteIfOwn = (id: string) => (setupIntentId ? undefined : deleteUnusedCustomer(id, userId));
   try {
-    customer = await createCustomer(
-      email,
-      paymentMethod,
-      `cust-${userId}-${attempt.key}`,
-    );
-    // Same guard as the legacy path: validate before the subscription exists.
-    await assertPaymentMethodUsable(stripe, customer.id, paymentMethod);
+    customer = setupIntentId
+      ? { id: await authenticatedCheckoutCustomer(stripe, setupIntentId, userId) }
+      : await createValidatedCustomer(email, paymentMethod, userId, attempt.key);
     try {
       await attempt.beforeCreate();
     } catch (refusal) {
       // No subscription will be made, and no record names this customer:
       // delete it, with the card, rather than leave it in Stripe.
-      await deleteUnusedCustomer(customer.id, userId);
+      await deleteIfOwn(customer.id);
       throw refusal;
     }
   } catch (error) {
+    // Every error here is before any subscription, the 3-D Secure step's
+    // included: the callable frees its lock (the browser step can take longer
+    // than the lock lasts) and the second call takes it again.
     throw markedBeforeSubscription(error);
   }
   let subscription: Stripe.Subscription;
@@ -715,7 +748,7 @@ export const initializeTierCustomer = async (
     // mark it, so the callable frees its lock. Any other error is ambiguous (a
     // timeout or 5xx can follow a subscription Stripe did create): unmarked.
     if (!isStripeRefusal(error)) throw error;
-    await deleteUnusedCustomer(customer.id, userId);
+    await deleteIfOwn(customer.id);
     throw markedBeforeSubscription(error);
   }
   // From here an error is ambiguous: a failure reading the result follows a

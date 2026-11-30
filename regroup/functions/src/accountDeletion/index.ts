@@ -1,7 +1,11 @@
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions/v2';
 import { ratsFirestore, userCollection } from '../api/firestore';
-import { BillingNotVerifiedError, deleteGuestCustomer } from '../api/stripeDeletion';
+import {
+  BillingNotVerifiedError,
+  deleteAbandonedCheckoutCustomers,
+  deleteGuestCustomer,
+} from '../api/stripeDeletion';
 import { unlinkHouseRecords } from './houseRecords';
 import { closeOperatorAccount, OperatorDeletionUser } from './operatorRecords';
 import { dischargeResident, removeStaffAdmin, scrubArchivedGuest } from './memberRecords';
@@ -128,6 +132,9 @@ async function runStep(
         [...targets.guestIds, ...(targets.archivedGuestIds ?? [])],
         targets.houseIdsByGuest,
       );
+      // Any account can hold one (a signup whose 3-D Secure step was abandoned
+      // has no plan and no house, so the operator step skips it).
+      await deleteAbandonedCheckoutCustomers(uid);
       return;
     case 'userDoc':
       await userCollection.doc(uid).delete();

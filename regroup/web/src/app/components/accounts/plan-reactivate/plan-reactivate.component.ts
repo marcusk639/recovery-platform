@@ -2,9 +2,13 @@ import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
 import { User } from 'src/app/entities/User';
 import { CloudFunctionService } from 'src/app/services/functions/cloud-function.service';
 import { TierCatalogService } from 'src/app/services/subscriptions/tier-catalog.service';
+import { StripeService } from 'ngx-stripe';
+import { stripeCardAuthenticator } from 'src/app/services/stripe/card-authentication';
 
 const RESTARTABLE = ['canceled', 'cancelling'];
 const LIVE = ['active', 'trialing'];
+const NEEDS_ATTENTION =
+  'Your plan was restarted, but the payment needs attention. Use Manage Billing to complete it.';
 
 /**
  * my-account's way back to a plan (launch item M9, owner decision 2026-11-26).
@@ -14,6 +18,10 @@ const LIVE = ['active', 'trialing'];
  *   catalog has it.
  * - cancelling: "Resume" undoes the pending cancellation; no new charge.
  * - no plan at all (or the server refuses): "Choose a plan" opens /pricing.
+ * - a restart whose payment the bank wants confirmed (3-D Secure, S4): the
+ *   server returns `paymentAction.clientSecret` with the plan recorded as
+ *   `incomplete`; Stripe.js shows the bank's step here, and once it succeeds
+ *   the subscription webhooks record the plan active.
  * The server re-checks everything (tier billing, sales switch, status), so
  * this component only decides what to offer.
  */
@@ -36,6 +44,7 @@ export class PlanReactivateComponent implements OnInit {
   constructor(
     private functions: CloudFunctionService,
     private tierCatalog: TierCatalogService,
+    private stripeService: StripeService,
   ) {}
 
   ngOnInit(): void {
@@ -97,18 +106,35 @@ export class PlanReactivateComponent implements OnInit {
     this.confirming = false;
   }
 
+  /** The bank's 3-D Secure step for the restarted plan's first payment. */
+  private async confirmPayment(clientSecret: string): Promise<string> {
+    try {
+      await stripeCardAuthenticator(this.stripeService)(clientSecret);
+      return 'Payment confirmed. Your plan is active again.';
+    } catch (err) {
+      const reason = (err && (err as any).message) || '';
+      return `Your bank didn't confirm the payment. ${reason} ${NEEDS_ATTENTION}`.replace(/\s+/g, ' ');
+    }
+  }
+
   async confirm(): Promise<void> {
     if (this.pending) return;
     this.pending = true;
     this.error = '';
     try {
-      const updated: User = await this.functions.reactivateOperatorSubscription(this.user);
+      const { paymentAction, ...updated } = (await this.functions.reactivateOperatorSubscription(
+        this.user,
+      )) as User & { paymentAction?: { clientSecret?: string } };
       const status = (updated as any)?.subscriptionMetadata?.status;
       this.confirming = false;
-      this.notice = LIVE.includes(status)
-        ? 'Your plan is active again.'
-        : 'Your plan was restarted, but the payment needs attention. Use Manage Billing to complete it.';
-      this.reactivated.emit(updated);
+      if (LIVE.includes(status)) {
+        this.notice = 'Your plan is active again.';
+      } else if (paymentAction?.clientSecret) {
+        this.notice = await this.confirmPayment(paymentAction.clientSecret);
+      } else {
+        this.notice = NEEDS_ATTENTION;
+      }
+      this.reactivated.emit(updated as User);
     } catch (err) {
       // HttpsError messages from the callable are written for operators.
       this.error =

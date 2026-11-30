@@ -78,6 +78,7 @@ import {
   type SubscriptionDoc,
 } from "../api/firestore";
 import { closeOperatorBilling, subscriptionEnded } from "../api/stripeDeletion";
+import { pendingPaymentAction } from "../api/paymentAction";
 import { operatorStatusFromStripe } from "../webhooks/subscriptionState";
 import { parseInput, safeReturnUrlSchema } from "../validation";
 import { refuseDemoAccount } from "../util/demoAccount";
@@ -116,6 +117,8 @@ const createOperatorSubscriptionSchema = z.object({
   // Monthly (default) or annual billing. Annual resolves a separate Stripe
   // price per tier (~17% off, P-4). Legacy callers omit this and get monthly.
   billingInterval: z.enum(["month", "year"] as const).optional(),
+  // The second call after the browser's 3-D Secure step (S4).
+  setupIntentId: z.string().regex(/^seti_[A-Za-z0-9]+$/).optional(),
 });
 
 const reactivateOperatorSubscriptionSchema = z.object({
@@ -476,9 +479,11 @@ export const createOperatorSubscription = onCall(
           data.user.id,
           billingInterval,
           { key: String(claim.startedAt), beforeCreate: () => assertCheckoutHeld(claim) },
+          data.setupIntentId,
         );
       } catch (stripeError) {
-        // Before any subscription could exist (a declined card, say), free the
+        // Before any subscription could exist (a declined card, or a card whose
+        // 3-D Secure step goes to the browser with `details`), free the
         // lock so the operator can retry at once. After the create call an
         // error is ambiguous (a timeout can follow a subscription Stripe made),
         // so the lock stays until it expires, and the Stripe search above
@@ -739,7 +744,12 @@ export const reactivateOperatorSubscription = onCall(
           storedMetadata.subscriptionId,
           subscriptionMetadata.status,
         );
-    return { ...data.user, subscriptionMetadata };
+    // A first payment the bank wants authenticated (S4): the browser's step.
+    const paymentAction =
+      replacement && subscriptionMetadata.status === "incomplete"
+        ? await pendingPaymentAction(subscriptionMetadata.subscriptionId)
+        : null;
+    return { ...data.user, subscriptionMetadata, ...(paymentAction ? { paymentAction } : {}) };
   },
 );
 

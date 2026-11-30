@@ -37,6 +37,13 @@ describe('runAccountDeletion', () => {
     expect(h.deletions.u1.completed).toEqual(ALL);
   });
 
+  it("deletes the checkout customers an abandoned 3-D Secure step left, for any account (S4)", async () => {
+    await runAccountDeletion('u1', NOW);
+
+    expect(h.deleteAbandonedCheckoutCustomers).toHaveBeenCalledWith('u1');
+    expect(h.closeOperator).not.toHaveBeenCalled();
+  });
+
   it('runs the operator step only for house owners', async () => {
     h.houses = { h1: { ownerId: 'u1' } };
     h.users.u1 = { id: 'u1', subscriptionMetadata: { subscriptionId: 'sub_1' } };

@@ -74,7 +74,39 @@ describe('BillingInfoComponent', () => {
       'traditional',
       'starter',
       'year',
+      // The 3-D Secure step, shown with Stripe.js if the bank asks for it.
+      jasmine.any(Function),
     );
+  });
+
+  // S4: a new signup whose bank step failed keeps its account; the retry checks it out.
+  it('retries as the kept account after a failed 3-D Secure step', async () => {
+    const authService = TestBed.inject(AuthService) as any;
+    const kept = { id: 'uid-new', email: 'a@b.com', subscriptionMetadata: { status: '' } };
+    authService.subscribeOperator = jasmine
+      .createSpy('subscribeOperator')
+      .and.rejectWith({ message: 'We are unable to authenticate.', accountKept: true });
+    authService.subscribeExistingOperator = jasmine.createSpy('subscribeExistingOperator').and.resolveTo({});
+    authService.signedInAccount = jasmine.createSpy('signedInAccount').and.resolveTo(kept);
+    authService.clearCachedDetails = () => {};
+    component.initialSubscription = true;
+    component.setLoading = () => {};
+    component.setBillingCompleted = () => {};
+    (component as any).stripeService = {
+      stripe: {
+        createPaymentMethod: () =>
+          ({ toPromise: () => Promise.resolve({ paymentMethod: { id: 'pm_1' } }) }) as any,
+      },
+    };
+    component.stripeTest.get('name').setValue('Test User');
+
+    await component.buy();
+    expect(component.existingAccount).toBe(true);
+    expect(component.user as any).toBe(kept);
+
+    await component.buy();
+    expect(authService.subscribeOperator).toHaveBeenCalledTimes(1);
+    expect(authService.subscribeExistingOperator.calls.mostRecent().args[0]).toBe(kept);
   });
 
   // Launch P5 Task 9/11: the app has no WebView, so the page posts nothing to one.
@@ -139,6 +171,7 @@ describe('BillingInfoComponent', () => {
         'traditional',
         'starter',
         'month',
+        jasmine.any(Function),
       );
       expect(authService.subscribeOperator).not.toHaveBeenCalled();
       expect(component.setBillingCompleted).toHaveBeenCalledWith(true);

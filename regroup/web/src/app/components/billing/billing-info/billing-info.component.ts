@@ -14,6 +14,7 @@ import { PaymentMethod } from 'ngx-stripe/lib/interfaces/payment-intent';
 import { ModalService } from 'src/app/services/modal.service';
 import { AngularFireAnalytics } from '@angular/fire/analytics';
 import { BillingInterval, HouseType } from 'src/app/entities/TierCatalog';
+import { stripeCardAuthenticator } from 'src/app/services/stripe/card-authentication';
 
 @Component({
   selector: 'billing-info',
@@ -187,6 +188,8 @@ export class BillingInfoComponent implements OnInit {
                 this.houseType,
                 this.tier,
                 this.billingInterval,
+                // A card whose bank asks for 3-D Secure: Stripe.js shows the step.
+                stripeCardAuthenticator(this.stripeService),
               );
               this.analytics.logEvent('subscription-created');
               this.setBillingCompleted(true);
@@ -198,7 +201,16 @@ export class BillingInfoComponent implements OnInit {
             this.displayErrors('card-errors', result.error);
           }
         })
-        .catch((error) => {
+        .catch(async (error) => {
+          if (error && (error as any).accountKept) {
+            // A new signup whose bank step failed keeps its account (signed
+            // in, no plan): the retry checks out that account.
+            const account = await this.authService.signedInAccount().catch((): null => null);
+            if (account) {
+              this.user = account;
+              this.existingAccount = true;
+            }
+          }
           this.setLoading(false);
           // Surface the callable's message when available (e.g. a declined
           // card or a subscription validation error) rather than a generic

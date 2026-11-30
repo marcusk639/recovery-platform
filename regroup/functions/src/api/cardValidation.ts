@@ -12,12 +12,38 @@ import { mapStripeError } from '../util/stripe';
 export type CardValidationClient = Pick<Stripe, 'setupIntents' | 'customers'>;
 
 /**
- * 3DS / additional-verification outcome. This product is US-only, where 3DS on an
- * off-session setup is uncommon, so we deliberately do NOT implement a client-side
- * confirmation flow — we fail cleanly with its own message instead.
+ * 3DS / additional-verification outcome where the browser can't be handed the
+ * step: the legacy path (no operator to tie the SetupIntent to) and a
+ * requires_action with no client secret.
  */
 export const CARD_REQUIRES_ACTION_MESSAGE =
   'This card requires additional verification. Please try a different card.';
+
+/**
+ * Checkout's 3-D Secure step (S4). A card whose bank asks for authentication at
+ * setup is confirmed in the browser (stripe.handleNextAction on this
+ * SetupIntent's client secret), then the checkout is called again with the
+ * SetupIntent's id (api/checkoutCardSetup.ts). A client that doesn't know the
+ * reason shows this message, and no subscription exists.
+ */
+export const CARD_AUTHENTICATION_REQUIRED_MESSAGE =
+  'Your bank needs you to confirm this card before your plan can start.';
+
+/** Tags checkout's SetupIntent; the second call accepts only one carrying it. */
+export const CHECKOUT_SETUP_PURPOSE = 'regroup_checkout';
+
+/** `details.reason` of the HttpsError that hands the browser the 3-D Secure step. */
+export const CARD_AUTHENTICATION_REASON = 'card-authentication-required';
+
+export type CardValidationOptions = {
+  /**
+   * The operator checking out. With it, the SetupIntent carries their uid and a
+   * card needing 3-D Secure keeps its customer and returns the browser step
+   * instead of being refused. Without it (the unreachable legacy path), a card
+   * needing it is refused as before.
+   */
+  authenticateFor?: string;
+};
 
 /** Any other non-`succeeded` SetupIntent outcome. */
 export const CARD_UNUSABLE_MESSAGE =
@@ -77,14 +103,17 @@ const discardUnvalidatedCustomer = async (
  * TRIAL_PERIOD_DAYS later as an `invoice.payment_failed` webhook.
  *
  * Contract: resolves only when the SetupIntent reached `succeeded`. On any other
- * outcome it deletes the customer and throws an HttpsError — callers MUST NOT
- * create a subscription if this rejects.
+ * outcome it throws an HttpsError — callers MUST NOT create a subscription if
+ * this rejects — and deletes the customer, except for checkout's 3-D Secure
+ * step (options.authenticateFor), whose customer the second call subscribes.
  */
 export const assertPaymentMethodUsable = async (
   client: CardValidationClient,
   customerId: string,
   paymentMethodId: string,
+  options: CardValidationOptions = {},
 ): Promise<void> => {
+  const userId = options.authenticateFor;
   let setupIntent: Stripe.SetupIntent;
   try {
     setupIntent = await client.setupIntents.create({
@@ -119,6 +148,9 @@ export const assertPaymentMethodUsable = async (
       payment_method_types: ['card'],
       usage: 'off_session',
       confirm: true,
+      // Server-set: a publishable key can confirm a SetupIntent but not change
+      // its metadata, so the second call can trust whose checkout this is.
+      ...(userId ? { metadata: { userId, purpose: CHECKOUT_SETUP_PURPOSE } } : {}),
     });
   } catch (error) {
     logger.error('Card validation SetupIntent failed', {
@@ -134,12 +166,27 @@ export const assertPaymentMethodUsable = async (
   if (setupIntent.status === 'succeeded') return;
 
   const requiresAction = setupIntent.status === 'requires_action';
-  // Logged (not silent) so the frequency of requires_action is observable.
+  const browserStep = requiresAction && userId && setupIntent.client_secret;
+  // Logged (not silent) so the frequency of requires_action is observable. Ids
+  // only: the client secret is the browser's credential for the step.
   logger.warn('Card validation did not succeed', {
     customerId,
+    setupIntentId: setupIntent.id,
     setupIntentStatus: setupIntent.status,
     requiresAction,
+    handedToBrowser: Boolean(browserStep),
   });
+  if (browserStep) {
+    // Kept: the browser authenticates this SetupIntent and the second call
+    // subscribes its customer. No subscription exists, so the caller may free
+    // its checkout lock for the round trip. An operator who abandons the step
+    // leaves this customer with no subscription; nothing bills it.
+    throw new HttpsError('failed-precondition', CARD_AUTHENTICATION_REQUIRED_MESSAGE, {
+      reason: CARD_AUTHENTICATION_REASON,
+      setupIntentId: setupIntent.id,
+      clientSecret: setupIntent.client_secret,
+    });
+  }
   await discardUnvalidatedCustomer(client, customerId);
   throw new HttpsError(
     'failed-precondition',

@@ -4,6 +4,7 @@ import { of, throwError } from 'rxjs';
 import { PlanReactivateComponent } from './plan-reactivate.component';
 import { CloudFunctionService } from 'src/app/services/functions/cloud-function.service';
 import { TierCatalogService } from 'src/app/services/subscriptions/tier-catalog.service';
+import { StripeService } from 'ngx-stripe';
 
 // Launch item M9 (owner decision 2026-11-26): an operator whose plan was
 // canceled or is cancelling can restart it from my-account; an account with no
@@ -12,6 +13,7 @@ describe('PlanReactivateComponent', () => {
   let fixture: ComponentFixture<PlanReactivateComponent>;
   let component: PlanReactivateComponent;
   let reactivate: jasmine.Spy;
+  let handleNextAction: jasmine.Spy;
   let catalog: any;
 
   const user = (subscriptionMetadata: any) =>
@@ -20,6 +22,7 @@ describe('PlanReactivateComponent', () => {
 
   const setup = (u: any, opts: { catalogDown?: boolean } = {}) => {
     reactivate = jasmine.createSpy('reactivateOperatorSubscription');
+    handleNextAction = jasmine.createSpy('handleNextAction');
     catalog = opts.catalogDown ? null : {
       currency: 'usd',
       tiers: [
@@ -36,6 +39,7 @@ describe('PlanReactivateComponent', () => {
       declarations: [PlanReactivateComponent],
       providers: [
         { provide: CloudFunctionService, useValue: { reactivateOperatorSubscription: reactivate } },
+        { provide: StripeService, useValue: { getInstance: () => ({ handleNextAction }) } },
         {
           provide: TierCatalogService,
           useValue: { getCatalog: () => (catalog ? of(catalog) : throwError('down')) },
@@ -106,6 +110,48 @@ describe('PlanReactivateComponent', () => {
     tick();
     fixture.detectChanges();
     expect(byTestId(el, 'reactivate-notice')!.textContent).toContain('Manage Billing');
+  }));
+
+  // S4: the bank asks the operator to confirm the restarted plan's first payment.
+  const restartNeedingConfirmation = (el: HTMLElement) => {
+    reactivate.and.returnValue(
+      Promise.resolve({
+        id: 'u1',
+        subscriptionMetadata: { ...canceled, status: 'incomplete' },
+        paymentAction: { clientSecret: 'pi_1_secret_x' },
+      }),
+    );
+    byTestId(el, 'reactivate-plan')!.click();
+    fixture.detectChanges();
+    byTestId(el, 'reactivate-confirm')!.click();
+    tick();
+    fixture.detectChanges();
+  };
+
+  it("shows the bank's 3-D Secure step for the payment, and says when it is confirmed", fakeAsync(() => {
+    const el = setup(user(canceled));
+    let emitted: any = null;
+    component.reactivated.subscribe((u: any) => (emitted = u));
+    handleNextAction.and.resolveTo({ paymentIntent: { status: 'succeeded' } });
+
+    restartNeedingConfirmation(el);
+
+    expect(handleNextAction).toHaveBeenCalledWith({ clientSecret: 'pi_1_secret_x' });
+    expect(reactivate).toHaveBeenCalledTimes(1);
+    expect(byTestId(el, 'reactivate-notice')!.textContent).toContain('Payment confirmed');
+    // The step is the browser's: it isn't handed on with the user.
+    expect(emitted.paymentAction).toBeUndefined();
+  }));
+
+  it('points to Manage Billing when the bank step fails', fakeAsync(() => {
+    const el = setup(user(canceled));
+    handleNextAction.and.resolveTo({ error: { message: 'We are unable to authenticate.' } });
+
+    restartNeedingConfirmation(el);
+
+    const notice = byTestId(el, 'reactivate-notice')!.textContent!;
+    expect(notice).toContain('unable to authenticate');
+    expect(notice).toContain('Manage Billing');
   }));
 
   it('shows the server message and a way to choose a plan when it refuses', fakeAsync(() => {
