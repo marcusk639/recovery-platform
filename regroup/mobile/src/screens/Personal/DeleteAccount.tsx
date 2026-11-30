@@ -44,11 +44,12 @@ const DeleteAccount: React.FC<Props> = ({ navigation }) => {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Auth is signed out at this point; reset app state like Log Out.
+  // Auth is signed out at this point; reset app state like Log Out. unwrap()
+  // so a failed logout (which leaves the deleted account's state) is logged.
   const leaveSignedOut = useCallback(async () => {
     navigation.navigate(Routes.PriorAuth as never);
     try {
-      await dispatch(logoutThunk());
+      await dispatch(logoutThunk()).unwrap();
     } catch (err) {
       logException(err, "Failed to reset state after account deletion");
     }

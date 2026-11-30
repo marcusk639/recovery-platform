@@ -11,6 +11,7 @@ import { RatsText } from '../../components/rats-text';
 import { IOS, IS_X } from '../../util/platform';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import LandingDeleteAccount from './LandingDeleteAccount';
 export const InitialLandingStyles = StyleSheet.create({
   container: {
     flex: 1,
@@ -60,6 +61,7 @@ function InitialLanding() {
         <SignedInAccountNotice />
         {withNavigation(InitialLandingForm)({})}
         <CheckMyApplication />
+        <LandingDeleteAccount />
       </View>
     </SafeAreaView>
   );
