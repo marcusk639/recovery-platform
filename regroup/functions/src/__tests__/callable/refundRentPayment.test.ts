@@ -179,6 +179,18 @@ describe('refundRentPayment: a manager refunds', () => {
     );
   });
 
+  it('still tells the owners about a pending refund (an ACH refund settles later)', async () => {
+    stripe.refunds.create.mockResolvedValueOnce({
+      id: 're_pending',
+      amount: 100000,
+      status: 'pending',
+      metadata: {},
+    });
+    await expect(refund('mgr')).resolves.toMatchObject({ refundStatus: 'pending' });
+    expect(store['rentRefunds/pi_1_req-00001']).toMatchObject({ status: 'refunded' });
+    expect(push.send).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the refund when the push fails, and records the notice as still owed', async () => {
     push.send.mockResolvedValue({ outcome: 'failed', failed: 1 });
     await expect(refund('mgr')).resolves.toMatchObject({ refundId: 're_1' });
