@@ -13,6 +13,7 @@ export * from './callable/meetings';
 // management: connectStripeAccount, disconnectStripeAccount, getStripeAccountStatus)
 export * from './callable/payments';
 export * from './callable/resolveFailedPayment';
+export * from './callable/refundRentPayment';
 // What turning rent charging on would charge each resident (managers and above).
 export * from './callable/previewRentCharges';
 

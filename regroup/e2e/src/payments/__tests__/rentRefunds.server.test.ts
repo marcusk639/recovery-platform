@@ -4,21 +4,13 @@
 // to the whole charge can be reversed (webhooks/houseShare.ts).
 // Run with: npm run test:payments -- rentRefunds
 import type Stripe from 'stripe';
-import { callAs } from '../harness/callables';
-import {
-  seedConnectedHouse,
-  seedOperator,
-  seedResident,
-  SeededHouse,
-  SeededResident,
-} from '../harness/fixtures';
+import { seedConnectedHouse, seedOperator, SeededHouse, SeededResident } from '../harness/fixtures';
 import { deliver } from '../harness/eventPump';
-import { deliverType, docData, nowS } from '../harness/flows';
+import { deliverType, docData } from '../harness/flows';
 import { assertSafeTarget, LOCAL_CONNECT_ACCOUNT_FILE, readConfigFile } from '../harness/guards';
-import { confirmWithCard, paymentIntentId } from '../harness/payWithTestCard';
+import { payRent, PaidRent } from '../harness/rentPayments';
 import { waitFor } from '../harness/waitFor';
 
-const SUCCEEDED = 'payment_intent.succeeded';
 const REFUNDED = 'charge.refunded';
 
 // $1,000 by card, by hand: margin 0.75% = $7.50; Stripe's cost 2.9% + $0.30 = $29.30;
@@ -36,60 +28,9 @@ beforeAll(async () => {
   house = await seedConnectedHouse(await seedOperator());
 });
 
-type PaidRent = { r: SeededResident; pi: string; charge: Stripe.Charge; transferId: string; since: number };
-
-// Stripe's test bank account that succeeds (docs.stripe.com/payments/ach-direct-debit/accept-a-payment).
-const TEST_BANK = { routing_number: '110000000', account_number: '000123456789', account_holder_type: 'individual' } as const;
-
-/** What the Payment Sheet does with a bank account: confirms with an accepted mandate. */
-const confirmWithBank = async (pi: string) => {
-  const confirmed = await stripe.paymentIntents.confirm(pi, {
-    payment_method_data: {
-      type: 'us_bank_account',
-      us_bank_account: TEST_BANK,
-      billing_details: { name: 'Test Resident' },
-    },
-    mandate_data: { customer_acceptance: { type: 'offline' } },
-  });
-  // Without Financial Connections Stripe verifies the account by microdeposit; SM11AA is
-  // its test descriptor code.
-  if (confirmed.next_action?.type === 'verify_with_microdeposits') {
-    await stripe.paymentIntents.verifyMicrodeposits(pi, { descriptor_code: 'SM11AA' });
-  }
-};
-
 /** A resident pays `amount` through createPaymentIntent, as the app does, and the webhook applies it. */
-async function pay(amount: number, method: 'card' | 'us_bank_account' = 'card'): Promise<PaidRent> {
-  const r = await seedResident(house, { rentOwed: amount });
-  const since = nowS() - 5;
-  const res = await callAs(r.uid, 'createPaymentIntent', {
-    guestId: r.guestId,
-    houseId: r.houseId,
-    amount,
-    idempotencyKey: `${r.guestId}-${r.houseId}-${new Date().toISOString().slice(0, 10)}-${amount}`,
-    paymentMethodType: method,
-  });
-  if (res.errorCode) throw new Error(`createPaymentIntent: ${res.errorCode}: ${res.errorMessage}`);
-  const secret = (res.data as { clientSecret: string }).clientSecret;
-  const pi = paymentIntentId(secret);
-  if (method === 'card') await confirmWithCard(stripe, secret, 'pm_card_visa');
-  else await confirmWithBank(pi);
-  // ACH sits in processing until the sandbox settles it.
-  await waitFor(
-    () => stripe.paymentIntents.retrieve(pi),
-    (i) => i.status === 'succeeded',
-    method === 'card' ? 30000 : 240000,
-  );
-  await deliverType(stripe, { since, objectId: pi, type: SUCCEEDED });
-  expect((await docData(`guests/${r.guestId}`)).rentOwed).toBe(0);
-  const intent = await stripe.paymentIntents.retrieve(pi);
-  // The transfer appears a moment after the charge succeeds.
-  const charge = await waitFor(
-    () => stripe.charges.retrieve(intent.latest_charge as string),
-    (c) => typeof c.transfer === 'string',
-  );
-  return { r, pi, charge, transferId: charge.transfer as string, since };
-}
+const pay = (amount: number, method: 'card' | 'us_bank_account' = 'card') =>
+  payRent(stripe, house, amount, method);
 
 /**
  * Refunds part or all of the payment, as the Dashboard does, then delivers its

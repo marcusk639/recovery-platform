@@ -67,3 +67,21 @@ export function houseShareOf(amount: number, charge: ChargeWithMargin): number {
 export function refundShareThrough(refundedSoFar: number, charge: ChargeWithMargin): number {
   return houseShareOf(Math.min(refundedSoFar, charge.amount), charge);
 }
+
+/**
+ * What a new refund of `amount` will take from the house when `refundedBefore`
+ * is already refunded on the charge: the running-total step the webhook
+ * reverses (transferReversals.ts), or the net share for a charge without a
+ * recorded margin. The refund callable shows it before the house confirms;
+ * the webhook stays the one that moves the money.
+ */
+export function houseCostOfRefund(
+  amount: number,
+  charge: ChargeWithMargin,
+  refundedBefore: number,
+): number {
+  if (!(amount > 0)) return 0;
+  if (platformMarginOf(charge) === null) return houseNetShare(amount, charge);
+  const before = Math.max(0, refundedBefore);
+  return refundShareThrough(before + amount, charge) - refundShareThrough(before, charge);
+}

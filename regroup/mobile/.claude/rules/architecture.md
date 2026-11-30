@@ -105,6 +105,7 @@ Key modal routes: OxfordDashboard, OfficerManagement, EESTracker, BusinessMeetin
 | `paywall.ts`                    | `paywallConfigRef` only (the `paywall/config` kill switch) |
 | `phaseAdvancement.ts`           | Phase advancement eligibility + automation                |
 | `receiptService.ts`             | Payment receipt generation                                |
+| `rentRefunds.ts`                | `refundRentPayment` callable (owners and managers): preview a refund's cost to the house, refund with a per-confirm `requestId` (reused on retry), `canRefundPayment` for the dashboard's Refund action (`screens/HouseSettings/RefundPaymentModal.tsx`) |
 | `rentCharges.ts`                | `previewRentCharges` callable (price in dollars, rows in cents); `listGuestCharges` (resident by `guestUserId`, staff by `guestId`) |
 | `reportExport.ts`               | PDF/CSV export for activity and compliance reports        |
 | `reportingService.ts`           | Admin analytics and reporting aggregation                 |

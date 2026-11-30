@@ -97,11 +97,12 @@ export async function primaryOwnerUid(houseId: string): Promise<string | null> {
 /**
  * The uids holding a staff tier (owner, manager, peer leader) on a house, from
  * the records. `peerLeaders: false` leaves peer leaders out, for what only
- * owners and managers may act on (resident applications).
+ * owners and managers may act on (resident applications); `managers: false`
+ * leaves managers out too (a manager's refund, told to the owners).
  */
 export async function staffUids(
   houseId: string,
-  { peerLeaders = true }: { peerLeaders?: boolean } = {},
+  { peerLeaders = true, managers = true }: { peerLeaders?: boolean; managers?: boolean } = {},
 ): Promise<string[]> {
   const snap = await admin
     .firestore()
@@ -111,7 +112,9 @@ export async function staffUids(
   return snap.docs
     .filter((doc) => {
       const tier = parseTier(doc.data().tier);
-      return tier !== null && tier !== 'resident' && (peerLeaders || tier !== 'peerLeader');
+      if (tier === null || tier === 'resident') return false;
+      if (tier === 'peerLeader') return peerLeaders;
+      return managers || tier === 'owner';
     })
     .map((doc) => doc.id.slice(houseId.length + 1));
 }

@@ -57,6 +57,7 @@ const REFUSED = [
   'disconnectStripeAccount',
   'updatePaymentInfo',
   'resolveFailedPaymentOffline',
+  'refundRentPayment',
   'applyBundleDiscount',
   'cancelUserSubscription',
   'createBillingPortalSession',
