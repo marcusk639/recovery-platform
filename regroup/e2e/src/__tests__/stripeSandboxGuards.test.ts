@@ -132,8 +132,9 @@ describe('exact webhook paths', () => {
 });
 
 describe('platform events', () => {
-  it('match production: 14 events, account.updated only on the Connect endpoint', () => {
-    expect(PLATFORM_EVENTS).toHaveLength(14);
+  it('match production: 15 events, account.updated only on the Connect endpoint', () => {
+    // 15 with charge.dispute.funds_withdrawn, as in billing-go-live-runbook.md's endpoint list.
+    expect(PLATFORM_EVENTS).toHaveLength(15);
     expect(PLATFORM_EVENTS).not.toContain('account.updated');
     expect(CONNECT_EVENTS).toContain('account.updated');
   });

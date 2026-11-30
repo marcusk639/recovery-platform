@@ -267,22 +267,23 @@ export async function reverseTransferForDispute(
 
 /**
  * When a dispute is won, Stripe returns the money to the platform; transfer
- * exactly what the dispute reversal took back to the same house. Returns true
- * when a transfer was created.
+ * exactly what the dispute reversal took back to the same house. Returns the
+ * cents paid back for this dispute, now or by an earlier delivery (0 when
+ * nothing was or could be: no reversal, or no destination).
  */
 export async function restoreTransferAfterWonDispute(
   stripe: Stripe,
   dispute: Stripe.Dispute,
   ctx: EventContext,
-): Promise<boolean> {
-  if (dispute.status !== 'won') return false;
+): Promise<number> {
+  if (dispute.status !== 'won') return 0;
 
   const chargeId = chargeIdOf(dispute);
-  if (!chargeId) return false;
+  if (!chargeId) return 0;
   const charge = await retrieveChargeOrNull(stripe, chargeId, ctx);
-  if (!charge) return false;
+  if (!charge) return 0;
   const transferId = transferIdOf(charge);
-  if (!transferId) return false;
+  if (!transferId) return 0;
 
   const reversal = (await existingReversals(stripe, transferId)).find(
     (r) => r.metadata?.disputeId === dispute.id,
@@ -292,12 +293,12 @@ export async function restoreTransferAfterWonDispute(
       chargeId,
       disputeId: dispute.id,
     });
-    return false;
+    return 0;
   }
 
   const group = `dispute-restore-${dispute.id}`;
-  if ((await stripe.transfers.list({ transfer_group: group, limit: 1 })).data.length > 0)
-    return false;
+  const paidBack = (await stripe.transfers.list({ transfer_group: group, limit: 1 })).data[0];
+  if (paidBack) return paidBack.amount;
 
   const transfer = await remainingOnTransfer(stripe, transferId);
   const destination =
@@ -307,7 +308,7 @@ export async function restoreTransferAfterWonDispute(
       transferId,
       disputeId: dispute.id,
     });
-    return false;
+    return 0;
   }
 
   await stripe.transfers.create(
@@ -325,5 +326,5 @@ export async function restoreTransferAfterWonDispute(
     disputeId: dispute.id,
     amount: reversal.amount,
   });
-  return true;
+  return reversal.amount;
 }

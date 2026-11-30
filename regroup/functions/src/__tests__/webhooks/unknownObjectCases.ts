@@ -107,7 +107,8 @@ export function buildCases(
         amount: 5000,
         status: 'needs_response',
       }),
-      mayWrite: ['payments'],
+      // paymentDisputes records every dispute on a platform charge.
+      mayWrite: ['payments', 'paymentDisputes'],
       arrange: () => mockChargesRetrieve.mockResolvedValue(noTransferCharge),
     },
     {
