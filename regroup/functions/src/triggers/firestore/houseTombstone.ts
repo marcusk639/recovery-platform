@@ -1,4 +1,4 @@
-import { onDocumentDeleted } from 'firebase-functions/v2/firestore';
+import { onDocumentDeleted } from '../../util/sentry/firestore';
 import { logger } from 'firebase-functions';
 import { houseTombstoneCollection, ratsFirestore, userCollection } from '../../api/firestore';
 import type OperatorSubscription from '../../entities/OperatorSubscription';

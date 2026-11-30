@@ -1,5 +1,5 @@
-import { onDocumentCreated } from "firebase-functions/v2/firestore";
-import { HttpsError } from "firebase-functions/v2/https";
+import { onDocumentCreated } from "../../util/sentry/firestore";
+import { HttpsError } from "../../util/sentry/https";
 import { logger } from "firebase-functions";
 import { contactCollection } from "../../api/firestore";
 import { SENDGRID_API_KEY } from "../../config";

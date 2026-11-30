@@ -17,7 +17,7 @@
  * by default, v2 behind CONNECT_ACCOUNTS_API) for the React Native app.
  */
 
-import { onRequest } from "firebase-functions/v2/https";
+import { onRequest } from "../util/sentry/https";
 import { logger } from "firebase-functions";
 import { STRIPE_SECRET_KEY } from "../config";
 import * as admin from "firebase-admin";

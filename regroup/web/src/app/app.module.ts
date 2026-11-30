@@ -111,6 +111,7 @@ import { TierPickerComponent } from './components/pricing/tier-picker/tier-picke
 import { OrderSummaryComponent } from './components/pricing/order-summary/order-summary.component';
 import { emulatorProviders } from './emulator-providers';
 import { analyticsImports, analyticsProviders } from './analytics-providers';
+import { errorReportingProviders } from './sentry/sentry-error-handler';
 
 @NgModule({
   declarations: [
@@ -235,6 +236,8 @@ import { analyticsImports, analyticsProviders } from './analytics-providers';
     ...emulatorProviders(environment),
     // A no-op AngularFireAnalytics in the e2e builds; empty otherwise.
     ...analyticsProviders(environment),
+    // Angular errors to Sentry in the browser (app/sentry/); console as before.
+    ...errorReportingProviders,
   ],
   bootstrap: [AppComponent],
 })

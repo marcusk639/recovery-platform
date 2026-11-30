@@ -1,4 +1,4 @@
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onCall, HttpsError } from "../util/sentry/https";
 import { isPrimaryOwner } from "../util/houseRoles";
 import { isSalesOpen } from "../util/salesSwitch";
 import { logger } from "firebase-functions";

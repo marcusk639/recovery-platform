@@ -15,7 +15,10 @@
     "skipLibCheck": true,
     "typeRoots": [
       "node_modules/@types"
-    ]
+    ],
+    "paths": {
+      "@sentry/node-core/light": ["./node_modules/@sentry/node-core/build/types/light/index.d.ts"]
+    }
   },
   "compileOnSave": true,
   "include": [

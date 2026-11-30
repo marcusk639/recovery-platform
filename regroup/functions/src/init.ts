@@ -1,5 +1,10 @@
 import * as admin from "firebase-admin";
 import { setGlobalOptions } from "firebase-functions/v2";
+import { initErrorReporting } from "./util/sentry/reporting";
+
+// Sentry, off unless SENTRY_DSN is set (util/sentry/reporting.ts). Here because
+// index.ts imports this module before any function module.
+initErrorReporting();
 
 if (!admin.apps.length) {
   admin.initializeApp();

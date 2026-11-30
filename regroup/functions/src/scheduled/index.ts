@@ -11,7 +11,7 @@
  * The `event` parameter replaces `context`. The handler bodies live in sibling modules.
  */
 
-import { onSchedule } from "firebase-functions/v2/scheduler";
+import { onSchedule } from "../util/sentry/scheduler";
 import { runDisputeUpdates } from "./disputeUpdates";
 import { runWeeklyTransfers } from "./weeklyTransfers";
 import { runWarmWebsite } from "./warmWebsite";

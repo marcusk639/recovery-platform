@@ -5,7 +5,7 @@
  * not the event, so redelivered or out-of-order events converge.
  */
 import { logger } from 'firebase-functions/v2';
-import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { onDocumentWritten } from '../../util/sentry/firestore';
 import { localDateString } from '../../activities/weekSummaryMath';
 import { houseCollection, ratsFirestore, rentHouseStateCollection } from '../../api/firestore';
 import { rentSettingsOf } from '../../rent/rate';

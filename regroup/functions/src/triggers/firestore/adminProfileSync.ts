@@ -1,4 +1,4 @@
-import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import { onDocumentUpdated } from '../../util/sentry/firestore';
 import { logger } from 'firebase-functions';
 import { ratsFirestore } from '../../api/firestore';
 import { syncAdminProfile } from '../../admins/profileSync';

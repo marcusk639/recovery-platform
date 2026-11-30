@@ -1,4 +1,4 @@
-import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { onDocumentWritten } from '../../util/sentry/firestore';
 import { logger } from 'firebase-functions';
 import { ratsFirestore } from '../../api/firestore';
 import { restampGuestActivities } from '../../activities/guestRestamp';

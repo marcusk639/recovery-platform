@@ -16,6 +16,7 @@
 
 const { BUNDLED_ENV } = require('./bundled-env');
 const { stripeKeyReleaseProblem, e2eVariantProblem } = require('./release-guard');
+const { sentryUploadProblems } = require('./sentry-upload-config');
 
 const RELEASE = process.argv.includes('--release');
 
@@ -95,6 +96,15 @@ for (const { name, releaseOnly, validate } of REQUIRED) {
   }
 }
 
+// Release only: a store build that cannot upload source maps and debug symbols
+// ships crash reports Sentry cannot symbolicate (scripts/sentry-upload-config.js).
+const sentryNotes = [];
+if (RELEASE) {
+  const sentry = sentryUploadProblems();
+  problems.push(...sentry.problems);
+  sentryNotes.push(...sentry.notes);
+}
+
 if (problems.length > 0) {
   const mode = RELEASE ? 'release' : 'development';
   // Never print the values themselves — this output reaches CI logs.
@@ -109,4 +119,7 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
+for (const note of sentryNotes) {
+  console.warn(`Note: ${note}`);
+}
 console.log(`Build configuration OK (${RELEASE ? 'release' : 'development'} mode).`);

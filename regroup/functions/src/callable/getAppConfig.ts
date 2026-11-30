@@ -1,5 +1,5 @@
 import * as admin from 'firebase-admin';
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../util/sentry/https';
 import { logger } from 'firebase-functions';
 
 /**

@@ -1,4 +1,4 @@
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../util/sentry/https';
 import { houseTierOf } from '../util/houseRoles';
 import { holds, liveClaims } from '../util/houseRoleStore';
 

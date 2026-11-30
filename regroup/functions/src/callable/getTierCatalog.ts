@@ -1,4 +1,4 @@
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../util/sentry/https';
 import { logger } from 'firebase-functions';
 import { STRIPE_SECRET_KEY, SUBSCRIPTION_TIERS, HouseType, TierKey } from '../config';
 import { stripe, TRIAL_PERIOD_DAYS } from '../api/stripe';

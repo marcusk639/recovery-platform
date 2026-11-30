@@ -134,6 +134,8 @@ src/
   entities/         TypeScript interfaces (House, Guest, Subscription, etc.)
   types/            Shared type definitions
   util/             Shared utilities (logging, formatting)
+    sentry/         Sentry error reporting (see "Error reporting" below): reporting.ts, scrub.ts,
+                    and https.ts / scheduler.ts / firestore.ts, the wrapped trigger factories
   validation/       Input validation helpers
   scripts/          One-off migration scripts (not deployed as functions)
 ```
@@ -271,6 +273,15 @@ Subscription events `stripeEvents` handles: `customer.subscription.created`/`upd
 ### Cross-product access (meetings, referrals)
 
 Never add direct Firestore cross-queries to another product's database — route through recovery-api with service-key auth (`X-Service-Key`/`X-App-Id`/`X-User-Uid`). Firebase Auth ID tokens are project-scoped, so recovery-api (`recovery-platform`) cannot verify a `phoenix-cleanhouse` end-user token — cross-product calls are server-to-server, not end-user. (The former `callable/homegroups.ts` attendance bridge was removed as dead code — zero callers; regroup tracks attendance natively. Meeting **discovery** is being consolidated into recovery-api: see `docs/launch-readiness/recovery-api-meetings-stabilization-plan.md`.)
+
+### Error reporting (Sentry, S11)
+
+Off unless `SENTRY_DSN` is set (plain `process.env`, from `scripts/stripe-prices.env` through `env:write`; not a param, so a deploy never prompts) and always off in the emulator and under Jest (`sentryInitOptions` in `util/sentry/reporting.ts`; `init.ts` calls `initErrorReporting()`). Owner setup: `../docs/operations/environment-and-secrets.md` ("Sentry").
+
+- **Define every trigger from `util/sentry/https|scheduler|firestore`, never from `firebase-functions/v2/*`.** Those modules re-export firebase-functions with `onCall`, `onRequest`, `onSchedule` and `onDocument*` wrapped (`wrapTriggerFactory`): an error that escapes the handler is reported, flushed (at most 2 s, before the response, since the instance freezes after it) and rethrown unchanged, so responses, retries and logs are as before. `__tests__/util/sentryWiring.test.ts` fails on a direct import. Callables report only server faults (`internal`, `unknown`, `unavailable`, `data-loss`, `deadline-exceeded`, `unimplemented`, and any non-`HttpsError`), not their deliberate refusals. HTTP handlers keep their sync/async shape.
+- A handler that catches an error and answers with it is not reported unless it calls `reportError(err, tags)` itself, as the two Stripe webhooks do for their 500s and permanent failures. Tags must be non-personal (`SENTRY_TAG_KEYS`; any other key is dropped).
+- **Privacy:** `util/sentry/scrub.ts` rebuilds every event from an allowlist (type, redacted message, stack location, environment, allowed tags, runtime); user, request, breadcrumbs, extras, contexts and local variables never leave. The SDK is `@sentry/node-core/light` 10.77.1 (pinned; no OpenTelemetry) with `defaultIntegrations: false`, so nothing instruments http, console or fetch. No `contextLines` (source lines can hold literals). The same `scrub.ts` is copied into `../web/functions/src/sentryScrub.ts` and `../web/src/app/sentry/scrub.ts`; `__tests__/util/sentryScrub.test.ts` runs against all three, so change all three together.
+- `@sentry/node-core/light` is a package-exports subpath, which this package's `moduleResolution` can't see; `tsconfig.json` `paths` maps its types, and Node resolves it at runtime.
 
 ### Secrets
 
