@@ -153,6 +153,12 @@ This package's `functions/src/index.ts` defines exactly one function:
   answers 200 with the function's own copy of `dist/sapp/browser/index.html`, so the
   route renders client-side instead of failing. That fallback is why the predeploy's
   `verify-ssr-target.js --identical` requires that copy to match the hosted `index.html`.
+- **Sentry** (`functions/src/sentry.ts`, S11): off unless `SENTRY_DSN` is in
+  `functions/.env.<projectId>` (none has it yet), and off in the emulator. `ssr` reports only
+  its own two fallbacks, a render that threw and a render past the deadline, with the reason as a tag
+  and never the URL, and flushes (at most 2 s) before it sends the shell. Same SDK and allowlist
+  scrubber as `../functions` (`functions/src/sentryScrub.ts`, a copy of
+  `../functions/src/util/sentry/scrub.ts`).
 - **CSP** (`functions/src/csp.ts`): `ssr` sets `CONTENT_SECURITY_POLICY` on every HTML
   response, the fallback shell included. It is sent as
   `Content-Security-Policy-Report-Only` unless `CSP_ENFORCE=true`, and nothing in the
@@ -220,6 +226,27 @@ Flat route structure in `app-routing.module.ts`. Default route (`/`) and `/theme
 - `{ path: '**', component: ErrorComponent }` must stay the last route. Without it an unknown URL makes the router throw; under SSR that throw escapes the Universal handler without a response. Before the catch-all and the render deadline existed, the `ssr` function then hung until it timed out.
 
 ---
+
+## Error reporting (Sentry, S11)
+
+`src/app/sentry/`: `sentry-browser.ts` (options and init, called from `main.ts` before
+bootstrap) and `sentry-error-handler.ts` (Angular `ErrorHandler`, in `AppModule`'s providers: it
+still logs to the console, and reports only in the browser). On only in a production build whose
+Firebase project is `phoenix-cleanhouse` and with `SENTRY_WEB_DSN` set; it is empty until the
+owner creates the project (`../docs/operations/environment-and-secrets.md`, "Sentry"), so dev,
+e2e-emulator and e2e-staging builds never report.
+
+- **SDK:** `@sentry/browser` 7.120.4, pinned. `@sentry/angular` has never supported Angular 9 (its
+  peers start at Angular 10) and 8.x needs TypeScript 4.9, so this is the plain browser SDK, the last
+  major with TypeScript 3.8 types, plus our own handler. Revisit with the Angular upgrade.
+- **Privacy:** `sendDefaultPii: false`, `defaultIntegrations: false` (so no click, console, XHR or
+  navigation breadcrumbs and no request URL, user agent or referrer), no sessions, tracing or
+  replay, and `scrub.ts` rebuilds every event from an allowlist. `scrub.ts` is a copy of
+  `../functions/src/util/sentry/scrub.ts`, tested from there (`sentryScrub.test.ts` covers all
+  three copies); keep it TypeScript 3.8 and ES2018, with no regex lookbehind (older Safari can't
+  parse it, which would stop the bundle).
+- The CSP allows `https://*.sentry.io` in `connect-src`. Production builds have no source maps, so
+  Sentry shows minified stacks.
 
 ## Gotchas
 

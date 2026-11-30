@@ -15,12 +15,16 @@
 const STRIPE = "https://*.stripe.com https://*.js.stripe.com";
 const FIREBASE_API = "https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net";
 const ANALYTICS = "https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com";
+// Sentry's ingest hosts (o<org>.ingest.sentry.io, o<org>.ingest.us.sentry.io, ...):
+// the browser SDK posts error events there (src/app/sentry/). A host wildcard
+// matches any depth of subdomain.
+const SENTRY = "https://*.sentry.io";
 
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   `script-src 'self' ${STRIPE} https://apis.google.com ${ANALYTICS}`,
   `frame-src 'self' ${STRIPE} https://*.firebaseapp.com https://www.google.com https://www.youtube.com regroup-app: com.rats.dev:`,
-  `connect-src 'self' ${STRIPE} ${FIREBASE_API} ${ANALYTICS}`,
+  `connect-src 'self' ${STRIPE} ${FIREBASE_API} ${ANALYTICS} ${SENTRY}`,
   "img-src 'self' data: blob: https:",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",

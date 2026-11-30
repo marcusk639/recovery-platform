@@ -513,6 +513,19 @@ widen the window rather than writing a test error to production.
 service names with
 `gcloud run services list --project phoenix-cleanhouse --region us-central1 --format="value(metadata.name)"`.
 
+#### C10. Sentry for the website and the functions (S11)
+
+The mobile app already reports to Sentry; the website (browser and `ssr`) and the Cloud Functions
+have the code but stay silent until they have a DSN. Follow "Owner steps (S11)" in
+[`environment-and-secrets.md`](../environment-and-secrets.md#owner-steps-s11): create the
+`regroup-web` and `regroup-server` projects, turn on the data scrubber and IP-address storage
+prevention, commit the DSNs, then redeploy the functions and the website. For readable mobile
+crash reports, set up the source-map upload on the archiving machine ("Mobile source maps and
+debug symbols", same page) before the store build; `npm run check:env:release` checks it.
+
+**Expected result:** Console → Functions → any function → Environment variables lists `SENTRY_DSN`;
+the archive log has no `Sentry: source map upload skipped` line.
+
 ### Part D — Open sales (B4)
 
 After C3, checkout refuses unless `config/sales.open` is true. Open it only when you're ready to take
