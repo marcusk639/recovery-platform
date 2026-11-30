@@ -72,8 +72,9 @@ export async function restoreDisputedRent(
  * stays (at 0) so no later event restores it again. One transaction.
  *
  * Defensive, not expected to run: Stripe documents ACH disputes as final
- * (https://docs.stripe.com/payments/ach-direct-debit#disputes), and its
- * proof-of-authorization case is an inquiry, which never restores rent.
+ * (https://docs.stripe.com/payments/ach-direct-debit, "Disputes"), and its
+ * proof-of-authorization case is an inquiry, which never restores rent
+ * (same page, "Proof of authorization").
  *
  * Returns the cents taken back off the balance (0 when there was nothing to do).
  */

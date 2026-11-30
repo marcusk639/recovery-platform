@@ -8,10 +8,12 @@ jest.mock('firebase-functions', () => ({
 jest.mock('../../util/notifications', () => ({ sendFcmToHouseAdmins: jest.fn() }));
 const mockRecord = jest.fn((..._a: any[]) => Promise.resolve(true));
 const mockMarkSent = jest.fn((..._a: any[]) => Promise.resolve());
+const mockReleaseClaim = jest.fn((..._a: any[]) => Promise.resolve());
 const mockStoredStatus = jest.fn((..._a: any[]) => Promise.resolve<string | null>(null));
 jest.mock('../../webhooks/paymentDisputeRecord', () => ({
   recordDisputeStage: (...a: any[]) => mockRecord(...a),
   markNoticeSent: (...a: any[]) => mockMarkSent(...a),
+  releaseNoticeClaim: (...a: any[]) => mockReleaseClaim(...a),
   storedDisputeStatus: (...a: any[]) => mockStoredStatus(...a),
   CLOSED_STATUSES: new Set(['won', 'lost', 'warning_closed', 'prevented']),
 }));
@@ -32,6 +34,7 @@ import { ctx, db, dispute, fakeStripe, run } from './paymentDisputeFakes';
 beforeEach(() => {
   mockRecord.mockReset().mockResolvedValue(true);
   mockMarkSent.mockReset().mockResolvedValue(undefined);
+  mockReleaseClaim.mockReset().mockResolvedValue(undefined);
   mockStoredStatus.mockReset().mockResolvedValue(null);
   mockRestoreRent.mockReset().mockResolvedValue(0);
   mockUndoRent.mockReset().mockResolvedValue(0);
@@ -43,12 +46,11 @@ describe('handlePaymentDisputeEvent: order, notices and non-rent charges', () =>
     const { stripe, state } = fakeStripe();
     await run('closed', dispute('won'), stripe); // no reversal yet, so nothing to return
     state.pinnedStatus = 'won';
-    mockRecord.mockResolvedValue(false); // the record says 'won' was told at the close
 
     const notify = await run('funds_withdrawn', dispute('needs_response'), stripe);
 
     expect(state.reversals).toHaveLength(0);
-    expect(mockRecord.mock.calls[1][3]).toBe('won'); // a stage from Stripe's status, not the payload
+    expect(mockRecord.mock.calls[1][3]).toBeNull(); // Stripe says won: the close tells that
     expect(notify).not.toHaveBeenCalled();
   });
 
@@ -83,6 +85,7 @@ describe('handlePaymentDisputeEvent: order, notices and non-rent charges', () =>
       handlePaymentDisputeEvent('created', dispute('needs_response'), { stripe, db, ctx, notify }),
     ).rejects.toThrow(/not delivered/);
     expect(mockMarkSent).not.toHaveBeenCalled();
+    expect(mockReleaseClaim).toHaveBeenCalledWith(db, 'dp_1', 'chargeback');
   });
 
   it('a house nobody can be reached at is marked told and logged, not retried forever', async () => {

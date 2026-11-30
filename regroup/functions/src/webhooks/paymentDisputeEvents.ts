@@ -17,8 +17,9 @@
  *    balance. disputeRentRestore.ts.
  *    A win after that takes it back off again. That is a defensive path,
  *    not expected to run: Stripe documents ACH disputes as final
- *    (https://docs.stripe.com/payments/ach-direct-debit#disputes), and its
- *    proof-of-authorization case is an inquiry, which never restores rent.
+ *    (https://docs.stripe.com/payments/ach-direct-debit, "Disputes"), and its
+ *    proof-of-authorization case is an inquiry, which never restores rent
+ *    (same page, "Proof of authorization").
  * 3. Record and notice. Upsert paymentDisputes/{id} and tell the house's money
  *    staff once per stage; a stage counts as told only after its push went
  *    out. paymentDisputeRecord.ts, paymentDisputeNotice.ts.
@@ -45,6 +46,7 @@ import {
   CLOSED_STATUSES,
   markNoticeSent,
   recordDisputeStage,
+  releaseNoticeClaim,
   storedDisputeStatus,
   type DisputePayment,
 } from './paymentDisputeRecord';
@@ -138,8 +140,9 @@ export async function handlePaymentDisputeEvent(
   // dispute holds the money (a no-op for inquiries, once per dispute; a lost
   // close also covers created and funds_withdrawn events that never came),
   // unless our record is already closed.
+  let returnedCents = 0;
   if (dispute.status === 'won') {
-    await restoreTransferAfterWonDispute(stripe, dispute, ctx);
+    returnedCents = await restoreTransferAfterWonDispute(stripe, dispute, ctx);
   } else if (!recordClosed) {
     await reverseTransferForDispute(stripe, dispute, ctx);
   }
@@ -174,12 +177,13 @@ export async function handlePaymentDisputeEvent(
     takenCents: payment.takenCents,
     restoredCents,
     undoneCents,
-    returnedCents: stage === 'won' ? await returnedToHouse(stripe, dispute.id) : 0,
+    returnedCents,
   });
   const delivery = await notify(payment.houseId, title, body, 'paymentDashboard');
   // Not delivered: leave the stage untold so Stripe's retry sends it. Nobody
   // reachable at all: a retry would change nothing, so mark it and say so.
   if (delivery.outcome === 'failed') {
+    await releaseNoticeClaim(db, dispute.id, stage);
     throw new Error(`paymentDisputes: ${stage} notice not delivered (${dispute.id})`);
   }
   if (delivery.outcome === 'noRecipients') {
@@ -190,11 +194,4 @@ export async function handlePaymentDisputeEvent(
     });
   }
   await markNoticeSent(db, dispute.id, stage);
-}
-
-/** What the won-dispute payback actually transferred to the house (0 when none). */
-async function returnedToHouse(stripe: Stripe, disputeId: string): Promise<number> {
-  const group = `dispute-restore-${disputeId}`;
-  const transfers = (await stripe.transfers.list({ transfer_group: group, limit: 10 })).data;
-  return transfers.reduce((sum, t) => sum + (t.amount ?? 0), 0);
 }

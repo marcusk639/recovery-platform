@@ -6,10 +6,13 @@
  *
  * One transaction per event upserts the record from the dispute, marks a rent
  * payment `disputed`, and decides whether this stage's notice is still due
- * (paymentDisputeNotice.ts). A stage is added to `noticesSent` only after its
- * push went out (markNoticeSent): a crash in between sends the push again on
- * the retry, which is better than never. Once the record is closed, earlier
- * stages are never told.
+ * (paymentDisputeNotice.ts). A due stage is claimed in that transaction
+ * (`noticeClaims.{stage}`), so two events arriving together send it once.
+ * It is added to `noticesSent` only after its push was delivered
+ * (markNoticeSent); an undelivered push releases the claim (releaseNoticeClaim)
+ * for the retry, and a claim left by a crash expires after NOTICE_CLAIM_MS, so
+ * the worst case is a repeated push, never a lost one. Once the record is
+ * closed, earlier stages are never told.
  */
 import * as admin from 'firebase-admin';
 import type Stripe from 'stripe';
@@ -40,6 +43,12 @@ export const CLOSED_STATUSES: ReadonlySet<string> = new Set([
   'prevented',
 ]);
 const CLOSING_STAGES = new Set(['won', 'lost']);
+
+/** How long a claimed notice stays claimed if its event dies before releasing it. */
+export const NOTICE_CLAIM_MS = 10 * 60 * 1000;
+
+const claimIsLive = (claim: unknown, nowMs: number): boolean =>
+  typeof claim === 'number' && nowMs - claim < NOTICE_CLAIM_MS;
 
 const recordRef = (db: admin.firestore.Firestore, disputeId: string) =>
   db.collection('paymentDisputes').doc(disputeId);
@@ -74,8 +83,14 @@ export async function recordDisputeStage(
     // nor tell the house about a stage that is over.
     const keepClosed = wasClosed && !CLOSED_STATUSES.has(dispute.status);
     const closingNow = CLOSED_STATUSES.has(dispute.status) && !stored.closedAt && !keepClosed;
+    const claims: Record<string, unknown> =
+      stored.noticeClaims && typeof stored.noticeClaims === 'object' ? stored.noticeClaims : {};
+    const nowMs = Date.now();
     const due =
-      noticeDue(stage, sent) && (!wasClosed || (stage !== null && CLOSING_STAGES.has(stage)));
+      noticeDue(stage, sent) &&
+      (!wasClosed || (stage !== null && CLOSING_STAGES.has(stage))) &&
+      stage !== null &&
+      !claimIsLive(claims[stage], nowMs);
 
     txn.set(
       ref,
@@ -95,6 +110,7 @@ export async function recordDisputeStage(
         updatedAt: now,
         ...(snap.exists ? {} : { createdAt: now, noticesSent: [] }),
         ...(closingNow ? { closedAt: now } : {}),
+        ...(due && stage ? { noticeClaims: { ...claims, [stage]: nowMs } } : {}),
       },
       { merge: true },
     );
@@ -119,4 +135,13 @@ export async function markNoticeSent(
     { noticesSent: admin.firestore.FieldValue.arrayUnion(stage) },
     { merge: true },
   );
+}
+
+/** Gives a claimed stage back after its push was not delivered, so a retry sends it. */
+export async function releaseNoticeClaim(
+  db: admin.firestore.Firestore,
+  disputeId: string,
+  stage: DisputeStage,
+): Promise<void> {
+  await recordRef(db, disputeId).set({ noticeClaims: { [stage]: null } }, { merge: true });
 }

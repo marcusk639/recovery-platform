@@ -3,13 +3,16 @@
 // which is the house activity-dispute model. A stage counts as told only once
 // its push has gone (markNoticeSent), so a crash between the record and the
 // push repeats the push rather than losing it.
+let mockClock = 1_000_000;
 jest.mock('firebase-admin', () => ({
   firestore: {
     FieldValue: {
       serverTimestamp: () => '__now__',
       arrayUnion: (...v: unknown[]) => ({ __arrayUnion: v }),
     },
-    Timestamp: { fromMillis: (ms: number) => ({ __ms: ms }) },
+    Timestamp: {
+      fromMillis: (ms: number) => ({ __ms: ms, toMillis: () => ms }),
+    },
   },
 }));
 
@@ -17,6 +20,7 @@ import type Stripe from 'stripe';
 import {
   markNoticeSent,
   recordDisputeStage,
+  releaseNoticeClaim,
   storedDisputeStatus,
 } from '../../webhooks/paymentDisputeRecord';
 
@@ -82,6 +86,10 @@ const payment = {
   isRent: true,
 };
 
+beforeEach(() => {
+  jest.spyOn(Date, 'now').mockImplementation(() => mockClock);
+});
+
 describe('recordDisputeStage', () => {
   it('writes the record and marks the payment disputed, both in the transaction', async () => {
     const docs: Record<string, Doc> = {};
@@ -106,15 +114,52 @@ describe('recordDisputeStage', () => {
     expect(docs['payments/pi_1']).toMatchObject({ disputed: true });
   });
 
-  it('keeps a stage due until its push is marked sent', async () => {
+  it('claims a stage, so a second event at the same time does not send it too', async () => {
+    // Two different events (say a won close and a late funds_withdrawn that
+    // reads 'won') can both reach the notice; the claim is taken in the
+    // record's transaction, so only one of them sends.
+    const docs: Record<string, Doc> = {};
+    const db = fakeDb(docs, { plainWrites: true });
+
+    expect(await recordDisputeStage(db, dispute('won'), payment, 'won')).toBe(true);
+    expect(await recordDisputeStage(db, dispute('won'), payment, 'won')).toBe(false);
+  });
+
+  it('a released claim (push not delivered) lets the retry send it', async () => {
     const docs: Record<string, Doc> = {};
     const db = fakeDb(docs, { plainWrites: true });
     await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback');
+
+    await releaseNoticeClaim(db, 'dp_1', 'chargeback');
+
+    expect(await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback')).toBe(
+      true,
+    );
+  });
+
+  it('a claim left by a crash expires, so the stage is sent again rather than lost', async () => {
+    const docs: Record<string, Doc> = {};
+    const db = fakeDb(docs, { plainWrites: true });
+    await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback');
+
+    mockClock += 11 * 60 * 1000;
+
+    expect(await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback')).toBe(
+      true,
+    );
+  });
+
+  it('keeps a stage due until its push is marked sent, then never again', async () => {
+    const docs: Record<string, Doc> = {};
+    const db = fakeDb(docs, { plainWrites: true });
+    await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback');
+    await releaseNoticeClaim(db, 'dp_1', 'chargeback');
 
     expect(await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback')).toBe(
       true,
     );
     await markNoticeSent(db, 'dp_1', 'chargeback');
+    mockClock += 11 * 60 * 1000;
     expect(await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback')).toBe(
       false,
     );

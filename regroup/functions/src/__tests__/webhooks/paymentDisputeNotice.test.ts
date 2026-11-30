@@ -14,12 +14,6 @@ describe('disputeStage', () => {
     ['created', 'lost', 'us_bank_account', 'achFinal'],
     ['funds_withdrawn', 'needs_response', 'card', 'chargeback'],
     ['funds_withdrawn', 'lost', 'us_bank_account', 'achFinal'],
-    // A late created or funds_withdrawn event reads the dispute as it is now,
-    // so its notice says where the dispute stands, not where it started.
-    ['created', 'lost', 'card', 'lost'],
-    ['funds_withdrawn', 'lost', 'card', 'lost'],
-    ['created', 'won', 'card', 'won'],
-    ['funds_withdrawn', 'won', 'us_bank_account', 'won'],
     ['closed', 'won', 'card', 'won'],
     ['closed', 'lost', 'card', 'lost'],
     ['closed', 'lost', 'us_bank_account', 'lost'],
@@ -31,6 +25,14 @@ describe('disputeStage', () => {
     ['closed', 'warning_closed'],
     ['created', 'prevented'],
     ['funds_withdrawn', 'warning_needs_response'],
+    // A late created or funds_withdrawn event reads the dispute as it is now;
+    // a decided dispute is the closed event's to tell, so nothing here.
+    ['created', 'lost'],
+    ['funds_withdrawn', 'lost'],
+    ['created', 'won'],
+    ['funds_withdrawn', 'won'],
+    ['funds_withdrawn', 'prevented'],
+    ['created', 'warning_closed'],
   ] as const)('%s with status %s needs no notice', (event, status) => {
     expect(disputeStage(event, status, 'card')).toBeNull();
   });

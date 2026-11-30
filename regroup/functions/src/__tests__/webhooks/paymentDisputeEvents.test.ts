@@ -14,6 +14,7 @@ const mockStoredStatus = jest.fn((..._a: any[]) => Promise.resolve<string | null
 jest.mock('../../webhooks/paymentDisputeRecord', () => ({
   recordDisputeStage: (...a: any[]) => mockRecord(...a),
   markNoticeSent: (...a: any[]) => mockMarkSent(...a),
+  releaseNoticeClaim: () => Promise.resolve(),
   storedDisputeStatus: (...a: any[]) => mockStoredStatus(...a),
   CLOSED_STATUSES: new Set(['won', 'lost', 'warning_closed', 'prevented']),
 }));

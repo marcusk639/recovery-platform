@@ -78,6 +78,7 @@ const mockRecordDisputeStage = jest.fn((..._args: any[]) => Promise.resolve(true
 jest.mock("../../webhooks/paymentDisputeRecord", () => ({
   recordDisputeStage: (...args: any[]) => mockRecordDisputeStage(...args),
   markNoticeSent: () => Promise.resolve(),
+  releaseNoticeClaim: () => Promise.resolve(),
   storedDisputeStatus: () => Promise.resolve(null),
   CLOSED_STATUSES: new Set(["won", "lost", "warning_closed", "prevented"]),
 }));

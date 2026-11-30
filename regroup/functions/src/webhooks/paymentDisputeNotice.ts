@@ -18,6 +18,9 @@
 export type DisputeEvent = 'created' | 'funds_withdrawn' | 'closed';
 export type DisputeStage = 'inquiry' | 'chargeback' | 'achFinal' | 'won' | 'lost';
 
+/** Statuses after which nothing about the dispute changes (paymentDisputeRecord.ts). */
+const DECIDED = new Set(['won', 'lost', 'warning_closed', 'prevented']);
+
 /** Statuses in which Stripe has taken the disputed money (transferReversals.ts). */
 const MONEY_TAKEN = new Set(['needs_response', 'under_review', 'lost']);
 
@@ -32,13 +35,14 @@ export function disputeStage(
     if (status === 'lost') return 'lost';
     return null; // warning_closed: an inquiry that never escalated
   }
-  // The status is Stripe's current one, so a late event says where the
-  // dispute stands now: a decision already made is told as that decision.
-  if (status === 'won') return 'won';
+  // The status is Stripe's current one. Once the dispute is decided, only
+  // the closed event tells it, so a late created or funds_withdrawn says
+  // nothing. The exception is an ACH reversal, final from the start.
+  if (method === 'us_bank_account' && MONEY_TAKEN.has(status)) return 'achFinal';
+  if (DECIDED.has(status)) return null;
   if (event === 'created' && status.startsWith('warning_')) return 'inquiry';
   if (!MONEY_TAKEN.has(status)) return null;
-  if (method === 'us_bank_account') return 'achFinal';
-  return status === 'lost' ? 'lost' : 'chargeback';
+  return 'chargeback';
 }
 
 /** Whether the stage's notice still has to go out, given the stages already told. */
