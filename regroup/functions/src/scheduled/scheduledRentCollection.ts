@@ -34,7 +34,7 @@ import { logger } from 'firebase-functions';
 import Stripe from 'stripe';
 import { guestCollection } from '../api/firestore';
 import { STRIPE_SECRET_KEY } from '../config';
-import { computeApplicationFee, RentPaymentMethodType } from '../util/rentFee';
+import { computeRentFee, RentPaymentMethodType } from '../util/rentFee';
 import { STRIPE_API_VERSION } from '../util/stripeApiVersion';
 import { Cents } from '../util/money';
 import {
@@ -258,6 +258,7 @@ export async function runRentCollection(): Promise<RentCollectionSummary> {
         );
       }
 
+      const fee = computeRentFee({ amountCents, paymentMethodType });
       let intent: Stripe.PaymentIntent;
       try {
         intent = await stripe.paymentIntents.create(
@@ -277,12 +278,12 @@ export async function runRentCollection(): Promise<RentCollectionSummary> {
               // Copied onto payments/{id} by the webhook; the resident's
               // history query and the payments read rule key on it.
               ...(guest.userId ? { guestUserId: guest.userId } : {}),
+              // The margin inside the fee: a refund or lost dispute gives the
+              // house back only this part (webhooks/houseShare.ts).
+              platformMarginCents: String(fee.marginCents),
             },
             transfer_data: { destination: destination.accountId },
-            application_fee_amount: computeApplicationFee({
-              amountCents,
-              paymentMethodType,
-            }),
+            application_fee_amount: fee.totalCents,
           },
           { idempotencyKey },
         );
