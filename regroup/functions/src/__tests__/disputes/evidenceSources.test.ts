@@ -7,7 +7,11 @@ jest.mock('firebase-functions', () => ({
 
 import type Stripe from 'stripe';
 import { logger } from 'firebase-functions';
-import { gatherEvidence, type DisputeEvidenceRecord } from '../../disputes/evidenceSources';
+import {
+  fileKey,
+  gatherEvidence,
+  type DisputeEvidenceRecord,
+} from '../../disputes/evidenceSources';
 
 type Doc = Record<string, any>;
 const ts = (iso: string) => ({ toDate: () => new Date(iso) });
@@ -19,13 +23,11 @@ function fakeDb(docs: Record<string, Doc>) {
         get: async () => ({ exists: `${name}/${id}` in docs, data: () => docs[`${name}/${id}`] }),
       }),
       where: (f1: string, _o1: string, v1: unknown) => ({
-        where: (f2: string, _o2: string, v2: unknown) => ({
-          limit: () => ({
-            get: async () => ({
-              docs: Object.entries(docs)
-                .filter(([p, d]) => p.startsWith(`${name}/`) && d[f1] === v1 && d[f2] === v2)
-                .map(([p, d]) => ({ id: p.split('/')[1], data: () => d })),
-            }),
+        limit: () => ({
+          get: async () => ({
+            docs: Object.entries(docs)
+              .filter(([p, d]) => p.startsWith(`${name}/`) && d[f1] === v1)
+              .map(([p, d]) => ({ id: p.split('/')[1], data: () => d })),
           }),
         }),
       }),
@@ -53,6 +55,21 @@ const docs = (): Record<string, Doc> => ({
     status: 'failed',
     createdAt: ts('2026-09-01T15:00:00Z'),
   },
+  // Disputed or refunded earlier payments are not "without dispute or refund".
+  'payments/pi_d': {
+    guestId: 'g1',
+    amount: 80000,
+    status: 'succeeded',
+    disputed: true,
+    createdAt: ts('2026-08-01T15:00:00Z'),
+  },
+  'payments/pi_r': {
+    guestId: 'g1',
+    amount: 80000,
+    status: 'succeeded',
+    refundedAmountCents: 100,
+    createdAt: ts('2026-07-01T15:00:00Z'),
+  },
   'payments/pi_x': {
     guestId: 'g2',
     amount: 1000,
@@ -73,6 +90,7 @@ const record = (extra: Partial<DisputeEvidenceRecord> = {}): DisputeEvidenceReco
   paymentIntentId: 'pi_1',
   amountCents: 80000,
   staffEvidence: [],
+  staffEvidenceFiles: {},
   ...extra,
 });
 
@@ -124,9 +142,10 @@ describe('gatherEvidence', () => {
     const reader = storage();
     const path = 'houses/house_1/dispute-evidence/dp_1/lease.pdf';
 
-    const { sources, staffEvidence } = await gatherEvidence(
+    const entry = { storagePath: path, kind: 'lease' as const };
+    const { sources, fileUpdates } = await gatherEvidence(
       { db: fakeDb(docs()), stripe, storage: reader },
-      record({ staffEvidence: [{ storagePath: path, kind: 'lease' }] }),
+      record({ staffEvidence: [entry] }),
     );
 
     expect(create).toHaveBeenCalledWith(
@@ -136,14 +155,14 @@ describe('gatherEvidence', () => {
       }),
     );
     expect(sources.staffFiles).toEqual([{ kind: 'lease', stripeFileId: 'file_lease.pdf' }]);
-    expect(staffEvidence[0]).toMatchObject({ storagePath: path, stripeFileId: 'file_lease.pdf' });
+    expect(fileUpdates).toEqual({ [fileKey(path)]: { stripeFileId: 'file_lease.pdf' } });
 
     // Second run: no new upload, no Storage read.
     create.mockClear();
     reader.read.mockClear();
     await gatherEvidence(
       { db: fakeDb(docs()), stripe, storage: reader },
-      record({ staffEvidence }),
+      record({ staffEvidence: [entry], staffEvidenceFiles: fileUpdates }),
     );
     expect(create).not.toHaveBeenCalled();
     expect(reader.read).not.toHaveBeenCalled();
@@ -157,14 +176,14 @@ describe('gatherEvidence', () => {
   ])("never reads a file outside this dispute's own folder (%s)", async (path) => {
     const { stripe, create } = fakeStripe();
     const reader = storage();
-    const { sources, staffEvidence } = await gatherEvidence(
+    const { sources, fileUpdates } = await gatherEvidence(
       { db: fakeDb(docs()), stripe, storage: reader },
       record({ staffEvidence: [{ storagePath: path, kind: 'lease' }] }),
     );
     expect(reader.read).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
     expect(sources.staffFiles).toEqual([]);
-    expect(staffEvidence[0]).toMatchObject({ rejected: 'outside_folder' });
+    expect(fileUpdates[fileKey(path)]).toEqual({ rejected: 'outside_folder' });
   });
 
   it('drops a file Stripe refuses (too big, wrong type) instead of blocking the answer', async () => {
@@ -172,16 +191,13 @@ describe('gatherEvidence', () => {
     create.mockRejectedValue(
       Object.assign(new Error('too big'), { type: 'StripeInvalidRequestError', statusCode: 400 }),
     );
-    const { sources, staffEvidence } = await gatherEvidence(
+    const big = 'houses/house_1/dispute-evidence/dp_1/big.pdf';
+    const { sources, fileUpdates } = await gatherEvidence(
       { db: fakeDb(docs()), stripe, storage: storage() },
-      record({
-        staffEvidence: [
-          { storagePath: 'houses/house_1/dispute-evidence/dp_1/big.pdf', kind: 'other' },
-        ],
-      }),
+      record({ staffEvidence: [{ storagePath: big, kind: 'other' }] }),
     );
     expect(sources.staffFiles).toEqual([]);
-    expect(staffEvidence[0]).toMatchObject({ rejected: 'stripe_refused' });
+    expect(fileUpdates[fileKey(big)]).toEqual({ rejected: 'stripe_refused' });
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('refused'), {
       disputeId: 'dp_1',
       index: 0,
@@ -201,5 +217,23 @@ describe('gatherEvidence', () => {
         }),
       ),
     ).rejects.toThrow('connection reset');
+  });
+
+  it('skips a malformed entry without failing the answer, and never reads it', async () => {
+    const { stripe, create } = fakeStripe();
+    const reader = storage();
+    const { sources } = await gatherEvidence(
+      { db: fakeDb(docs()), stripe, storage: reader },
+      record({
+        staffEvidence: [
+          { storagePath: 42, kind: 'lease' },
+          { storagePath: 'houses/house_1/dispute-evidence/dp_1/a.pdf', kind: '__proto__' },
+          null,
+        ] as never,
+      }),
+    );
+    expect(reader.read).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    expect(sources.staffFiles).toEqual([]);
   });
 });

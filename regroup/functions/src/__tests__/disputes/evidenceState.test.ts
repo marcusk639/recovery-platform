@@ -46,4 +46,25 @@ describe('evidenceStateFor: an existing record', () => {
       'submitted',
     );
   });
+
+  it.each(['manual', 'notContestable'] as const)(
+    "never reopens a %s dispute on escalation (it is not Regroup's to answer)",
+    (stored) => {
+      expect(
+        evidenceStateFor(stored, 'warning_needs_response', 'needs_response', 'card', false),
+      ).toBe(stored);
+    },
+  );
+
+  it('an answered ACH inquiry that escalates is final, not reopened', () => {
+    expect(
+      evidenceStateFor(
+        'submitted',
+        'warning_under_review',
+        'needs_response',
+        'us_bank_account',
+        true,
+      ),
+    ).toBe('notContestable');
+  });
 });

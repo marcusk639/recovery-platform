@@ -6,12 +6,16 @@
  *
  * Staff files are read only from this dispute's own folder,
  * `houses/{houseId}/dispute-evidence/{disputeId}/`, so no other document (a
- * resident's lease in Documents, say) can be sent by naming its path. Each
- * upload's Stripe file id is remembered, so a file is uploaded once. A file
- * Stripe refuses (too big, wrong type) is dropped and marked, rather than
+ * resident's lease in Documents, say) can be sent by naming its path, and a
+ * malformed entry is skipped. `staffEvidence` (the list staff append to, PR
+ * 3b) is only read here; what happened to each file is kept apart, in the
+ * `staffEvidenceFiles` map keyed by fileKey(path), which callers merge, so an
+ * entry appended meanwhile is never overwritten. A file is uploaded once. A
+ * file Stripe refuses (too big, wrong type) is dropped and marked, rather than
  * blocking the answer; any other error propagates and the caller retries.
  */
 import type * as admin from 'firebase-admin';
+import { createHash } from 'crypto';
 import type Stripe from 'stripe';
 import { logger } from 'firebase-functions';
 import { isStripeRefusal } from '../util/stripe';
@@ -20,9 +24,18 @@ import type { EvidenceSources, StaffEvidenceKind } from './evidenceMapper';
 export interface StaffEvidenceEntry {
   storagePath: string;
   kind: StaffEvidenceKind;
-  stripeFileId?: string;
-  rejected?: 'outside_folder' | 'stripe_refused';
 }
+
+/** What became of one staff file: uploaded, or why it was left out. */
+export type StaffFileResult =
+  | { stripeFileId: string }
+  | { rejected: 'outside_folder' | 'stripe_refused' | 'refused_on_submit' };
+
+/** The key of a staff file in `staffEvidenceFiles` (a path can't be a field name). */
+export const fileKey = (storagePath: string): string =>
+  createHash('sha256').update(storagePath).digest('hex').slice(0, 24);
+
+const KINDS: ReadonlySet<string> = new Set(['lease', 'communication', 'other']);
 
 /** The paymentDisputes fields gathering reads. */
 export interface DisputeEvidenceRecord {
@@ -30,7 +43,9 @@ export interface DisputeEvidenceRecord {
   houseId: string | null;
   paymentIntentId: string | null;
   amountCents: number;
-  staffEvidence: StaffEvidenceEntry[];
+  /** Raw entries as stored; malformed ones are skipped. */
+  staffEvidence: unknown[];
+  staffEvidenceFiles: Record<string, StaffFileResult>;
 }
 
 export interface StorageReader {
@@ -44,7 +59,7 @@ export interface EvidenceDeps {
 }
 
 /** How many earlier payments are read for the ledger. */
-const PRIOR_PAYMENTS_READ = 60;
+const PRIOR_PAYMENTS_READ = 200;
 
 const dateOf = (value: unknown): Date | null => {
   const toDate = (value as { toDate?: () => Date } | null)?.toDate;
@@ -63,22 +78,40 @@ function insideFolder(path: string, record: DisputeEvidenceRecord): boolean {
   return path.startsWith(folder) && rest !== '' && !rest.includes('/') && rest !== '..';
 }
 
+const isEntry = (e: unknown): e is StaffEvidenceEntry =>
+  typeof e === 'object' &&
+  e !== null &&
+  typeof (e as StaffEvidenceEntry).storagePath === 'string' &&
+  typeof (e as StaffEvidenceEntry).kind === 'string' &&
+  KINDS.has((e as StaffEvidenceEntry).kind);
+
+/** Uploads the staff files not yet handled; returns the new results by fileKey. */
 async function uploadStaffFiles(
   { stripe, storage }: EvidenceDeps,
   record: DisputeEvidenceRecord,
-): Promise<StaffEvidenceEntry[]> {
-  const out: StaffEvidenceEntry[] = [];
+): Promise<{
+  files: Array<{ kind: StaffEvidenceKind; key: string }>;
+  updates: Record<string, StaffFileResult>;
+}> {
+  const files: Array<{ kind: StaffEvidenceKind; key: string }> = [];
+  const updates: Record<string, StaffFileResult> = {};
   for (const [index, entry] of record.staffEvidence.entries()) {
-    if (entry.rejected || entry.stripeFileId) {
-      out.push(entry);
+    if (!isEntry(entry)) {
+      logger.warn('dispute_evidence: malformed staff file entry; skipped', {
+        disputeId: record.disputeId,
+        index,
+      });
       continue;
     }
+    const key = fileKey(entry.storagePath);
+    files.push({ kind: entry.kind, key });
+    if (record.staffEvidenceFiles[key] || updates[key]) continue;
     if (!insideFolder(entry.storagePath, record)) {
       logger.warn('dispute_evidence: staff file outside the dispute folder; not sent', {
         disputeId: record.disputeId,
         index,
       });
-      out.push({ ...entry, rejected: 'outside_folder' });
+      updates[key] = { rejected: 'outside_folder' };
       continue;
     }
     const file = await storage.read(entry.storagePath);
@@ -87,23 +120,23 @@ async function uploadStaffFiles(
         purpose: 'dispute_evidence',
         file: { data: file.data, name: file.name, type: file.contentType },
       });
-      out.push({ ...entry, stripeFileId: uploaded.id });
+      updates[key] = { stripeFileId: uploaded.id };
     } catch (err) {
       if (!isStripeRefusal(err)) throw err;
       logger.warn('dispute_evidence: Stripe refused a staff file; answering without it', {
         disputeId: record.disputeId,
         index,
       });
-      out.push({ ...entry, rejected: 'stripe_refused' });
+      updates[key] = { rejected: 'stripe_refused' };
     }
   }
-  return out;
+  return { files, updates };
 }
 
 export async function gatherEvidence(
   deps: EvidenceDeps,
   record: DisputeEvidenceRecord,
-): Promise<{ sources: EvidenceSources; staffEvidence: StaffEvidenceEntry[] }> {
+): Promise<{ sources: EvidenceSources; fileUpdates: Record<string, StaffFileResult> }> {
   const { db } = deps;
   const payment = record.paymentIntentId
     ? ((await db.collection('payments').doc(record.paymentIntentId).get()).data() ?? null)
@@ -113,21 +146,28 @@ export async function gatherEvidence(
     ? ((await db.collection('guests').doc(guestId).get()).data() ?? null)
     : null;
 
+  // One query on guestId (no composite index); the rest in memory. Only
+  // payments that went through without dispute or refund are cited.
   const prior = guestId
     ? (
         await db
           .collection('payments')
           .where('guestId', '==', guestId)
-          .where('status', '==', 'succeeded')
           .limit(PRIOR_PAYMENTS_READ)
           .get()
       ).docs
         .filter((doc) => doc.id !== record.paymentIntentId)
-        .map((doc) => ({ at: dateOf(doc.data().createdAt), amountCents: cents(doc.data().amount) }))
+        .map((doc) => doc.data())
+        .filter(
+          (d) =>
+            d.status === 'succeeded' && d.disputed !== true && !(cents(d.refundedAmountCents) > 0),
+        )
+        .map((d) => ({ at: dateOf(d.createdAt), amountCents: cents(d.amount) }))
         .filter((p): p is { at: Date; amountCents: number } => p.at !== null && p.amountCents > 0)
     : [];
 
-  const staffEvidence = await uploadStaffFiles(deps, record);
+  const { files, updates } = await uploadStaffFiles(deps, record);
+  const results = { ...record.staffEvidenceFiles, ...updates };
   return {
     sources: {
       disputedAmountCents: record.amountCents,
@@ -135,13 +175,13 @@ export async function gatherEvidence(
       guest,
       priorPayments: prior,
       refundedCents: cents(payment?.refundedAmountCents),
-      staffFiles: staffEvidence
-        .filter(
-          (e): e is StaffEvidenceEntry & { stripeFileId: string } =>
-            !!e.stripeFileId && !e.rejected,
-        )
-        .map((e) => ({ kind: e.kind, stripeFileId: e.stripeFileId })),
+      staffFiles: files.flatMap(({ kind, key }) => {
+        const result = results[key];
+        return result && 'stripeFileId' in result
+          ? [{ kind, stripeFileId: result.stripeFileId }]
+          : [];
+      }),
     },
-    staffEvidence,
+    fileUpdates: updates,
   };
 }

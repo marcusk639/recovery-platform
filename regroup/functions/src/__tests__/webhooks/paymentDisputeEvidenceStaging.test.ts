@@ -27,7 +27,7 @@ jest.mock('../../webhooks/disputeRentRestore', () => ({
 }));
 
 import { logger } from 'firebase-functions';
-import { handlePaymentDisputeEvent } from '../../webhooks/paymentDisputeEvents';
+import { handlePaymentDisputeEvent, STAGE_WAIT_MS } from '../../webhooks/paymentDisputeEvents';
 import { ctx, db, dispute, fakeStripe } from './paymentDisputeFakes';
 
 beforeEach(() => {
@@ -97,5 +97,34 @@ describe('handlePaymentDisputeEvent: staging the evidence', () => {
       disputeId: 'dp_1',
       error: 'StripeAPIError:api_error',
     });
+  });
+
+  it('stages only after the notice went out, so a slow Stripe call never holds it up', async () => {
+    const stage = jest.fn().mockResolvedValue('staged');
+    deliver.mockClear();
+    await handle('created', 'needs_response', stage);
+    expect(deliver.mock.invocationCallOrder[0]).toBeLessThan(stage.mock.invocationCallOrder[0]);
+  });
+
+  it('stops waiting for a staging call that hangs, and still succeeds', async () => {
+    jest.useFakeTimers();
+    try {
+      const stage = jest.fn(() => new Promise(() => undefined));
+      const done = handle('created', 'needs_response', stage);
+      await jest.advanceTimersByTimeAsync(STAGE_WAIT_MS + 1);
+      await expect(done).resolves.toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledWith('dispute_evidence.stage_slow', {
+        disputeId: 'dp_1',
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('skips staging when the notice step fails (the hourly job stages it)', async () => {
+    const stage = jest.fn();
+    mockRecord.mockResolvedValue('held');
+    await expect(handle('created', 'needs_response', stage)).rejects.toThrow(/held/);
+    expect(stage).not.toHaveBeenCalled();
   });
 });

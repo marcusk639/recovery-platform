@@ -260,6 +260,14 @@
         { "fieldPath": "guestUserId", "order": "ASCENDING" },
         { "fieldPath": "createdAt", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "paymentDisputes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "evidenceState", "order": "ASCENDING" },
+        { "fieldPath": "dueBy", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [

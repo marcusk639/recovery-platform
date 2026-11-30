@@ -57,7 +57,7 @@ function ledger(src: EvidenceSources): string {
   const prior = [...src.priorPayments].sort((a, b) => a.at.getTime() - b.at.getTime());
   if (prior.length > 0) {
     lines.push(
-      `${prior.length} earlier rent payments from this resident went through without dispute` +
+      `${prior.length} earlier rent payments from this resident went through without dispute or refund` +
         (prior.length > LEDGER_PAYMENTS ? ` (the latest ${LEDGER_PAYMENTS} listed):` : ':'),
     );
     for (const p of prior.slice(-LEDGER_PAYMENTS))
@@ -66,7 +66,7 @@ function ledger(src: EvidenceSources): string {
   lines.push(
     `The disputed payment of ${dollars(src.disputedAmountCents)}` +
       (src.disputedPaymentAt ? ` on ${day(src.disputedPaymentAt)}` : '') +
-      " was monthly rent on the resident's own account, and a receipt was emailed to the resident when it went through.",
+      " was made from the resident's own account toward their housing charges.",
   );
   if (src.refundedCents > 0) {
     lines.push(`${dollars(src.refundedCents)} of this payment has already been refunded.`);
@@ -81,7 +81,7 @@ export function buildDisputeEvidence(src: EvidenceSources): Stripe.DisputeUpdate
   const email = text(src.guest?.email);
 
   const evidence: Stripe.DisputeUpdateParams.Evidence = {
-    product_description: 'Monthly room rent for shared residential housing.',
+    product_description: 'Room rent for shared residential housing.',
     uncategorized_text: ledger(src),
   };
   if (name) evidence.customer_name = name;

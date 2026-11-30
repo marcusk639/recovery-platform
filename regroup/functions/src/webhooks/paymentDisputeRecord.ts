@@ -110,6 +110,13 @@ export async function recordDisputeStage(
       (inFlight.includes(stage) || !noticeDue(stage, [...sent, ...inFlight]));
     const due = owed && !held;
     const state: NoticeState = due ? 'due' : held ? 'held' : 'notDue';
+    const nextEvidence = evidenceStateFor(
+      stored.evidenceState,
+      stored.status,
+      dispute.status,
+      payment.method,
+      payment.isRent,
+    );
 
     txn.set(
       ref,
@@ -128,13 +135,12 @@ export async function recordDisputeStage(
         status: keepClosed ? stored.status : dispute.status,
         // Whether Regroup answers it, and whether an escalation reopens it
         // (disputes/evidenceState.ts; the hourly evidence job reads it).
-        evidenceState: evidenceStateFor(
-          stored.evidenceState,
-          stored.status,
-          dispute.status,
-          payment.method,
-          payment.isRent,
-        ),
+        evidenceState: nextEvidence,
+        // A dispute that becomes pending (new, or an escalated inquiry) gets a
+        // fresh evidence window and fresh staging.
+        ...(nextEvidence === 'pending' && stored.evidenceState !== 'pending'
+          ? { evidenceWindowStartAt: now, evidenceStagedAt: null }
+          : {}),
         updatedAt: now,
         ...(snap.exists ? {} : { createdAt: now, noticesSent: [] }),
         ...(closingNow ? { closedAt: now } : {}),

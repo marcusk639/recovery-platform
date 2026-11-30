@@ -25,11 +25,19 @@ const DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 10, 30, 12);
 const ts = (ms: number) => ({ toMillis: () => ms, toDate: () => new Date(ms) });
 
+const writes: string[] = [];
+const isPlainMap = (v: unknown) =>
+  !!v && typeof v === 'object' && !Array.isArray(v) && !('__inc' in v) && !('toMillis' in v);
+
 function fakeDb(docs: Record<string, Doc>) {
+  // set(..., { merge: true }) as Firestore does it: nested maps merge.
   const write = (path: string, data: Doc) => {
     const cur = (docs[path] = docs[path] ?? {});
     for (const [k, v] of Object.entries(data)) {
-      cur[k] = v && typeof v === 'object' && '__inc' in v ? (cur[k] ?? 0) + v.__inc : v;
+      writes.push(k);
+      if (v && typeof v === 'object' && '__inc' in v) cur[k] = (cur[k] ?? 0) + v.__inc;
+      else if (isPlainMap(v) && isPlainMap(cur[k])) cur[k] = { ...cur[k], ...v };
+      else cur[k] = v;
     }
   };
   const ref = (path: string) => ({
@@ -41,15 +49,19 @@ function fakeDb(docs: Record<string, Doc>) {
     collection: (name: string) => ({
       doc: (id: string) => ref(`${name}/${id}`),
       where: (f: string, _o: string, v: unknown) => ({
-        limit: () => ({
-          get: async () => ({
-            docs: Object.entries(docs)
-              .filter(([p, d]) => p.startsWith(`${name}/`) && d[f] === v)
-              .map(([p, d]) => ({ id: p.split('/')[1], data: () => d })),
-          }),
-        }),
+        orderBy: (field: string, dir: string) => {
+          orderedBy.push(`${field} ${dir}`);
+          return {
+            limit: () => ({
+              get: async () => ({
+                docs: Object.entries(docs)
+                  .filter(([p, d]) => p.startsWith(`${name}/`) && d[f] === v)
+                  .map(([p, d]) => ({ id: p.split('/')[1], data: () => d })),
+              }),
+            }),
+          };
+        },
       }),
-      // gatherEvidence's prior-payments query; none in these tests.
     }),
     runTransaction: async (fn: (t: any) => Promise<any>) =>
       fn({
@@ -58,6 +70,8 @@ function fakeDb(docs: Record<string, Doc>) {
       }),
   } as any;
 }
+
+const orderedBy: string[] = [];
 
 const pending = (extra: Doc = {}): Doc => ({
   disputeId: 'dp_1',
@@ -78,13 +92,21 @@ function fakeStripe(status = 'needs_response') {
     status,
     evidence_details: { submission_count: 0 },
   }));
+  const create = jest.fn(async () => ({ id: 'file_lease' }));
   return {
-    stripe: { disputes: { update, retrieve }, files: { create: jest.fn() } } as unknown as Stripe,
+    stripe: { disputes: { update, retrieve }, files: { create } } as unknown as Stripe,
     update,
     retrieve,
   };
 }
-const storage = { read: jest.fn() };
+const storage = {
+  read: jest.fn(async () => ({
+    data: Buffer.from('pdf'),
+    contentType: 'application/pdf',
+    name: 'lease.pdf',
+  })),
+};
+const LEASE = 'houses/house_1/dispute-evidence/dp_1/lease.pdf';
 const run = (docs: Record<string, Doc>, stripe: Stripe) =>
   submitDueDisputeEvidence({ db: fakeDb(docs), stripe, storage }, NOW);
 
@@ -239,5 +261,68 @@ describe('submitDueDisputeEvidence', () => {
     const result = await run(docs, stripe);
 
     expect(result).toMatchObject({ submitted: 1, failed: 1 });
+  });
+
+  it('takes the most urgent disputes first', async () => {
+    orderedBy.length = 0;
+    const { stripe } = fakeStripe();
+    await run({ 'paymentDisputes/dp_1': pending() }, stripe);
+    expect(orderedBy).toEqual(['dueBy asc']);
+  });
+
+  it('closes, without staging, a dispute decided before it was due', async () => {
+    const docs = { 'paymentDisputes/dp_1': pending() };
+    const { stripe, update } = fakeStripe('lost');
+    await run(docs, stripe);
+    expect(update).not.toHaveBeenCalled();
+    expect(docs['paymentDisputes/dp_1'].evidenceState).toBe('closed');
+  });
+
+  it("counts the 5 days from the evidence window's opening (an escalated inquiry gets them again)", async () => {
+    const docs = {
+      'paymentDisputes/dp_1': pending({
+        createdAt: ts(NOW - 6 * DAY),
+        evidenceWindowStartAt: ts(NOW - HOUR),
+        dueBy: ts(NOW + 10 * DAY),
+      }),
+    };
+    const { stripe, update } = fakeStripe();
+    await run(docs, stripe);
+    expect(update).toHaveBeenCalledWith('dp_1', expect.objectContaining({ submit: false }));
+    expect(docs['paymentDisputes/dp_1'].evidenceState).toBe('pending');
+  });
+
+  it('submits without the staff files when Stripe refuses them, and marks the files', async () => {
+    const docs = {
+      'paymentDisputes/dp_1': pending({
+        dueBy: ts(NOW + HOUR),
+        staffEvidence: [{ storagePath: LEASE, kind: 'lease' }],
+      }),
+    };
+    const { stripe, update } = fakeStripe();
+    update.mockRejectedValueOnce(
+      Object.assign(new Error('too large'), { type: 'StripeInvalidRequestError', statusCode: 400 }),
+    );
+
+    const result = await run(docs, stripe);
+
+    expect(update).toHaveBeenCalledTimes(2);
+    expect((update.mock.calls[0][1] as any).evidence.service_documentation).toBe('file_lease');
+    expect((update.mock.calls[1][1] as any).evidence.service_documentation).toBeUndefined();
+    expect(result).toMatchObject({ submitted: 1, failed: 0 });
+    expect(Object.values(docs['paymentDisputes/dp_1'].staffEvidenceFiles)).toEqual([
+      { rejected: 'refused_on_submit' },
+    ]);
+  });
+
+  it('never rewrites staffEvidence, so an entry staff add during a run is kept', async () => {
+    writes.length = 0;
+    const docs = {
+      'paymentDisputes/dp_1': pending({ staffEvidence: [{ storagePath: LEASE, kind: 'lease' }] }),
+    };
+    const { stripe } = fakeStripe();
+    await run(docs, stripe);
+    expect(writes).not.toContain('staffEvidence');
+    expect(Object.keys(docs['paymentDisputes/dp_1'].staffEvidenceFiles)).toHaveLength(1);
   });
 });

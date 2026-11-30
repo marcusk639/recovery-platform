@@ -35,8 +35,12 @@ export function evidenceStateFor(
   isRent: boolean,
 ): EvidenceState {
   if (stored) {
+    // Only an answered inquiry reopens: manual (not rent) and notContestable
+    // (ACH) are never Regroup's to answer.
+    const answered = stored === 'submitted' || stored === 'closed';
     const escalated = isInquiry(storedStatus) && status === 'needs_response';
-    return escalated && stored !== 'pending' ? 'pending' : stored;
+    if (!(answered && escalated)) return stored;
+    return method === 'us_bank_account' ? 'notContestable' : 'pending';
   }
   if (!isRent) return 'manual';
   if (method === 'us_bank_account' && !isInquiry(status)) return 'notContestable';

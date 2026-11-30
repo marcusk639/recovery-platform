@@ -26,7 +26,7 @@ describe('buildDisputeEvidence', () => {
     expect(e.customer_name).toBe('Jordan Rivera');
     expect(e.customer_email_address).toBe('jordan@example.com');
     expect(e.service_date).toBe('2026-11-01');
-    expect(e.product_description).toBe('Monthly room rent for shared residential housing.');
+    expect(e.product_description).toBe('Room rent for shared residential housing.');
   });
 
   it('writes the rent ledger: move-in, earlier payments oldest first, the disputed one', () => {
@@ -35,7 +35,10 @@ describe('buildDisputeEvidence', () => {
     expect(text).toContain('2 earlier rent payments');
     expect(text.indexOf('2026-09-01: $800.00')).toBeLessThan(text.indexOf('2026-10-01: $800.00'));
     expect(text).toContain('$800.00 on 2026-11-01');
-    expect(text).toContain('receipt was emailed');
+    expect(text).toContain('without dispute or refund');
+    // Nothing the ledger can't vouch for: rent may be weekly, a payment may
+    // include house fees, and a receipt email may not have gone out.
+    expect(text).not.toMatch(/monthly|receipt/i);
   });
 
   it('says what was already refunded', () => {

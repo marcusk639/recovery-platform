@@ -51,6 +51,7 @@ describe('recordDisputeStage: evidenceState', () => {
     const docs: Record<string, Doc> = {};
     await recordDisputeStage(fakeDb(docs), dispute('needs_response'), payment(), 'chargeback');
     expect(docs['paymentDisputes/dp_1'].evidenceState).toBe('pending');
+    expect(docs['paymentDisputes/dp_1'].evidenceWindowStartAt).toBe('__now__');
   });
 
   it('marks an ACH reversal not contestable, and a subscription-invoice dispute manual', async () => {
@@ -95,5 +96,35 @@ describe('recordDisputeStage: evidenceState', () => {
     };
     await recordDisputeStage(fakeDb(docs), dispute('needs_response'), payment(), 'chargeback');
     expect(docs['paymentDisputes/dp_1'].evidenceState).toBe('pending');
+  });
+
+  it('gives an escalated inquiry a fresh window and fresh staging (it needs a new response)', async () => {
+    const docs: Record<string, Doc> = {
+      'paymentDisputes/dp_1': {
+        status: 'warning_under_review',
+        evidenceState: 'submitted',
+        evidenceStagedAt: 'then',
+        evidenceWindowStartAt: 'then',
+        noticesSent: [],
+      },
+    };
+    await recordDisputeStage(fakeDb(docs), dispute('needs_response'), payment(), 'chargeback');
+    expect(docs['paymentDisputes/dp_1']).toMatchObject({
+      evidenceWindowStartAt: '__now__',
+      evidenceStagedAt: null,
+    });
+  });
+
+  it('keeps the window of a dispute already pending', async () => {
+    const docs: Record<string, Doc> = {
+      'paymentDisputes/dp_1': {
+        status: 'needs_response',
+        evidenceState: 'pending',
+        evidenceWindowStartAt: 'then',
+        noticesSent: [],
+      },
+    };
+    await recordDisputeStage(fakeDb(docs), dispute('needs_response'), payment(), 'chargeback');
+    expect(docs['paymentDisputes/dp_1'].evidenceWindowStartAt).toBe('then');
   });
 });

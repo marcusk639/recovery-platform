@@ -49,10 +49,16 @@ import {
   releaseNoticeClaim,
   storedDisputeStatus,
   type DisputePayment,
+  type NoticeState,
 } from './paymentDisputeRecord';
 import { stageDisputeEvidence } from '../disputes/evidenceSubmit';
 import { bucketStorage } from '../disputes/bucketStorage';
-import { disputeStage, houseNoticeFor, type DisputeEvent } from './paymentDisputeNotice';
+import {
+  disputeStage,
+  houseNoticeFor,
+  type DisputeEvent,
+  type DisputeStage,
+} from './paymentDisputeNotice';
 
 const errorTag = (err: unknown): string => {
   const e = err as { type?: unknown; code?: unknown } | null;
@@ -185,15 +191,31 @@ export async function handlePaymentDisputeEvent(
   }
 
   const notice = await recordDisputeStage(db, dispute, payment, stage);
-  // Evidence, best effort: the hourly job stages it too if this fails, and a
-  // staging error must not fail the money and notice steps.
-  if (payment.isRent && event !== 'closed') {
-    try {
-      await stageEvidence(dispute.id);
-    } catch (err) {
-      logger.warn('dispute_evidence.stage_failed', { disputeId: dispute.id, error: errorTag(err) });
-    }
-  }
+  await tellHouse({ db, notify }, dispute, payment, stage, notice, {
+    restoredCents,
+    undoneCents,
+    returnedCents,
+  });
+  // Evidence last, best effort and bounded: the notice is already out, the
+  // hourly job stages it too if this fails or is slow, and nothing here may
+  // fail the event (staging is skipped when the notice step throws; the job
+  // covers that too).
+  if (payment.isRent && event !== 'closed') await stageQuietly(stageEvidence, dispute.id);
+}
+
+/** Tells the house's money staff about the stage, once (see the header). */
+async function tellHouse(
+  { db, notify }: { db: admin.firestore.Firestore; notify: typeof deliverToHouseAdmins },
+  dispute: Stripe.Dispute,
+  payment: DisputePayment,
+  stage: DisputeStage | null,
+  notice: NoticeState,
+  {
+    restoredCents,
+    undoneCents,
+    returnedCents,
+  }: { restoredCents: number; undoneCents: number; returnedCents: number },
+): Promise<void> {
   if (notice === 'held') {
     // Another event is sending this stage. Fail so Stripe retries: by then it
     // is told, or that event's claim has expired and this one sends it.
@@ -234,5 +256,26 @@ export async function handlePaymentDisputeEvent(
     marked = true;
   } finally {
     if (!marked) await releaseNoticeClaim(db, dispute.id, stage);
+  }
+}
+
+/** How long the webhook waits for staging before leaving it to the hourly job. */
+export const STAGE_WAIT_MS = 15_000;
+
+async function stageQuietly(
+  stageEvidence: (id: string) => Promise<unknown>,
+  disputeId: string,
+): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), STAGE_WAIT_MS);
+  });
+  try {
+    const outcome = await Promise.race([stageEvidence(disputeId), timeout]);
+    if (outcome === 'timeout') logger.warn('dispute_evidence.stage_slow', { disputeId });
+  } catch (err) {
+    logger.warn('dispute_evidence.stage_failed', { disputeId, error: errorTag(err) });
+  } finally {
+    clearTimeout(timer);
   }
 }

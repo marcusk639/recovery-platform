@@ -64,18 +64,22 @@ it('stages the ledger at created, submits it when due, and never sends recovery 
   expect(staged.status).toBe('needs_response');
   expect(staged.evidence_details.has_evidence).toBe(true);
   expect(staged.evidence_details.submission_count).toBe(0);
-  expect(staged.evidence.product_description).toBe('Monthly room rent for shared residential housing.');
+  expect(staged.evidence.product_description).toBe('Room rent for shared residential housing.');
   expect(staged.evidence.uncategorized_text).toContain('$800.00');
   const text = JSON.stringify(staged.evidence).toLowerCase();
   for (const word of ['sober', 'recovery', 'treatment', 'drug', 'chore', 'meeting', 'intake']) {
     expect(text).not.toContain(word);
   }
   const beforeSubmit = await smartDisputes(dispute.id);
+  // Under prefer_manual, Stripe submits the evidence already added; so a
+  // Smart Disputes auto-respond can only submit this staged ledger.
+  expect(beforeSubmit.intended_submission_method).toBe('prefer_manual');
 
-  // Due (recorded 5 days ago): the hourly job submits it.
+  // Due (its evidence window opened 5 days ago): the hourly job submits it.
+  expect(record.evidenceWindowStartAt).toBeTruthy();
   await adminDb()
     .doc(`paymentDisputes/${dispute.id}`)
-    .update({ createdAt: new Date(Date.now() - 6 * 86400 * 1000) });
+    .update({ evidenceWindowStartAt: new Date(Date.now() - 6 * 86400 * 1000) });
   await runScheduledJob('submitPaymentDisputeEvidence');
 
   expect((await docData(`paymentDisputes/${dispute.id}`)).evidenceState).toBe('submitted');
