@@ -17,9 +17,13 @@ const RESIDENT_ROLES: ReadonlySet<InvitationRole> = new Set(['guest', 'senior-pe
 
 export const roleConsumesResidentSlot = (role: InvitationRole): boolean => RESIDENT_ROLES.has(role);
 
+/** The invitation being redeemed. Its doc id is its token; an old doc may lack the field. */
+const isRedeeming = (inv: Invitation & { id?: string }, redeemingToken?: string): boolean =>
+  redeemingToken !== undefined && (inv.token === redeemingToken || inv.id === redeemingToken);
+
 const isPendingResidentInvite = (inv: Invitation, redeemingToken?: string): boolean =>
   !inv.redeemedAt &&
-  (redeemingToken === undefined || inv.token !== redeemingToken) &&
+  !isRedeeming(inv, redeemingToken) &&
   roleConsumesResidentSlot(inv.role) &&
   new Date(inv.expiresAt).getTime() >= Date.now();
 
