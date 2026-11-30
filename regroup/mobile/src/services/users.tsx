@@ -137,8 +137,17 @@ export async function convertAnonymousUser(
   return signInWithEmail(email, password);
 }
 
+/**
+ * Signs out. With nobody signed in there is nothing to sign out: RNFirebase
+ * rejects `signOut` with `no-current-user` then, which would stop the logout
+ * thunk before it clears the cache, signs in anonymously and resets
+ * navigation. Account deletion has already signed out when it dispatches
+ * logout (services/account.ts).
+ */
 export async function signOut() {
-  return firebaseSignOut(getAuth());
+  const authInstance = getAuth();
+  if (!authInstance.currentUser) return;
+  return firebaseSignOut(authInstance);
 }
 
 /**
