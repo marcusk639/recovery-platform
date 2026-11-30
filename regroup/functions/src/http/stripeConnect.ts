@@ -2,8 +2,9 @@
  * Stripe Connect HTTP handlers (Cloud Functions v2 `onRequest`).
  *
  * - stripeConnectReauth: Stripe redirects here when a Connect onboarding link
- *   expires before the user completes verification. This endpoint should
- *   generate a fresh AccountLink and redirect the user back to Stripe.
+ *   expires before the user completes verification. Given a refresh token
+ *   that connectStripeAccount issued, it generates a fresh AccountLink and
+ *   redirects the user back to Stripe.
  *
  * - stripeConnectReturn: Stripe redirects here after the user completes (or
  *   abandons) the Stripe-hosted onboarding flow. This endpoint displays a
@@ -23,6 +24,8 @@ import * as admin from "firebase-admin";
 import Stripe from "stripe";
 import { createStripeClient } from "../util/stripe";
 import { connectRefreshUrl, connectReturnUrl } from "../util/connectUrls";
+import { issueConnectRefreshToken } from "../util/connectRefreshTokens";
+import { createLinkRetryingOnce, resolveGrant } from "../util/connectReauth";
 
 // Lazily instantiated to avoid constructing the Stripe client at module load
 // (Firebase source analysis loads modules without secrets bound, so eager
@@ -30,79 +33,106 @@ import { connectRefreshUrl, connectReturnUrl } from "../util/connectUrls";
 let _stripe: Stripe | undefined;
 const getStripe = (): Stripe => (_stripe ??= createStripeClient());
 
-
 // ---------------------------------------------------------------------------
 // stripeConnectReauth
 // ---------------------------------------------------------------------------
-// Stripe redirects to this URL when an AccountLink expires before the
-// connected account owner completes onboarding.  We look up the house by
-// the stripeAccountId query param, create a fresh AccountLink, and
-// redirect the user back to Stripe.
+// Stripe redirects to this URL when an AccountLink expires (or was already
+// visited) before the operator finishes onboarding. The browser is usually not
+// signed in to Firebase, so the endpoint stays public, but it accepts only an
+// opaque, single-use, one-hour token that connectStripeAccount issued to an
+// authenticated house admin (util/connectRefreshTokens.ts). S12: it used to
+// take the raw stripeAccountId, which every resident can read on the house doc,
+// and hand anyone holding it an onboarding link for the house's account.
+// Stripe's docs leave authenticating the holder to the platform.
 // ---------------------------------------------------------------------------
+
+/** The operator-facing page for every refusal: setup restarts from the app. */
+function renderReauthPage(heading: string): string {
+  return (
+    `<html><body><h2>${heading}</h2>` +
+    "<p>Reopen Stripe setup from the Regroup app (House Settings, then " +
+    "Stripe) to get a new link.</p></body></html>"
+  );
+}
 
 export const stripeConnectReauth = onRequest(
   // A browser lands here from Stripe, unauthenticated; without this a deploy can
   // leave the service with no allUsers invoker and the redirect gets 403.
   { invoker: "public", secrets: [STRIPE_SECRET_KEY] },
   async (req, res) => {
-    const stripeAccountId = req.query.stripeAccountId as string | undefined;
-
-    if (!stripeAccountId) {
-      logger.warn("stripeConnectReauth: missing stripeAccountId query param");
-      res.status(400).send("Missing stripeAccountId parameter.");
+    // The URL carries a token, and the redirect a fresh Account Link: neither
+    // may be cached by Hosting's CDN or the browser, nor leak as a referrer.
+    res.set("Cache-Control", "no-store");
+    res.set("Referrer-Policy", "no-referrer");
+    const token = req.query.token;
+    // A raw stripeAccountId (the pre-S12 link shape) is refused here too: it is
+    // not a credential.
+    if (typeof token !== "string" || token === "") {
+      logger.warn("stripeConnectReauth: missing token");
+      res.status(400).send(renderReauthPage("This setup link is not valid."));
       return;
     }
 
-    // This endpoint is unauthenticated (reached via Stripe redirect), so verify
-    // the account belongs to a regroup house before calling Stripe. Prevents an
-    // attacker from minting onboarding links / probing arbitrary account IDs.
-    const houseSnap = await admin
-      .firestore()
-      .collection("houses")
-      .where("stripeAccountId", "==", stripeAccountId)
-      .limit(1)
-      .get();
-
-    if (houseSnap.empty) {
-      logger.warn("stripeConnectReauth: no house found for account", {
-        stripeAccountId,
-      });
-      res.status(404).send("Unknown account.");
-      return;
-    }
-
-    // Never build these from req.hostname. This endpoint is unauthenticated and
-    // the Host header is attacker-supplied, so a spoofed Host would put an
+    // Never build the URLs from req.hostname. This endpoint is unauthenticated
+    // and the Host header is attacker-supplied, so a spoofed Host would put an
     // attacker's origin into refresh_url / return_url and Stripe would send the
-    // house operator there after onboarding. Derive it from deployment config
-    // instead, which a request cannot influence.
+    // house operator there after onboarding. They come from deployment config.
+    // Everything is inside the try: an uncaught throw (a missing
+    // CONNECT_BASE_URL, a Firestore error) would reject the handler with an
+    // unlogged generic 500.
+    let step = "resolve";
+    let houseId: string | undefined;
     try {
-      // Inside the try: these throw on a missing project id, and an
-      // uncaught throw here would reject the handler, producing an unlogged
-      // generic 500. Catching it keeps the error-log line and the operator-
-      // facing message that the catch below already provides.
-      const refreshUrl = connectRefreshUrl(stripeAccountId);
+      const resolved = await resolveGrant(token);
+      if ("refuse" in resolved) {
+        const { status, heading, reason } = resolved.refuse;
+        logger.warn("stripeConnectReauth: refused", { reason });
+        res.status(status).send(renderReauthPage(heading));
+        return;
+      }
+      const { grant } = resolved;
+      houseId = grant.houseId;
+      step = "config";
       const returnUrl = connectReturnUrl();
-
-      const accountLink = await getStripe().accountLinks.create({
-        account: stripeAccountId,
-        refresh_url: refreshUrl,
+      // The next refresh gets the next token, with this chain's expiry.
+      step = "issue_token";
+      const nextToken = await issueConnectRefreshToken(grant);
+      step = "stripe";
+      const accountLink = await createLinkRetryingOnce(getStripe(), {
+        account: grant.stripeAccountId,
+        refresh_url: connectRefreshUrl(nextToken),
         return_url: returnUrl,
         type: "account_onboarding",
       });
 
       logger.info("stripeConnectReauth: redirecting to fresh onboarding link", {
-        stripeAccountId,
+        houseId: grant.houseId,
+        stripeAccountId: grant.stripeAccountId,
       });
       res.redirect(303, accountLink.url);
     } catch (err) {
-      logger.error("stripeConnectReauth: failed to create account link", {
-        stripeAccountId,
-        err: (err as Error).message,
+      // Not the message: a Stripe error about refresh_url could echo the URL,
+      // and with it a live token. The step and Stripe's request id say where
+      // to look instead.
+      const e = err as {
+        name?: unknown;
+        type?: unknown;
+        code?: unknown;
+        statusCode?: unknown;
+        requestId?: unknown;
+      } | null;
+      logger.error("stripeConnectReauth: failed", {
+        step,
+        houseId,
+        name: e?.name,
+        type: e?.type,
+        code: e?.code,
+        statusCode: e?.statusCode,
+        requestId: e?.requestId,
       });
       res
         .status(500)
-        .send("Failed to generate a new onboarding link. Please try again.");
+        .send(renderReauthPage("We could not open Stripe setup."));
     }
   },
 );

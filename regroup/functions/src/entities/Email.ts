@@ -4,6 +4,8 @@ export interface Email {
   subject: string;
   text: string;
   html?: string;
+  /** Where replies go, when not the sender (the contact form: the submitter). */
+  replyTo?: string;
   /** false: send with SendGrid click tracking off (links that carry a token). */
   clickTracking?: false;
 }

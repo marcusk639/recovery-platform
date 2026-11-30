@@ -128,15 +128,28 @@ service cloud.firestore {
     //   allow read, write: if signedIn();
     // }
     match /contact/{contactId} {
-      // Public contact form: anyone (incl. unauthenticated) can submit, but the
-      // payload is size-bounded to limit spam / quota-drain / SendGrid cost
-      // amplification. Submissions are triaged server-side (Admin SDK / console),
-      // so all client reads/updates/deletes are denied.
-      allow create: if request.resource.data.size() <= 12
-        && request.resource.data.message is string
-        && request.resource.data.message.size() <= 5000
+      // Public contact form (regroup/web ContactService): anyone, signed out
+      // included, can submit. At most the form's four string fields (email
+      // and message required, name and subject optional), each capped (the
+      // limits match functions util/contactSubmission.ts CONTACT_LIMITS), so a
+      // submission stays small and cannot set the trigger's `emailStatus`. The sendContactEmail
+      // trigger emails it to support under a form-wide hourly limit and records
+      // `emailStatus` with the Admin SDK (S6). All client reads, updates and
+      // deletes are denied. Rules cannot rate-limit a signed-out writer; App
+      // Check would.
+      allow create: if request.resource.data.keys().hasOnly(['name', 'email', 'subject', 'message'])
         && request.resource.data.email is string
-        && request.resource.data.email.size() <= 254;
+        && request.resource.data.email.size() >= 3
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 1
+        && request.resource.data.message.size() <= 5000
+        && (!('name' in request.resource.data)
+          || (request.resource.data.name is string && request.resource.data.name.size() >= 1
+            && request.resource.data.name.size() <= 200))
+        && (!('subject' in request.resource.data)
+          || (request.resource.data.subject is string && request.resource.data.subject.size() >= 1
+            && request.resource.data.subject.size() <= 200));
       allow read, update, delete: if false;
     }
 

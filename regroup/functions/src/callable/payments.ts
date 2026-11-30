@@ -32,6 +32,7 @@ import {
 } from "../util/houseAuth";
 import { parseInput, safeReturnUrlSchema } from "../validation";
 import { connectRefreshUrl, connectReturnUrl } from "../util/connectUrls";
+import { issueConnectRefreshToken } from "../util/connectRefreshTokens";
 import {
   fetchConnectAccountStatus,
   houseAccountApi,
@@ -742,9 +743,20 @@ export const connectStripeAccount = onCall(
     // inline with us-central1 hardcoded and an empty-project fallback; the
     // helper reads the deployed region and refuses to emit an unresolvable URL.
     // Evaluated lazily: a client that supplied both URLs never calls it.
+    // The hosted refresh URL carries a single-use, one-hour token for this
+    // house's account, issued here because this call is authenticated and the
+    // caller checked as a house admin; stripeConnectReauth, which a signed-out
+    // browser reaches, accepts nothing else (S12, util/connectRefreshTokens.ts).
     const resolvedReturnUrl = returnUrl ?? connectReturnUrl();
     const resolvedRefreshUrl =
-      refreshUrl ?? connectRefreshUrl(stripeAccountId);
+      refreshUrl ??
+      connectRefreshUrl(
+        await issueConnectRefreshToken({
+          houseId,
+          stripeAccountId,
+          issuedBy: auth.uid,
+        }),
+      );
 
     // ── 6. Create an account link (works for both new and existing accounts) ──
     let accountLink: Stripe.AccountLink;

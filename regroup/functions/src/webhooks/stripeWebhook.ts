@@ -40,7 +40,7 @@ import {
   reverseTransfersForRefunds,
 } from "./transferReversals";
 import { sendFcmToHouseAdmins } from "../util/notifications";
-import { pushData, type PushTarget } from "../util/pushTarget";
+import { pushData, SUBSCRIPTION_PUSH_TARGET, type PushTarget } from "../util/pushTarget";
 import { sendFailure } from "../util/fcmLog";
 import { syncOperatorTier } from "./syncOperatorTier";
 import { syncOperatorStatus } from "./subscriptionState";
@@ -1119,7 +1119,12 @@ async function handleInvoicePaymentFailed(
   if (newStatus === "unpaid") {
     notifBody += ` Your subscription is now unpaid. Please update your billing information immediately.`;
   }
-  await sendFcmToUser(operatorUid, "Subscription Payment Failed", notifBody);
+  await sendFcmToUser(
+    operatorUid,
+    "Subscription Payment Failed",
+    notifBody,
+    SUBSCRIPTION_PUSH_TARGET,
+  );
 
   // B10: propagate past_due / unpaid to all operator houses. Grace runs 7 days
   // from the invoice's finalized_at, which a retry or late delivery can't move.
@@ -1181,6 +1186,7 @@ async function handleSubscriptionDeleted(
         operatorUid,
         "Subscription Canceled",
         `Your Regroup subscription has been canceled as of ${canceledAt}. Contact support to reactivate.`,
+        SUBSCRIPTION_PUSH_TARGET,
       );
     }
     // Access ends when Stripe cancels: no reader may keep granting grace.
@@ -1224,7 +1230,7 @@ async function handleTrialWillEnd(subscription: Stripe.Subscription): Promise<vo
   // A trial set to cancel won't be charged, so "you will be charged" would be wrong.
   const notice = subscription.cancel_at_period_end ? null : trialEndingNotice(subscription);
   if (operatorUid && notice) {
-    await sendFcmToUser(operatorUid, notice.title, notice.body);
+    await sendFcmToUser(operatorUid, notice.title, notice.body, SUBSCRIPTION_PUSH_TARGET);
   }
 }
 
@@ -1238,7 +1244,12 @@ async function handlePaymentActionRequired(
     stripeClient.subscriptions.retrieve(stripeSubscriptionId),
   );
   if (operatorUid) {
-    await sendFcmToUser(operatorUid, PAYMENT_ACTION_NOTICE.title, PAYMENT_ACTION_NOTICE.body);
+    await sendFcmToUser(
+      operatorUid,
+      PAYMENT_ACTION_NOTICE.title,
+      PAYMENT_ACTION_NOTICE.body,
+      SUBSCRIPTION_PUSH_TARGET,
+    );
   }
 }
 
@@ -1322,6 +1333,7 @@ async function handleSubscriptionUpdated(
         operatorUid,
         "Subscription Past Due",
         "Your Regroup subscription is now past due. Please update your payment method to avoid service interruption.",
+        SUBSCRIPTION_PUSH_TARGET,
       );
     }
     const houseStatus = operatorStatusToHouseStatus(fresh.status);

@@ -85,11 +85,13 @@ export function connectReturnUrl(): string {
 }
 
 /**
- * Where Stripe sends an operator whose onboarding link expired. Carries the
- * account id so that endpoint can mint a fresh link without authentication.
+ * Where Stripe sends an operator whose onboarding link expired. Carries an
+ * opaque refresh token (util/connectRefreshTokens.ts), never the account id:
+ * the endpoint is unauthenticated, and the account id is readable by every
+ * resident of the house (S12).
  */
-export function connectRefreshUrl(stripeAccountId: string): string {
-  return `${connectBaseUrl()}/${REFRESH_PATH}?stripeAccountId=${encodeURIComponent(
-    stripeAccountId,
+export function connectRefreshUrl(refreshToken: string): string {
+  return `${connectBaseUrl()}/${REFRESH_PATH}?token=${encodeURIComponent(
+    refreshToken,
   )}`;
 }

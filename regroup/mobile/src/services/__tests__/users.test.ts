@@ -635,6 +635,13 @@ describe("users service", () => {
   });
 
   describe("signOut", () => {
+    beforeEach(() => {
+      getMockAuth().currentUser = { uid: "u1" };
+    });
+    afterEach(() => {
+      getMockAuth().currentUser = null;
+    });
+
     it("calls auth().signOut", async () => {
       getMockAuth().signOut.mockResolvedValue(undefined);
 
@@ -647,6 +654,19 @@ describe("users service", () => {
       getMockAuth().signOut.mockRejectedValue(new Error("Sign out failed"));
 
       await expect(signOut()).rejects.toThrow("Sign out failed");
+    });
+
+    // RNFirebase rejects signOut with no-current-user when nobody is signed
+    // in, e.g. the logout after an account deletion, which signed out already.
+    it("does nothing when nobody is signed in", async () => {
+      getMockAuth().currentUser = null;
+      getMockAuth().signOut.mockRejectedValue(
+        Object.assign(new Error("No user currently signed in."), { code: "auth/no-current-user" })
+      );
+
+      await expect(signOut()).resolves.toBeUndefined();
+
+      expect(getMockAuth().signOut).not.toHaveBeenCalled();
     });
   });
 

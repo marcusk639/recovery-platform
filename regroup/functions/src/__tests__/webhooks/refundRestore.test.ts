@@ -100,6 +100,29 @@ describe("restoreRefundedRent when the resident's record is gone (review)", () =
   });
 });
 
+describe("restoreRefundedRent for a refunded subscription invoice (go-live C7c)", () => {
+  // payment_intent.succeeded writes a partial doc for an intent with no rent
+  // metadata, such as a legacy subscription invoice's, and never sets
+  // rentApplied on it. The guestId here is so the rentApplied guard, not a
+  // missing guest, is what leaves the balance alone.
+  it("changes no balance and no doc when the payment never lowered rent", async () => {
+    const docs: Record<string, Doc> = {
+      "payments/pi_invoice": {
+        stripePaymentIntentId: "pi_invoice",
+        amount: 1100,
+        status: "succeeded",
+        houseId: null,
+        guestId: "g1",
+      },
+      "guests/g1": { rentOwed: 5000 },
+    };
+    const before = JSON.parse(JSON.stringify(docs));
+    expect(await restoreRefundedRent(fakeDb(docs), "pi_invoice", 1100)).toBe(0);
+    expect(docs["guests/g1"].rentOwed).toBe(5000);
+    expect(docs).toEqual(before);
+  });
+});
+
 describe("rentDecrementCents: a refund handled before the payment (review)", () => {
   it("takes the whole payment off when nothing was refunded", () => {
     expect(rentDecrementCents(15000, undefined)).toEqual({ decrement: 15000, alreadyRestored: 0 });

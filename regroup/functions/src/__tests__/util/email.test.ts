@@ -67,6 +67,20 @@ describe('sendEmail', () => {
     expect(mockSendgridSend.mock.calls[0][0]).not.toHaveProperty('trackingSettings');
   });
 
+  // The contact form (S6): support replies go to the person who wrote in,
+  // while the message is still sent from the verified sender.
+  it('sets reply-to when the email asks for it', async () => {
+    mockSendgridSend.mockResolvedValue([{}]);
+    await sendEmail({ to: 'u@t.com', from: regroupEmail, subject: 'Hi', text: 'Hi', replyTo: 'sender@x.com' });
+    expect(mockSendgridSend.mock.calls[0][0]).toMatchObject({ from: regroupEmail, replyTo: 'sender@x.com' });
+  });
+
+  it('sets no reply-to by default', async () => {
+    mockSendgridSend.mockResolvedValue([{}]);
+    await sendEmail({ to: 'u@t.com', from: regroupEmail, subject: 'Hi', text: 'Hi' });
+    expect(mockSendgridSend.mock.calls[0][0]).not.toHaveProperty('replyTo');
+  });
+
   it('includes html when provided', async () => {
     mockSendgridSend.mockResolvedValue([{}]);
     await sendEmail({ to: 'u@t.com', from: regroupEmail, subject: 'Hi', text: 'Hi', html: '<b>Hi</b>' });

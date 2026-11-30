@@ -15,10 +15,14 @@ import {
   roleConsumesResidentSlot,
 } from './residentCapacity';
 
-/** Throws if the role takes a slot and none is free; returns the subscription holder. */
+/**
+ * Throws if the role takes a slot and none is free; returns the subscription
+ * holder. At redeem, pass the invitation's token: it holds the slot checked.
+ */
 export async function assertSlotForRole(
   houseId: string,
   role: InvitationRole,
+  redeemingToken?: string,
 ): Promise<string | undefined> {
   if (!roleConsumesResidentSlot(role)) return undefined;
   const owner = await primaryOwnerUid(houseId);
@@ -28,7 +32,8 @@ export async function assertSlotForRole(
     logger.warn('invitations: house has no owner record', { houseId });
     throw new HttpsError('failed-precondition', 'house has no owner record');
   }
-  await assertResidentCapacityAvailable(owner, houseId);
+  if (redeemingToken === undefined) await assertResidentCapacityAvailable(owner, houseId);
+  else await assertResidentCapacityAvailable(owner, houseId, redeemingToken);
   return owner;
 }
 

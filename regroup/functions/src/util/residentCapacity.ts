@@ -17,8 +17,13 @@ const RESIDENT_ROLES: ReadonlySet<InvitationRole> = new Set(['guest', 'senior-pe
 
 export const roleConsumesResidentSlot = (role: InvitationRole): boolean => RESIDENT_ROLES.has(role);
 
-const isPendingResidentInvite = (inv: Invitation): boolean =>
+/** The invitation being redeemed. Its doc id is its token; an old doc may lack the field. */
+const isRedeeming = (inv: Invitation & { id?: string }, redeemingToken?: string): boolean =>
+  redeemingToken !== undefined && (inv.token === redeemingToken || inv.id === redeemingToken);
+
+const isPendingResidentInvite = (inv: Invitation, redeemingToken?: string): boolean =>
   !inv.redeemedAt &&
+  !isRedeeming(inv, redeemingToken) &&
   roleConsumesResidentSlot(inv.role) &&
   new Date(inv.expiresAt).getTime() >= Date.now();
 
@@ -28,9 +33,14 @@ const isPendingResidentInvite = (inv: Invitation): boolean =>
  * time (single-field `houseId ==` equality) — see getInvitationsForHouse for
  * why this avoids needing a composite Firestore index.
  */
-async function countPendingResidentInvites(houseIds: string[]): Promise<number> {
+async function countPendingResidentInvites(
+  houseIds: string[],
+  redeemingToken?: string,
+): Promise<number> {
   const perHouse = await Promise.all(houseIds.map((id) => getInvitationsForHouse(id)));
-  return perHouse.flat().filter((inv) => isPendingResidentInvite(inv as Invitation)).length;
+  return perHouse
+    .flat()
+    .filter((inv) => isPendingResidentInvite(inv as Invitation, redeemingToken)).length;
 }
 
 /**
@@ -54,10 +64,15 @@ async function countPendingResidentInvites(houseIds: string[]): Promise<number> 
  * `maxResidents === null` (Enterprise/Network tiers) is unlimited by design
  * and is intentionally NOT logged — that's an expected, valid state, not an
  * anomaly.
+ *
+ * `redeemingToken` is the invitation being redeemed, when this runs at redeem:
+ * it is still pending then, and the slot checked here is its own, so it is
+ * not counted twice (SUB-037: else the resident who fills the cap is refused).
  */
 export async function assertResidentCapacityAvailable(
   ownerId: string | undefined,
   houseId: string,
+  redeemingToken?: string,
 ): Promise<void> {
   if (!ownerId) {
     logger.warn('residentCapacity: house has no resolvable owner — allowing', {
@@ -84,7 +99,7 @@ export async function assertResidentCapacityAvailable(
   const houseIds = Object.keys(meta.houses ?? {});
   if (!houseIds.includes(houseId)) houseIds.push(houseId);
 
-  const pending = await countPendingResidentInvites(houseIds);
+  const pending = await countPendingResidentInvites(houseIds, redeemingToken);
   const current = totalResidents(meta) + pending;
 
   if (current + 1 > maxResidents) {

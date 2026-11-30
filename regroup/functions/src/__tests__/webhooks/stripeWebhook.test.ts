@@ -2638,6 +2638,30 @@ describe("subscription notices reach the operator", () => {
   it.each([
     [
       "customer.subscription.trial_will_end",
+      { id: "sub_b8", trial_end: 1767225600, metadata: { userId: operatorUid } },
+    ],
+    [
+      "invoice.payment_action_required",
+      {
+        id: "in_notice",
+        parent: { type: "subscription_details", subscription_details: { subscription: "sub_b8" } },
+      },
+    ],
+  ])("a tap on the %s notice opens web billing, naming no house", async (type, object) => {
+    wire();
+    mockConstructEvent.mockReturnValue({ id: `evt_notice_tap_${type}`, type, account: undefined, data: { object } });
+
+    await (stripeWebhook as any)(makeReq(), makeRes());
+
+    expect(mockMessagingSend).toHaveBeenCalledTimes(1);
+    expect(mockMessagingSend).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "tok_operator", data: { screen: "webBilling" } }),
+    );
+  });
+
+  it.each([
+    [
+      "customer.subscription.trial_will_end",
       { id: "sub_other", trial_end: 1767225600, metadata: {} },
     ],
     [

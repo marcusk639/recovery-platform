@@ -34,6 +34,7 @@ export const sendEmail = async (email: Email): Promise<boolean> => {
       text: email.text,
       subject: email.subject,
       ...(email.html ? { html: email.html } : {}),
+      ...(email.replyTo ? { replyTo: email.replyTo } : {}),
       ...(email.clickTracking === false
         ? { trackingSettings: { clickTracking: { enable: false, enableText: false } } }
         : {}),

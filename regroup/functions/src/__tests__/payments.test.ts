@@ -192,6 +192,13 @@ jest.mock("../api/firestore", () => ({
   getUser: (...args: unknown[]) => mockGetUser(...args),
 }));
 
+// ── Mock: util/connectRefreshTokens (S12; the store has its own tests) ────────
+const mockIssueRefreshToken = jest.fn();
+jest.mock("../util/connectRefreshTokens", () => ({
+  issueConnectRefreshToken: (...args: unknown[]) =>
+    mockIssueRefreshToken(...args),
+}));
+
 // ── Mock: stripe ──────────────────────────────────────────────────────────────
 
 const mockStripeAccountsCreate = jest.fn();
@@ -458,6 +465,7 @@ describe("connectStripeAccount", () => {
   // The suites below cover the Accounts v2 path; the v1 default has its own.
   beforeEach(() => {
     process.env.CONNECT_ACCOUNTS_API = "v2";
+    mockIssueRefreshToken.mockResolvedValue("tok_refresh_1");
   });
   afterEach(() => {
     delete process.env.CONNECT_ACCOUNTS_API;
@@ -520,7 +528,7 @@ describe("connectStripeAccount", () => {
         expect.objectContaining({
           return_url: "https://regroup-app.com/return",
           refresh_url:
-            "https://regroup-app.test/connect/stripe-refresh?stripeAccountId=acct_existing_house",
+            "https://regroup-app.test/connect/stripe-refresh?token=tok_refresh_1",
         }),
       );
     });
@@ -540,9 +548,57 @@ describe("connectStripeAccount", () => {
           return_url:
             "https://regroup-app.test/connect/stripe-return",
           refresh_url:
-            "https://regroup-app.test/connect/stripe-refresh?stripeAccountId=acct_existing_house",
+            "https://regroup-app.test/connect/stripe-refresh?token=tok_refresh_1",
         }),
       );
+    });
+
+    it("issues the refresh token for this house's account to the authenticated admin (S12)", async () => {
+      seedHouse(HOUSE_ID, {
+        adminId: ADMIN_UID,
+        stripeAccountId: "acct_existing_house",
+      });
+      process.env.CONNECT_BASE_URL = "https://regroup-app.test/connect";
+      await (connectStripeAccount as unknown as Function)(
+        { houseId: HOUSE_ID },
+        authedContext(ADMIN_UID),
+      );
+      expect(mockIssueRefreshToken).toHaveBeenCalledWith({
+        houseId: HOUSE_ID,
+        stripeAccountId: "acct_existing_house",
+        issuedBy: ADMIN_UID,
+      });
+      const params = mockStripeAccountLinksCreate.mock.calls[0][0];
+      // The unauthenticated refresh endpoint never sees the account id.
+      expect(params.refresh_url).not.toContain("acct_existing_house");
+    });
+
+    it("issues no refresh token when the client supplies its own refreshUrl", async () => {
+      seedHouse(HOUSE_ID, {
+        adminId: ADMIN_UID,
+        stripeAccountId: "acct_existing_house",
+      });
+      await (connectStripeAccount as unknown as Function)(
+        baseData,
+        authedContext(ADMIN_UID),
+      );
+      expect(mockIssueRefreshToken).not.toHaveBeenCalled();
+    });
+
+    it("issues no refresh token when the caller is not a house admin", async () => {
+      seedHouse(HOUSE_ID, {
+        adminId: "someone-else",
+        stripeAccountId: "acct_existing_house",
+      });
+      await expectHttpsError(
+        () =>
+          (connectStripeAccount as unknown as Function)(
+            { houseId: HOUSE_ID },
+            authedContext(ADMIN_UID),
+          ),
+        "permission-denied",
+      );
+      expect(mockIssueRefreshToken).not.toHaveBeenCalled();
     });
 
     it("throws invalid-argument when returnUrl uses a javascript: scheme", async () => {

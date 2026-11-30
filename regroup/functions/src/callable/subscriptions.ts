@@ -17,6 +17,7 @@ import { User } from "../entities/User";
 import OperatorSubscription from "../entities/OperatorSubscription";
 import { EmailConfirmationPayload } from "../entities/Email";
 import { sendEmail, regroupEmail } from "../util/email";
+import { welcomeNewOperator } from "../util/operatorWelcomeEmail";
 import {
   initializeCustomer,
   initializeTierCustomer,
@@ -536,12 +537,26 @@ export const createOperatorSubscription = onCall(
           claim,
         );
       }
-      await sendEmail({
-        to: "admin@regroup-app.com",
-        from: regroupEmail,
-        text: `A new user has subscribed to Regroup: Sober Living App\nUser ID: ${data.user.id}\nUser email: ${data.user.email}`,
-        subject: "New user subscription",
-      });
+      // In parallel, so the welcome adds no wait beyond the admin notice's
+      // (its own is capped). Best effort, first plan only, to the sign-in
+      // email: welcomeNewOperator never throws.
+      await Promise.all([
+        sendEmail({
+          to: "admin@regroup-app.com",
+          from: regroupEmail,
+          text: `A new user has subscribed to Regroup: Sober Living App\nUser ID: ${data.user.id}\nUser email: ${data.user.email}`,
+          subject: "New user subscription",
+        }),
+        welcomeNewOperator({
+          uid: data.user.id,
+          auth: request.auth,
+          before: claim.before,
+          planLabel: tierConfig.label,
+          billingInterval,
+          status: tierResolvedStatus,
+          currentPeriodEnd: tierMetadata.currentPeriodEnd,
+        }),
+      ]);
       return finishCheckout(data.user, writtenTierMetadata);
     }
 
