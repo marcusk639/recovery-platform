@@ -103,6 +103,8 @@ import { TermsComponent } from './components/terms/privacy-policy/terms.componen
 import { AppLinkLandingComponent } from './components/app-link-landing/app-link-landing.component';
 import { PlanReactivateComponent } from './components/accounts/plan-reactivate/plan-reactivate.component';
 import { MyAccountComponent } from './components/accounts/my-account/my-account.component';
+import { DeleteAccountComponent } from './components/accounts/delete-account/delete-account.component';
+import { AccountDeletedComponent } from './components/accounts/account-deleted/account-deleted.component';
 import { ModalComponent } from './components/modal/modal.component';
 import { AuthGuard } from './guards/auth.guard';
 import { TierPickerComponent } from './components/pricing/tier-picker/tier-picker.component';
@@ -176,6 +178,8 @@ import { analyticsImports, analyticsProviders } from './analytics-providers';
     ErrorComponent,
     LoginComponent,
     MyAccountComponent,
+    DeleteAccountComponent,
+    AccountDeletedComponent,
     SignupComponent,
     ResetComponent,
     BreadcrumbPricingComponent,

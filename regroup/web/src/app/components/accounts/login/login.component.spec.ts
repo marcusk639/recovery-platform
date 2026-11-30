@@ -61,5 +61,27 @@ describe("LoginComponent", () => {
       const navigate = await signIn(null);
       expect(navigate).toHaveBeenCalledWith(["my-account"]);
     });
+
+    // /delete-account sends a signed-out visitor here with next=delete-account
+    // (the Play Console delete-account URL), so sign-in returns to it.
+    const signInWithNext = async (next: string) => {
+      (TestBed.inject(ActivatedRoute) as any).snapshot = {
+        queryParamMap: convertToParamMap({ next }),
+      };
+      (TestBed.inject(AuthService) as any).login = () => Promise.resolve();
+      const navigate = spyOn(TestBed.inject(Router), "navigate").and.resolveTo(true);
+      await component.onSubmit();
+      return navigate;
+    };
+
+    it("returns to delete-account after sign-in when sent from there", async () => {
+      const navigate = await signInWithNext("delete-account");
+      expect(navigate).toHaveBeenCalledWith(["delete-account"]);
+    });
+
+    it("ignores any other next value (no open redirect)", async () => {
+      const navigate = await signInWithNext("https://evil.example");
+      expect(navigate).toHaveBeenCalledWith(["my-account"]);
+    });
   });
 });

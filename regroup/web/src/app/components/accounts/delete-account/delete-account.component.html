@@ -1,0 +1,63 @@
+<div class="contact-page">
+  <div class="main">
+    <app-scrollup></app-scrollup>
+    <app-header-two></app-header-two>
+    <app-breadcrumb-contact></app-breadcrumb-contact>
+    <section class="contact-area bg-gray ptb_100">
+      <div class="container">
+        <div *ngIf="checking" class="d-flex align-items-center justify-content-center">
+          <span><i class="fas fa-spinner fa-3x fa-spin"></i></span>
+        </div>
+        <div *ngIf="!checking" class="row">
+          <div class="col-12 col-lg-8 delete-account">
+            <h2>Delete account</h2>
+            <p class="text mt-3">This permanently deletes your Regroup account. It cannot be undone.</p>
+
+            <span class="d-block sub-header mt-4">What is deleted</span>
+            <ul class="text" data-testid="deleted-items">
+              <li *ngFor="let item of deletedItems">{{ item }}</li>
+            </ul>
+
+            <span class="d-block sub-header mt-3">What your house keeps</span>
+            <ul class="text" data-testid="kept-items">
+              <li *ngFor="let item of keptItems">{{ item }}</li>
+            </ul>
+
+            <span class="d-block sub-header mt-3">Also</span>
+            <ul class="text" data-testid="other-effects">
+              <li *ngFor="let item of otherEffects">{{ item }}</li>
+            </ul>
+
+            <div *ngIf="error" class="alert alert-danger mt-3" role="alert" data-testid="delete-error">{{ error }}</div>
+
+            <a *ngIf="signedOut" class="button" routerLink="/login" [queryParams]="{ next: 'delete-account' }"
+              data-testid="delete-sign-in">Sign in</a>
+
+            <form *ngIf="!signedOut" class="mt-4" (ngSubmit)="start()">
+              <label class="d-block sub-header" for="delete-password">Enter your password to continue</label>
+              <input id="delete-password" class="form-control" type="password" autocomplete="current-password"
+                data-testid="delete-password" [formControl]="password" [readonly]="deleting || confirming" />
+
+              <button *ngIf="!confirming" type="submit" class="btn btn-danger mt-3" data-testid="delete-start"
+                [disabled]="!canStart">Delete my account</button>
+
+              <div *ngIf="confirming" class="alert alert-danger mt-3" role="alertdialog" aria-modal="false"
+                aria-labelledby="delete-confirm-title" data-testid="delete-confirm-dialog">
+                <strong id="delete-confirm-title" class="d-block">Delete your account permanently?</strong>
+                <span class="d-block mt-1">Your login and the data listed above are deleted now and cannot be
+                  recovered. Your house keeps the records listed above, without your contact, recovery and health details.</span>
+                <button type="button" class="btn btn-danger mt-3" data-testid="delete-confirm" [disabled]="deleting"
+                  (click)="confirm()">{{ deleting ? 'Deleting...' : 'Yes, delete my account' }}</button>
+                <button type="button" class="btn btn-light mt-3 ml-2" data-testid="delete-cancel" [disabled]="deleting"
+                  (click)="cancel()">Cancel</button>
+              </div>
+            </form>
+
+            <a *ngIf="!signedOut" class="d-inline-block mt-4 button" routerLink="/my-account">Back to My Account</a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <app-footer-one></app-footer-one>
+  </div>
+</div>

@@ -46,6 +46,7 @@ For every type:
 
 - **Encrypted in transit:** yes.
 - **Users can request deletion:** yes. In-app account deletion covers it.
+- **Delete account URL** (Play Console asks for a web link): `https://regroup-app.com/delete-account`, once a web build with it is deployed. It asks the user to sign in (and returns to it after sign-in), then deletes the account with the same `deleteAccount` callable as the app (`regroup/web/CLAUDE.md`, "Account deletion").
 - **Shared with third parties:** no. Stripe, Sentry, SendGrid and Google act as service providers, which Play doesn't count as sharing.
 
 **Expected result:** both consoles list exactly the types above, and App Review raises no manifest mismatch.

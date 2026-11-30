@@ -49,8 +49,13 @@ export class LoginComponent implements OnInit {
         this.formGroup.get("email").value,
         this.formGroup.get("password").value,
       );
-      // Keep ?from=app (opened from the mobile app) so my-account can hand back.
-      if (this.route.snapshot?.queryParamMap?.get("from") === "app") {
+      const query = this.route.snapshot?.queryParamMap;
+      // /delete-account sends signed-out visitors here with next=delete-account.
+      // Only that exact value is honored, so `next` can't redirect elsewhere.
+      if (query?.get("next") === "delete-account") {
+        this.router.navigate(["delete-account"]);
+      } else if (query?.get("from") === "app") {
+        // Keep ?from=app (opened from the mobile app) so my-account can hand back.
         this.router.navigate(["my-account"], { queryParams: { from: "app" } });
       } else {
         this.router.navigate(["my-account"]);
