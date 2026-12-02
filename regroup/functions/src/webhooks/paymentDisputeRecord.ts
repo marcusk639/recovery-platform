@@ -16,6 +16,7 @@
  */
 import * as admin from 'firebase-admin';
 import type Stripe from 'stripe';
+import { evidenceStateFor, opensNewWindow } from '../disputes/evidenceState';
 import { noticeDue, type DisputeStage } from './paymentDisputeNotice';
 
 /** What the handler learned about the disputed payment from its charge. */
@@ -109,6 +110,13 @@ export async function recordDisputeStage(
       (inFlight.includes(stage) || !noticeDue(stage, [...sent, ...inFlight]));
     const due = owed && !held;
     const state: NoticeState = due ? 'due' : held ? 'held' : 'notDue';
+    const nextEvidence = evidenceStateFor(
+      stored.evidenceState,
+      stored.status,
+      dispute.status,
+      payment.method,
+      payment.isRent,
+    );
 
     txn.set(
       ref,
@@ -122,9 +130,21 @@ export async function recordDisputeStage(
         reason: dispute.reason,
         method: payment.method,
         takenCents: payment.takenCents,
+        // The evidence job sends nothing for a record without isRent: true
+        // (disputes/evidenceSubmit.ts), whatever its evidenceState says.
+        isRent: payment.isRent,
         dueBy:
           typeof dueBy === 'number' ? admin.firestore.Timestamp.fromMillis(dueBy * 1000) : null,
         status: keepClosed ? stored.status : dispute.status,
+        // Whether Regroup answers it, and whether an escalation reopens it
+        // (disputes/evidenceState.ts; the hourly evidence job reads it).
+        evidenceState: nextEvidence,
+        // A dispute that becomes pending (new, or an answered inquiry
+        // reopened), or a pending inquiry that escalates, gets a fresh
+        // evidence window and fresh staging.
+        ...(opensNewWindow(stored.evidenceState, stored.status, nextEvidence, dispute.status)
+          ? { evidenceWindowStartAt: now, evidenceStagedAt: null }
+          : {}),
         updatedAt: now,
         ...(snap.exists ? {} : { createdAt: now, noticesSent: [] }),
         ...(closingNow ? { closedAt: now } : {}),

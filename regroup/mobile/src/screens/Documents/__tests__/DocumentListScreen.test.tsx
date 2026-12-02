@@ -236,6 +236,8 @@ describe('DocumentListScreen', () => {
 
       await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Upload Failed', expect.any(String)));
       expect(logException).toHaveBeenCalledWith(expect.any(Error), 'DocumentListScreen: keepLocalCopy');
+      // A fixed message, never the picker's copyError (it can quote the file name).
+      expect((logException as jest.Mock).mock.calls[0][0].message).toBe('keepLocalCopy failed');
       expect(mockMutateAsync).not.toHaveBeenCalled();
     });
 

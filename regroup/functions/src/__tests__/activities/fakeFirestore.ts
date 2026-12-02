@@ -22,6 +22,7 @@ const OPS: Record<string, (a: any, b: any) => boolean> = {
   '>': (a, b) => a > b,
   '<': (a, b) => a < b,
   '<=': (a, b) => a <= b,
+  'array-contains': (a, b) => Array.isArray(a) && a.includes(b),
 };
 
 const isDelete = (v: unknown) =>
@@ -70,6 +71,10 @@ export class FakeFirestore {
 
   /** "collection/id" -> the document's createTime in ms (query docs expose it). */
   readonly createTimes = new Map<string, number>();
+  /** "collection/id" -> the document's updateTime in ms (query docs expose it). */
+  readonly updateTimes = new Map<string, number>();
+  /** The time writes stamp as updateTime, like the server's commit time. */
+  writeTimeMs = Date.now();
 
   seed(collection: string, id: string, data: Data, createTimeMs?: number): void {
     this.col(collection).set(id, data);
@@ -117,6 +122,7 @@ export class FakeFirestore {
         const next = clonePlain(current);
         for (const [p, v] of Object.entries(data)) applyPath(next, p, v);
         db.col(collection).set(id, next);
+        db.updateTimes.set(`${collection}/${id}`, db.writeTimeMs);
         db.writes.push({ collection, id, data });
       },
     };
@@ -146,6 +152,9 @@ export class FakeFirestore {
       id,
       createTime: this.createTimes.has(`${collection}/${id}`)
         ? { toMillis: () => this.createTimes.get(`${collection}/${id}`)! }
+        : undefined,
+      updateTime: this.updateTimes.has(`${collection}/${id}`)
+        ? { toMillis: () => this.updateTimes.get(`${collection}/${id}`)! }
         : undefined,
       data: () => data,
       ref: this.docRef(collection, id),
@@ -197,6 +206,7 @@ export class FakeFirestore {
       } else {
         this.col(w.collection).set(w.id, w.data);
       }
+      this.updateTimes.set(`${w.collection}/${w.id}`, this.writeTimeMs);
       this.writes.push(w);
     }
     return result;

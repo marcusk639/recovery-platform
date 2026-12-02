@@ -6,8 +6,9 @@
  * - Android's verified https intent filter: host from the appLinkHost manifest
  *   placeholder (production default, staging for e2eStaging) and exactly the
  *   claimed paths.
- * Also pins what stays until the release after launch (spec §4.2): the old
- * Dynamic Links domain and the `example` URL scheme.
+ * Also checks that no build claims the dead Firebase Dynamic Links domain, and
+ * pins the `example` URL scheme, which stays until the release after launch
+ * (spec §4.2).
  */
 const fs = require('fs');
 const path = require('path');
@@ -73,9 +74,16 @@ describe('iOS associated domains', () => {
     expect(entitlementsFor('Release')).toContain('rats/rats.entitlements');
   });
 
-  // Removed the release after launch (spec §4.2); this pins today's state.
-  it('keeps the old Dynamic Links domain and the example URL scheme for now', () => {
-    expect(applinks('ios/rats/rats.entitlements')).toContain('cleanhouse.page.link');
+  // Google shut Dynamic Links down in August 2025; cleanhouse.page.link serves nothing.
+  // The `example` scheme is removed the release after launch (spec §4.2).
+  it('claims no Dynamic Links domain, and keeps the example URL scheme for now', () => {
+    for (const file of [
+      'ios/rats/rats.entitlements',
+      'ios/rats/ratsDebug.entitlements',
+      'ios/rats/ratsE2EStaging.entitlements',
+    ]) {
+      expect(applinks(file).filter((d) => d.endsWith('.page.link'))).toEqual([]);
+    }
     expect(read('ios/rats/Info.plist')).toMatch(/<string>example<\/string>/);
   });
 });

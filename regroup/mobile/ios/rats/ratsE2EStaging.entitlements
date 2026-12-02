@@ -6,7 +6,6 @@
 	<string>development</string>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
-		<string>applinks:cleanhouse.page.link</string>
 		<string>applinks:regroup-e2e.web.app</string>
 	</array>
 </dict>

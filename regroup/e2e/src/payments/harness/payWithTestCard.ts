@@ -10,7 +10,9 @@ export async function confirmWithCard(
     | 'pm_card_visa'
     | 'pm_card_chargeDeclined'
     | 'pm_card_chargeDeclinedInsufficientFunds'
-    | 'pm_card_chargeDeclinedExpiredCard',
+    | 'pm_card_chargeDeclinedExpiredCard'
+    // Succeeds, then Stripe opens a dispute on it (one eligible for Smart Disputes).
+    | 'pm_card_createAutoRepresentmentEligibleDispute',
 ): Promise<Stripe.PaymentIntent> {
   return stripe.paymentIntents.confirm(paymentIntentId(clientSecret), { payment_method: pm });
 }

@@ -37,6 +37,7 @@ follow links in priority order.
 | Market opportunity & TAM        | [go-to-market/ecosystem/monetization.md](go-to-market/ecosystem/monetization.md)                                      |
 | homegroups billing & pricing    | [go-to-market/homegroups/monetization.md](../homegroups/docs/go-to-market/monetization.md)                                    |
 | regroup pricing model           | [go-to-market/regroup/monetization.md](../regroup/docs/go-to-market/monetization.md)                                          |
+| regroup rent refunds & disputes | [regroup/docs/launch-readiness/rent-refunds-and-disputes-design-2026-11-29.md](../regroup/docs/launch-readiness/rent-refunds-and-disputes-design-2026-11-29.md) |
 | detox-recovery monetization     | [go-to-market/detox-recovery/monetization.md](../detox-recovery/docs/go-to-market/monetization.md)                            |
 | Financial projections           | [homegroups](../homegroups/docs/go-to-market/monetization.md) · [detox-recovery](../detox-recovery/docs/go-to-market/monetization.md) |
 
