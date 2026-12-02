@@ -69,6 +69,33 @@ describe("reactivateSubscription", () => {
     expect(fresh.houseType).toBe("oxford");
   });
 
+  // Owner decision on #352: an unpaid restart (incomplete_expired) goes back
+  // through Reactivate, never checkout, so it gets no second trial.
+  it("restarts an incomplete_expired plan with no trial, charging at once", async () => {
+    process.env.STRIPE_PRICE_OXFORD_STANDARD = "price_oxford_std";
+    mockSubscriptionsCreate.mockResolvedValue({
+      id: "sub_3",
+      status: "incomplete",
+      trial_end: null,
+      billing_cycle_anchor: 1893456000,
+      items: { data: [{ id: "si_3", plan: { id: "price_oxford_std" } }] },
+    });
+    const meta = Object.assign(new OperatorSubscription(), {
+      status: "incomplete_expired",
+      subscriptionId: "sub_unpaid",
+      tier: "standard",
+      houseType: "oxford",
+      customerId: "cus_2",
+      houses: {},
+    });
+
+    await reactivateSubscription("cus_2", meta, "uid_2");
+
+    const params = mockSubscriptionsCreate.mock.calls[0][0];
+    expect(params).not.toHaveProperty("trial_period_days");
+    expect(params).not.toHaveProperty("trial_end");
+  });
+
   // The replacement replaces the whole plan: built fresh, it left oxfordEnabled
   // at its default false, which shut a paying Oxford operator out of Oxford.
   it.each([

@@ -74,7 +74,88 @@ describe('BillingInfoComponent', () => {
       'traditional',
       'starter',
       'year',
+      // The 3-D Secure step, shown with Stripe.js if the bank asks for it.
+      jasmine.any(Function),
     );
+  });
+
+  // S4: a new signup whose bank step failed keeps its account; the retry checks it out.
+  it('retries as the kept account after a failed 3-D Secure step', async () => {
+    const authService = TestBed.inject(AuthService) as any;
+    const kept = { id: 'uid-new', email: 'a@b.com', subscriptionMetadata: { status: '' } };
+    authService.subscribeOperator = jasmine
+      .createSpy('subscribeOperator')
+      .and.rejectWith({
+        message: 'We are unable to authenticate.',
+        cardAuthenticationFailed: true,
+        accountKept: true,
+      });
+    authService.subscribeExistingOperator = jasmine.createSpy('subscribeExistingOperator').and.resolveTo({});
+    authService.signedInAccount = jasmine.createSpy('signedInAccount').and.resolveTo(kept);
+    authService.clearCachedDetails = () => {};
+    component.initialSubscription = true;
+    component.setLoading = () => {};
+    component.setBillingCompleted = () => {};
+    (component as any).stripeService = {
+      stripe: {
+        createPaymentMethod: () =>
+          ({ toPromise: () => Promise.resolve({ paymentMethod: { id: 'pm_1' } }) }) as any,
+      },
+    };
+    component.stripeTest.get('name').setValue('Test User');
+
+    await component.buy();
+    expect(component.existingAccount).toBe(true);
+    expect(component.user as any).toBe(kept);
+
+    await component.buy();
+    expect(authService.subscribeOperator).toHaveBeenCalledTimes(1);
+    expect(authService.subscribeExistingOperator.calls.mostRecent().args[0]).toBe(kept);
+  });
+
+  // S4 review L-B: the kept account's session is gone, so a retry here would
+  // try to create it again; the operator signs in instead.
+  it('tells a kept signup with no session to sign in, with a link back to this plan', async () => {
+    const authService = TestBed.inject(AuthService) as any;
+    authService.subscribeOperator = jasmine.createSpy('subscribeOperator').and.rejectWith({
+      code: 'functions/deadline-exceeded',
+      message: 'deadline-exceeded',
+      secondCallFailed: true,
+      accountKept: true,
+    });
+    authService.signedInAccount = jasmine.createSpy('signedInAccount').and.resolveTo(null);
+    authService.clearCachedDetails = () => {};
+    const logged = spyOn(console, 'error');
+    component.initialSubscription = true;
+    component.houseType = 'traditional';
+    component.tier = 'starter';
+    component.billingInterval = 'year';
+    component.setLoading = () => {};
+    component.setBillingCompleted = () => {};
+    (component as any).stripeService = {
+      stripe: {
+        createPaymentMethod: () =>
+          ({ toPromise: () => Promise.resolve({ paymentMethod: { id: 'pm_1' } }) }) as any,
+      },
+    };
+    component.stripeTest.get('name').setValue('Test User');
+
+    await component.buy();
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('#card-errors').textContent).toContain(
+      'Your account was created. Sign in to finish choosing a plan.',
+    );
+    expect(el.querySelector('[data-testid="sign-in-to-finish"]')).not.toBeNull();
+    expect(component.signInQueryParams).toEqual({
+      next: 'signup',
+      houseType: 'traditional',
+      tier: 'starter',
+      period: 'year',
+    });
+    expect(component.existingAccount).toBe(false);
+    expect(logged).toHaveBeenCalled();
   });
 
   // Launch P5 Task 9/11: the app has no WebView, so the page posts nothing to one.
@@ -139,6 +220,7 @@ describe('BillingInfoComponent', () => {
         'traditional',
         'starter',
         'month',
+        jasmine.any(Function),
       );
       expect(authService.subscribeOperator).not.toHaveBeenCalled();
       expect(component.setBillingCompleted).toHaveBeenCalledWith(true);

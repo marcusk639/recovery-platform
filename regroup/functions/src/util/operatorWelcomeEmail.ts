@@ -99,8 +99,8 @@ const nonEmpty = (v: unknown): boolean => typeof v === 'string' && v !== '';
 
 /**
  * Whether the stored record before this checkout (CheckoutClaim.before) shows
- * no earlier plan. Checkout also admits returning operators (a canceled
- * tier-less or retired-tier plan, incomplete_expired): any earlier
+ * no earlier plan. Checkout also admits returning operators (a canceled or
+ * incomplete_expired plan that is tier-less or on a retired tier): any earlier
  * subscription id or status means they were welcomed, or subscribed, before.
  * Unknown (no record of what was there) is not a first plan.
  */

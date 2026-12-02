@@ -2,18 +2,41 @@ import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
 import { User } from 'src/app/entities/User';
 import { CloudFunctionService } from 'src/app/services/functions/cloud-function.service';
 import { TierCatalogService } from 'src/app/services/subscriptions/tier-catalog.service';
+import { StripeService } from 'ngx-stripe';
+import {
+  NOT_CONFIRMED_MESSAGE,
+  stripeCardAuthenticator,
+  UNAVAILABLE_MESSAGE,
+} from 'src/app/services/stripe/card-authentication';
 
-const RESTARTABLE = ['canceled', 'cancelling'];
+type StoredPlan = { status?: string; tier?: string; houseType?: string };
+
+// Must match REACTIVATABLE_STATUSES in regroup/functions/src/util/checkoutGuard.ts,
+// plus 'cancelling' (resumed in place).
+const RESTARTABLE = ['canceled', 'incomplete_expired', 'cancelling'];
 const LIVE = ['active', 'trialing'];
+// Stripe gives an incomplete subscription 23 hours to be paid, then ends it
+// (incomplete_expired) and voids its invoice.
+const FINISH_IN_BILLING =
+  'Complete it in Manage Billing within 23 hours, or the restart lapses and nothing is charged.';
+const NEEDS_ATTENTION = `Your plan was restarted, but its first payment needs attention. ${FINISH_IN_BILLING}`;
+// Our own messages are written for checkout ("reload the page", "use a
+// different card"), which would contradict Manage Billing here.
+const OWN_MESSAGES = [NOT_CONFIRMED_MESSAGE, UNAVAILABLE_MESSAGE];
 
 /**
  * my-account's way back to a plan (launch item M9, owner decision 2026-11-26).
- * - canceled: "Reactivate" creates a new subscription on the stored plan via
+ * - canceled, or incomplete_expired (a restart whose first payment was never
+ *   made): "Reactivate" creates a new subscription on the stored plan via
  *   reactivateOperatorSubscription. There is no trial, so the saved card is
  *   charged today; the confirm step says so, with the monthly price when the
  *   catalog has it.
  * - cancelling: "Resume" undoes the pending cancellation; no new charge.
  * - no plan at all (or the server refuses): "Choose a plan" opens /pricing.
+ * - a restart whose payment the bank wants confirmed (3-D Secure): the
+ *   server returns `paymentAction.clientSecret` with the plan recorded as
+ *   `incomplete`; Stripe.js shows the bank's step here, and once it succeeds
+ *   the subscription webhooks record the plan active.
  * The server re-checks everything (tier billing, sales switch, status), so
  * this component only decides what to offer.
  */
@@ -36,6 +59,7 @@ export class PlanReactivateComponent implements OnInit {
   constructor(
     private functions: CloudFunctionService,
     private tierCatalog: TierCatalogService,
+    private stripeService: StripeService,
   ) {}
 
   ngOnInit(): void {
@@ -52,8 +76,9 @@ export class PlanReactivateComponent implements OnInit {
     });
   }
 
-  private get meta(): any {
-    return (this.user as any)?.subscriptionMetadata;
+  private get meta(): StoredPlan | undefined {
+    // The stored record carries tier and houseType, which the web entity omits.
+    return this.user?.subscriptionMetadata as StoredPlan | undefined;
   }
 
   get status(): string {
@@ -97,22 +122,43 @@ export class PlanReactivateComponent implements OnInit {
     this.confirming = false;
   }
 
+  /** The bank's 3-D Secure step for the restarted plan's first payment. */
+  private async confirmPayment(clientSecret: string): Promise<string> {
+    try {
+      await stripeCardAuthenticator(this.stripeService)(clientSecret);
+      return 'Payment confirmed. Your plan is active again.';
+    } catch (err) {
+      // Stripe's own message (the bank refused) says why; ours never apply here.
+      const stripeMessage: string = (err && (err as { message?: string }).message) || '';
+      const reason = OWN_MESSAGES.includes(stripeMessage) ? '' : ` ${stripeMessage}`;
+      // The step may never have opened (Stripe.js unavailable), so don't blame the bank.
+      return `Your plan was restarted, but its first payment wasn't confirmed.${reason} ${FINISH_IN_BILLING}`;
+    }
+  }
+
   async confirm(): Promise<void> {
     if (this.pending) return;
     this.pending = true;
     this.error = '';
     try {
-      const updated: User = await this.functions.reactivateOperatorSubscription(this.user);
-      const status = (updated as any)?.subscriptionMetadata?.status;
+      const { paymentAction, ...updated } = (await this.functions.reactivateOperatorSubscription(
+        this.user,
+      )) as User & { paymentAction?: { clientSecret?: string } };
+      const status = updated.subscriptionMetadata?.status;
       this.confirming = false;
-      this.notice = LIVE.includes(status)
-        ? 'Your plan is active again.'
-        : 'Your plan was restarted, but the payment needs attention. Use Manage Billing to complete it.';
-      this.reactivated.emit(updated);
+      if (LIVE.includes(status)) {
+        this.notice = 'Your plan is active again.';
+      } else if (paymentAction?.clientSecret) {
+        this.notice = await this.confirmPayment(paymentAction.clientSecret);
+      } else {
+        this.notice = NEEDS_ATTENTION;
+      }
+      this.reactivated.emit(updated as User);
     } catch (err) {
       // HttpsError messages from the callable are written for operators.
       this.error =
-        (err && (err as any).message) || 'Your plan could not be restarted. Please try again.';
+        (err as { message?: string } | null)?.message ||
+        'Your plan could not be restarted. Please try again.';
       this.showChoosePlan = true;
       this.confirming = false;
     } finally {

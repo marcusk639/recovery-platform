@@ -36,6 +36,7 @@ const mockInitializeTierCustomer = jest.fn();
 const mockFindLive = jest.fn();
 jest.mock('../../api/stripe', () => ({
   initializeTierCustomer: (...a: unknown[]) => mockInitializeTierCustomer(...a),
+  discardOtherCheckoutCustomers: jest.fn(async () => 0),
   findLiveSubscriptionForUser: (...a: unknown[]) => mockFindLive(...a),
   failedBeforeSubscription: (e: { beforeSubscription?: boolean } | null) => !!e?.beforeSubscription,
 }));
@@ -165,6 +166,15 @@ describe('createOperatorSubscription refuses an account that already has a plan'
     await refusedWith('plan-exists');
   });
 
+  // Owner decision on #352 (M-B): an unpaid 3-D Secure restart ends
+  // incomplete_expired; a new checkout would be a second free trial.
+  it('refuses an incomplete_expired tier plan (an unpaid restart), pointing to Reactivate', async () => {
+    storeUser({ status: 'incomplete_expired', subscriptionId: 'sub_x', tier: 'starter', houseType: 'traditional' });
+    await refusedWith('plan-ended');
+    const error = await checkout().catch((e: unknown) => e);
+    expect((error as Error).message).toMatch(/Reactivate/);
+  });
+
   it('refuses a canceled tier plan, pointing to Reactivate, so signup is no second trial', async () => {
     storeUser({ status: 'canceled', subscriptionId: 'sub_old', tier: 'starter', houseType: 'traditional' });
     await refusedWith('plan-ended');
@@ -209,8 +219,8 @@ describe('createOperatorSubscription allows an account with no live plan', () =>
     );
   });
 
-  it('checks out an incomplete_expired plan: never started, no trial used, Reactivate refuses it', async () => {
-    storeUser({ status: 'incomplete_expired', subscriptionId: 'sub_x', tier: 'starter', houseType: 'traditional' });
+  it("checks out an incomplete_expired plan Reactivate can't restart (tier no longer for sale)", async () => {
+    storeUser({ status: 'incomplete_expired', subscriptionId: 'sub_x', tier: 'network', houseType: 'oxford' });
     await checkout();
     expect(mockInitializeTierCustomer).toHaveBeenCalledTimes(1);
   });

@@ -29,10 +29,12 @@ export function accountNoticeFor(
 ): AccountNotice | null {
   const meta: any = account.subscriptionMetadata || {};
   const status = meta.status || '';
-  if (status === 'canceled') {
-    // Reactivate restarts a tier still for sale; otherwise (no tier, or one no
-    // longer sold) checkout is the way back. Until the catalog loads, assume
-    // the plan can be reactivated: the card step waits for the catalog anyway.
+  if (status === 'canceled' || status === 'incomplete_expired') {
+    // Reactivate restarts a tier still for sale, with no new trial (an
+    // incomplete_expired plan is a restart that was never paid); otherwise (no
+    // tier, or one no longer sold) checkout is the way back. Until the catalog
+    // loads, assume the plan can be reactivated: the card step waits for the
+    // catalog anyway.
     const onSale =
       !catalogTiers ||
       catalogTiers.some(
@@ -41,8 +43,6 @@ export function accountNoticeFor(
     if (meta.tier && onSale) {
       return 'plan-ended';
     }
-  } else if (status === 'incomplete_expired') {
-    // Never started, so nothing bills and no trial was used: checkout is allowed.
   } else if (status || meta.subscriptionId) {
     return 'plan-exists';
   }

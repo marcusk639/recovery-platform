@@ -42,7 +42,7 @@ export async function callAs(
   uid: string | null,
   name: string,
   data: unknown,
-): Promise<{ data?: unknown; errorCode?: string; errorMessage?: string }> {
+): Promise<{ data?: unknown; errorCode?: string; errorMessage?: string; errorDetails?: unknown }> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (uid) headers.authorization = `Bearer ${await idTokenFor(uid)}`;
   const res = await fetch(`${FUNCTIONS_BASE}/${name}`, {
@@ -51,7 +51,7 @@ export async function callAs(
     body: JSON.stringify({ data }),
   });
   const text = await res.text();
-  let body: { result?: unknown; error?: { status: string; message: string } };
+  let body: { result?: unknown; error?: { status: string; message: string; details?: unknown } };
   try {
     body = JSON.parse(text);
   } catch {
@@ -59,7 +59,11 @@ export async function callAs(
   }
   if (!body || typeof body !== 'object') throw new Error(`${name} answered ${res.status} with ${JSON.stringify(body)}`);
   if (body.error) {
-    return { errorCode: body.error.status.toLowerCase().replace(/_/g, '-'), errorMessage: body.error.message };
+    return {
+      errorCode: body.error.status.toLowerCase().replace(/_/g, '-'),
+      errorMessage: body.error.message,
+      errorDetails: body.error.details,
+    };
   }
   // A callable always answers {result} (null for no value), so its absence isn't a success.
   if (!('result' in body)) throw new Error(`${name} answered ${res.status} with neither result nor error`);

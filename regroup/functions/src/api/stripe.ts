@@ -9,7 +9,12 @@ import {
   BillingInterval,
   storedBillingInterval,
 } from "../util/tierPricing";
-import { assertPaymentMethodUsable } from "./cardValidation";
+import { assertPaymentMethodUsable, CHECKOUT_SETUP_PURPOSE } from "./cardValidation";
+import {
+  discardAbandonedCheckoutCustomers,
+  discardCheckoutCustomersQuickly,
+} from "./abandonedCheckoutCustomers";
+import { authenticatedCheckoutCustomer, SETUP_AUTHENTICATION_WINDOW_MS } from "./checkoutCardSetup";
 import { periodEndSeconds } from "../util/subscriptionPeriod";
 import { isResourceMissing, isStripeRefusal } from "../util/stripe";
 import { operatorStatusFromStripe } from "../webhooks/subscriptionState";
@@ -93,13 +98,18 @@ export const createCustomer = async (
   email: string,
   paymentMethod: string,
   idempotencyKey?: string,
+  metadata?: Record<string, string>,
 ) => {
   const params = {
-    email,
+    // Lowercased: Stripe's customer list filters email case-sensitively, and
+    // the lookups that find this customer again (findLiveSubscriptionForUser,
+    // api/abandonedCheckoutCustomers.ts) list the lowercased email.
+    email: email.toLowerCase(),
     payment_method: paymentMethod,
     invoice_settings: {
       default_payment_method: paymentMethod,
     },
+    ...(metadata ? { metadata } : {}),
   };
   // Omit the options object entirely when unkeyed, rather than passing
   // undefined — callers and tests assert on the argument list.
@@ -628,8 +638,14 @@ const liveSubscriptionsFor = async (
   const isLive = (sub: Stripe.Subscription) =>
     sub.metadata?.userId === userId && !ENDED_STATUSES.has(sub.status);
   const live = new Map<string, Stripe.Subscription>();
-  const customers = await stripe.customers.list({ email, limit: 20 });
-  const customerIds = new Set(customers.data.map((c) => c.id));
+  // As given and lowercased (createCustomer lowercases; older customers kept
+  // the case they were made with).
+  const emails = [...new Set([email, email.toLowerCase()])];
+  const customerIds = new Set<string>();
+  for (const address of emails) {
+    const customers = await stripe.customers.list({ email: address, limit: 20 });
+    for (const c of customers.data) customerIds.add(c.id);
+  }
   if (knownCustomerId) customerIds.add(knownCustomerId);
   for (const customer of customerIds) {
     for (const sub of (await listSubscriptionsOf(customer)).filter(isLive)) live.set(sub.id, sub);
@@ -659,6 +675,51 @@ const deleteUnusedCustomer = async (customerId: string, userId: string): Promise
 };
 
 /**
+ * Checkout's new customer, tagged with the operator and validated by the
+ * SetupIntent check (api/cardValidation.ts) before any subscription exists.
+ * When the card is unusable the check deletes the customer and throws. When the
+ * bank asks for 3-D Secure it keeps the customer for the browser's step and
+ * throws the step; a customer left by a step never finished is deleted later
+ * (api/abandonedCheckoutCustomers.ts). This checkout first deletes such
+ * customers older than the window in which a second call may still use them,
+ * so a step under way in another tab is left alone.
+ */
+const createValidatedCustomer = async (
+  email: string,
+  paymentMethod: string,
+  userId: string,
+  attemptKey: string,
+): Promise<{ id: string }> => {
+  await discardAbandonedCheckoutCustomers(stripe, userId, {
+    email,
+    createdBefore: Date.now() - SETUP_AUTHENTICATION_WINDOW_MS,
+  });
+  const customer = await createCustomer(email, paymentMethod, `cust-${userId}-${attemptKey}`, {
+    userId,
+    purpose: CHECKOUT_SETUP_PURPOSE,
+  });
+  // Same guard as the legacy path: validate before the subscription exists.
+  await assertPaymentMethodUsable(stripe, customer.id, paymentMethod, { authenticateFor: userId });
+  return customer;
+};
+
+/**
+ * After a checkout's record is written: deletes this operator's other checkout
+ * customers that never had a subscription, of any age, so a customer left by a
+ * 3-D Secure step that was cancelled, failed, or refused on its second call
+ * doesn't keep the operator's email and card. Safe at any age now: the record
+ * names a plan, so any later checkout, a second call naming one of their
+ * SetupIntents included, is refused (`plan-exists`) before Stripe. Best effort
+ * and time-capped (api/abandonedCheckoutCustomers.ts), never throws.
+ */
+export const discardOtherCheckoutCustomers = (
+  userId: string,
+  email: string,
+  subscribedCustomerId: string,
+): Promise<number> =>
+  discardCheckoutCustomersQuickly(userId, { email, keep: subscribedCustomerId });
+
+/**
  * Tier-model customer initialization. Mirrors initializeCustomer but creates a
  * single-item flat-fee tier subscription and returns the single
  * subscriptionItemId (there is no separate house/guest item in the tier model).
@@ -671,30 +732,38 @@ export const initializeTierCustomer = async (
   userId: string,
   billingInterval: BillingInterval = "month",
   attempt: StripeAttempt = dayAttempt(),
+  // The SetupIntent the browser authenticated (3-D Secure): its customer, made
+  // by the first call, is subscribed instead of a new one.
+  setupIntentId?: string,
 ) => {
   // Without these keys a retry inside the attempt (Stripe's own network
   // retries) creates a SECOND real customer and subscription; Firestore keeps
   // whichever finishes last, orphaning the other to bill forever with nothing
   // pointing at it. A second attempt is refused by the checkout lock, and one
   // whose subscription went unrecorded by findLiveSubscriptionForUser.
-  let customer: Awaited<ReturnType<typeof createCustomer>>;
+  let customer: { id: string };
+  // When this attempt stops before its subscription, it deletes the customer
+  // only if it made that customer itself. A SetupIntent's customer is shared by
+  // every call naming that SetupIntent, and another call (one that took the
+  // lock over after this one's expired) may have subscribed it. An unused one
+  // is deleted later (api/abandonedCheckoutCustomers.ts).
+  const deleteIfOwn = (id: string) => (setupIntentId ? undefined : deleteUnusedCustomer(id, userId));
   try {
-    customer = await createCustomer(
-      email,
-      paymentMethod,
-      `cust-${userId}-${attempt.key}`,
-    );
-    // Same guard as the legacy path: validate before the subscription exists.
-    await assertPaymentMethodUsable(stripe, customer.id, paymentMethod);
+    customer = setupIntentId
+      ? { id: await authenticatedCheckoutCustomer(stripe, setupIntentId, userId) }
+      : await createValidatedCustomer(email, paymentMethod, userId, attempt.key);
     try {
       await attempt.beforeCreate();
     } catch (refusal) {
       // No subscription will be made, and no record names this customer:
       // delete it, with the card, rather than leave it in Stripe.
-      await deleteUnusedCustomer(customer.id, userId);
+      await deleteIfOwn(customer.id);
       throw refusal;
     }
   } catch (error) {
+    // Every error here is before any subscription, the 3-D Secure step's
+    // included: the callable frees its lock (the browser step can take longer
+    // than the lock lasts) and the second call takes it again.
     throw markedBeforeSubscription(error);
   }
   let subscription: Stripe.Subscription;
@@ -715,7 +784,7 @@ export const initializeTierCustomer = async (
     // mark it, so the callable frees its lock. Any other error is ambiguous (a
     // timeout or 5xx can follow a subscription Stripe did create): unmarked.
     if (!isStripeRefusal(error)) throw error;
-    await deleteUnusedCustomer(customer.id, userId);
+    await deleteIfOwn(customer.id);
     throw markedBeforeSubscription(error);
   }
   // From here an error is ambiguous: a failure reading the result follows a

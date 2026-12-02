@@ -14,6 +14,14 @@ import { PaymentMethod } from 'ngx-stripe/lib/interfaces/payment-intent';
 import { ModalService } from 'src/app/services/modal.service';
 import { AngularFireAnalytics } from '@angular/fire/analytics';
 import { BillingInterval, HouseType } from 'src/app/entities/TierCatalog';
+import {
+  isCardAuthenticationFailure,
+  stripeCardAuthenticator,
+} from 'src/app/services/stripe/card-authentication';
+
+/** A kept signup whose session is gone can't retry here: it signs in first. */
+export const ACCOUNT_KEPT_SIGN_IN_MESSAGE =
+  'Your account was created. Sign in to finish choosing a plan.';
 
 @Component({
   selector: 'billing-info',
@@ -40,6 +48,8 @@ export class BillingInfoComponent implements OnInit {
   // Set when the server refuses because the account has a plan, or had one:
   // the page links to my-account, where Reactivate and Manage Billing live.
   accountRefusal: 'plan-exists' | 'plan-ended' | null = null;
+  // A kept signup with no session: show the sign-in link.
+  signInToFinish = false;
 
   elements: Elements;
   cardNumber: StripeElement;
@@ -157,9 +167,31 @@ export class BillingInfoComponent implements OnInit {
     return this.fromApp ? { from: 'app' } : {};
   }
 
+  /**
+   * /login, then back to /signup with this plan (util/signup-return.ts). The
+   * same object until an input changes: RouterLink rebuilds its URL for a new one.
+   */
+  get signInQueryParams(): { [key: string]: string } {
+    const key = [this.houseType, this.tier, this.billingInterval, this.fromApp].join('|');
+    if (key !== this.signInParamsKey) {
+      this.signInParamsKey = key;
+      this.signInParams = {
+        next: 'signup',
+        ...(this.houseType ? { houseType: this.houseType } : {}),
+        ...(this.tier ? { tier: this.tier } : {}),
+        period: this.billingInterval,
+        ...this.accountQueryParams,
+      };
+    }
+    return this.signInParams;
+  }
+  private signInParamsKey: string | null = null;
+  private signInParams: { [key: string]: string } = {};
+
   buy() {
     const name = this.stripeTest.get('name').value;
     this.accountRefusal = null;
+    this.signInToFinish = false;
     this.setLoading(true);
     return (
       this.stripeService.stripe
@@ -187,6 +219,8 @@ export class BillingInfoComponent implements OnInit {
                 this.houseType,
                 this.tier,
                 this.billingInterval,
+                // A card whose bank asks for 3-D Secure: Stripe.js shows the step.
+                stripeCardAuthenticator(this.stripeService),
               );
               this.analytics.logEvent('subscription-created');
               this.setBillingCompleted(true);
@@ -198,12 +232,27 @@ export class BillingInfoComponent implements OnInit {
             this.displayErrors('card-errors', result.error);
           }
         })
-        .catch((error) => {
-          this.setLoading(false);
+        .catch(async (error) => {
           // Surface the callable's message when available (e.g. a declined
           // card or a subscription validation error) rather than a generic
           // message that hides why checkout failed.
-          const message = (error && (error as any).message) || 'Payment failed. Please try again.';
+          let message = (error && (error as any).message) || 'Payment failed. Please try again.';
+          if (isCardAuthenticationFailure(error) && error.accountKept) {
+            // A new signup whose 3-D Secure round trip failed keeps its account
+            // (signed in, no plan): the retry checks out that account.
+            const account = await this.authService.signedInAccount().catch((): null => null);
+            if (account) {
+              this.user = account;
+              this.existingAccount = true;
+            } else {
+              // Signed out meanwhile: a retry here would create the account
+              // again and be told the email is in use.
+              console.error('Signup kept its account, but its session is gone', error.code);
+              this.signInToFinish = true;
+              message = `${message} ${ACCOUNT_KEPT_SIGN_IN_MESSAGE}`;
+            }
+          }
+          this.setLoading(false);
           this.displayErrors('card-errors', { error: { message } });
           const reason = error && (error as any).details && (error as any).details.reason;
           this.accountRefusal = reason === 'plan-exists' || reason === 'plan-ended' ? reason : null;

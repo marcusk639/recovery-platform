@@ -42,7 +42,9 @@ jest.mock('stripe', () =>
 import { logger } from 'firebase-functions';
 import {
   assertPaymentMethodUsable,
+  CARD_AUTHENTICATION_REQUIRED_MESSAGE,
   CARD_REQUIRES_ACTION_MESSAGE,
+  CHECKOUT_SETUP_PURPOSE,
   CARD_UNUSABLE_MESSAGE,
   type CardValidationClient,
 } from '../../api/cardValidation';
@@ -184,6 +186,57 @@ describe('assertPaymentMethodUsable', () => {
       'Failed to delete customer after card validation failure',
       expect.objectContaining({ customerId: 'cus_1' }),
     );
+  });
+
+  it('tags a checkout SetupIntent with the operator, so its second call can prove it is theirs', async () => {
+    mockSetupIntentsCreate.mockResolvedValue({ id: 'seti_1', status: 'succeeded' });
+
+    await assertPaymentMethodUsable(client(), 'cus_1', 'pm_1', { authenticateFor: 'user_1' });
+
+    expect(mockSetupIntentsCreate).toHaveBeenCalledWith({
+      customer: 'cus_1',
+      payment_method: 'pm_1',
+      payment_method_types: ['card'],
+      usage: 'off_session',
+      confirm: true,
+      metadata: { userId: 'user_1', purpose: CHECKOUT_SETUP_PURPOSE },
+    });
+  });
+
+  it('S4: a checkout card that needs 3-D Secure keeps its customer and hands the browser the step', async () => {
+    mockSetupIntentsCreate.mockResolvedValue({
+      id: 'seti_3ds',
+      status: 'requires_action',
+      client_secret: 'seti_3ds_secret_abc',
+    });
+
+    const err = await assertPaymentMethodUsable(client(), 'cus_1', 'pm_1', {
+      authenticateFor: 'user_1',
+    }).catch((e: unknown) => e);
+
+    expect(err).toMatchObject({
+      code: 'failed-precondition',
+      message: CARD_AUTHENTICATION_REQUIRED_MESSAGE,
+      details: {
+        reason: 'card-authentication-required',
+        setupIntentId: 'seti_3ds',
+        clientSecret: 'seti_3ds_secret_abc',
+      },
+    });
+    // The browser confirms this SetupIntent; the second call subscribes its customer.
+    expect(mockCustomersDel).not.toHaveBeenCalled();
+    // The client secret is a credential for the step: never logged.
+    const logged = JSON.stringify((logger.warn as jest.Mock).mock.calls);
+    expect(logged).not.toContain('seti_3ds_secret_abc');
+  });
+
+  it('S4: requires_action with no client secret is refused as before (nothing to hand the browser)', async () => {
+    mockSetupIntentsCreate.mockResolvedValue({ id: 'seti_3ds', status: 'requires_action' });
+
+    await expect(
+      assertPaymentMethodUsable(client(), 'cus_1', 'pm_1', { authenticateFor: 'user_1' }),
+    ).rejects.toMatchObject({ code: 'failed-precondition', message: CARD_REQUIRES_ACTION_MESSAGE });
+    expect(mockCustomersDel).toHaveBeenCalledWith('cus_1');
   });
 
   it('logs no PII — no email, name, or card detail reaches the logs', async () => {
