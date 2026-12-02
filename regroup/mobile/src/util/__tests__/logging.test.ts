@@ -34,15 +34,23 @@ describe("logException", () => {
     expect(Sentry.captureException).toHaveBeenCalledWith(errorObj);
   });
 
-  it("passes the optional message through to Sentry as extra context", () => {
+  it("passes the optional message through to Sentry as the context tag", () => {
     // Regression coverage for 2026-07-05: message was accepted but silently
     // dropped — this is the app's only error sink, so every call site
     // relying on the message for context lost it in production triage.
+    // S15: it goes as the `context` tag, which beforeSend keeps (redacted, at
+    // most 100 characters); beforeSend drops every `extra`.
     const error = new Error("error with message");
     logException(error, "Additional context");
     expect(Sentry.captureException).toHaveBeenCalledWith(error, {
-      extra: { message: "Additional context" },
+      tags: { context: "Additional context" },
     });
+  });
+
+  it("never sends the message as free-text extra data", () => {
+    logException(new Error("e"), "OrgSetup: Jane Doe failed");
+    const [, hint] = (Sentry.captureException as jest.Mock).mock.calls[0];
+    expect(hint).not.toHaveProperty("extra");
   });
 
   it("returns the result of Sentry.captureException", () => {

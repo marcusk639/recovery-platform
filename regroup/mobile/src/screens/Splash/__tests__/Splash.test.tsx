@@ -50,7 +50,10 @@ jest.mock("../../../firebase-setup", () => ({
 
 jest.mock("@react-native-firebase/auth", () => {
   const authFn = jest.fn(() => ({
-    currentUser: null,
+    // A test may set the Firebase Auth user (e.g. an anonymous one).
+    get currentUser() {
+      return (global as any).__splashTestAuthUser ?? null;
+    },
     // onAuthStateChanged is pulled lazily from the module-level variable below
     get onAuthStateChanged() {
       // eslint-disable-next-line @typescript-eslint/no-use-before-define
@@ -712,6 +715,115 @@ describe("Splash (withSplash HOC)", () => {
           updating: true,
         });
         await act(async () => {});
+
+        expect(mockAddMessagingToken).not.toHaveBeenCalled();
+      });
+
+      // Owner decision 2026-12-02 (M8 follow-up): an anonymous session gets
+      // no push token; a real sign-in after it does.
+      describe("anonymous sessions", () => {
+        const anon = { uid: "anon-1", id: "anon-1", isAnonymous: true } as any;
+        const signedIn = { uid: "user-123", email: "test@example.com" } as any;
+
+        it("neither asks for push permission nor saves a token for an anonymous user", async () => {
+          renderSplash({ user: anon, anonymous: true });
+          await act(async () => {});
+          const onRefresh = (mockOnTokenRefresh.mock.calls[0] as any[])[0];
+          await act(async () => {
+            await onRefresh("refreshed-token");
+          });
+
+          expect(mockRequestPermission).not.toHaveBeenCalled();
+          expect(mockAddMessagingToken).not.toHaveBeenCalled();
+        });
+
+        afterEach(() => {
+          (global as any).__splashTestAuthUser = undefined;
+        });
+
+        it("asks nothing while Firebase Auth's user is anonymous, even if the user doc isn't flagged", async () => {
+          (global as any).__splashTestAuthUser = { uid: "anon-1", isAnonymous: true };
+          renderSplash({ user: { uid: "anon-1", id: "anon-1" } as any });
+          await act(async () => {});
+
+          expect(mockRequestPermission).not.toHaveBeenCalled();
+          expect(mockAddMessagingToken).not.toHaveBeenCalled();
+        });
+
+        // Sign-up converts the anonymous account in place (createUser);
+        // whatever the state's anonymous flag says, the real user gets a token.
+        it("saves the token once sign-up converts the anonymous session to a real account", async () => {
+          const { rerender } = renderSplash({ user: anon, anonymous: true });
+          await act(async () => {});
+
+          (global as any).__splashTestUserState = {
+            ...baseUserState,
+            user: signedIn,
+            anonymous: true,
+          };
+          rerender(<SplashHOC navigation={{} as any} />);
+          await act(async () => {});
+
+          expect(mockAddMessagingToken).toHaveBeenCalledWith({
+            user: signedIn,
+            token: "mock-fcm-token",
+          });
+        });
+
+        it("doesn't log the thunk declining a token as a failure", async () => {
+          mockAddMessagingToken.mockReturnValueOnce({
+            type: "user/addMessagingToken",
+            arg: {},
+            unwrap: jest.fn().mockRejectedValue(
+              Object.assign(new Error("Aborted due to condition callback returning false."), {
+                name: "ConditionError",
+              }),
+            ),
+          });
+          renderSplash({ user: signedIn });
+          await act(async () => {});
+
+          expect(mockAddMessagingToken).toHaveBeenCalled();
+          expect(logException).not.toHaveBeenCalledWith(
+            expect.anything(),
+            "Failed to persist messaging token",
+          );
+        });
+
+        it("saves the token once a real account signs in after the anonymous session", async () => {
+          const { rerender } = renderSplash({ user: anon, anonymous: true });
+          await act(async () => {});
+          expect(mockAddMessagingToken).not.toHaveBeenCalled();
+
+          (global as any).__splashTestUserState = {
+            ...baseUserState,
+            user: signedIn,
+            anonymous: false,
+          };
+          rerender(<SplashHOC navigation={{} as any} />);
+          await act(async () => {});
+
+          expect(mockAddMessagingToken).toHaveBeenCalledWith({
+            user: signedIn,
+            token: "mock-fcm-token",
+          });
+        });
+      });
+
+      // M8: logout deletes this device's token; FCM may hand out a new one
+      // (onTokenRefresh) before the sign-out lands, while the signed-out
+      // user is still in state. Saving it would put the token straight back
+      // on the account that is leaving.
+      it("does not save a refreshed token while logging out", async () => {
+        renderSplash({
+          user: { uid: "user-123", email: "test@example.com" } as any,
+          loggingOut: true,
+        });
+        await act(async () => {});
+        const onRefresh = (mockOnTokenRefresh.mock.calls[0] as any[])[0];
+        await act(async () => {
+          await onRefresh("refreshed-token");
+        });
 
         expect(mockAddMessagingToken).not.toHaveBeenCalled();
       });

@@ -7,7 +7,8 @@
      for three generator defects listed under "Generator notes" at the end; re-apply
      those corrections after regenerating until the script is fixed. On 2026-11-27
      onUserAdminProfileSync was added by hand, and the triggers/firestore/index.ts line
-     numbers moved down one with it. -->
+     numbers moved down one with it. On 2026-11-30 submitPaymentDisputeEvidence was
+     added by hand. -->
 
 **Generated:** 2026-11-14
 **Source:** the `docs/regroup-code-doc-audit-fixes` branch (base `c1931c04` plus its code changes)
@@ -112,6 +113,7 @@ as a quota stopgap — see that file's comment for the constraint.
 | `overdueRentNotification` | `regroup/functions/src/scheduled/overdueRentNotification.ts:71`  | `0 9 * * * (UTC)`  | —                   |
 | `rentCharges`             | `regroup/functions/src/scheduled/rentChargeJob.ts:145`           | `5 * * * * (UTC)`  | —                   |
 | `scheduledRentCollection` | `regroup/functions/src/scheduled/scheduledRentCollection.ts:333` | `0 10 * * * (UTC)` | `STRIPE_SECRET_KEY` |
+| `submitPaymentDisputeEvidence` | `regroup/functions/src/scheduled/disputeEvidence.ts:15` | `40 * * * * (UTC)` | `STRIPE_SECRET_KEY` |
 | `updateDisputes`          | `regroup/functions/src/scheduled/index.ts:26`                    | `0 2 * * *`        | —                   |
 | `warmWebsite`             | `regroup/functions/src/scheduled/index.ts:73`                    | `every 5 minutes`  | —                   |
 | `weeklyTransfers`         | `regroup/functions/src/scheduled/index.ts:56`                    | `0 8 * * 0 (UTC)`  | —                   |

@@ -226,7 +226,8 @@ const DocumentListScreen: React.FC = () => {
         destination: 'cachesDirectory',
       });
       if (copy.status === 'error') {
-        logException(new Error(copy.copyError), 'DocumentListScreen: keepLocalCopy');
+        // Not copyError: the picker's native message can quote the file name.
+        logException(new Error('keepLocalCopy failed'), 'DocumentListScreen: keepLocalCopy');
         Alert.alert(
           'Upload Failed',
           'Could not upload the document. Please try again.',
