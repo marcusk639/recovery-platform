@@ -7,16 +7,17 @@
  *
  * The transfer goes to the original transfer's account, in the group
  * `refund-payback-{chargeId}` with the refund id in its metadata, under the
- * record's fixed idempotency key `refund-payback-{refundId}`. Before each try
- * an existing transfer is looked for by that metadata, so a payback is never
- * made twice, even after Stripe forgets the key (24 hours). Stripe caches a
- * refused attempt under its key ("Retrying a cached 400 response with the
- * same key returns the same error", docs.stripe.com/error-low-level), so a
- * payback refused for funds is retried in earnest once the key expires.
+ * record's idempotency key (attemptPayback). Before each try an existing
+ * transfer is looked for by that metadata, so a payback is never made twice,
+ * even after Stripe forgets a key (24 hours). Stripe caches a refused request
+ * under its key ("Retrying a cached 400 response with the same key returns
+ * the same error", docs.stripe.com/error-low-level), so a definite refusal
+ * moves the next try to a new key.
  */
 import type * as admin from 'firebase-admin';
 import type Stripe from 'stripe';
 import { logger } from 'firebase-functions';
+import { isStripeRefusal } from '../util/stripe';
 import {
   paybackGroup,
   paybackTransfers,
@@ -75,6 +76,16 @@ export async function attemptPayback(
   const made = paybacks.find((t) => t.metadata?.refundId === record.refundId);
   if (made) {
     await markPaybackPaid(db, record.refundId, made.id);
+    // Made under an answer that was lost, while an offset was taken from it.
+    const now = await readPayback(db, record.refundId);
+    if (now && made.amount > dueCents(now)) {
+      logger.error('refundPayback: paid back more than was still due', {
+        refundId: record.refundId,
+        chargeId: record.chargeId,
+        paid: made.amount,
+        due: dueCents(now),
+      });
+    }
     return { cents: made.amount, paid: true };
   }
   const reversals = record.transferId
@@ -103,8 +114,14 @@ export async function attemptPayback(
   }
 
   const { cents, record: claimed } = claim;
+  // The fixed key for the first try at the recorded amount; after a definite
+  // refusal or a lower amount, one with both in it (Stripe caches a refused
+  // request under its key, and refuses a key reused with other parameters).
+  // An ambiguous answer leaves the counter, so its retry repeats the same key.
   const key =
-    cents === claimed.amountCents ? claimed.idempotencyKey : `${claimed.idempotencyKey}-${cents}`;
+    cents === claimed.amountCents && claimed.refusals === 0
+      ? claimed.idempotencyKey
+      : `${claimed.idempotencyKey}-${cents}-${claimed.refusals}`;
   const ids = { refundId: record.refundId, chargeId: record.chargeId };
   try {
     const transfer = await stripe.transfers.create(
@@ -132,7 +149,7 @@ export async function attemptPayback(
       amount: cents,
       errorCode,
     });
-    await markPaybackAttempt(db, record.refundId, errorCode);
+    await markPaybackAttempt(db, record.refundId, errorCode, isStripeRefusal(err));
     return { cents, paid: false };
   }
 }

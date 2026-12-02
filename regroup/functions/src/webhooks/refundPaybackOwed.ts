@@ -18,10 +18,13 @@
  *
  * Sending is claimed in a transaction (`sending: {cents, atMs}`) before the
  * transfer is created, and an offset is refused (the event fails and Stripe
- * retries it) while any claim is on the record, live or left by a crash:
- * otherwise an offset taken while the transfer is in flight would be paid to
- * the house anyway. Once the payback is paid, a later share is reversed from
- * its transfer instead.
+ * retries it) while any claim is on the record, of any age: the money may
+ * have gone, and an offset taken from it would be paid to the house anyway.
+ * A claim older than SEND_CLAIM_MS may be taken over by the next try, which
+ * first looks for the transfer by its metadata: that is what clears an old
+ * claim (paid, or a definite refusal), and the hourly retry makes sure one
+ * comes. Once the payback is paid, a later share is reversed from its
+ * transfer instead.
  */
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
@@ -48,8 +51,14 @@ export interface OwedPayback {
   currency: string;
   idempotencyKey: string;
   paybackTransferId: string | null;
-  /** Set while a transfer is being sent (or was, by a run that died). */
+  /**
+   * Set while a transfer is being sent, and kept after an answer that may
+   * hide a transfer (a lost response, a 5xx, a 409) until a later try finds
+   * the transfer or Stripe refuses it outright.
+   */
   sending: { cents: number; atMs: number } | null;
+  /** Definite refusals so far; each moves the next try to a new idempotency key. */
+  refusals: number;
   owedSinceMs: number;
   overdueLogged: boolean;
 }
@@ -88,6 +97,7 @@ function fromDoc(data: admin.firestore.DocumentData): OwedPayback {
       data.sending && typeof data.sending === 'object'
         ? { cents: Number(data.sending.cents ?? 0), atMs: Number(data.sending.atMs ?? 0) }
         : null,
+    refusals: Number(data.refusals ?? 0),
     owedSinceMs: Number(data.owedSinceMs ?? 0),
     overdueLogged: data.overdueLoggedAt !== undefined && data.overdueLoggedAt !== null,
   };
@@ -114,6 +124,7 @@ export async function recordOwedPayback(
     | 'wanted'
     | 'paybackTransferId'
     | 'sending'
+    | 'refusals'
     | 'owedSinceMs'
     | 'overdueLogged'
   > & {
@@ -132,6 +143,7 @@ export async function recordOwedPayback(
       offsets: {},
       wanted: {},
       sending: null,
+      refusals: 0,
       owedSinceMs: nowMs,
       attempts: 0,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -154,15 +166,21 @@ export async function markPaybackPaid(
   });
 }
 
-/** A transfer attempt Stripe refused or couldn't answer: the payback stays owed. */
+/**
+ * A transfer attempt that didn't go through: the payback stays owed. Only a
+ * definite refusal (nothing was made) frees the send claim and moves the next
+ * try to a new key; after an ambiguous answer the claim stays, so no offset
+ * is taken until a later try has looked for the transfer.
+ */
 export async function markPaybackAttempt(
   db: admin.firestore.Firestore,
   refundId: string,
   errorCode: string | null,
+  definite: boolean,
 ): Promise<void> {
   await ref(db, refundId).update({
     attempts: admin.firestore.FieldValue.increment(1),
-    sending: null,
+    ...(definite ? { sending: null, refusals: admin.firestore.FieldValue.increment(1) } : {}),
     lastErrorCode: errorCode,
     lastAttemptAt: admin.firestore.FieldValue.serverTimestamp(),
   });

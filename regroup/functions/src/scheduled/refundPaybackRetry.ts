@@ -4,8 +4,8 @@
  * records the payback as owed and tries once). Hourly, each owed payback is
  * tried again with its fixed idempotency key until the transfer exists
  * (webhooks/refundPaybackPay.ts, which looks for an existing transfer first).
- * Stripe caches a refused attempt under its key for about 24 hours, so a
- * payback refused for funds goes through on the first try after that.
+ * A definite refusal moves the next try to a new key (Stripe caches a refused
+ * request under its key); an ambiguous answer is retried under the same one.
  *
  * Logs ids, amounts and Stripe error codes only. A payback owed for more than
  * OVERDUE_DAYS is logged at error once (`refund_payback.overdue`), for an

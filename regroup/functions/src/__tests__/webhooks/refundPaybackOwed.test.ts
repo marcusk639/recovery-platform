@@ -34,6 +34,7 @@ import { ctx, fakeDb, fakeStripe, paidAndRestored } from './refundFailureFakes';
 const insufficientFunds = () =>
   Object.assign(new Error('insufficient available funds'), {
     type: 'StripeInvalidRequestError',
+    statusCode: 400,
     code: 'balance_insufficient',
   });
 
@@ -89,7 +90,7 @@ describe('a payback Stripe refuses for funds', () => {
     });
   });
 
-  it('the hourly retry pays it once, with the fixed key, and then leaves it alone', async () => {
+  it('the hourly retry pays it once, under a key past the refused one, and then leaves it alone', async () => {
     const t = await failedWithPaybackOwed();
     t.allowPayback();
 
@@ -109,7 +110,8 @@ describe('a payback Stripe refuses for funds', () => {
     expect(t.state.created).toEqual([
       expect.objectContaining({
         params: expect.objectContaining({ amount: 99250, destination: 'acct_house' }),
-        key: 'refund-payback-re_1',
+        // The first try was refused outright, so the retry moves to a new key.
+        key: 'refund-payback-re_1-99250-1',
       }),
     ]);
     expect(t.docs['refundPaybacks/re_1'].status).toBe('paid');

@@ -3,9 +3,8 @@
 // (M1), a share split across owed paybacks by a run that died (M2), a key
 // whose amount offsets changed (M3), and a reversal that lands after the
 // failure was recorded (M4).
-jest.mock('firebase-functions', () => ({
-  logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
-}));
+const mockLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+jest.mock('firebase-functions', () => ({ logger: mockLogger }));
 jest.mock('firebase-admin', () => ({
   firestore: Object.assign(jest.fn(), {
     FieldValue: {
@@ -143,7 +142,7 @@ describe('owed paybacks around other events', () => {
     expect(t.state.created).toEqual([
       expect.objectContaining({
         params: expect.objectContaining({ amount: 750 }),
-        key: 'refund-payback-re_1-750',
+        key: 'refund-payback-re_1-750-0',
       }),
     ]);
   });
@@ -173,5 +172,92 @@ describe('owed paybacks around other events', () => {
       paid: true,
     });
     expect(f.stripe.transfers.create).not.toHaveBeenCalled();
+  });
+
+  it('N1: a transfer whose answer was lost keeps the claim: no offset until it is settled', async () => {
+    const t = owedAfterFailure();
+    const create = t.stripe.transfers.create.getMockImplementation()!;
+    t.stripe.transfers.create.mockImplementationOnce(async (...a: any[]) => {
+      await (create as any)(...a);
+      throw Object.assign(new Error('socket hang up'), { type: 'StripeConnectionError' });
+    });
+    const record = (await readPayback(t.db, 're_1'))!;
+    expect(await attemptPayback(t.stripe, t.db, record)).toEqual({ cents: 99250, paid: false });
+
+    // The claim stays: no offset may be taken from money that may have gone.
+    expect(t.docs['refundPaybacks/re_1'].sending).toMatchObject({ cents: 99250 });
+    await expect(
+      owedLedgerIn(t.db).settle('re_1', { reason: 'dispute', id: 'dp_9', chargeId: 'ch_1' }, 100),
+    ).rejects.toThrow(/being sent/);
+    // A dispute finds the transfer itself and reverses its share from it instead.
+    await reverseTransferForDispute(
+      t.stripe,
+      dispute as unknown as Stripe.Dispute,
+      ctx,
+      owedLedgerIn(t.db),
+    );
+    expect(t.docs['refundPaybacks/re_1'].offsets).toEqual({});
+    const pb = Object.keys(t.state.reversals).find((id) => id !== 'tr_1')!;
+    expect(t.state.reversals[pb].map((r) => r.amount)).toEqual([98500]);
+
+    // The next try (after the claim's 5 minutes) finds the transfer and records it paid.
+    const later = Date.now() + 6 * 60 * 1000;
+    expect(await attemptPayback(t.stripe, t.db, (await readPayback(t.db, 're_1'))!, later)).toEqual(
+      {
+        cents: 99250,
+        paid: true,
+      },
+    );
+    expect(t.state.created).toHaveLength(1);
+    expect(t.docs['refundPaybacks/re_1'].sending).toBeNull();
+  });
+
+  it('M3: after a definite refusal the next try uses a new key; after an ambiguous error, the same', async () => {
+    const t = owedAfterFailure();
+    const refused = Object.assign(new Error('insufficient funds'), {
+      type: 'StripeInvalidRequestError',
+      statusCode: 400,
+      code: 'balance_insufficient',
+    });
+    const serverError = Object.assign(new Error('api'), {
+      type: 'StripeAPIError',
+      statusCode: 500,
+    });
+    const keys: string[] = [];
+    t.stripe.transfers.create.mockImplementation(
+      async (_p: any, o?: { idempotencyKey?: string }) => {
+        keys.push(o?.idempotencyKey ?? '');
+        throw keys.length === 3 ? serverError : refused;
+      },
+    );
+    let now = Date.now();
+    for (let i = 0; i < 4; i += 1) {
+      await attemptPayback(t.stripe, t.db, (await readPayback(t.db, 're_1'))!, now);
+      now += 6 * 60 * 1000; // past an ambiguous error's claim
+    }
+    expect(keys).toEqual([
+      'refund-payback-re_1',
+      'refund-payback-re_1-99250-1',
+      'refund-payback-re_1-99250-2',
+      'refund-payback-re_1-99250-2',
+    ]);
+  });
+
+  it('N4: a payback found made for more than is now due is logged at error', async () => {
+    const t = owedAfterFailure({ offsets: { 'dispute:dp_1': 98500 } });
+    await t.stripe.transfers.create({
+      amount: 99250,
+      currency: 'usd',
+      destination: 'acct_house',
+      transfer_group: 'refund-payback-ch_1',
+      metadata: { reason: 'refund_failed', refundId: 're_1', chargeId: 'ch_1' },
+    });
+
+    await attemptPayback(t.stripe, t.db, (await readPayback(t.db, 're_1'))!);
+
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      'refundPayback: paid back more than was still due',
+      expect.objectContaining({ refundId: 're_1', paid: 99250, due: 750 }),
+    );
   });
 });
