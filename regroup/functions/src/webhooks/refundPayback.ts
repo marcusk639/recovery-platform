@@ -45,17 +45,39 @@ export async function paybackTransfers(
   return (await stripe.transfers.list({ transfer_group: paybackGroup(chargeId), limit: 100 })).data;
 }
 
+/** A reversal and the transfer it was listed under. */
+export type ListedReversal = Stripe.TransferReversal & { listedOn: string };
+
 /** Every reversal on these transfers (the charge's own, then its paybacks). */
 export async function reversalsOn(
   stripe: Stripe,
   transferIds: readonly string[],
-): Promise<Stripe.TransferReversal[]> {
-  const all: Stripe.TransferReversal[] = [];
+): Promise<ListedReversal[]> {
+  const all: ListedReversal[] = [];
   for (const id of transferIds) {
-    all.push(...(await stripe.transfers.listReversals(id, { limit: 100 })).data);
+    const page = await stripe.transfers.listReversals(id, { limit: 100 });
+    all.push(...page.data.map((r) => ({ ...r, listedOn: id })));
   }
   return all;
 }
+
+/** What a reversal step is for: a refund or a dispute, and its id. */
+export interface ReversalTag {
+  reason: 'refund' | 'dispute';
+  id: string;
+  chargeId: string;
+  /** A refund's whole share, recorded when it takes more than one reversal. */
+  wantedCents?: number;
+}
+
+/** The metadata every reversal for this refund or dispute carries. */
+export const tagMetadata = (tag: ReversalTag): Record<string, string> => ({
+  ...(tag.reason === 'refund'
+    ? { reason: 'refund', refundId: tag.id }
+    : { reason: 'dispute', disputeId: tag.id }),
+  chargeId: tag.chargeId,
+  ...(tag.wantedCents !== undefined ? { wantedCents: String(tag.wantedCents) } : {}),
+});
 
 /** What was reversed from the house for this refund, by our webhook or by Stripe. */
 export function reversedForRefund(
@@ -94,12 +116,15 @@ export async function returnFailedRefundShare(
   const original = await stripe.transfers.retrieve(transferId);
   const destination = idOf(original.destination);
   if (!destination) {
+    // Never expected; fail the event so Stripe retries rather than record a
+    // payback of 0 for good.
     logger.error('refundPayback: original transfer has no destination; cannot pay back', {
       chargeId: charge.id,
       refundId: refund.id,
       transferId,
+      amount,
     });
-    return 0;
+    throw new Error(`refundPayback: transfer ${transferId} has no destination`);
   }
   await stripe.transfers.create(
     {
@@ -120,32 +145,38 @@ export async function returnFailedRefundShare(
 }
 
 /**
- * Reverses up to `amount` of a refund's share from the charge's paybacks, for
- * when the original transfer no longer holds it. Returns the cents reversed.
- * One reversal per payback, keyed by refund and payback, carrying the refund
- * id like every refund reversal, so the running totals count it.
+ * Reverses up to `amount` of a refund's or dispute's share from the charge's
+ * paybacks, for when the original transfer no longer holds it. Returns the
+ * cents reversed. One reversal per payback, keyed by reason, id and payback
+ * and carrying the id like every reversal, so running totals and the
+ * once-only checks count it. Paybacks in `skip` already hold a reversal for
+ * this id (a retry after a partial run) and are left alone.
  */
 export async function reverseFromPaybacks(
   stripe: Stripe,
   paybacks: readonly Stripe.Transfer[],
   amount: number,
-  ids: { refundId: string; chargeId: string },
+  tag: ReversalTag,
+  skip: ReadonlySet<string> = new Set(),
 ): Promise<number> {
   let reversed = 0;
   for (const payback of paybacks) {
     const left = amount - reversed;
     if (left <= 0) break;
+    if (skip.has(payback.id)) continue;
     const fresh = await stripe.transfers.retrieve(payback.id);
     const take = Math.min(left, fresh.amount - fresh.amount_reversed);
     if (take <= 0) continue;
     const reversal = await stripe.transfers.createReversal(
       payback.id,
-      { amount: take, metadata: { reason: 'refund', ...ids, fromPayback: 'true' } },
-      { idempotencyKey: `refund-reversal-${ids.refundId}-${payback.id}` },
+      { amount: take, metadata: { ...tagMetadata(tag), fromPayback: 'true' } },
+      { idempotencyKey: `${tag.reason}-reversal-${tag.id}-${payback.id}` },
     );
     reversed += reversal.amount;
-    logger.info('refundPayback: reversed a refund share from a payback', {
-      ...ids,
+    logger.info('refundPayback: reversed a share from a payback', {
+      reason: tag.reason,
+      id: tag.id,
+      chargeId: tag.chargeId,
       paybackId: payback.id,
       amount: reversal.amount,
     });

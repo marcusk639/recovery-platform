@@ -101,10 +101,7 @@ export async function handleRefundFailed(
 
   const paymentIntentId = idOf(charge.payment_intent);
   if (!paymentIntentId) return;
-  const record = await recordFailedRefund(db, paymentIntentId, refund, {
-    refundedCents: charge.amount_refunded ?? 0,
-    returnedCents,
-  });
+  const record = await reconcileRent(stripe, db, paymentIntentId, chargeId, refund, returnedCents);
   logger.info('refundFailure: recorded a failed refund', {
     chargeId,
     refundId: refund.id,
@@ -126,7 +123,7 @@ export async function handleRefundFailed(
     await markFailureNoticeSent(db, paymentIntentId, refund.id, 'noHouse');
     return;
   }
-  let marked = false;
+  let delivered = false;
   try {
     const delivery = await tellOwners(record.houseId, record.paidAt, {
       amountCents: refund.amount,
@@ -136,9 +133,54 @@ export async function handleRefundFailed(
     if (delivery.outcome === 'failed') {
       throw new Error(`refundFailure: owners' notice not delivered (${refund.id})`);
     }
+    delivered = true;
     await markFailureNoticeSent(db, paymentIntentId, refund.id, delivery.outcome);
-    marked = true;
-  } finally {
-    if (!marked) await releaseFailureNotice(db, paymentIntentId, refund.id);
+  } catch (err) {
+    if (!delivered) {
+      await releaseFailureNotice(db, paymentIntentId, refund.id);
+      throw err;
+    }
+    // Told, but not recorded: keep the claim (it expires) rather than fail the
+    // event and push again.
+    logger.error('refundFailure: notice sent but not recorded', { refundId: refund.id });
+  }
+}
+
+/** The charge's refunds that reached, or may still reach, the resident. */
+async function liveRefundedCents(stripe: Stripe, chargeId: string): Promise<number> {
+  const refunds = (await stripe.refunds.list({ charge: chargeId, limit: 100 })).data;
+  return refunds.filter((r) => !refundDidFail(r.status)).reduce((sum, r) => sum + r.amount, 0);
+}
+
+const STALE_RETRIES = 3;
+const STALE_WAIT_MS = 600;
+
+/**
+ * Records the failure against a live read of the charge's refunds. A read
+ * that a concurrent restore overtook is retried (a restore's time is rounded
+ * up to the next second, so this waits briefly); after that the event fails
+ * and Stripe redelivers it.
+ */
+async function reconcileRent(
+  stripe: Stripe,
+  db: admin.firestore.Firestore,
+  paymentIntentId: string,
+  chargeId: string,
+  refund: Stripe.Refund,
+  returnedCents: number,
+) {
+  for (let attempt = 1; ; attempt += 1) {
+    const readAtMs = Date.now();
+    const refundedCents = await liveRefundedCents(stripe, chargeId);
+    const record = await recordFailedRefund(db, paymentIntentId, refund, {
+      refundedCents,
+      returnedCents,
+      readAtMs,
+    });
+    if (!record.stale) return record;
+    if (attempt >= STALE_RETRIES) {
+      throw new Error(`refundFailure: refunds kept changing during the reconcile (${refund.id})`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, STALE_WAIT_MS));
   }
 }

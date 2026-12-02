@@ -5,16 +5,23 @@
  *
  * charge.refunded put the refund back on the resident's rent balance when the
  * refund was created (refundRestore.ts), pending or not. When it fails the
- * resident got nothing back, so that restore is undone. Stripe lowers
- * `charge.amount_refunded` when a refund fails (confirmed in test mode,
- * 2026-12-01), so the balance is reconciled to the live refunded total, read
- * fresh from Stripe: `refundRestoredCents` becomes what that total restores,
- * under the cap shared with disputes, and `rentOwed` moves by the difference.
- * Each failed refund is applied once: `payments.refundFailures.{refundId}`
- * records it, with the owners' notice claim (epoch ms, as paymentDisputeRecord
- * does) and whether it was told. `refundRestoreAsOf` (epoch seconds of that
- * read) lets charge.refunded skip a late delivery whose payload predates it:
- * its amount_refunded may still count the failed refund.
+ * resident got nothing back, so that restore is undone: the balance is
+ * reconciled to the live refunded total, the charge's refunds that didn't
+ * fail or get canceled, read fresh from Stripe (refundFailure.ts):
+ * `refundRestoredCents` becomes what that total restores, under the cap
+ * shared with disputes, and `rentOwed` moves by the difference. Each failed
+ * refund is applied once: `payments.refundFailures.{refundId}` records it,
+ * with the owners' notice claim (epoch ms, as paymentDisputeRecord does) and
+ * whether it was told.
+ *
+ * Ordering against charge.refunded, which restores from its payload:
+ * - `refundRestoreAsOfMs` is when the reconcile's Stripe read started. A
+ *   charge.refunded created at least a second before it (event.created has
+ *   one-second resolution) is skipped: its amount_refunded may still count
+ *   the failed refund, and the live read already covered it.
+ * - `refundRestoreEventMs` is the latest restore's event time, rounded up to
+ *   the next second. A reconcile whose read started before it is stale (a
+ *   refund it didn't see may have been restored since) and reads again.
  */
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
@@ -34,6 +41,8 @@ export interface FailureRecord {
   /** What the house was paid back for it (recorded once). */
   returnedCents: number;
   notice: FailureNotice;
+  /** The live read predates a restore: read Stripe again and retry. */
+  stale: boolean;
 }
 
 const NOT_FOUND: FailureRecord = {
@@ -43,6 +52,7 @@ const NOT_FOUND: FailureRecord = {
   takenBackCents: 0,
   returnedCents: 0,
   notice: 'notDue',
+  stale: false,
 };
 
 const toDate = (v: unknown): Date | null => {
@@ -61,7 +71,7 @@ export async function recordFailedRefund(
   db: admin.firestore.Firestore,
   paymentIntentId: string,
   refund: { id: string; amount: number },
-  live: { refundedCents: number; returnedCents: number },
+  live: { refundedCents: number; returnedCents: number; readAtMs: number },
   nowMs: number = Date.now(),
 ): Promise<FailureRecord> {
   if (!safeRefundId(refund.id)) return NOT_FOUND;
@@ -69,7 +79,13 @@ export async function recordFailedRefund(
   const paymentRef = db.collection('payments').doc(paymentIntentId);
   return db.runTransaction(async (txn) => {
     const payment = await txn.get(paymentRef);
-    if (!payment.exists) return NOT_FOUND;
+    if (!payment.exists) {
+      logger.warn('refundFailure: no payment record for the charge; rent left alone', {
+        paymentIntentId,
+        refundId: refund.id,
+      });
+      return NOT_FOUND;
+    }
     const houseId = typeof payment.get('houseId') === 'string' ? payment.get('houseId') : null;
     const paidAt = toDate(payment.get('createdAt'));
     const marker = payment.get(key) as Record<string, unknown> | undefined;
@@ -79,15 +95,27 @@ export async function recordFailedRefund(
       const claimLive = typeof claim === 'number' && nowMs - claim < FAILURE_NOTICE_CLAIM_MS;
       const notice: FailureNotice =
         marker.noticeSent === true ? 'notDue' : claimLive ? 'held' : 'due';
-      if (notice === 'due') txn.update(paymentRef, { [`${key}.noticeClaimedAt`]: nowMs });
+      const recordedReturn = Number(marker.houseReturnedCents ?? 0);
+      // A reversal made after an earlier delivery found nothing to pay back.
+      const returnedCents = Math.max(recordedReturn, live.returnedCents);
+      txn.update(paymentRef, {
+        ...(notice === 'due' ? { [`${key}.noticeClaimedAt`]: nowMs } : {}),
+        ...(returnedCents > recordedReturn ? { [`${key}.houseReturnedCents`]: returnedCents } : {}),
+      });
       return {
         found: true,
         houseId,
         paidAt,
         takenBackCents: Number(marker.rentTakenBackCents ?? 0),
-        returnedCents: Number(marker.houseReturnedCents ?? 0),
+        returnedCents,
         notice,
+        stale: false,
       };
+    }
+
+    const restoredAt = Number(payment.get('refundRestoreEventMs'));
+    if (Number.isFinite(restoredAt) && restoredAt > live.readAtMs) {
+      return { ...NOT_FOUND, found: true, houseId, paidAt, stale: true };
     }
 
     // Reads before writes: the resident's guest record, if rent was applied.
@@ -113,7 +141,7 @@ export async function recordFailedRefund(
     txn.update(paymentRef, {
       refundedAmountCents: Math.max(0, live.refundedCents),
       refundRestoredCents: restoredNow,
-      refundRestoreAsOf: Math.floor(nowMs / 1000),
+      refundRestoreAsOfMs: live.readAtMs,
       [key]: {
         amountCents: refund.amount,
         rentTakenBackCents: takenBackCents,
@@ -129,6 +157,7 @@ export async function recordFailedRefund(
       takenBackCents,
       returnedCents: live.returnedCents,
       notice: 'due',
+      stale: false,
     };
   });
 }
@@ -209,14 +238,16 @@ export async function markRentRefundFailed(
 /**
  * Whether a charge.refunded payload predates the last failed-refund
  * reconcile, so its amount_refunded may still count a refund that failed.
+ * event.created is whole seconds: only an event a full second before the
+ * reconcile's read counts as older.
  */
 export function refundEventSuperseded(
   payment: { get: (field: string) => unknown } | null,
   eventCreated: number | undefined,
 ): boolean {
   if (eventCreated === undefined || !payment) return false;
-  const asOf = Number(payment.get('refundRestoreAsOf'));
-  return Number.isFinite(asOf) && eventCreated < asOf;
+  const asOfMs = Number(payment.get('refundRestoreAsOfMs'));
+  return Number.isFinite(asOfMs) && (eventCreated + 1) * 1000 <= asOfMs;
 }
 
 /** refundEventSuperseded for a payment by id; no read without an event time. */

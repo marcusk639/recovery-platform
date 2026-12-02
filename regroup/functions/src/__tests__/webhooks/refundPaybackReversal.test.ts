@@ -38,7 +38,13 @@ describe('a refund made again after a failed one was paid back', () => {
       {
         id: expect.any(String),
         amount: 98500,
-        metadata: { reason: 'refund', refundId: 're_2', chargeId: 'ch_1', fromPayback: 'true' },
+        metadata: {
+          reason: 'refund',
+          refundId: 're_2',
+          chargeId: 'ch_1',
+          fromPayback: 'true',
+          wantedCents: '99250',
+        },
       },
     ]);
     expect(f.stripe.transfers.createReversal).toHaveBeenCalledWith('tr_pb', expect.anything(), {
@@ -60,6 +66,25 @@ describe('a refund made again after a failed one was paid back', () => {
     // The share of 40000, then of 100000 less that: 99250 in all.
     expect(byRefund('re_2')).toBe(39700);
     expect(byRefund('re_3')).toBe(59550);
+  });
+
+  it('a retry after the payback part failed completes it, never the transfer part twice', async () => {
+    const f = failedAndPaidBack();
+    f.state.refunds.push({ id: 're_2', amount: 100000, status: 'succeeded', created: 2 });
+    const real = f.stripe.transfers.createReversal.getMockImplementation()!;
+    f.stripe.transfers.createReversal.mockImplementation(async (id: string, p: any) => {
+      if (id === 'tr_pb') throw Object.assign(new Error('api'), { type: 'StripeAPIError' });
+      return real(id, p);
+    });
+    await expect(reverseTransfersForRefunds(f.stripe, 'ch_1', ctx)).rejects.toThrow('api');
+    expect(f.state.transfers.tr_1.amount_reversed).toBe(100000);
+
+    f.stripe.transfers.createReversal.mockImplementation(real);
+    await reverseTransfersForRefunds(f.stripe, 'ch_1', ctx);
+    await reverseTransfersForRefunds(f.stripe, 'ch_1', ctx);
+
+    expect(f.state.reversals.tr_1.filter((r) => r.metadata.refundId === 're_2')).toHaveLength(1);
+    expect(f.state.reversals.tr_pb.map((r) => r.amount)).toEqual([98500]);
   });
 
   it('a charge with no failed refund never looks for paybacks', async () => {
