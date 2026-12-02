@@ -75,6 +75,17 @@ interface SplashProps {
  * - Replaced 6 dispatch calls with RTK thunks (.unwrap() for error handling)
  * - Added comments for missing thunks (updateUser, setSubscriptionStatus)
  */
+/**
+ * Push permission and the FCM token are for a real account only, never an
+ * anonymous session (owner decision 2026-12-02): the user doc must not be
+ * anonymous, and nor may Firebase Auth's user (an older anonymous doc may
+ * lack the flag). Sign-up converts the session in place and replaces the
+ * user in state, so the token effect runs again then.
+ */
+function isRealAccount(user: Parameters<typeof isSignedInUser>[0]): boolean {
+  return isSignedInUser(user) && getAuth().currentUser?.isAnonymous !== true;
+}
+
 export const withSplash = <P extends object>(
   WrappedComponent: React.ComponentType<P>,
 ) => {
@@ -114,12 +125,21 @@ export const withSplash = <P extends object>(
 
     const updateTokenIfNecessary = useCallback(
       async (fcmToken: string) => {
-        const { user, updating } = latest.current.userState;
+        const { user, updating, loggingOut } = latest.current.userState;
         // iOS reports the current token at every launch, not only on rotation,
         // so a token already saved is skipped. The write adds to the stored
         // list (arrayUnion) instead of writing this device's copy of it, which
         // would drop a token another device saved since that copy was read.
-        if (!user || updating || user.messagingToken?.includes(fcmToken)) {
+        // While logging out, the user in state is the one leaving: logout
+        // has just taken this device's token off them (M8), and FCM may
+        // hand out a new one before the sign-out lands. An anonymous session
+        // gets no token (owner decision 2026-12-02).
+        if (
+          !isRealAccount(user) ||
+          updating ||
+          loggingOut ||
+          user?.messagingToken?.includes(fcmToken)
+        ) {
           return;
         }
         try {
@@ -127,6 +147,8 @@ export const withSplash = <P extends object>(
             addMessagingToken({ user: user as User, token: fcmToken }),
           ).unwrap();
         } catch (error) {
+          // The thunk declining (an anonymous Auth user) is not a failure.
+          if ((error as { name?: string } | null)?.name === "ConditionError") return;
           logException(error, "Failed to persist messaging token");
         }
       },
@@ -348,8 +370,11 @@ export const withSplash = <P extends object>(
       checkSubscriptionStatus();
     }, [loginIfNecessary, checkSubscriptionStatus]);
 
+    // Push permission and the token are for a real account only, never an
+    // anonymous session (owner decision 2026-12-02); a sign-in changes
+    // userState.user, so this runs again then.
     useEffect(() => {
-      if (userState.user) {
+      if (isRealAccount(userState.user)) {
         handleMessagingToken();
       }
     }, [userState.user, handleMessagingToken]);

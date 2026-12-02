@@ -33,7 +33,10 @@ beforeEach(() => {
 });
 
 describe('addMessagingToken', () => {
-  it('adds the token to users/{id}.messagingToken with arrayUnion', async () => {
+  // messagingTokenAddedAt tells the server's push token backstop (M8,
+  // functions users/pushTokenClaims.ts) which account registered a token
+  // last; the rules accept only the server's time there.
+  it('adds the token to users/{id}.messagingToken with arrayUnion and stamps when', async () => {
     seedDoc('users/u1', { id: 'u1', messagingToken: [] });
 
     await addMessagingToken('u1', 'tok-a');
@@ -42,7 +45,10 @@ describe('addMessagingToken', () => {
       {
         op: 'update',
         path: 'users/u1',
-        data: { messagingToken: { __fv: 'arrayUnion', items: ['tok-a'] } },
+        data: {
+          messagingToken: { __fv: 'arrayUnion', items: ['tok-a'] },
+          messagingTokenAddedAt: { __fv: 'serverTimestamp' },
+        },
       },
     ]);
     expect(readDoc('users/u1')?.messagingToken).toEqual(['tok-a']);

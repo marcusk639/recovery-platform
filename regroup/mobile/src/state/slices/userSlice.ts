@@ -12,6 +12,7 @@ import { Routes } from "../../navigation/types";
 import { retrySetupRecovery } from "./setupRecoveryThunk";
 import type { AppLink } from "../../services/appLinks/parseAppLink";
 import { addMessagingToken } from "./userMessagingToken";
+import { releaseDevicePushToken } from "../../services/pushTokenRelease";
 
 /**
  * User State Interface
@@ -133,6 +134,11 @@ export const autoLogin = createAsyncThunk(
 export const logout = createAsyncThunk(
   "user/logout",
   async (_, { dispatch }) => {
+    // Takes this device's push token off the account while its own
+    // credentials can still write the users doc, and deletes it at FCM, so
+    // the next person to sign in here doesn't get this account's pushes
+    // (M8). Best effort: it never stops the sign-out.
+    await releaseDevicePushToken().catch(() => undefined);
     await userService.signOut();
     // Cached server data (house, guests, paywall) belongs to the account that
     // signed out; the next account fetches its own. Required here, not
@@ -415,6 +421,8 @@ const userSlice = createSlice({
       })
       .addCase(createUser.fulfilled, (state, action) => {
         state.loggingOutSuccessful = false;
+        // Sign-up converts the anonymous session into a real account.
+        state.anonymous = false;
         state.user = action.payload;
         state.creatingUser = false;
         state.loggedIn = true;
