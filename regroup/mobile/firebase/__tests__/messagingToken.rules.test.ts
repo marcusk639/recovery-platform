@@ -4,9 +4,7 @@
  * Logout takes this device's FCM token off users/{uid}.messagingToken with
  * arrayRemove (mobile services/pushTokenRelease.ts) before signing out, so
  * the rules must let a user do that to their own doc, the App Review demo
- * account included, and nobody to anyone else's. pushTokenClaims is the
- * server backstop's record (functions users/pushTokenClaims.ts): no client
- * access.
+ * account included, and nobody to anyone else's.
  *
  * Requires the Firestore emulator on port 8080:
  *   cd firebase && firebase emulators:start --only firestore
@@ -51,7 +49,6 @@ beforeEach(async () => {
         subscriptionMetadata: { status: 'active', houses: {} },
       });
     }
-    await setDoc(doc(db, 'pushTokenClaims/abc'), { uid: 'alice', claimedAtMs: 1 });
   });
 });
 
@@ -59,7 +56,7 @@ const as = (uid: string, claims: Record<string, unknown> = {}) =>
   testEnv.authenticatedContext(uid, claims).firestore();
 
 describe('users/{uid}.messagingToken', () => {
-  it("lets a user remove a token from their own doc (logout)", async () => {
+  it('lets a user remove a token from their own doc (logout)', async () => {
     await assertSucceeds(
       updateDoc(doc(as('alice'), 'users/alice'), { messagingToken: arrayRemove('alice-phone') }),
     );
@@ -94,12 +91,13 @@ describe('users/{uid}.messagingToken', () => {
       updateDoc(doc(anon, 'users/alice'), { messagingToken: arrayRemove('alice-phone') }),
     );
   });
-});
 
-describe('pushTokenClaims (server-only)', () => {
-  it('refuses every client read and write', async () => {
-    await assertFails(getDoc(doc(as('alice'), 'pushTokenClaims/abc')));
-    await assertFails(setDoc(doc(as('alice'), 'pushTokenClaims/abc'), { uid: 'alice' }));
-    await assertFails(setDoc(doc(as('bob'), 'pushTokenClaims/new'), { uid: 'bob', claimedAtMs: 9 }));
+  // The server backstop takes a token off any account that holds it when
+  // another registers it (functions users/pushTokenClaims.ts), so tokens
+  // must stay unreadable to other accounts, signed in or not.
+  it("never lets another account read a user's tokens", async () => {
+    await assertFails(getDoc(doc(as('bob'), 'users/alice')));
+    await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), 'users/alice')));
+    await assertSucceeds(getDoc(doc(as('alice'), 'users/alice')));
   });
 });

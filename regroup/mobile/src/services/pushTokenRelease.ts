@@ -6,9 +6,10 @@ import { logException } from '../util/logging';
 /**
  * How long logout waits on each push-token step. Offline, a Firestore write
  * resolves only once the server has it, and FCM calls can hang, so without a
- * bound logout would wait for the network.
+ * bound logout would wait for the network. Reading the token comes first and
+ * the other two run side by side, so the release takes at most twice this.
  */
-export const PUSH_TOKEN_STEP_TIMEOUT_MS = 3000;
+export const PUSH_TOKEN_STEP_TIMEOUT_MS = 2000;
 
 const TIMED_OUT = Symbol('timed out');
 
@@ -50,8 +51,11 @@ async function bestEffort(step: string, work: () => Promise<unknown>): Promise<u
  * (regroup/functions onUserPushTokenClaim) removes the token from this user
  * once the next user registers it.
  *
- * Never throws and never logs the token. The two steps run side by side,
- * each bounded by PUSH_TOKEN_STEP_TIMEOUT_MS. On the web portal messaging is
+ * Never throws and never logs the token. After the token is read, the two
+ * steps run side by side; each step is bounded by PUSH_TOKEN_STEP_TIMEOUT_MS,
+ * so the release takes at most twice that. Offline, the arrayRemove is left
+ * queued under this account's credentials and may not land until it signs
+ * in again; the server backstop covers that. On the web portal messaging is
  * an inert stand-in that hands back no token string, so nothing is written.
  */
 export async function releaseDevicePushToken(): Promise<void> {

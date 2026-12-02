@@ -71,6 +71,8 @@ export class FakeFirestore {
 
   /** "collection/id" -> the document's createTime in ms (query docs expose it). */
   readonly createTimes = new Map<string, number>();
+  /** "collection/id" -> the document's updateTime in ms (query docs expose it). */
+  readonly updateTimes = new Map<string, number>();
 
   seed(collection: string, id: string, data: Data, createTimeMs?: number): void {
     this.col(collection).set(id, data);
@@ -147,6 +149,9 @@ export class FakeFirestore {
       id,
       createTime: this.createTimes.has(`${collection}/${id}`)
         ? { toMillis: () => this.createTimes.get(`${collection}/${id}`)! }
+        : undefined,
+      updateTime: this.updateTimes.has(`${collection}/${id}`)
+        ? { toMillis: () => this.updateTimes.get(`${collection}/${id}`)! }
         : undefined,
       data: () => data,
       ref: this.docRef(collection, id),

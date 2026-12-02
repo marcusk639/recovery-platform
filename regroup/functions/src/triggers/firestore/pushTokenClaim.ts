@@ -5,8 +5,8 @@ import { addedPushTokens, claimPushTokens } from '../../users/pushTokenClaims';
 import { eventAgeMinutes, isStaleEvent } from '../../util/eventAge';
 
 /**
- * When a users/{uid} write adds an FCM token, takes that token off every
- * other users doc that holds it (users/pushTokenClaims), so a token left on
+ * When a users/{uid} write adds an FCM token, takes that token off the other
+ * users docs that hold it (users/pushTokenClaims), so a token left on
  * an account by an offline logout stops delivering that account's pushes to
  * the next person signed in on the device (M8). Does nothing for writes that
  * add no token.
