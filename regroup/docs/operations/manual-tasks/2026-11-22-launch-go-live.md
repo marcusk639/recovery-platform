@@ -153,6 +153,33 @@ account instead (Admin SDK `updateUser(uid, { phoneNumber: null })`) before laun
 
 **Expected result:** the Phone provider shows **Disabled**.
 
+#### A6. Backups and delete protection (S7)
+
+**Where:** `gcloud`, project `phoenix-cleanhouse`. Do this before the first production write of Part C: the
+demo mark, the backfill and the flag clearing can't be undone except from a backup or PITR (7 days).
+
+```bash
+gcloud firestore databases update --database='(default)' --delete-protection --project phoenix-cleanhouse
+gcloud firestore backups schedules create --database='(default)' --recurrence=daily --retention=7d --project phoenix-cleanhouse
+```
+
+**Expected result:** `gcloud firestore databases describe --database='(default)' --project phoenix-cleanhouse`
+shows `deleteProtectionState: DELETE_PROTECTION_ENABLED`, and `gcloud firestore backups schedules list
+--database='(default)' --project phoenix-cleanhouse` lists the daily schedule.
+
+#### A7. Sign in for the scripts, and record the rollback points
+
+1. `gcloud auth application-default login`, as an owner of `phoenix-cleanhouse`. The demo-account mark,
+   `switch:set`, the backfill and the predeploy hooks read Firestore with these credentials.
+2. Record what is live now, outside the repository, so Rollback has something to return to:
+   ```bash
+   gcloud functions list --project phoenix-cleanhouse --format='value(name,updateTime)' > ~/.config/regroup-launch/deployed-before.txt
+   ```
+   Then write down the current release of the Firestore and Storage rules (Firebase console → Firestore /
+   Storage → Rules → history) and of Hosting (Hosting → Release history).
+
+**Expected result:** the file lists every deployed function, and the three release names are written down.
+
 ### Part B — App links and store prerequisites (start now; outside lead times)
 
 #### B1. App links: the Play fingerprint (B5)
@@ -221,6 +248,34 @@ Get legal review of the final text. The code PR fixes the app's link, which poin
 
 Run from the clean worktree's `regroup/` (see Prerequisites). Each step has its own expected result. If
 one fails, stop and see Rollback.
+
+#### C0. Secrets exist in Secret Manager, and SendGrid can send
+
+Nine `defineSecret` values are bound to functions. Whether the deploy fails or prompts on a missing one is
+unverified for the pinned CLI, so check them first:
+
+```bash
+gcloud secrets list --project phoenix-cleanhouse --format='value(name)' | sort
+```
+
+The list must include `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_CONNECT_WEBHOOK_SECRET`,
+`STRIPE_TEST_WEBHOOK_SECRET`, `STRIPE_CONNECT_TEST_WEBHOOK_SECRET`, `STRIPE_CLIENT_ID`,
+`SENDGRID_API_KEY`, `GOOGLE_MAPS_API_KEY` and `RECOVERY_PLATFORM_API_KEY`. Add any that is missing with the
+safe pattern from A4 (`read -rs`, never `read -p`), or `firebase functions:secrets:set <NAME> --project
+phoenix-cleanhouse`. Where each value comes from is listed in
+`docs/launch-readiness/billing-go-live-runbook.md` step 3. In particular:
+
+- `STRIPE_SECRET_KEY` must have a version 7 that is Regroup's key (C2 proves it).
+- `STRIPE_CONNECT_WEBHOOK_SECRET` is easy to forget: without it the Connect endpoint answers every event
+  with 500. Take it from the Connect endpoint's Signing secret (A4 step 2 checks it after C3).
+- `RECOVERY_PLATFORM_API_KEY` must equal recovery-api's value.
+- The two `*_TEST_WEBHOOK_SECRET` values may be placeholders if no test-mode endpoint points at production.
+
+**SendGrid.** Invitations, confirmations and the contact form all go through it. In the SendGrid account,
+check that the sender `admin@regroup-app.com` (or the `SUPPORT_EMAIL` you set in C1) is a verified sender or
+domain. Without it SendGrid rejects the mail, and the app only logs it.
+
+**Expected result:** all nine names are listed, and the sender shows as verified.
 
 #### C1. Generate and check the production config
 
@@ -331,6 +386,42 @@ cd mobile && npm run deploy:indexes && cd ..
 
 **Expected result:** `firebase firestore:indexes --project phoenix-cleanhouse` includes the two
 `drug-tests` and two `chat` indexes. Index builds can take minutes.
+
+#### C5a. Backfill the house search listings (after C3, C4 and C5)
+
+Signed-out house search reads the `house-listings` docs the backfill writes, so it is empty until this runs.
+
+```bash
+cd functions
+npm run backfill:house-listings:dry-run
+npm run backfill:house-listings:apply
+cd ..
+```
+
+**Expected result:** the dry run lists the houses it would write, and `apply` writes the same set. Run it
+once; it can't be undone except from a backup (A6).
+
+The #145 `migrate:house-roles` and #141 `backfill:dispute-identity` steps in `regroup/CLAUDE.md` "Deploy
+order" are skipped on purpose: both merged before the 2026-11-11 deploy, new houses don't need them
+(`createHouses` writes the owner record), and the existing houses are test data (owner, 2026-11-27). If the
+owner reverses that, run them from that section before opening sales.
+
+#### C5b. TTL policies on the server-only expiring docs (after C3)
+
+Two server-only collections carry an `expireAt` Timestamp that nothing deletes until a TTL policy
+does: `rateLimits` (the meeting-search and contact-form counters, a day after their window) and
+`connectRefreshTokens` (S12's single-use Stripe Connect refresh tokens, an hour after issue). The
+code already refuses an expired token, so this is storage cleanup, not security. One-time, per
+project:
+
+```sh
+gcloud firestore fields ttls update expireAt --collection-group=rateLimits --enable-ttl --project phoenix-cleanhouse
+gcloud firestore fields ttls update expireAt --collection-group=connectRefreshTokens --enable-ttl --project phoenix-cleanhouse
+```
+
+**Expected result:** `gcloud firestore fields ttls list --project phoenix-cleanhouse` shows both
+`expireAt` policies, `CREATING` at first, then `ACTIVE`. Firestore deletes an expired doc within
+about 24 hours of its `expireAt`, not at once.
 
 #### C6. Web hosting (the `/connect` rewrites)
 
@@ -585,6 +676,9 @@ After C1–C8 (with C7b and C7c) and D:
   `stripe accounts list --live --limit 3` shows the new connected account.
 - **An invite email opens the app's invite screen** on iOS and Android.
 - **Phone sign-in is off** (A5), and no guest has `autoPayEnabled: true` (C4b).
+- **Backups and TTL are on:** delete protection and the daily schedule (A6), and both TTL policies `ACTIVE` (C5b).
+- **Signed-out house search returns houses** (C5a).
+- **Every secret exists and SendGrid sends:** an invitation email arrives in a real inbox (C0).
 - **A resident pays rent,** and the payment shows on Regroup's account with a transfer to the house's
   connected account.
 - **Refund that test payment** (Dashboard → Payments → Refund), then cancel the test subscription.

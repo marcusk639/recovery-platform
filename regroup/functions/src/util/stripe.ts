@@ -2,6 +2,7 @@ import { logger } from "firebase-functions";
 import { HttpsError } from "firebase-functions/v2/https";
 import Stripe from "stripe";
 import { STRIPE_API_VERSION } from "./stripeApiVersion";
+import { supportAddress } from "./supportAddress";
 
 /**
  * Creates a Stripe client using the Secret Manager value injected at runtime.
@@ -119,20 +120,22 @@ export function isStripeRefusal(err: unknown): boolean {
  * request. Stripe's own message is not passed on: it can name prices, ids or
  * the email it was sent.
  */
-export const STRIPE_REFUSAL_MESSAGES = {
-  checkout: {
-    card: "Your card was declined, and you have not been charged. Please try another card.",
-    request:
-      "We couldn't start your plan, and you have not been charged. Please try again with another card, or contact support if this keeps happening.",
-    plan: "This plan can't be started right now, and you have not been charged. Please contact support.",
-  },
-  reactivate: {
-    card: "The card on file was declined, and you have not been charged. Please update your card and try again.",
-    request:
-      "We couldn't restart your plan, and you have not been charged. Please check the card on file, or contact support if this keeps happening.",
-    plan: "This plan can't be restarted right now, and you have not been charged. Please contact support.",
-  },
-} as const;
+export function stripeRefusalMessages(support: string = supportAddress()) {
+  return {
+    checkout: {
+      card: "Your card was declined, and you have not been charged. Please try another card.",
+      request: `We couldn't start your plan, and you have not been charged. Please try again with another card, or contact support at ${support} if this keeps happening.`,
+      plan: `This plan can't be started right now, and you have not been charged. Please contact support at ${support}.`,
+    },
+    reactivate: {
+      card: "The card on file was declined, and you have not been charged. Please update your card and try again.",
+      request: `We couldn't restart your plan, and you have not been charged. Please check the card on file, or contact support at ${support} if this keeps happening.`,
+      plan: `This plan can't be restarted right now, and you have not been charged. Please contact support at ${support}.`,
+    },
+  };
+}
+
+export type StripeRefusalFlow = keyof ReturnType<typeof stripeRefusalMessages>;
 
 /**
  * A card error is the card's; an invalid request about the subscription's
@@ -158,7 +161,7 @@ function refusalMessage(
  */
 export function stripeRefusalError(
   err: unknown,
-  flow: keyof typeof STRIPE_REFUSAL_MESSAGES,
+  flow: StripeRefusalFlow,
   userId: string,
 ): HttpsError | null {
   if (!isStripeRefusal(err)) return null;
@@ -173,6 +176,6 @@ export function stripeRefusalError(
     ...(e.param ? { param: e.param } : {}),
     ...(e.requestId ? { requestId: e.requestId } : {}),
   });
-  const messages = STRIPE_REFUSAL_MESSAGES[flow];
+  const messages = stripeRefusalMessages()[flow];
   return new HttpsError("failed-precondition", refusalMessage(e, messages));
 }
