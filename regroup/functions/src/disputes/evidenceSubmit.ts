@@ -26,7 +26,7 @@
  */
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
-import { AWAITING_RESPONSE } from './evidenceState';
+import { AWAITING_RESPONSE, isInquiry } from './evidenceState';
 import { errorTag, recordOf, sendEvidence } from './evidenceSend';
 import type { DisputeEvidenceRecord, EvidenceDeps, StaffFileResult } from './evidenceSources';
 
@@ -199,9 +199,12 @@ async function recordSubmitted(
   const ref = disputeRef(deps, id);
   await deps.db.runTransaction(async (txn) => {
     const stored = (await txn.get(ref)).data() ?? {};
+    // Reopened: the webhook opened a fresh window, or (should a window ever
+    // not move) we answered an inquiry and the record now says chargeback.
     const reopened =
       stored.evidenceState === 'pending' &&
-      millis(stored.evidenceWindowStartAt) !== millis(claimed.evidenceWindowStartAt);
+      (millis(stored.evidenceWindowStartAt) !== millis(claimed.evidenceWindowStartAt) ||
+        (isInquiry(status) && typeof stored.status === 'string' && !isInquiry(stored.status)));
     txn.set(
       ref,
       {

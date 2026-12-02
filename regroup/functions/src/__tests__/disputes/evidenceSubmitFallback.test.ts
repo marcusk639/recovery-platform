@@ -7,14 +7,28 @@
 jest.mock('firebase-functions', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
-jest.mock('firebase-admin', () => ({
-  firestore: {
-    FieldValue: { serverTimestamp: () => '__now__', increment: (n: number) => ({ __inc: n }) },
-  },
-}));
+jest.mock('firebase-admin', () => {
+  // Each server timestamp is a distinct time, as each write's commit time is.
+  let tick = 0;
+  return {
+    firestore: {
+      FieldValue: {
+        serverTimestamp: () => {
+          const ms = Date.UTC(2026, 10, 30, 12) - 100 * 3600 * 1000 + (tick += 1000);
+          return { toMillis: () => ms, toDate: () => new Date(ms) };
+        },
+        increment: (n: number) => ({ __inc: n }),
+      },
+      Timestamp: {
+        fromMillis: (ms: number) => ({ toMillis: () => ms, toDate: () => new Date(ms) }),
+      },
+    },
+  };
+});
 
 import type Stripe from 'stripe';
 import { submitDueDisputeEvidence } from '../../disputes/evidenceSubmit';
+import { recordDisputeStage } from '../../webhooks/paymentDisputeRecord';
 import {
   HOUR,
   LEASE,
@@ -73,32 +87,71 @@ describe('submitDueDisputeEvidence: last chance before the deadline', () => {
 });
 
 describe('submitDueDisputeEvidence: races and failures', () => {
-  it('leaves pending an inquiry that escalated while it was being answered', async () => {
-    const docs: Record<string, Doc> = {
-      'paymentDisputes/dp_1': pending({
-        dueBy: ts(NOW + HOUR),
-        evidenceWindowStartAt: ts(NOW - 2 * HOUR),
-      }),
+  it('leaves pending an inquiry that escalated while it was being answered, then answers the chargeback', async () => {
+    // Real record transitions: the webhook's recordDisputeStage writes the
+    // record at the inquiry and again at the escalation, which lands while the
+    // job is submitting the inquiry's answer.
+    const docs: Record<string, Doc> = {};
+    const db = fakeDb(docs);
+    const dispute = (status: string) =>
+      ({
+        id: 'dp_1',
+        amount: 80000,
+        currency: 'usd',
+        reason: 'fraudulent',
+        status,
+        evidence_details: { due_by: (NOW + HOUR) / 1000 },
+      }) as unknown as Stripe.Dispute;
+    const payment = {
+      chargeId: 'ch_1',
+      paymentIntentId: null,
+      houseId: 'house_1',
+      method: 'card',
+      takenCents: 0,
+      isRent: true,
     };
-    const { stripe, update } = fakeStripe('warning_needs_response');
+    await recordDisputeStage(db, dispute('warning_needs_response'), payment, 'inquiry');
+    expect(docs['paymentDisputes/dp_1'].evidenceState).toBe('pending');
+
+    const { stripe, update, retrieve } = fakeStripe('warning_needs_response');
     update.mockImplementationOnce(async () => {
-      // The webhook's transaction lands meanwhile: a chargeback, a fresh window.
-      // (A new object: the job holds the snapshot it claimed, as Firestore gives.)
-      docs['paymentDisputes/dp_1'] = {
-        ...docs['paymentDisputes/dp_1'],
-        status: 'needs_response',
-        evidenceWindowStartAt: ts(NOW),
-        evidenceStagedAt: null,
-      };
+      await recordDisputeStage(db, dispute('needs_response'), payment, 'chargeback');
       return {};
     });
-
-    await run(docs, stripe);
+    await submitDueDisputeEvidence({ db, stripe, storage }, NOW);
 
     expect(docs['paymentDisputes/dp_1']).toMatchObject({
       evidenceState: 'pending',
       evidenceClaimedAt: null,
     });
+
+    // The next run answers the chargeback.
+    retrieve.mockResolvedValue({
+      id: 'dp_1',
+      status: 'needs_response',
+      evidence_details: { submission_count: 1 },
+    });
+    await submitDueDisputeEvidence({ db, stripe, storage }, NOW);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(docs['paymentDisputes/dp_1']).toMatchObject({
+      evidenceState: 'submitted',
+      evidenceSubmittedStatus: 'needs_response',
+    });
+  });
+
+  it('also leaves pending an answered inquiry whose record says chargeback with an unmoved window (a record from before the window rule)', async () => {
+    const docs: Record<string, Doc> = {
+      'paymentDisputes/dp_1': pending({ status: 'warning_needs_response', dueBy: ts(NOW + HOUR) }),
+    };
+    const { stripe, update } = fakeStripe('warning_needs_response');
+    update.mockImplementationOnce(async () => {
+      docs['paymentDisputes/dp_1'] = { ...docs['paymentDisputes/dp_1'], status: 'needs_response' };
+      return {};
+    });
+
+    await run(docs, stripe);
+
+    expect(docs['paymentDisputes/dp_1'].evidenceState).toBe('pending');
   });
 
   it('a failed error write does not stop the rest of the run', async () => {

@@ -143,6 +143,24 @@ describe('recordDisputeStage: evidenceState', () => {
     });
   });
 
+  it('gives a pending inquiry that escalates a fresh window and fresh staging (the chargeback needs its own answer)', async () => {
+    const docs: Record<string, Doc> = {
+      'paymentDisputes/dp_1': {
+        status: 'warning_needs_response',
+        evidenceState: 'pending',
+        evidenceWindowStartAt: 'then',
+        evidenceStagedAt: 'staged',
+        noticesSent: ['inquiry'],
+      },
+    };
+    await recordDisputeStage(fakeDb(docs), dispute('needs_response'), payment(), 'chargeback');
+    expect(docs['paymentDisputes/dp_1']).toMatchObject({
+      evidenceState: 'pending',
+      evidenceWindowStartAt: '__now__',
+      evidenceStagedAt: null,
+    });
+  });
+
   it('keeps the window of a dispute already pending', async () => {
     const docs: Record<string, Doc> = {
       'paymentDisputes/dp_1': {

@@ -16,7 +16,7 @@
  */
 import * as admin from 'firebase-admin';
 import type Stripe from 'stripe';
-import { evidenceStateFor } from '../disputes/evidenceState';
+import { evidenceStateFor, opensNewWindow } from '../disputes/evidenceState';
 import { noticeDue, type DisputeStage } from './paymentDisputeNotice';
 
 /** What the handler learned about the disputed payment from its charge. */
@@ -139,9 +139,10 @@ export async function recordDisputeStage(
         // Whether Regroup answers it, and whether an escalation reopens it
         // (disputes/evidenceState.ts; the hourly evidence job reads it).
         evidenceState: nextEvidence,
-        // A dispute that becomes pending (new, or an escalated inquiry) gets a
-        // fresh evidence window and fresh staging.
-        ...(nextEvidence === 'pending' && stored.evidenceState !== 'pending'
+        // A dispute that becomes pending (new, or an answered inquiry
+        // reopened), or a pending inquiry that escalates, gets a fresh
+        // evidence window and fresh staging.
+        ...(opensNewWindow(stored.evidenceState, stored.status, nextEvidence, dispute.status)
           ? { evidenceWindowStartAt: now, evidenceStagedAt: null }
           : {}),
         updatedAt: now,

@@ -18,7 +18,8 @@ export const AWAITING_RESPONSE: ReadonlySet<string> = new Set([
   'warning_needs_response',
 ]);
 
-const isInquiry = (status: string | undefined): boolean =>
+/** An inquiry (Stripe `warning_*`), as opposed to a chargeback. */
+export const isInquiry = (status: unknown): boolean =>
   typeof status === 'string' && status.startsWith('warning_');
 
 /**
@@ -46,4 +47,21 @@ export function evidenceStateFor(
   }
   if (method === 'us_bank_account' && !isInquiry(status)) return 'notContestable';
   return AWAITING_RESPONSE.has(status) ? 'pending' : 'closed';
+}
+
+/**
+ * Whether the record's evidence window opens afresh (a new
+ * `evidenceWindowStartAt`, staging cleared): a dispute that becomes pending,
+ * or a pending inquiry that escalates to a chargeback, which needs its own
+ * answer. The evidence job reads a moved window as "reopened while I was
+ * answering" (evidenceSubmit.ts recordSubmitted).
+ */
+export function opensNewWindow(
+  stored: EvidenceState | undefined,
+  storedStatus: unknown,
+  next: EvidenceState,
+  status: string,
+): boolean {
+  if (next !== 'pending') return false;
+  return stored !== 'pending' || (isInquiry(storedStatus) && !isInquiry(status));
 }

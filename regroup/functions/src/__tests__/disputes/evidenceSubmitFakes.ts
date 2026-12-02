@@ -10,6 +10,7 @@ export const NOW = Date.UTC(2026, 10, 30, 12);
 export const ts = (ms: number) => ({ toMillis: () => ms, toDate: () => new Date(ms) });
 
 export const writes: string[] = [];
+const copy = (d: Doc | undefined): Doc | undefined => (d ? { ...d } : d);
 const isPlainMap = (v: unknown) =>
   !!v && typeof v === 'object' && !Array.isArray(v) && !('__inc' in v) && !('toMillis' in v);
 
@@ -26,7 +27,12 @@ export function fakeDb(docs: Record<string, Doc>) {
   };
   const ref = (path: string) => ({
     path,
-    get: async () => ({ id: path.split('/')[1], exists: path in docs, data: () => docs[path] }),
+    // A snapshot is a copy, as Firestore gives: later writes don't change it.
+    get: async () => ({
+      id: path.split('/')[1],
+      exists: path in docs,
+      data: () => copy(docs[path]),
+    }),
     set: async (data: Doc) => write(path, data),
   });
   return {
@@ -49,7 +55,10 @@ export function fakeDb(docs: Record<string, Doc>) {
     }),
     runTransaction: async (fn: (t: any) => Promise<any>) =>
       fn({
-        get: async (r: { path: string }) => ({ exists: r.path in docs, data: () => docs[r.path] }),
+        get: async (r: { path: string }) => ({
+          exists: r.path in docs,
+          data: () => copy(docs[r.path]),
+        }),
         set: (r: { path: string }, data: Doc) => write(r.path, data),
       }),
   } as any;
