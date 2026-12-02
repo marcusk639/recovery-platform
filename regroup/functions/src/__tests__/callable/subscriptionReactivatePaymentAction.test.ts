@@ -119,8 +119,8 @@ const reactivate = () =>
     auth: { uid: 'op', token: { email: 'op@test.com' } },
     data: { user: { id: 'op', subscriptionMetadata: { ...CANCELED } } },
   });
-const storeOperator = () => {
-  mockStaleRead = { id: 'op', email: 'op@test.com', subscriptionMetadata: { ...CANCELED } };
+const storeOperator = (status = 'canceled') => {
+  mockStaleRead = { id: 'op', email: 'op@test.com', subscriptionMetadata: { ...CANCELED, status } };
   mockStored = JSON.parse(JSON.stringify(mockStaleRead));
 };
 
@@ -191,5 +191,22 @@ describe('Reactivate: a first payment that needs 3-D Secure', () => {
     expect(mockReactivate).not.toHaveBeenCalled();
     expect(mockPendingPaymentAction).toHaveBeenCalledWith('sub_left');
     expect(result.paymentAction).toEqual({ clientSecret: 'pi_2_secret_y' });
+  });
+
+  // Owner decision on #352 (M-B): a 3-D Secure restart never paid ends
+  // incomplete_expired, and checkout refuses it (no second trial), so Reactivate
+  // must take payment again, through the same step.
+  it('restarts an incomplete_expired plan (an unpaid restart) and hands the browser the payment step again', async () => {
+    storeOperator('incomplete_expired');
+    mockReplacementStatus = 'incomplete';
+    mockPendingPaymentAction.mockResolvedValue({ clientSecret: 'pi_3_secret_z' });
+
+    const result = await reactivate();
+
+    // reactivateSubscription: the stored customer, no trial.
+    expect(mockReactivate).toHaveBeenCalledTimes(1);
+    expect(mockReactivate.mock.calls[0][0]).toBe('cus_1');
+    expect(result.paymentAction).toEqual({ clientSecret: 'pi_3_secret_z' });
+    expect(mockStored.subscriptionMetadata).toMatchObject({ subscriptionId: 'sub_new', status: 'incomplete' });
   });
 });

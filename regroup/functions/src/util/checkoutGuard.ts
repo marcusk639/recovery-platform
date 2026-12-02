@@ -12,10 +12,12 @@ import { isTierAvailableForSale } from './tierPricing';
  * whether this account may start a NEW Stripe subscription:
  *
  * - any live or restartable subscription is refused: Stripe would bill both;
- * - a canceled tier plan is refused too: Reactivate restarts it, and a new
- *   checkout would hand a lapsed operator a second free trial;
- * - a canceled plan Reactivate can't restart (legacy tier-less, or a tier no
- *   longer for sale) and an incomplete_expired one are allowed: no other route;
+ * - a canceled or incomplete_expired tier plan Reactivate can restart is
+ *   refused too: a new checkout would hand a returning operator a second free
+ *   trial (incomplete_expired is a 3-D Secure restart that was never paid;
+ *   owner decision on #352: "Send them to Reactivate");
+ * - one Reactivate can't restart (legacy tier-less, or a tier no longer for
+ *   sale) is allowed: checkout is the only route back;
  * - a resident or staff account is refused: the app routes it by that role, so
  *   it could never use the plan it paid for.
  *
@@ -49,6 +51,12 @@ type StoredUser = {
 
 const nonEmpty = (v: unknown): boolean => typeof v === 'string' && v !== '';
 
+/**
+ * Ended statuses Reactivate restarts (a new subscription on the stored plan,
+ * no trial). Stripe can't resume either, so nothing of the old one bills.
+ */
+export const REACTIVATABLE_STATUSES: ReadonlySet<string> = new Set(['canceled', 'incomplete_expired']);
+
 /** Whether Reactivate could restart this stored plan: a tier still on sale. */
 export const storedTierOnSale = (houseType: unknown, tier: unknown): boolean => {
   if (!nonEmpty(houseType) || !nonEmpty(tier)) return false;
@@ -67,14 +75,13 @@ export function checkoutRefusal(
   if (!user) return 'no-account';
   const meta = user.subscriptionMetadata ?? {};
   const status = typeof meta.status === 'string' ? meta.status : '';
-  if (status === 'canceled') {
-    // Reactivate restarts a canceled tier plan with no new trial. When it can't
-    // (a legacy plan with no tier, or a tier no longer for sale), checkout is
-    // the way back: refusing would leave no route to a plan.
+  if (REACTIVATABLE_STATUSES.has(status)) {
+    // Reactivate restarts these with no new trial: canceled, and
+    // incomplete_expired (Reactivate charges at once, so a 3-D Secure restart
+    // never paid ends there; checkout's trial plan never does). When Reactivate
+    // can't (a legacy plan with no tier, or a tier no longer for sale),
+    // checkout is the way back: refusing would leave no route to a plan.
     if (nonEmpty(meta.tier) && storedTierOnSale(meta.houseType, meta.tier)) return 'plan-ended';
-  } else if (status === 'incomplete_expired') {
-    // Terminal in Stripe and never started (a trial subscription starts as
-    // trialing), so no trial was used, nothing bills, and Reactivate refuses it.
   } else if (status !== '' || nonEmpty(meta.subscriptionId)) {
     // Any other recorded status (active, trialing, cancelling, past_due, unpaid,
     // incomplete, pending, paused, ...) or a stored subscription id: a Stripe
@@ -133,7 +140,7 @@ export async function claimCheckout(uid: string, now: number = Date.now()): Prom
 }
 
 /**
- * Reactivate's half of the lock. Restarting a canceled plan creates a new Stripe
+ * Reactivate's half of the lock. Restarting an ended plan creates a new Stripe
  * subscription too, so it takes the same lock as checkout: a Reactivate and a
  * checkout, or two Reactivates, for one account can't both create one. The
  * callable checks the plan itself (tier still for sale, sales switch); this
@@ -149,7 +156,7 @@ export async function claimReactivation(
     const snap = await tx.get(ref);
     const meta = (snap.exists ? snap.data()?.subscriptionMetadata : null) ?? {};
     let refusal: CheckoutRefusal | null = null;
-    if (meta.status !== 'canceled') refusal = 'plan-exists';
+    if (!REACTIVATABLE_STATUSES.has(meta.status)) refusal = 'plan-exists';
     else if (lockHeld(meta.checkoutStartedAt, now)) refusal = 'checkout-in-progress';
     if (refusal) {
       logger.info('Reactivate refused', { userId: uid, reason: refusal });

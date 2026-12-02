@@ -91,6 +91,14 @@ describe('PlanReactivateComponent', () => {
     expect(byTestId(el, 'reactivate-notice')!.textContent).toContain('active again');
   }));
 
+  it('offers Reactivate for an incomplete_expired plan (a restart never paid), charging today', () => {
+    const el = setup(user({ ...canceled, status: 'incomplete_expired' }));
+    byTestId(el, 'reactivate-plan')!.click();
+    fixture.detectChanges();
+    expect(byTestId(el, 'reactivate-confirm-text')!.textContent).toContain('today');
+    expect(byTestId(el, 'reactivate-confirm-text')!.textContent).toContain('no new free trial');
+  });
+
   it('resumes a cancelling plan without a charge-today warning', () => {
     const el = setup(user({ ...canceled, status: 'cancelling' }));
     expect(byTestId(el, 'reactivate-plan')!.textContent).toContain('Resume');

@@ -281,4 +281,15 @@ describe('initializeTierCustomer with a card that needs 3-D Secure', () => {
     expect(mockCustomersSearch).not.toHaveBeenCalled();
     expect(mockCustomersDel).not.toHaveBeenCalled();
   });
+
+  it('S4 review L1: creates the checkout customer with the email lowercased, which every sweep lists', async () => {
+    mockSetupIntentsCreate.mockResolvedValue({ status: 'succeeded' });
+
+    await initializeTierCustomer('Op@Example.com', 'pm_1', 'traditional', 'starter', 'user_1', 'month');
+
+    expect(mockCustomersCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'op@example.com' }),
+      expect.anything(),
+    );
+  });
 });

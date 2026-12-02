@@ -101,7 +101,10 @@ export const createCustomer = async (
   metadata?: Record<string, string>,
 ) => {
   const params = {
-    email,
+    // Lowercased: Stripe's customer list filters email case-sensitively, and
+    // the lookups that find this customer again (findLiveSubscriptionForUser,
+    // api/abandonedCheckoutCustomers.ts) list the lowercased email.
+    email: email.toLowerCase(),
     payment_method: paymentMethod,
     invoice_settings: {
       default_payment_method: paymentMethod,
@@ -635,8 +638,14 @@ const liveSubscriptionsFor = async (
   const isLive = (sub: Stripe.Subscription) =>
     sub.metadata?.userId === userId && !ENDED_STATUSES.has(sub.status);
   const live = new Map<string, Stripe.Subscription>();
-  const customers = await stripe.customers.list({ email, limit: 20 });
-  const customerIds = new Set(customers.data.map((c) => c.id));
+  // As given and lowercased (createCustomer lowercases; older customers kept
+  // the case they were made with).
+  const emails = [...new Set([email, email.toLowerCase()])];
+  const customerIds = new Set<string>();
+  for (const address of emails) {
+    const customers = await stripe.customers.list({ email: address, limit: 20 });
+    for (const c of customers.data) customerIds.add(c.id);
+  }
   if (knownCustomerId) customerIds.add(knownCustomerId);
   for (const customer of customerIds) {
     for (const sub of (await listSubscriptionsOf(customer)).filter(isLive)) live.set(sub.id, sub);

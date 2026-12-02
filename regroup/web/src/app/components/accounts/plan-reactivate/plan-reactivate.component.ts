@@ -11,7 +11,9 @@ import {
 
 type StoredPlan = { status?: string; tier?: string; houseType?: string };
 
-const RESTARTABLE = ['canceled', 'cancelling'];
+// Must match REACTIVATABLE_STATUSES in regroup/functions/src/util/checkoutGuard.ts,
+// plus 'cancelling' (resumed in place).
+const RESTARTABLE = ['canceled', 'incomplete_expired', 'cancelling'];
 const LIVE = ['active', 'trialing'];
 // Stripe gives an incomplete subscription 23 hours to be paid, then ends it
 // (incomplete_expired) and voids its invoice.
@@ -24,7 +26,8 @@ const OWN_MESSAGES = [NOT_CONFIRMED_MESSAGE, UNAVAILABLE_MESSAGE];
 
 /**
  * my-account's way back to a plan (launch item M9, owner decision 2026-11-26).
- * - canceled: "Reactivate" creates a new subscription on the stored plan via
+ * - canceled, or incomplete_expired (a restart whose first payment was never
+ *   made): "Reactivate" creates a new subscription on the stored plan via
  *   reactivateOperatorSubscription. There is no trial, so the saved card is
  *   charged today; the confirm step says so, with the monthly price when the
  *   catalog has it.

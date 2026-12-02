@@ -66,6 +66,7 @@ import {
   assertCheckoutHeld,
   claimCheckout,
   claimReactivation,
+  REACTIVATABLE_STATUSES,
   releaseCheckout,
   restoreReversedCheckout,
   storedTierOnSale,
@@ -672,9 +673,12 @@ export const reactivateOperatorSubscription = onCall(
       // status Stripe has (a resumed trial is still trialing).
       const resumed = await uncancelSubscription(storedMetadata.subscriptionId);
       subscriptionMetadata = { ...storedMetadata, status: operatorStatusFromStripe(resumed) };
-    } else if (status === "canceled") {
-      // Terminal in Stripe: a canceled subscription cannot be resumed, so a
-      // replacement is the only route back. The sole branch allowed to create.
+    } else if (REACTIVATABLE_STATUSES.has(status)) {
+      // Terminal in Stripe: a canceled subscription cannot be resumed, nor an
+      // incomplete_expired one (a restart whose first payment was never made,
+      // typically a 3-D Secure step left unpaid for 23 hours; checkout refuses
+      // it, owner decision on #352), so a replacement is the only route back.
+      // The sole branch allowed to create.
       // The stored email, which the Stripe customer was created with; the
       // lookup below lists that customer's subscriptions.
       const email = firestoreUser.email || request.auth.token.email;
