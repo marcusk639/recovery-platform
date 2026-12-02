@@ -9,6 +9,11 @@ const SCRIPT = path.join(__dirname, 'check-release-env.js');
 const VALID = {
   STRIPE_PUBLISHABLE_KEY: 'pk_live_example',
   GOOGLE_MAPS_API_KEY: 'maps-key',
+  // Sentry upload configuration (scripts/sentry-upload-config.js), as variables
+  // so a developer's own sentry.properties files cannot change the outcome.
+  SENTRY_ORG: 'regroup',
+  SENTRY_PROJECT: 'mobile',
+  SENTRY_AUTH_TOKEN: 'sntrys_example',
 };
 
 /**
@@ -21,6 +26,9 @@ function run(env, args = ['--release']) {
   delete base.E2E_VARIANT;
   delete base.STRIPE_PUBLISHABLE_KEY;
   delete base.GOOGLE_MAPS_API_KEY;
+  for (const key of ['SENTRY_ORG', 'SENTRY_PROJECT', 'SENTRY_AUTH_TOKEN', 'SENTRY_DISABLE_AUTO_UPLOAD']) {
+    delete base[key];
+  }
   const result = spawnSync(process.execPath, [SCRIPT, ...args], {
     cwd,
     env: { ...base, ...env },
@@ -75,6 +83,18 @@ describe('check-release-env', () => {
     const { status, output } = run({ ...VALID, E2E_VARIANT: '' });
     expect(status).toBe(1);
     expect(output).toContain('E2E_VARIANT is set');
+  });
+
+  it('passes a release that opts out of Sentry uploads explicitly, with a note', () => {
+    const { SENTRY_ORG, SENTRY_PROJECT, SENTRY_AUTH_TOKEN, ...rest } = VALID;
+    const { status, output } = run({ ...rest, SENTRY_DISABLE_AUTO_UPLOAD: 'true' });
+    expect(status).toBe(0);
+    expect(output).toContain('unsymbolicated');
+  });
+
+  it('does not check Sentry uploads in development mode', () => {
+    const { status } = run({ STRIPE_PUBLISHABLE_KEY: 'pk_test_example' }, []);
+    expect(status).toBe(0);
   });
 
   it('checks only names babel.config.js bundles', () => {

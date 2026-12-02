@@ -1,4 +1,4 @@
-import { onSchedule } from "firebase-functions/v2/scheduler";
+import { onSchedule } from "../util/sentry/scheduler";
 import { logger } from "firebase-functions";
 import { guestCollection } from "../api/firestore";
 import { sendFcmToHouseAdmins } from "../util/notifications";

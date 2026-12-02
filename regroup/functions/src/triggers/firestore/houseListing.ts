@@ -8,7 +8,7 @@
  * say, a canceled house listed until the house is next written.
  */
 import { logger } from 'firebase-functions/v2';
-import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { onDocumentWritten } from '../../util/sentry/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
 import { houseCollection, houseListingCollection, ratsFirestore } from '../../api/firestore';
 import { planHouseListing, ListingPlan } from '../../houses/houseListing';

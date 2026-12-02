@@ -55,6 +55,16 @@ describe("MyAccountComponent", () => {
     expect(component).toBeTruthy();
   });
 
+  // Owner request 2026-11-29: any signed-in account can delete itself from the web.
+  it("links to /delete-account whatever the plan status", () => {
+    for (const status of ["active", "past_due", "canceled", undefined]) {
+      component.user = { id: "test-user", subscriptionMetadata: status ? { status } : undefined } as any;
+      fixture.detectChanges();
+      const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>("a.delete-account");
+      expect(link?.getAttribute("href")).toBe("/delete-account");
+    }
+  });
+
   // Launch P5 Task 11: opened from the app, my-account hands back after the portal.
   describe("hand-back to the app", () => {
     const setFrom = (from: string | null) =>

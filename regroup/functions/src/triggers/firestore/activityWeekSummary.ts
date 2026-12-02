@@ -1,4 +1,4 @@
-import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { onDocumentWritten } from '../../util/sentry/firestore';
 import { ratsFirestore } from '../../api/firestore';
 import { syncWeekSummariesForActivityWrite } from '../../activities/syncWeekSummary';
 import { notifyDispute } from '../../activities/disputeNotifications';

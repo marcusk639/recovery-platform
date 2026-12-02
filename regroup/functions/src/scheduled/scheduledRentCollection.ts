@@ -29,7 +29,7 @@
  * inequalities on two different fields are not allowed.
  */
 
-import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { onSchedule } from '../util/sentry/scheduler';
 import { logger } from 'firebase-functions';
 import Stripe from 'stripe';
 import { guestCollection } from '../api/firestore';

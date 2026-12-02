@@ -6,7 +6,7 @@
  * callable or trigger categories.  Extend the route map below as needed.
  */
 
-import { onRequest } from "firebase-functions/v2/https";
+import { onRequest } from "../util/sentry/https";
 import { logger } from "firebase-functions";
 
 export const universal = onRequest(async (req, res) => {

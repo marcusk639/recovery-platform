@@ -10,7 +10,7 @@
  * `price` is DOLLARS, exactly what the app will write to house.weeklyRent or
  * house.monthlyRent; every amount returned is integer CENTS.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../util/sentry/https';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 import {

@@ -153,6 +153,12 @@ This package's `functions/src/index.ts` defines exactly one function:
   answers 200 with the function's own copy of `dist/sapp/browser/index.html`, so the
   route renders client-side instead of failing. That fallback is why the predeploy's
   `verify-ssr-target.js --identical` requires that copy to match the hosted `index.html`.
+- **Sentry** (`functions/src/sentry.ts`, S11): off unless `SENTRY_DSN` is in
+  `functions/.env.<projectId>` (none has it yet), and off in the emulator. `ssr` reports only
+  its own two fallbacks, a render that threw and a render past the deadline, with the reason as a tag
+  and never the URL, and flushes (at most 2 s) before it sends the shell. Same SDK and allowlist
+  scrubber as `../functions` (`functions/src/sentryScrub.ts`, a copy of
+  `../functions/src/util/sentry/scrub.ts`).
 - **CSP** (`functions/src/csp.ts`): `ssr` sets `CONTENT_SECURITY_POLICY` on every HTML
   response, the fallback shell included. It is sent as
   `Content-Security-Policy-Report-Only` unless `CSP_ENFORCE=true`, and nothing in the
@@ -171,7 +177,7 @@ health-check catch-all (`/health`, `/healthz`) with no SSR logic, despite the na
 
 All **callable** functions consumed by `CloudFunctionService` (`src/app/services/functions/cloud-function.service.ts`) are implemented in the sibling `../functions/` directory within the monorepo (deployed to the same `phoenix-cleanhouse` Firebase project). Modifications to callable logic belong in `../functions/` (see `../functions/CLAUDE.md`), not here.
 
-`CloudFunctionService` wraps nine callables, but only three are reachable from the UI: `createOperatorSubscription` (`BillingInfoComponent.buy()`), `getTierCatalog` (`TierCatalogService`), and `createBillingPortalSession` (`MyAccountComponent.openBillingPortal`). The other six (`updatePaymentInfo`, `cancelUserSubscription`, `reactivateOperatorSubscription`, `getPaymentMethod`, `verifyUserEmail`, `sendConfirmationEmail`) have no caller; billing self-service is delegated to the Stripe portal, so confirm that before wiring one up. The former standalone `regroup-functions` repo has been merged into the monorepo and archived at `regroup/_legacy/regroup-functions` — do not edit the archived copy.
+`CloudFunctionService` wraps ten callables, five of them reachable from the UI: `createOperatorSubscription` (`BillingInfoComponent.buy()`), `getTierCatalog` (`TierCatalogService`), `createBillingPortalSession` (`MyAccountComponent.openBillingPortal`), `reactivateOperatorSubscription` (`PlanReactivateComponent`), and `deleteAccount` (`AccountDeletionService`, and `AuthService`'s failed-signup cleanup). The other five (`updatePaymentInfo`, `cancelUserSubscription`, `getPaymentMethod`, `verifyUserEmail`, `sendConfirmationEmail`) have no UI caller; billing self-service is delegated to the Stripe portal, so confirm that before wiring one up. The former standalone `regroup-functions` repo has been merged into the monorepo and archived at `regroup/_legacy/regroup-functions` — do not edit the archived copy.
 
 ### Data Layer
 
@@ -204,6 +210,7 @@ Auto-login calls `doAutoLogin()` which sets Firebase persistence then resolves `
 | `AppService`           | —               | App name and a `route()` navigation helper                                               |
 | `ModalService`         | —               | App-level modal state                                                                    |
 | `LocalStorageService`  | —               | Browser localStorage wrapper                                                             |
+| `AccountDeletionService` | —             | Re-auth + `deleteAccount` callable for `/delete-account` (see Routing: Account deletion) |
 
 Prices, the trial length and the sales switch come only from the catalog (launch P5 Task 12). `OrderSummaryComponent` takes `trialDays` as an input and shows no trial line without one; no template types a trial length (`scripts/__tests__/trial-copy.test.mjs`). With `salesOpen: false`, the pricing page shows "Coming soon" in place of the checkout link and `/signup` shows "Coming soon" in place of the picker and card form, so `createOperatorSubscription` is never reached (the callable refuses on its own too). With the catalog unavailable, both show an error and no price.
 
@@ -211,15 +218,37 @@ Prices, the trial length and the sales switch come only from the catalog (launch
 
 ### Routing & Themes
 
-Flat route structure in `app-routing.module.ts`. Default route (`/`) and `/theme-two` render `ThemeTwoComponent`. The template's other demo pages (`theme-three` to `theme-six`, the blog pages, `reviews`, `faq`) redirect to `/`. `ThemeOneComponent` is imported but has no route, so `/theme-one` falls through to the catch-all and renders `ErrorComponent`. Auth-protected route: `my-account` (uses `AuthGuard`).
+Flat route structure in `app-routing.module.ts`. Default route (`/`) and `/theme-two` render `ThemeTwoComponent`. The template's other demo pages (`theme-three` to `theme-six`, the blog pages, `reviews`, `faq`) redirect to `/`. `ThemeOneComponent` is imported but has no route, so `/theme-one` falls through to the catch-all and renders `ErrorComponent`. Auth-protected route: `my-account` (uses `AuthGuard`); `delete-account` checks the session itself (see Account deletion).
 
 - `/billing` redirects to `/my-account`, which hosts the Stripe billing portal.
-- **Opened from the app (`?from=app`).** The mobile app opens `/pricing` and `/my-account` in the system browser with `?from=app` (`regroup/mobile/src/services/webBilling.ts`); it has no billing WebView. The flag survives `AuthGuard` → `/login` → `/my-account` and pricing → `/signup`. `/signup` offers "Sign In" with or without it (AA-07): the link goes to `/login?next=signup` with the plan (`houseType`, `tier`, `period`) and `from=app`, and `/login` with `next=signup` returns to `/signup` with only those (`util/signup-return.ts`; no other `next` value is honored), where the signed-in checkout below takes over; `/login`'s own "Sign Up" link carries the plan and `from=app` over too. That is how an existing account opened from the app's "View plans", in a browser with no Firebase session, buys a plan. With the flag, a completed signup checkout navigates to `/checkout-return?result=success`, and `my-account` shows "Return to Regroup" (`/checkout-return?result=portal`) and keeps the flag in the portal's return URL. Without it nothing changes.
+- **Opened from the app (`?from=app`).** The mobile app opens `/pricing` and `/my-account` in the system browser with `?from=app` (`regroup/mobile/src/services/webBilling.ts`); it has no billing WebView. The flag survives `AuthGuard` → `/login` → `/my-account` and pricing → `/signup`. `/signup` offers "Sign In" with or without it (AA-07): the link goes to `/login?next=signup` with the plan (`houseType`, `tier`, `period`) and `from=app`, and `/login` with `next=signup` returns to `/signup` with only those (`util/signup-return.ts` `loginReturnTarget`, whose only other value is `delete-account`, see Account deletion), where the signed-in checkout below takes over; `/login`'s own "Sign Up" link carries the plan and `from=app` over too. That is how an existing account opened from the app's "View plans", in a browser with no Firebase session, buys a plan. With the flag, a completed signup checkout navigates to `/checkout-return?result=success`, and `my-account` shows "Return to Regroup" (`/checkout-return?result=portal`) and keeps the flag in the portal's return URL. Without it nothing changes.
 - **Signed-in checkout (launch item M9).** On `/signup`, a signed-in, non-anonymous web user (`AuthService.signedInAccount`) skips the account step and the email-in-use check and goes straight to the card step once a plan is chosen. `billing-info` then calls `AuthService.subscribeExistingOperator`, which never creates or deletes an account (`subscribeOperator`'s `cleanupOrphanedAccount` is for new signups only). The page mirrors the server's refusals from the stored record (`accountNoticeFor`): a live plan or an ended tier plan still for sale links to `/my-account` (Reactivate lives there); an ended plan Reactivate can't restart, and an `incomplete_expired` one, go to the card step, and a resident or staff account is told to sign out and use another email. The server decides (`createOperatorSubscription` reads the stored record, `functions/CLAUDE.md`); a refusal at the card step shows its message, with the `/my-account` link for `details.reason` `plan-exists` / `plan-ended`. `?from=app` hands back after checkout as for a new signup. Without `from=app` the success card names the email to sign in with and shows the App Store and Google Play links (AA-18; `APP_STORE_URL` / `PLAY_STORE_URL` from `app-link-landing.component.ts`). No welcome email is sent: checkout emails only `admin@regroup-app.com` (`createOperatorSubscription` in `../functions/src/callable/subscriptions.ts`, and the `sendSubscriptionUpdateEmail` trigger); nothing goes to the operator. There is no browser e2e harness in `regroup/web` (Protractor is dead); Karma specs cover the page.
 - **App-link landing page.** `/invite`, `/checkout-return` and `/app/**` (the paths `regroup/app-links.json` claims) render `AppLinkLandingComponent`: one "Open in Regroup" button with the same route and query on `regroup-app://` (`/checkout-return` → `app/checkout-return`) plus the store links. It only shows when the OS didn't open the app. An invitation's token is in the fragment (`/invite#token=…`), which the server never receives: the server render of `/invite` shows neither the button nor the incomplete-link message, and the browser render moves the token into `regroup-app://invite?token=…`.
+- **Account deletion (owner request 2026-11-29).** my-account's Privacy section links every signed-in account (operator in any plan state, staff, resident) to `/delete-account` (`DeleteAccountComponent`). The page lists what is deleted and what the house keeps (`delete-account.copy.ts`, written from `../functions/src/accountDeletion/`; change it when the orchestrator changes), warns an operator that deleting closes the houses they own (shown when the stored user doc has a `subscriptionId` or `customerId`: the server's `hasSubscription`; its other test, owning a house by `ownerId`/`superAdminId`, isn't readable from the web, because house reads need a house claim), takes the password, asks for a second confirmation, then `AccountDeletionService.deleteMyAccount` re-authenticates (`reauthenticateWithCredential`, email + password), force-refreshes the token and calls `deleteAccount`, the same callable as mobile (it refuses a sign-in older than 300 s, `../functions/CLAUDE.md`). It mirrors mobile `services/account.ts`: after a failure it reloads the Auth user, treats `auth/user-not-found` as an earlier deletion that succeeded, and signs out with "couldn't confirm" when it can't tell. Callable messages are shown as text for `failed-precondition` (stale sign-in, unverifiable billing), `permission-denied` (demo account) and `internal` with `details.partial`; anything else gets a generic message. Success signs out and lands on `/account-deleted`. Web sign-in is email + password only (anonymous accounts can't delete; an account with no `password` provider is told to email support). `/delete-account` has no `AuthGuard`: the guard needs the `users` doc, and an account a partial deletion left without it must still be able to retry; the component requires a signed-in, non-anonymous Auth user itself and sends anyone else to `/login?next=delete-account`; `LoginComponent` returns there after sign-in. `/login`'s `next` has one allowlist, `loginReturnTarget` in `src/app/util/signup-return.ts`: `signup` (with the plan and `from=app`) and `delete-account` (nothing carried), exact match only; anything else, an absolute URL or `//host` included, goes to my-account, so `next` is no open redirect. Specs: `account-deletion.service.spec.ts`, `delete-account.component.spec.ts` (run locally with `--include`; CI only typechecks them).
 - `{ path: '**', component: ErrorComponent }` must stay the last route. Without it an unknown URL makes the router throw; under SSR that throw escapes the Universal handler without a response. Before the catch-all and the render deadline existed, the `ssr` function then hung until it timed out.
 
 ---
+
+## Error reporting (Sentry, S11)
+
+`src/app/sentry/`: `sentry-browser.ts` (options and init, called from `main.ts` before
+bootstrap) and `sentry-error-handler.ts` (Angular `ErrorHandler`, in `AppModule`'s providers: it
+still logs to the console, and reports only in the browser). On only in a production build whose
+Firebase project is `phoenix-cleanhouse` and with `SENTRY_WEB_DSN` set; it is empty until the
+owner creates the project (`../docs/operations/environment-and-secrets.md`, "Sentry"), so dev,
+e2e-emulator and e2e-staging builds never report.
+
+- **SDK:** `@sentry/browser` 7.120.4, pinned. `@sentry/angular` has never supported Angular 9 (its
+  peers start at Angular 10) and 8.x needs TypeScript 4.9, so this is the plain browser SDK, the last
+  major with TypeScript 3.8 types, plus our own handler. Revisit with the Angular upgrade.
+- **Privacy:** `sendDefaultPii: false`, `defaultIntegrations: false` (so no click, console, XHR or
+  navigation breadcrumbs and no request URL, user agent or referrer), no sessions, tracing or
+  replay, and `scrub.ts` rebuilds every event from an allowlist. `scrub.ts` is a copy of
+  `../functions/src/util/sentry/scrub.ts`, tested from there (`sentryScrub.test.ts` covers all
+  three copies); keep it TypeScript 3.8 and ES2018, with no regex lookbehind (older Safari can't
+  parse it, which would stop the bundle).
+- The CSP allows `https://*.sentry.io` in `connect-src`. Production builds have no source maps, so
+  Sentry shows minified stacks.
 
 ## Gotchas
 

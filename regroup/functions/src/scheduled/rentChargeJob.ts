@@ -5,7 +5,7 @@
  * local midnight with no zone list. Missed periods catch up through chargeResident.
  */
 import { logger } from 'firebase-functions/v2';
-import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { onSchedule } from '../util/sentry/scheduler';
 import { localDateString } from '../activities/weekSummaryMath';
 import {
   guestCollection,
