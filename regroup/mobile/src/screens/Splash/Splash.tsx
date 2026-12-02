@@ -114,15 +114,22 @@ export const withSplash = <P extends object>(
 
     const updateTokenIfNecessary = useCallback(
       async (fcmToken: string) => {
-        const { user, updating, loggingOut } = latest.current.userState;
+        const { user, updating, loggingOut, anonymous } = latest.current.userState;
         // iOS reports the current token at every launch, not only on rotation,
         // so a token already saved is skipped. The write adds to the stored
         // list (arrayUnion) instead of writing this device's copy of it, which
         // would drop a token another device saved since that copy was read.
         // While logging out, the user in state is the one leaving: logout
         // has just taken this device's token off them (M8), and FCM may
-        // hand out a new one before the sign-out lands.
-        if (!user || updating || loggingOut || user.messagingToken?.includes(fcmToken)) {
+        // hand out a new one before the sign-out lands. An anonymous session
+        // gets no token (owner decision 2026-12-02).
+        if (
+          !isSignedInUser(user) ||
+          anonymous ||
+          updating ||
+          loggingOut ||
+          user?.messagingToken?.includes(fcmToken)
+        ) {
           return;
         }
         try {
@@ -351,11 +358,14 @@ export const withSplash = <P extends object>(
       checkSubscriptionStatus();
     }, [loginIfNecessary, checkSubscriptionStatus]);
 
+    // Push permission and the token are for a real account only, never an
+    // anonymous session (owner decision 2026-12-02); a sign-in changes
+    // userState.user, so this runs again then.
     useEffect(() => {
-      if (userState.user) {
+      if (isSignedInUser(userState.user) && !userState.anonymous) {
         handleMessagingToken();
       }
-    }, [userState.user, handleMessagingToken]);
+    }, [userState.user, userState.anonymous, handleMessagingToken]);
 
     // A link held while signed out is delivered once a user signs in.
     const signedIn = isSignedInUser(userState.user);

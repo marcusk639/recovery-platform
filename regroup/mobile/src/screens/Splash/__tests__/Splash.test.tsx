@@ -716,6 +716,44 @@ describe("Splash (withSplash HOC)", () => {
         expect(mockAddMessagingToken).not.toHaveBeenCalled();
       });
 
+      // Owner decision 2026-12-02 (M8 follow-up): an anonymous session gets
+      // no push token; a real sign-in after it does.
+      describe("anonymous sessions", () => {
+        const anon = { uid: "anon-1", id: "anon-1", isAnonymous: true } as any;
+        const signedIn = { uid: "user-123", email: "test@example.com" } as any;
+
+        it("neither asks for push permission nor saves a token for an anonymous user", async () => {
+          renderSplash({ user: anon, anonymous: true });
+          await act(async () => {});
+          const onRefresh = (mockOnTokenRefresh.mock.calls[0] as any[])[0];
+          await act(async () => {
+            await onRefresh("refreshed-token");
+          });
+
+          expect(mockRequestPermission).not.toHaveBeenCalled();
+          expect(mockAddMessagingToken).not.toHaveBeenCalled();
+        });
+
+        it("saves the token once a real account signs in after the anonymous session", async () => {
+          const { rerender } = renderSplash({ user: anon, anonymous: true });
+          await act(async () => {});
+          expect(mockAddMessagingToken).not.toHaveBeenCalled();
+
+          (global as any).__splashTestUserState = {
+            ...baseUserState,
+            user: signedIn,
+            anonymous: false,
+          };
+          rerender(<SplashHOC navigation={{} as any} />);
+          await act(async () => {});
+
+          expect(mockAddMessagingToken).toHaveBeenCalledWith({
+            user: signedIn,
+            token: "mock-fcm-token",
+          });
+        });
+      });
+
       // M8: logout deletes this device's token; FCM may hand out a new one
       // (onTokenRefresh) before the sign-out lands, while the signed-out
       // user is still in state. Saving it would put the token straight back
