@@ -23,8 +23,8 @@ The same for every row: **not used for tracking**, and no data is sold or shared
 | Identifiers → Device ID                | Yes                | App Functionality, Analytics | Push token (`screens/Splash/Splash.tsx:152`); Firebase Analytics app-instance id                                                       |
 | Usage Data → Product Interaction       | Yes                | Analytics                    | The `signin` analytics event (`screens/Login/LoginForm.tsx:88`)                                                                        |
 | Other Data → Other Data Types          | Yes                | App Functionality            | Legal status from intake, such as probation or parole (`screens/ResidentIntake/IntakeFormScreen.tsx`)                                  |
-| Diagnostics → Crash Data               | No                 | App Functionality            | Sentry, with `sendDefaultPii: false` and no screenshots (`src/config/sentry.ts`)                                                       |
-| Diagnostics → Performance Data         | No                 | App Functionality            | Sentry tracing at 20% (`tracesSampleRate: 0.2`)                                                                                        |
+| Diagnostics → Crash Data               | No                 | App Functionality            | Sentry, no default PII, no screenshots or breadcrumbs, every JS event rebuilt by an allowlist (`src/config/sentry.ts`, S15)            |
+| Diagnostics → Performance Data         | No                 | App Functionality            | Sentry app-hang reports and crash-free session counts; tracing is off (S15)                                                            |
 
 **Not collected: Location.** The app reads the device location only to search for houses and 12-step meetings near the user (`screens/HouseSearch/HouseSearchScreen.tsx:121`, `screens/StatUpdates/MeetingSearch/useMeetingSearch.ts:111`). The coordinates go with that one search and are not stored or logged, which Apple doesn't count as collection. If a later change stores or logs them, declare Location → Precise Location and add it to the manifest.
 

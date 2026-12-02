@@ -245,8 +245,8 @@ e2e-emulator and e2e-staging builds never report.
   navigation breadcrumbs and no request URL, user agent or referrer), no sessions, tracing or
   replay, and `scrub.ts` rebuilds every event from an allowlist. `scrub.ts` is a copy of
   `../functions/src/util/sentry/scrub.ts`, tested from there (`sentryScrub.test.ts` covers all
-  three copies); keep it TypeScript 3.8 and ES2018, with no regex lookbehind (older Safari can't
-  parse it, which would stop the bundle).
+  four copies, the mobile app's included); keep it TypeScript 3.8 and ES2018, with no regex
+  lookbehind (older Safari can't parse it, which would stop the bundle).
 - The CSP allows `https://*.sentry.io` in `connect-src`. Production builds have no source maps, so
   Sentry shows minified stacks.
 

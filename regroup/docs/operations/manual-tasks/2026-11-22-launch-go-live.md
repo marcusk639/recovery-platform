@@ -519,7 +519,9 @@ The mobile app already reports to Sentry; the website (browser and `ssr`) and th
 have the code but stay silent until they have a DSN. Follow "Owner steps (S11)" in
 [`environment-and-secrets.md`](../environment-and-secrets.md#owner-steps-s11): create the
 `regroup-web` and `regroup-server` projects, turn on the data scrubber and IP-address storage
-prevention, commit the DSNs, then redeploy the functions and the website. For readable mobile
+prevention (in the existing mobile project too: its JS events are scrubbed in the app since S15,
+but native crash reports are not), commit the DSNs, then redeploy the functions and the website.
+The mobile app needs no DSN change. For readable mobile
 crash reports, set up the source-map upload on the archiving machine ("Mobile source maps and
 debug symbols", same page) before the store build; `npm run check:env:release` checks it.
 

@@ -1,5 +1,5 @@
 /**
- * Privacy scrubber for every Sentry event Regroup's web and server code sends.
+ * Privacy scrubber for every Sentry event Regroup's web, server and mobile code sends.
  *
  * Regroup is a sober-living product: residents' names, contact details,
  * addresses, recovery status and payment details must never reach Sentry
@@ -14,12 +14,13 @@
  *          every context but `runtime`, server_name, transaction, frame local
  *          variables, mechanism data, modules, debug_meta.
  *
- * The same file lives in three packages, which share no code:
+ * The same file lives in four packages, which share no code:
  *   regroup/functions/src/util/sentry/scrub.ts      (Cloud Functions)
  *   regroup/web/functions/src/sentryScrub.ts        (the SSR function)
  *   regroup/web/src/app/sentry/scrub.ts             (the browser app)
- * regroup/functions/src/__tests__/sentryScrub.test.ts runs its tests against
- * all three, so a copy that drifts fails there. Keep the syntax TypeScript 3.8
+ *   regroup/mobile/src/config/sentryScrub.ts        (the mobile app)
+ * regroup/functions/src/__tests__/util/sentryScrub.test.ts runs its tests
+ * against all four, so a copy that drifts fails there. Keep the syntax TypeScript 3.8
  * (Angular 9) and the runtime ES2018 (no Object.fromEntries, no replaceAll).
  */
 
