@@ -139,7 +139,14 @@ it('M2: a key reused with other parameters counts as a refusal, so the next try 
   });
 
   await attemptPayback(t.stripe, t.db, (await readPayback(t.db, 're_1'))!);
-  await attemptPayback(t.stripe, t.db, (await readPayback(t.db, 're_1'))!);
+  // The claim stays until a lookup has settled it (the first request may have run).
+  expect(t.docs['refundPaybacks/re_1'].sending).not.toBeNull();
+  await attemptPayback(
+    t.stripe,
+    t.db,
+    (await readPayback(t.db, 're_1'))!,
+    Date.now() + 6 * 60 * 1000,
+  );
 
   expect(keys).toEqual(['refund-payback-re_1', 'refund-payback-re_1-99250-1']);
   expect(t.docs['refundPaybacks/re_1'].status).toBe('paid');

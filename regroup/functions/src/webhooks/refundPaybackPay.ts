@@ -164,7 +164,17 @@ export async function attemptPayback(
       amount: cents,
       errorCode,
     });
-    await markPaybackAttempt(db, record.refundId, errorCode, isDefiniteRefusal(err), claimAtMs);
+    // A key reused with other parameters moves the key on, but an earlier
+    // request under it may have run: the claim stays until a lookup settles it.
+    const keyReused = (err as { type?: unknown }).type === 'StripeIdempotencyError';
+    await markPaybackAttempt(
+      db,
+      record.refundId,
+      errorCode,
+      isDefiniteRefusal(err),
+      claimAtMs,
+      keyReused,
+    );
     return { cents, paid: false };
   }
 }

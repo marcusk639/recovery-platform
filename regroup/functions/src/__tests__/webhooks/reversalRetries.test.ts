@@ -318,3 +318,27 @@ describe('charge.refund.updated for a refund that failed', () => {
     expect(res.status).toHaveBeenCalledWith(500);
   });
 });
+
+describe('charge.refund.updated for a refund that failed, when its own step fails', () => {
+  it('still runs the reversal step, then fails the event', async () => {
+    arrangeReversibleCharge([
+      { id: 'trr_1', amount: 500, currency: 'usd', metadata: { refundId: 're_1' } },
+    ]);
+    mockRefundsList.mockResolvedValue({
+      data: [
+        { id: 're_1', status: 'failed', amount: 500 },
+        { id: 're_2', status: 'succeeded', amount: 500 },
+      ],
+    });
+    // The failure step breaks (not a Stripe answer), the reversal step works.
+    mockTransfersCreate.mockRejectedValue(new Error('firestore down'));
+    mockCreateReversal.mockResolvedValue({ id: 'trr_2', amount: 496 });
+
+    const res = await run(
+      evt('charge.refund.updated', { id: 're_1', charge: 'ch_house', status: 'failed' }),
+    );
+
+    expect(mockCreateReversal).toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(500);
+  });
+});

@@ -38,6 +38,8 @@ export async function markPaybackAttempt(
   errorCode: string | null,
   definite: boolean,
   claimAtMs: number,
+  /** A definite answer that may still follow a request that ran (a key reused): keep the claim. */
+  keepClaim = false,
 ): Promise<void> {
   await db.runTransaction(async (txn) => {
     const snap = await txn.get(paybackRef(db, refundId));
@@ -47,7 +49,7 @@ export async function markPaybackAttempt(
     txn.update(paybackRef(db, refundId), {
       attempts: admin.firestore.FieldValue.increment(1),
       ...(definite
-        ? { refusals: p.refusals + 1, ...(ours ? { sending: null } : {}) }
+        ? { refusals: p.refusals + 1, ...(ours && !keepClaim ? { sending: null } : {}) }
         : { ambiguous: p.ambiguous + 1 }),
       lastErrorCode: errorCode,
       lastAttemptAt: admin.firestore.FieldValue.serverTimestamp(),

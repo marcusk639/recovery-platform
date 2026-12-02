@@ -1782,23 +1782,38 @@ export const stripeWebhook = onRequest(
             typeof refund.charge === "string"
               ? refund.charge
               : refund.charge?.id;
-          // The failure first: a reversal step held up by another refund's
-          // payback must not hold up this one's balance, record and push.
+          // Both steps run whatever the other does (a failed push must not
+          // hold up a reversal, nor a held-up reversal this refund's failure);
+          // then the first error fails the event for a retry.
+          const steps: Array<() => Promise<unknown>> = [];
           if (refundDidFail(refund.status)) {
-            await handleRefundFailed(refund, {
-              stripe: getStripe(),
-              db: admin.firestore(),
-              ctx: reversalCtx,
-            });
-          }
-          if (chargeId) {
-            await reverseTransfersForRefunds(
-              getStripe(),
-              chargeId,
-              reversalCtx,
-              owedLedgerIn(admin.firestore()),
+            steps.push(() =>
+              handleRefundFailed(refund, {
+                stripe: getStripe(),
+                db: admin.firestore(),
+                ctx: reversalCtx,
+              }),
             );
           }
+          if (chargeId) {
+            steps.push(() =>
+              reverseTransfersForRefunds(
+                getStripe(),
+                chargeId,
+                reversalCtx,
+                owedLedgerIn(admin.firestore()),
+              ),
+            );
+          }
+          let firstError: Error | null = null;
+          for (const step of steps) {
+            try {
+              await step();
+            } catch (err) {
+              firstError ??= err instanceof Error ? err : new Error(String(err));
+            }
+          }
+          if (firstError) throw firstError;
           break;
         }
 
