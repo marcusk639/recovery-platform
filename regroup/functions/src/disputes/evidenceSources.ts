@@ -1,7 +1,8 @@
 /**
  * Gathers what buildDisputeEvidence needs for one dispute: the disputed
  * payment, the resident's guests doc (the mapper reads only allowlisted
- * fields), their earlier succeeded payments, and the files house money staff
+ * fields), their earlier payments that Stripe confirms (priorPayments.ts),
+ * and the files house money staff
  * attached to this dispute, uploaded to Stripe with purpose dispute_evidence.
  *
  * Staff files are read only from this dispute's own folder,
@@ -20,6 +21,7 @@ import type Stripe from 'stripe';
 import { logger } from 'firebase-functions';
 import { isStripeRefusal } from '../util/stripe';
 import type { EvidenceSources, StaffEvidenceKind } from './evidenceMapper';
+import { verifiedPriorPayments } from './priorPayments';
 
 export interface StaffEvidenceEntry {
   storagePath: string;
@@ -57,9 +59,6 @@ export interface EvidenceDeps {
   stripe: Stripe;
   storage: StorageReader;
 }
-
-/** How many earlier payments are read for the ledger. */
-const PRIOR_PAYMENTS_READ = 200;
 
 const dateOf = (value: unknown): Date | null => {
   const toDate = (value as { toDate?: () => Date } | null)?.toDate;
@@ -146,25 +145,8 @@ export async function gatherEvidence(
     ? ((await db.collection('guests').doc(guestId).get()).data() ?? null)
     : null;
 
-  // One query on guestId (no composite index); the rest in memory. Only
-  // payments that went through without dispute or refund are cited.
-  const prior = guestId
-    ? (
-        await db
-          .collection('payments')
-          .where('guestId', '==', guestId)
-          .limit(PRIOR_PAYMENTS_READ)
-          .get()
-      ).docs
-        .filter((doc) => doc.id !== record.paymentIntentId)
-        .map((doc) => doc.data())
-        .filter(
-          (d) =>
-            d.status === 'succeeded' && d.disputed !== true && !(cents(d.refundedAmountCents) > 0),
-        )
-        .map((d) => ({ at: dateOf(d.createdAt), amountCents: cents(d.amount) }))
-        .filter((p): p is { at: Date; amountCents: number } => p.at !== null && p.amountCents > 0)
-    : [];
+  // Only earlier payments Stripe confirms (priorPayments.ts).
+  const prior = guestId ? await verifiedPriorPayments(deps, guestId, record.paymentIntentId) : [];
 
   const { files, updates } = await uploadStaffFiles(deps, record);
   const results = { ...record.staffEvidenceFiles, ...updates };

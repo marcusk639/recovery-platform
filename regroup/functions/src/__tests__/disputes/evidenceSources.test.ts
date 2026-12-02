@@ -37,6 +37,7 @@ function fakeDb(docs: Record<string, Doc>) {
 
 const docs = (): Record<string, Doc> => ({
   'payments/pi_1': {
+    stripePaymentIntentId: 'pi_1',
     guestId: 'g1',
     amount: 80000,
     status: 'succeeded',
@@ -44,12 +45,14 @@ const docs = (): Record<string, Doc> => ({
     refundedAmountCents: 5000,
   },
   'payments/pi_0': {
+    stripePaymentIntentId: 'pi_0',
     guestId: 'g1',
     amount: 80000,
     status: 'succeeded',
     createdAt: ts('2026-10-01T15:00:00Z'),
   },
   'payments/pi_f': {
+    stripePaymentIntentId: 'pi_f',
     guestId: 'g1',
     amount: 80000,
     status: 'failed',
@@ -57,6 +60,7 @@ const docs = (): Record<string, Doc> => ({
   },
   // Disputed or refunded earlier payments are not "without dispute or refund".
   'payments/pi_d': {
+    stripePaymentIntentId: 'pi_d',
     guestId: 'g1',
     amount: 80000,
     status: 'succeeded',
@@ -64,6 +68,7 @@ const docs = (): Record<string, Doc> => ({
     createdAt: ts('2026-08-01T15:00:00Z'),
   },
   'payments/pi_r': {
+    stripePaymentIntentId: 'pi_r',
     guestId: 'g1',
     amount: 80000,
     status: 'succeeded',
@@ -71,6 +76,7 @@ const docs = (): Record<string, Doc> => ({
     createdAt: ts('2026-07-01T15:00:00Z'),
   },
   'payments/pi_x': {
+    stripePaymentIntentId: 'pi_x',
     guestId: 'g2',
     amount: 1000,
     status: 'succeeded',
@@ -96,7 +102,25 @@ const record = (extra: Partial<DisputeEvidenceRecord> = {}): DisputeEvidenceReco
 
 const fakeStripe = () => {
   const create = jest.fn(async (p: { file: { name: string } }) => ({ id: `file_${p.file.name}` }));
-  return { stripe: { files: { create } } as unknown as Stripe, create };
+  // Stripe confirms pi_0 only (priorPayments.test.ts covers the rest).
+  const retrieve = jest.fn(async (id: string) => {
+    if (id !== 'pi_0')
+      throw Object.assign(new Error('missing'), {
+        type: 'StripeInvalidRequestError',
+        code: 'resource_missing',
+      });
+    return {
+      id,
+      status: 'succeeded',
+      created: Date.parse('2026-10-01T15:00:00Z') / 1000,
+      metadata: { guestId: 'g1' },
+      latest_charge: { amount: 80000, disputed: false, refunded: false, amount_refunded: 0 },
+    };
+  });
+  return {
+    stripe: { files: { create }, paymentIntents: { retrieve } } as unknown as Stripe,
+    create,
+  };
 };
 const storage = () => ({
   read: jest.fn(async (path: string) => ({
@@ -107,7 +131,7 @@ const storage = () => ({
 });
 
 describe('gatherEvidence', () => {
-  it('reads the disputed payment, the resident and their earlier succeeded payments', async () => {
+  it('reads the disputed payment, the resident and their earlier payments Stripe confirms', async () => {
     const { stripe } = fakeStripe();
     const { sources } = await gatherEvidence(
       { db: fakeDb(docs()), stripe, storage: storage() },

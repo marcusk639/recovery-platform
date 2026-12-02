@@ -31,14 +31,20 @@ describe('buildDisputeEvidence', () => {
 
   it('writes the rent ledger: move-in, earlier payments oldest first, the disputed one', () => {
     const text = buildDisputeEvidence(base()).uncategorized_text ?? '';
-    expect(text).toContain('resident since 2026-03-01');
-    expect(text).toContain('2 earlier rent payments');
+    expect(text).toContain("house's records show the resident moved in on 2026-03-01");
+    expect(text).toContain('Earlier payments toward this resident');
     expect(text.indexOf('2026-09-01: $800.00')).toBeLessThan(text.indexOf('2026-10-01: $800.00'));
     expect(text).toContain('$800.00 on 2026-11-01');
     expect(text).toContain('without dispute or refund');
     // Nothing the ledger can't vouch for: rent may be weekly, a payment may
     // include house fees, and a receipt email may not have gone out.
     expect(text).not.toMatch(/monthly|receipt/i);
+  });
+
+  it('never says who paid: staff can take a payment for a resident, and any card can pay', () => {
+    const text = buildDisputeEvidence(base()).uncategorized_text ?? '';
+    expect(text).not.toMatch(/payer|own account|from the resident/i);
+    expect(text).toContain("$800.00 on 2026-11-01 was toward this resident's housing charges");
   });
 
   it('says what was already refunded', () => {
@@ -53,8 +59,8 @@ describe('buildDisputeEvidence', () => {
     expect(e.customer_name).toBeUndefined();
     expect(e.customer_email_address).toBeUndefined();
     expect(e.service_date).toBeUndefined();
-    expect(e.uncategorized_text).not.toContain('resident since');
-    expect(e.uncategorized_text).not.toContain('earlier rent payments');
+    expect(e.uncategorized_text).not.toContain('moved in');
+    expect(e.uncategorized_text).not.toContain('Earlier payments');
   });
 
   it('ignores resident fields of the wrong type', () => {
@@ -71,7 +77,8 @@ describe('buildDisputeEvidence', () => {
       amountCents: 1000 + i,
     }));
     const text = buildDisputeEvidence(base({ priorPayments: many })).uncategorized_text ?? '';
-    expect(text).toContain('20 earlier rent payments');
+    // No total: only the payments listed are ones Stripe confirmed.
+    expect(text).not.toMatch(/\d+ earlier/);
     expect(text).not.toContain('2025-01-01');
     expect(text).toContain('2026-08-01');
   });

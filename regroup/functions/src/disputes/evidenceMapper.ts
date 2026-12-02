@@ -21,7 +21,7 @@ export interface EvidenceSources {
   disputedPaymentAt: Date | null;
   /** The resident's guests doc as stored; only allowlisted fields are read. */
   guest: Record<string, unknown> | null;
-  /** The resident's earlier succeeded rent payments (not the disputed one). */
+  /** The resident's earlier payments Stripe confirmed (not the disputed one). */
   priorPayments: Array<{ at: Date; amountCents: number }>;
   /** What has already been refunded on the disputed payment, in cents. */
   refundedCents: number;
@@ -50,23 +50,29 @@ const isoDay = (value: unknown): string | null => {
   return s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
 };
 
+/**
+ * The ledger says only what the platform can vouch for: who paid is not
+ * known (money staff can take a payment for a resident, and any card can pay
+ * it), the move-in date is the house's record, and earlier payments are only
+ * ones Stripe confirmed (priorPayments.ts), so no total is claimed.
+ */
 function ledger(src: EvidenceSources): string {
   const lines: string[] = [];
   const movedIn = isoDay(src.guest?.moveInDate);
-  if (movedIn) lines.push(`The payer has been a resident since ${movedIn}.`);
-  const prior = [...src.priorPayments].sort((a, b) => a.at.getTime() - b.at.getTime());
+  if (movedIn) lines.push(`The house's records show the resident moved in on ${movedIn}.`);
+  const prior = [...src.priorPayments]
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+    .slice(-LEDGER_PAYMENTS);
   if (prior.length > 0) {
     lines.push(
-      `${prior.length} earlier rent payments from this resident went through without dispute or refund` +
-        (prior.length > LEDGER_PAYMENTS ? ` (the latest ${LEDGER_PAYMENTS} listed):` : ':'),
+      "Earlier payments toward this resident's housing charges, each confirmed by our payment processor as completed without dispute or refund:",
     );
-    for (const p of prior.slice(-LEDGER_PAYMENTS))
-      lines.push(`- ${day(p.at)}: ${dollars(p.amountCents)}`);
+    for (const p of prior) lines.push(`- ${day(p.at)}: ${dollars(p.amountCents)}`);
   }
   lines.push(
     `The disputed payment of ${dollars(src.disputedAmountCents)}` +
       (src.disputedPaymentAt ? ` on ${day(src.disputedPaymentAt)}` : '') +
-      " was made from the resident's own account toward their housing charges.",
+      " was toward this resident's housing charges.",
   );
   if (src.refundedCents > 0) {
     lines.push(`${dollars(src.refundedCents)} of this payment has already been refunded.`);
