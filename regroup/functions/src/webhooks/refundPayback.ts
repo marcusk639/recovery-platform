@@ -14,19 +14,25 @@
  * platform account's Stripe balance").
  *
  * A reversal can't be undone, so the house is paid back with a new transfer of
- * exactly what was reversed for that refund, to the original transfer's
- * account, in the transfer group `refund-payback-{chargeId}` with the refund id
- * in its metadata. Once per refund: an existing payback is found by its
- * metadata (Stripe's idempotency keys expire after 24 hours), and the
- * idempotency key covers concurrent deliveries.
+ * exactly what was reversed for that refund (refundPaybackPay.ts: recorded as
+ * owed first, then tried; refundPaybackOwed.ts holds the record).
  *
- * A payback is money the house can be asked for again: if the resident is
- * then refunded again on the same charge, the original transfer may no longer
- * hold that refund's share (the failed refund's reversal is still on it), so
- * the shortfall is reversed from the charge's paybacks (reverseFromPaybacks).
+ * This module holds the Stripe side every path shares: the paybacks of a
+ * charge, the reversals on its transfer and paybacks, and taking a share the
+ * transfer no longer holds (a refund made again, or a dispute, after a failed
+ * refund's reversal stayed on it): first from paybacks already paid, by
+ * reversal (reverseFromPaybacks), then from paybacks still owed, by offset
+ * (takeShortfall).
  */
 import type Stripe from 'stripe';
+import type * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
+import {
+  offsetFor,
+  owedPaybacksForCharge,
+  settleFromOwed,
+  type OwedPayback,
+} from './refundPaybackOwed';
 
 /** Stripe refund statuses in which no money reached the resident. */
 export const refundDidFail = (status: string | null | undefined): boolean =>
@@ -93,58 +99,6 @@ export function reversedForRefund(
 }
 
 /**
- * Pays the house back what this failed refund took from it. Returns the cents
- * paid back for it, now or by an earlier delivery (0 when nothing had been
- * taken, e.g. a pending refund that failed, or the charge has no transfer).
- */
-export async function returnFailedRefundShare(
-  stripe: Stripe,
-  charge: Stripe.Charge,
-  refund: Stripe.Refund,
-): Promise<number> {
-  const transferId = idOf(charge.transfer);
-  if (!transferId || !refundDidFail(refund.status)) return 0;
-
-  const paybacks = await paybackTransfers(stripe, charge.id);
-  const done = paybacks.find((t) => t.metadata?.refundId === refund.id);
-  if (done) return done.amount;
-
-  const reversals = await reversalsOn(stripe, [transferId, ...paybacks.map((p) => p.id)]);
-  const amount = reversedForRefund(refund, reversals);
-  if (amount <= 0) return 0;
-
-  const original = await stripe.transfers.retrieve(transferId);
-  const destination = idOf(original.destination);
-  if (!destination) {
-    // Never expected; fail the event so Stripe retries rather than record a
-    // payback of 0 for good.
-    logger.error('refundPayback: original transfer has no destination; cannot pay back', {
-      chargeId: charge.id,
-      refundId: refund.id,
-      transferId,
-      amount,
-    });
-    throw new Error(`refundPayback: transfer ${transferId} has no destination`);
-  }
-  await stripe.transfers.create(
-    {
-      amount,
-      currency: original.currency,
-      destination,
-      transfer_group: paybackGroup(charge.id),
-      metadata: { reason: 'refund_failed', refundId: refund.id, chargeId: charge.id },
-    },
-    { idempotencyKey: `refund-payback-${refund.id}` },
-  );
-  logger.info('refundPayback: paid the house back for a failed refund', {
-    chargeId: charge.id,
-    refundId: refund.id,
-    amount,
-  });
-  return amount;
-}
-
-/**
  * Reverses up to `amount` of a refund's or dispute's share from the charge's
  * paybacks, for when the original transfer no longer holds it. Returns the
  * cents reversed. One reversal per payback, keyed by reason, id and payback
@@ -182,4 +136,56 @@ export async function reverseFromPaybacks(
     });
   }
   return reversed;
+}
+
+/**
+ * The charge's paybacks still owed (refundPaybackOwed.ts), and taking a share
+ * from one instead of a reversal. Firestore-backed in production; a caller
+ * without one (some tests) sees none.
+ */
+export interface OwedLedger {
+  forCharge(chargeId: string): Promise<OwedPayback[]>;
+  settle(refundId: string, tag: ReversalTag, cents: number): Promise<number>;
+}
+
+export const owedLedgerIn = (db: admin.firestore.Firestore): OwedLedger => ({
+  forCharge: (chargeId) => owedPaybacksForCharge(db, chargeId),
+  settle: (refundId, tag, cents) => settleFromOwed(db, refundId, tag, cents),
+});
+
+export const NO_OWED: OwedLedger = {
+  forCharge: async () => [],
+  settle: async () => 0,
+};
+
+/** What offsets on owed paybacks took for this tag (0 with none). */
+export const offsetsTaken = (owed: readonly OwedPayback[], tag: ReversalTag): number =>
+  offsetFor(owed, tag);
+
+/**
+ * Takes up to `amount` of a share the transfer no longer holds: first by
+ * reversals from paybacks already paid, then from paybacks still owed (an
+ * offset, since that money hasn't reached the house). Returns the cents taken.
+ */
+export async function takeShortfall(
+  stripe: Stripe,
+  sources: {
+    paybacks: readonly Stripe.Transfer[];
+    owed: readonly OwedPayback[];
+    ledger: OwedLedger;
+  },
+  amount: number,
+  tag: ReversalTag,
+  skip?: ReadonlySet<string>,
+): Promise<number> {
+  let taken =
+    sources.paybacks.length > 0
+      ? await reverseFromPaybacks(stripe, sources.paybacks, amount, tag, skip)
+      : 0;
+  for (const p of sources.owed) {
+    if (taken >= amount) break;
+    if (p.status !== 'owed' || p.refundId === tag.id) continue;
+    taken += await sources.ledger.settle(p.refundId, tag, amount - taken);
+  }
+  return taken;
 }

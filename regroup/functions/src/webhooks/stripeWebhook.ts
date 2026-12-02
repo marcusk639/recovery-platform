@@ -36,7 +36,7 @@ import {
 import { verifyStripeWebhook } from "../util/verifyStripeWebhook";
 import { type EventContext, reverseTransfersForRefunds } from "./transferReversals";
 import { handleRefundFailed } from "./refundFailure";
-import { refundDidFail } from "./refundPayback";
+import { owedLedgerIn, refundDidFail } from "./refundPayback";
 import { refundEventSupersededFor } from "./refundFailureRent";
 import { handlePaymentDisputeEvent } from "./paymentDisputeEvents";
 import { sendFcmToHouseAdmins } from "../util/notifications";
@@ -865,7 +865,7 @@ async function handleChargeRefunded(
       paymentIntentId,
       eventId: ctx.eventId,
     });
-    await reverseTransfersForRefunds(stripeClient, charge.id, ctx);
+    await reverseTransfersForRefunds(stripeClient, charge.id, ctx, owedLedgerIn(admin.firestore()));
     return;
   }
 
@@ -884,7 +884,7 @@ async function handleChargeRefunded(
 
   // A refund is paid from the platform balance; reverse the house's share of
   // the transfer so the house doesn't keep refunded rent.
-  await reverseTransfersForRefunds(stripeClient, charge.id, ctx);
+  await reverseTransfersForRefunds(stripeClient, charge.id, ctx, owedLedgerIn(admin.firestore()));
 
   // Then put a refunded rent payment back on the resident's balance (#198).
   // After the reversal, so a failure here can't hold it up; both are
@@ -1753,6 +1753,7 @@ export const stripeWebhook = onRequest(
             stripe: getStripe(),
             db: admin.firestore(),
             ctx: reversalCtx,
+            ledger: owedLedgerIn(admin.firestore()),
           });
           break;
 
@@ -1761,6 +1762,7 @@ export const stripeWebhook = onRequest(
             stripe: getStripe(),
             db: admin.firestore(),
             ctx: reversalCtx,
+            ledger: owedLedgerIn(admin.firestore()),
           });
           break;
 
@@ -1780,8 +1782,14 @@ export const stripeWebhook = onRequest(
             typeof refund.charge === "string"
               ? refund.charge
               : refund.charge?.id;
-          if (chargeId)
-            await reverseTransfersForRefunds(getStripe(), chargeId, reversalCtx);
+          if (chargeId) {
+            await reverseTransfersForRefunds(
+              getStripe(),
+              chargeId,
+              reversalCtx,
+              owedLedgerIn(admin.firestore()),
+            );
+          }
           if (refundDidFail(refund.status)) {
             await handleRefundFailed(refund, {
               stripe: getStripe(),
@@ -1807,6 +1815,7 @@ export const stripeWebhook = onRequest(
             stripe: getStripe(),
             db: admin.firestore(),
             ctx: reversalCtx,
+            ledger: owedLedgerIn(admin.firestore()),
           });
           break;
 

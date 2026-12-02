@@ -126,6 +126,8 @@ const entryPoints: Array<{
   event: Record<string, unknown>;
   moneyCall: jest.Mock;
   priorReversals?: unknown[];
+  /** A failed refund's payback is recorded as owed and retried later, so the event is acked. */
+  owesInstead?: boolean;
 }> = [
   {
     name: 'charge.refunded',
@@ -154,6 +156,7 @@ const entryPoints: Array<{
   {
     // A refund that failed after its reversal: the house is paid back.
     name: 'refund.failed',
+    owesInstead: true,
     event: evt('refund.failed', { id: 're_1', charge: 'ch_house', status: 'failed' }),
     moneyCall: mockTransfersCreate,
     priorReversals: [{ id: 'trr_1', amount: 500, currency: 'usd', metadata: { refundId: 're_1' } }],
@@ -161,6 +164,7 @@ const entryPoints: Array<{
   {
     // The same failure, as charge.refund.updated (Stripe sends both).
     name: 'charge.refund.updated (failed)',
+    owesInstead: true,
     event: evt('charge.refund.updated', { id: 're_1', charge: 'ch_house', status: 'failed' }),
     moneyCall: mockTransfersCreate,
     priorReversals: [{ id: 'trr_1', amount: 500, currency: 'usd', metadata: { refundId: 're_1' } }],
@@ -238,14 +242,16 @@ describe('reversal entry points retry (500) when the reversal step fails', () =>
 
   it.each(entryPoints)(
     '$name: the money-moving Stripe call rejects',
-    async ({ event, moneyCall, priorReversals }) => {
+    async ({ event, moneyCall, priorReversals, owesInstead }) => {
       arrangeReversibleCharge(priorReversals);
       moneyCall.mockRejectedValue(
         Object.assign(new Error('api'), { type: 'StripeAPIError', code: 'api_error' }),
       );
       const res = await run(event);
       expect(moneyCall).toHaveBeenCalled();
-      expect(res.status).toHaveBeenCalledWith(500);
+      // A payback left owed is retried by refundPaybackRetry, not by Stripe
+      // (owner decision 2026-12-02).
+      expect(res.status).toHaveBeenCalledWith(owesInstead ? 200 : 500);
     },
   );
 

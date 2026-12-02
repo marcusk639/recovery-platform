@@ -88,6 +88,7 @@ describe('handleRefundFailed', () => {
     expect(t.tellOwners).toHaveBeenCalledWith('house_1', null, {
       amountCents: 100000,
       returnedCents: 99250,
+      returnedPaid: true,
       takenBackCents: 100000,
     });
   });
@@ -227,6 +228,7 @@ describe('refundFailureNoticeFor', () => {
     const { title, body } = refundFailureNoticeFor({
       amountCents: 50000,
       returnedCents: 49625,
+      returnedPaid: true,
       takenBackCents: 50000,
       paidOn: 'Nov 3',
       supportEmail: 'admin@regroup-app.com',

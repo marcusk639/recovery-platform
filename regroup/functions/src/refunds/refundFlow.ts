@@ -13,6 +13,7 @@ import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { houseCostOfRefund, platformMarginOf } from '../webhooks/houseShare';
 import { paybackTransfers } from '../webhooks/refundPayback';
+import { dueCents, owedPaybacksForCharge } from '../webhooks/refundPaybackOwed';
 import { deliverToStaff } from '../util/staffDelivery';
 import {
   chargeTarget,
@@ -75,8 +76,9 @@ async function loadTarget(
  * already have reversed it, and the cap would shrink the figure to the
  * margin. For a refund an earlier attempt made (`madeRefundId`), its own
  * reversal is added back for the same reason. What the charge's paybacks
- * still hold counts too: after a failed refund was paid back, the webhook
- * reverses from them what the transfer no longer holds (refundPayback.ts).
+ * still hold counts too, and what is still owed on them: after a failed
+ * refund's payback, the webhook takes from it what the transfer no longer
+ * holds (refundPayback.ts).
  */
 async function houseCost(
   ctx: FlowContext,
@@ -102,7 +104,10 @@ async function houseCost(
       (sum, t) => sum + Math.max(0, t.amount - t.amount_reversed),
       0,
     );
-    return Math.min(cost, Math.max(0, transfer.amount - reversed) + inPaybacks);
+    const stillOwed = (await owedPaybacksForCharge(ctx.db, target.chargeId))
+      .filter((p) => p.status === 'owed')
+      .reduce((sum, p) => sum + dueCents(p), 0);
+    return Math.min(cost, Math.max(0, transfer.amount - reversed) + inPaybacks + stillOwed);
   });
 }
 

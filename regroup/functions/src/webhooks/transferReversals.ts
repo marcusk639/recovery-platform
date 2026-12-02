@@ -30,11 +30,13 @@ import type Stripe from 'stripe';
 import { logger } from 'firebase-functions';
 import { houseNetShare, platformMarginOf, refundShareThrough } from './houseShare';
 import {
+  NO_OWED,
   paybackTransfers,
   refundDidFail,
   reversalsOn,
-  reverseFromPaybacks,
   tagMetadata,
+  takeShortfall,
+  type OwedLedger,
 } from './refundPayback';
 import {
   remainingOnTransfer,
@@ -54,6 +56,7 @@ export async function reverseTransfersForRefunds(
   stripe: Stripe,
   chargeId: string,
   ctx: EventContext,
+  ledger: OwedLedger = NO_OWED,
 ): Promise<number> {
   const charge = await retrieveChargeOrNull(stripe, chargeId, ctx);
   if (!charge) return 0;
@@ -79,10 +82,20 @@ export async function reverseTransfersForRefunds(
   const succeeded = new Set(refunds.map((r) => r.id));
   // Only a charge with a failed refund can have paybacks (refundPayback.ts):
   // their reversals count, and they can cover what the transfer no longer holds.
-  const paybacks = listed.some((r) => refundDidFail(r.status))
-    ? await paybackTransfers(stripe, chargeId)
-    : [];
+  // Paybacks still owed count too: a share taken from one is an offset.
+  const anyFailed = listed.some((r) => refundDidFail(r.status));
+  const paybacks = anyFailed ? await paybackTransfers(stripe, chargeId) : [];
+  const owed = anyFailed ? await ledger.forCharge(chargeId) : [];
+  const sources = { paybacks, owed, ledger };
+  const canTopUp = paybacks.length > 0 || owed.some((p) => p.status === 'owed');
   const reversedByRefund = new Map<string, number>();
+  for (const p of owed) {
+    for (const [key, cents] of Object.entries(p.offsets)) {
+      if (!key.startsWith('refund:')) continue;
+      const id = key.slice('refund:'.length);
+      reversedByRefund.set(id, (reversedByRefund.get(id) ?? 0) + Number(cents || 0));
+    }
+  }
   // A share taken in several reversals records its whole (wantedCents), and
   // which paybacks hold a part, so a retry after a partial run completes it.
   const wantedByRefund = new Map<string, number>();
@@ -120,10 +133,10 @@ export async function reverseTransfersForRefunds(
     refundedSoFar += r.amount;
     let done = reversedByRefund.get(r.id) ?? 0;
     const wanted = wantedByRefund.get(r.id) ?? 0;
-    if (wanted > done && paybacks.length > 0) {
-      done += await reverseFromPaybacks(
+    if (wanted > done && canTopUp) {
+      done += await takeShortfall(
         stripe,
-        paybacks,
+        sources,
         wanted - done,
         { reason: 'refund', id: r.id, chargeId, wantedCents: wanted },
         paybacksHolding.get(r.id),
@@ -144,7 +157,7 @@ export async function reverseTransfersForRefunds(
     const amount = Math.min(wanted, transfer.amount - transfer.amount_reversed);
     // A failed refund's reversal stays on the transfer, and its payback holds
     // that money now: a refund made again takes the rest from there.
-    const split = wanted > amount && paybacks.length > 0;
+    const split = wanted > amount && canTopUp;
     const tag = { reason: 'refund' as const, id: refund.id, chargeId };
     const splitTag = split ? { ...tag, wantedCents: wanted } : tag;
     let reversed = 0;
@@ -162,7 +175,7 @@ export async function reverseTransfersForRefunds(
         amount,
       });
     }
-    if (split) reversed += await reverseFromPaybacks(stripe, paybacks, wanted - reversed, splitTag);
+    if (split) reversed += await takeShortfall(stripe, sources, wanted - reversed, splitTag);
     if (reversed <= 0) continue;
     reversedSoFar += reversed;
     created += 1;

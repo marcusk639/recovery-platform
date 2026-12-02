@@ -12,8 +12,10 @@ const dollars = (cents: number): string => `$${(cents / 100).toFixed(2)}`;
 export interface RefundFailureAmounts {
   /** The refund that failed. */
   amountCents: number;
-  /** What was paid back to the house's balance for it (0 when nothing had been taken). */
+  /** What the house is paid back for it (0 when nothing had been taken). */
   returnedCents: number;
+  /** Whether that payback reached the house yet (else it is owed and retried). */
+  returnedPaid: boolean;
   /** What came off the resident's rent balance again (0 when nothing had been put back). */
   takenBackCents: number;
   /** The payment's day ("Nov 3"), or null when the record has no date. */
@@ -29,7 +31,8 @@ export function refundFailureNoticeFor(a: RefundFailureAmounts): { title: string
       `The ${dollars(a.amountCents)} refund of ${payment} didn't reach the resident, ` +
       'so the money went back to Regroup.' +
       (a.returnedCents > 0
-        ? ` The ${dollars(a.returnedCents)} taken from your balance for it has been returned.`
+        ? ` The ${dollars(a.returnedCents)} taken from your balance for it ` +
+          (a.returnedPaid ? 'has been returned.' : 'will be returned to you.')
         : '') +
       (a.takenBackCents > 0
         ? ` The ${dollars(a.takenBackCents)} put back on the resident's rent balance has come off again.`

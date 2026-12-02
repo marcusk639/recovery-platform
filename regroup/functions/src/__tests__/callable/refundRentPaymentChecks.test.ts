@@ -184,6 +184,24 @@ describe('preview', () => {
     });
   });
 
+  it('after a failed refund whose payback is still owed, prices the whole share too', async () => {
+    // refund.failed recorded the payback as owed (Stripe refused it for funds);
+    // the webhook takes what the transfer no longer holds from it instead.
+    stripeState.refunds = [{ id: 're_failed', amount: RENT, status: 'failed', metadata: {} }];
+    stripeState.reversals = [{ amount: 99250, metadata: { refundId: 're_failed' } }];
+    store['refundPaybacks/re_failed'] = {
+      refundId: 're_failed',
+      chargeId: 'ch_1',
+      status: 'owed',
+      amountCents: 99250,
+      offsets: {},
+      idempotencyKey: 'refund-payback-re_failed',
+    };
+    await expect(call('owner', { paymentId: 'pi_1', preview: true })).resolves.toMatchObject({
+      houseCostCents: 99250,
+    });
+  });
+
   it('is refused to a peer leader like the refund', async () => {
     await expect(call('peer', { paymentId: 'pi_1', preview: true })).rejects.toMatchObject({
       code: 'permission-denied',

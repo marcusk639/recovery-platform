@@ -10,6 +10,7 @@ import { seedConnectedHouse, seedOperator, SeededHouse } from '../harness/fixtur
 import { deliverType, docData } from '../harness/flows';
 import { assertSafeTarget } from '../harness/guards';
 import { payRent, PaidRent, seedStaff } from '../harness/rentPayments';
+import { topUpAvailableBalance } from '../harness/platformBalance';
 import { waitFor } from '../harness/waitFor';
 
 // $1,000 by card: margin $7.50, so the house returns 99250 (RENT-060).
@@ -51,6 +52,8 @@ async function refund(uid: string, paid: PaidRent, requestId: string): Promise<s
 test(
   'RENT-061: a refund that fails after its reversal pays the house back and takes the rent off again',
   async () => {
+    // The payback is a platform transfer: give the sandbox an available balance.
+    await topUpAvailableBalance(stripe, 2 * RENT);
     const paid = await payRent(stripe, house, RENT, 'card', 'pm_card_refundFail');
     const manager = await seedStaff(house, 'manager');
     const refundId = await refund(manager.uid, paid, 'rent061-fail-first');
@@ -77,6 +80,11 @@ test(
     expect(paybacks.map((t) => [t.amount, t.destination, t.metadata?.refundId])).toEqual([
       [CARD_HOUSE_RETURNS, charge.transfer_data?.destination, refundId],
     ]);
+    expect(await docData(`refundPaybacks/${refundId}`)).toMatchObject({
+      status: 'paid',
+      amountCents: CARD_HOUSE_RETURNS,
+      paybackTransferId: paybacks[0].id,
+    });
     expect((await docData(`guests/${paid.r.guestId}`)).rentOwed).toBe(0);
     expect(await docData(`rentRefunds/${paid.pi}_rent061-fail-first`)).toMatchObject({
       status: 'refund_failed',

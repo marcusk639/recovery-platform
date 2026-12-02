@@ -1307,6 +1307,8 @@ describe("stripeWebhook — transfer reversals", () => {
         limit: jest.fn().mockReturnValue({
           get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
         }),
+        // refundPaybacks for the charge (refundPaybackOwed.ts): none owed.
+        get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
       }),
     }));
 

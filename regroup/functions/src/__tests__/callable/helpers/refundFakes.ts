@@ -33,7 +33,16 @@ const refOf = (name: string, id: string) => {
 
 export function adminMock() {
   const firestore = () => ({
-    collection: (name: string) => ({ doc: (id: string) => refOf(name, id) }),
+    collection: (name: string) => ({
+      doc: (id: string) => refOf(name, id),
+      where: (field: string, _op: string, value: unknown) => ({
+        get: async () => ({
+          docs: Object.entries(store)
+            .filter(([path, d]) => path.startsWith(`${name}/`) && d[field] === value)
+            .map(([, d]) => ({ data: () => d })),
+        }),
+      }),
+    }),
     runTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
         get: async (ref: { path: string }) => snapOf(ref.path),

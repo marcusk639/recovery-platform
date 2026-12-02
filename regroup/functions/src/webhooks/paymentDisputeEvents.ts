@@ -41,6 +41,7 @@ import {
   reverseTransferForDispute,
   type EventContext,
 } from './transferReversals';
+import { NO_OWED, type OwedLedger } from './refundPayback';
 import { rentRestoredFor, restoreDisputedRent, undoDisputedRent } from './disputeRentRestore';
 import {
   CLOSED_STATUSES,
@@ -57,6 +58,8 @@ export interface DisputeDeps {
   db: admin.firestore.Firestore;
   ctx: EventContext;
   notify?: typeof deliverToHouseAdmins;
+  /** Paybacks still owed for failed refunds on the charge (refundPaybackOwed.ts). */
+  ledger?: OwedLedger;
 }
 
 const idOf = (v: string | { id: string } | null | undefined): string | null =>
@@ -130,7 +133,7 @@ async function disputedPayment(
 export async function handlePaymentDisputeEvent(
   event: DisputeEvent,
   payload: Stripe.Dispute,
-  { stripe, db, ctx, notify = deliverToHouseAdmins }: DisputeDeps,
+  { stripe, db, ctx, notify = deliverToHouseAdmins, ledger = NO_OWED }: DisputeDeps,
 ): Promise<void> {
   const dispute = await currentDispute(stripe, payload, ctx);
   if (!dispute) return;
@@ -142,9 +145,9 @@ export async function handlePaymentDisputeEvent(
   // unless our record is already closed.
   let returnedCents = 0;
   if (dispute.status === 'won') {
-    returnedCents = await restoreTransferAfterWonDispute(stripe, dispute, ctx);
+    returnedCents = await restoreTransferAfterWonDispute(stripe, dispute, ctx, ledger);
   } else if (!recordClosed) {
-    await reverseTransferForDispute(stripe, dispute, ctx);
+    await reverseTransferForDispute(stripe, dispute, ctx, ledger);
   }
 
   const payment = await disputedPayment(stripe, dispute, ctx);

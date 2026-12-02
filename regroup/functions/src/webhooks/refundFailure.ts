@@ -9,8 +9,11 @@
  * Acts on the refund as Stripe holds it now (retrieved fresh), never on the
  * payload. In this order, each step idempotent and keyed by the refund id, so
  * a failure releases the event for a retry that repeats nothing:
- * 1. Money: pay the house back exactly what was reversed for the refund
- *    (refundPayback.ts).
+ * 1. Money: record what was reversed for the refund as owed to the house and
+ *    try the transfer (refundPaybackPay.ts). A transfer Stripe refuses or
+ *    doesn't answer (the platform's available balance is short) stays owed
+ *    for scheduled/refundPaybackRetry.ts and never holds up the rest (owner
+ *    decision 2026-12-02, "Split them").
  * 2. Rent and record: undo the refund's restore on the resident's balance and
  *    record the failure on the payment (refundFailureRent.ts), then mark the
  *    app's audit record `refund_failed`.
@@ -27,7 +30,8 @@ import { houseOwnerRecipients } from '../util/staffRecipients';
 import { supportAddress } from '../util/supportAddress';
 import { paymentDay } from '../refunds/refundNotice';
 import { retrieveChargeOrNull, type EventContext } from './transferReversals';
-import { refundDidFail, returnFailedRefundShare } from './refundPayback';
+import { owedLedgerIn, refundDidFail, type OwedLedger } from './refundPayback';
+import { oweFailedRefundShare } from './refundPaybackPay';
 import {
   markFailureNoticeSent,
   markRentRefundFailed,
@@ -47,6 +51,7 @@ export interface RefundFailureDeps {
   db: admin.firestore.Firestore;
   ctx: EventContext;
   tellOwners?: TellOwners;
+  ledger?: OwedLedger;
 }
 
 const idOf = (v: string | { id: string } | null | undefined): string | null =>
@@ -87,7 +92,7 @@ async function currentRefund(
 
 export async function handleRefundFailed(
   payload: Pick<Stripe.Refund, 'id'>,
-  { stripe, db, ctx, tellOwners = tellOwnersByPush }: RefundFailureDeps,
+  { stripe, db, ctx, tellOwners = tellOwnersByPush, ledger = owedLedgerIn(db) }: RefundFailureDeps,
 ): Promise<void> {
   const refund = await currentRefund(stripe, payload.id, ctx);
   if (!refund || !refundDidFail(refund.status)) return;
@@ -96,7 +101,8 @@ export async function handleRefundFailed(
   const charge = await retrieveChargeOrNull(stripe, chargeId, ctx);
   if (!charge) return;
 
-  const returnedCents = await returnFailedRefundShare(stripe, charge, refund);
+  const payback = await oweFailedRefundShare(stripe, db, ledger, charge, refund);
+  const returnedCents = payback.cents;
   await markRentRefundFailed(db, refund);
 
   const paymentIntentId = idOf(charge.payment_intent);
@@ -108,6 +114,7 @@ export async function handleRefundFailed(
     status: refund.status,
     failureReason: refund.failure_reason ?? null,
     returnedCents: record.returnedCents,
+    paybackPaid: payback.paid,
     takenBackCents: record.takenBackCents,
     notice: record.notice,
   });
@@ -128,6 +135,7 @@ export async function handleRefundFailed(
     const delivery = await tellOwners(record.houseId, record.paidAt, {
       amountCents: refund.amount,
       returnedCents: record.returnedCents,
+      returnedPaid: payback.paid,
       takenBackCents: record.takenBackCents,
     });
     if (delivery.outcome === 'failed') {

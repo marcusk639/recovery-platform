@@ -11,7 +11,14 @@
 import type Stripe from 'stripe';
 import { logger } from 'firebase-functions';
 import { houseShareOf } from './houseShare';
-import { paybackTransfers, reversalsOn, reverseFromPaybacks } from './refundPayback';
+import {
+  NO_OWED,
+  offsetsTaken,
+  paybackTransfers,
+  reversalsOn,
+  takeShortfall,
+  type OwedLedger,
+} from './refundPayback';
 import {
   remainingOnTransfer,
   retrieveChargeOrNull,
@@ -44,6 +51,7 @@ export async function reverseTransferForDispute(
   stripe: Stripe,
   dispute: Stripe.Dispute,
   ctx: EventContext,
+  ledger: OwedLedger = NO_OWED,
 ): Promise<boolean> {
   if (!FUNDS_WITHDRAWN.has(dispute.status)) return false;
 
@@ -67,8 +75,10 @@ export async function reverseTransferForDispute(
   const mine = (await reversalsOn(stripe, [transferId, ...paybacks.map((p) => p.id)])).filter(
     (r) => r.metadata?.disputeId === dispute.id,
   );
+  const owed = await ledger.forCharge(chargeId);
+  const tag = { reason: 'dispute' as const, id: dispute.id, chargeId };
   const share = houseShareOf(dispute.amount, charge);
-  let taken = mine.reduce((sum, r) => sum + r.amount, 0);
+  let taken = mine.reduce((sum, r) => sum + r.amount, 0) + offsetsTaken(owed, tag);
   let created = false;
 
   // The transfer first, once per dispute (its reversal is the one not taken
@@ -94,15 +104,15 @@ export async function reverseTransferForDispute(
   }
   // Then what the transfer no longer holds, from the charge's paybacks (also
   // what completes a retry after a partial run).
-  if (share > taken && paybacks.length > 0) {
+  if (share > taken && (paybacks.length > 0 || owed.some((p) => p.status === 'owed'))) {
     const holding = new Set(
       mine.filter((r) => r.metadata?.fromPayback === 'true').map((r) => r.listedOn),
     );
-    const more = await reverseFromPaybacks(
+    const more = await takeShortfall(
       stripe,
-      paybacks,
+      { paybacks, owed, ledger },
       share - taken,
-      { reason: 'dispute', id: dispute.id, chargeId },
+      tag,
       holding,
     );
     created = created || more > 0;
@@ -120,6 +130,7 @@ export async function restoreTransferAfterWonDispute(
   stripe: Stripe,
   dispute: Stripe.Dispute,
   ctx: EventContext,
+  ledger: OwedLedger = NO_OWED,
 ): Promise<number> {
   if (dispute.status !== 'won') return 0;
 
@@ -134,9 +145,13 @@ export async function restoreTransferAfterWonDispute(
   const taken = (await reversalsOn(stripe, [transferId, ...paybacks.map((p) => p.id)])).filter(
     (r) => r.metadata?.disputeId === dispute.id,
   );
+  const owed = await ledger.forCharge(chargeId);
   const reversal = taken.find((r) => r.metadata?.fromPayback !== 'true') ?? taken[0];
-  const amount = taken.reduce((sum, r) => sum + r.amount, 0);
-  if (!reversal) {
+  // Offsets: what the dispute took from a payback still owed to the house.
+  const amount =
+    taken.reduce((sum, r) => sum + r.amount, 0) +
+    offsetsTaken(owed, { reason: 'dispute', id: dispute.id, chargeId });
+  if (amount <= 0) {
     logger.info('transferReversals: won dispute had no reversal to restore', {
       chargeId,
       disputeId: dispute.id,
@@ -162,10 +177,15 @@ export async function restoreTransferAfterWonDispute(
   await stripe.transfers.create(
     {
       amount,
-      currency: reversal.currency,
+      currency: reversal?.currency ?? 'usd',
       destination,
       transfer_group: group,
-      metadata: { reason: 'dispute_won', disputeId: dispute.id, reversalId: reversal.id, chargeId },
+      metadata: {
+        reason: 'dispute_won',
+        disputeId: dispute.id,
+        ...(reversal ? { reversalId: reversal.id } : {}),
+        chargeId,
+      },
     },
     { idempotencyKey: group },
   );

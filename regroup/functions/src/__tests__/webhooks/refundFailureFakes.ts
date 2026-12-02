@@ -11,7 +11,7 @@ export const ctx = { eventId: 'evt_1', eventType: 'refund.failed', deployedLivem
 
 export function fakeDb(docs: Record<string, Doc>) {
   const getPath = (path: string, field: string) =>
-    field.split('.').reduce((v: any, k) => (v == null ? undefined : v[k]), docs[path]);
+    field.split('.').reduce((v: any, k) => (v === null || v === undefined ? undefined : v[k]), docs[path]);
   const setPath = (target: Doc, field: string, value: unknown) => {
     const keys = field.split('.');
     let node = target;
@@ -37,7 +37,16 @@ export function fakeDb(docs: Record<string, Doc>) {
     update: async (data: Doc) => apply(path, data),
   });
   return {
-    collection: (name: string) => ({ doc: (id: string) => ref(`${name}/${id}`) }),
+    collection: (name: string) => ({
+      doc: (id: string) => ref(`${name}/${id}`),
+      where: (field: string, _op: string, value: unknown) => ({
+        get: async () => ({
+          docs: Object.keys(docs)
+            .filter((path) => path.startsWith(`${name}/`) && docs[path][field] === value)
+            .map((path) => ({ data: () => docs[path] })),
+        }),
+      }),
+    }),
     runTransaction: async (fn: (txn: any) => Promise<any>) =>
       fn({
         get: async ({ path }: { path: string }) => snap(path),
