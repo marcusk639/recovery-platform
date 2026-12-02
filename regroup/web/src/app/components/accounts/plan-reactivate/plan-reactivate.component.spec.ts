@@ -154,6 +154,31 @@ describe('PlanReactivateComponent', () => {
     expect(notice).toContain('Manage Billing');
   }));
 
+  it("S4 review: when Stripe.js can't show the step, gives the 23-hour deadline and no 'reload the page'", fakeAsync(() => {
+    const el = setup(user(canceled));
+    TestBed.inject(StripeService).getInstance = () => undefined as any;
+
+    restartNeedingConfirmation(el);
+
+    const notice = byTestId(el, 'reactivate-notice')!.textContent!;
+    expect(notice).toContain('within 23 hours');
+    expect(notice).toContain('Manage Billing');
+    expect(notice).not.toContain('reload');
+  }));
+
+  it('gives the 23-hour deadline when the payment needs attention with no step', fakeAsync(() => {
+    const el = setup(user(canceled));
+    reactivate.and.returnValue(
+      Promise.resolve({ id: 'u1', subscriptionMetadata: { ...canceled, status: 'incomplete' } }),
+    );
+    byTestId(el, 'reactivate-plan')!.click();
+    fixture.detectChanges();
+    byTestId(el, 'reactivate-confirm')!.click();
+    tick();
+    fixture.detectChanges();
+    expect(byTestId(el, 'reactivate-notice')!.textContent).toContain('within 23 hours');
+  }));
+
   it('shows the server message and a way to choose a plan when it refuses', fakeAsync(() => {
     const el = setup(user(canceled));
     reactivate.and.returnValue(

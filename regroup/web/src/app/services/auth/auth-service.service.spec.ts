@@ -296,21 +296,49 @@ describe('AuthServiceService', () => {
       expect(signOut).not.toHaveBeenCalled();
     });
 
-    it('still removes a new signup when the second call fails', async () => {
+    it('S4 review: keeps a new signup when the second call fails too: a subscription may exist unrecorded', async () => {
+      // deleteAccount would refuse a sign-in older than 300 s after a long bank
+      // step, and wouldn't cancel a subscription a dropped response left unrecorded.
       const signup = new User();
       signup.email = 'new2@example.com';
       spyOn(service as any, 'createUser').and.resolveTo({ ...signup, id: 'uid-new2' } as User);
-      initializeSubscription.and.returnValues(
-        Promise.reject(step),
-        Promise.reject({ message: 'deadline-exceeded' }),
-      );
+      const dropped = { code: 'functions/deadline-exceeded', message: 'deadline-exceeded', details: { x: 1 } };
+      initializeSubscription.and.returnValues(Promise.reject(step), Promise.reject(dropped));
       const authenticate = jasmine.createSpy('authenticate').and.resolveTo(undefined);
 
       await expectAsync(
         service.subscribeOperator(signup, 'pm_1', 'traditional', 'starter', 'month', authenticate),
-      ).toBeRejected();
+      ).toBeRejectedWith({ ...dropped, secondCallFailed: true, accountKept: true });
 
       expect(initializeSubscription).toHaveBeenCalledTimes(2);
+      expect(deleteAccount).not.toHaveBeenCalled();
+      expect(signOut).not.toHaveBeenCalled();
+    });
+
+    it('passes a failed second call on with its code, message and details, tagged', async () => {
+      const refused = {
+        code: 'functions/failed-precondition',
+        message: 'You already have a plan. Manage it from your account page.',
+        details: { reason: 'plan-exists' },
+      };
+      initializeSubscription.and.returnValues(Promise.reject(step), Promise.reject(refused));
+      const authenticate = jasmine.createSpy('authenticate').and.resolveTo(undefined);
+
+      await expectAsync(
+        service.subscribeExistingOperator(user, 'pm_1', 'traditional', 'starter', 'month', authenticate),
+      ).toBeRejectedWith({ ...refused, secondCallFailed: true });
+      expect(deleteAccount).not.toHaveBeenCalled();
+    });
+
+    it('still removes a new signup when a checkout with no bank step fails', async () => {
+      const signup = new User();
+      signup.email = 'new3@example.com';
+      spyOn(service as any, 'createUser').and.resolveTo({ ...signup, id: 'uid-new3' } as User);
+      initializeSubscription.and.rejectWith({ message: 'Your card was declined.' });
+
+      await expectAsync(
+        service.subscribeOperator(signup, 'pm_1', 'traditional', 'starter', 'month', jasmine.createSpy()),
+      ).toBeRejectedWith({ message: 'Your card was declined.' });
       expect(deleteAccount).toHaveBeenCalled();
     });
 

@@ -1,7 +1,7 @@
 import { StripeService } from 'ngx-stripe';
 
 /**
- * 3-D Secure in the browser (S4). Two server answers hand the browser an
+ * 3-D Secure in the browser. Two server answers hand the browser an
  * authentication step:
  * - createOperatorSubscription refuses a card whose bank asks for 3-D Secure at
  *   setup with `failed-precondition` and `details.reason`
@@ -16,6 +16,7 @@ import { StripeService } from 'ngx-stripe';
  * https://docs.stripe.com/billing/subscriptions/overview#requires-action
  */
 
+/** Must equal CARD_AUTHENTICATION_REASON in regroup/functions/src/api/cardValidation.ts. */
 export const CARD_AUTHENTICATION_REASON = 'card-authentication-required';
 
 /** Authenticates the intent with this client secret; rejects with `{ message }`. */
@@ -23,9 +24,32 @@ export type CardAuthenticator = (clientSecret: string) => Promise<void>;
 
 export type CardAuthenticationStep = { setupIntentId: string; clientSecret: string };
 
+/**
+ * A checkout that failed after the server handed the browser the 3-D Secure
+ * step. Either the bank's step failed or was cancelled, and no second call was
+ * made (`cardAuthenticationFailed`), or the step completed and the second call
+ * failed (`secondCallFailed`, with the callable's code and details). Either way
+ * a new signup's account must be kept: deleteAccount refuses a sign-in older
+ * than 300 s, and a second call that failed ambiguously may have left a
+ * subscription the record doesn't name yet, which deleting the account would
+ * not cancel. `accountKept` is set by AuthService.subscribeOperator.
+ */
+export type CardAuthenticationFailure = {
+  message?: string;
+  code?: string;
+  details?: unknown;
+  accountKept?: true;
+} & ({ cardAuthenticationFailed: true } | { secondCallFailed: true });
+
+export function isCardAuthenticationFailure(error: unknown): error is CardAuthenticationFailure {
+  const e = error as { cardAuthenticationFailed?: unknown; secondCallFailed?: unknown } | null;
+  return !!e && typeof e === 'object' && (e.cardAuthenticationFailed === true || e.secondCallFailed === true);
+}
+
+/** Must equal CARD_NOT_CONFIRMED_MESSAGE in regroup/functions/src/api/checkoutCardSetup.ts. */
 export const NOT_CONFIRMED_MESSAGE =
   "Your bank didn't confirm this card, and you have not been charged. Please try again or use a different card.";
-const UNAVAILABLE_MESSAGE =
+export const UNAVAILABLE_MESSAGE =
   "We couldn't open your bank's confirmation. Please reload the page and try again.";
 
 /** The 3-D Secure step a checkout error hands the browser, or null. */
@@ -64,9 +88,10 @@ export function stripeCardAuthenticator(stripeService: StripeService): CardAuthe
     try {
       result = await stripe.handleNextAction({ clientSecret });
     } catch (thrown) {
-      // Stripe.js throws (rather than returning `error`) for an intent in an
-      // unexpected state; an Error's message is not an own, spreadable property.
-      throw { message: (thrown as { message?: string } | null)?.message || NOT_CONFIRMED_MESSAGE };
+      // Stripe.js throws (an IntegrationError, rather than returning `error`)
+      // for an intent in an unexpected state. Its text is for developers.
+      console.error('Stripe.js could not show the bank step', thrown);
+      throw { message: NOT_CONFIRMED_MESSAGE };
     }
     if (result.error) {
       // Stripe's message for the operator (e.g. the bank declined the check).

@@ -3,12 +3,22 @@ import { User } from 'src/app/entities/User';
 import { CloudFunctionService } from 'src/app/services/functions/cloud-function.service';
 import { TierCatalogService } from 'src/app/services/subscriptions/tier-catalog.service';
 import { StripeService } from 'ngx-stripe';
-import { stripeCardAuthenticator } from 'src/app/services/stripe/card-authentication';
+import {
+  NOT_CONFIRMED_MESSAGE,
+  stripeCardAuthenticator,
+  UNAVAILABLE_MESSAGE,
+} from 'src/app/services/stripe/card-authentication';
 
 const RESTARTABLE = ['canceled', 'cancelling'];
 const LIVE = ['active', 'trialing'];
-const NEEDS_ATTENTION =
-  'Your plan was restarted, but the payment needs attention. Use Manage Billing to complete it.';
+// Stripe gives an incomplete subscription 23 hours to be paid, then ends it
+// (incomplete_expired) and voids its invoice.
+const FINISH_IN_BILLING =
+  'Complete it in Manage Billing within 23 hours, or the restart lapses and nothing is charged.';
+const NEEDS_ATTENTION = `Your plan was restarted, but its first payment needs attention. ${FINISH_IN_BILLING}`;
+// Our own messages are written for checkout ("reload the page", "use a
+// different card"), which would contradict Manage Billing here.
+const OWN_MESSAGES = [NOT_CONFIRMED_MESSAGE, UNAVAILABLE_MESSAGE];
 
 /**
  * my-account's way back to a plan (launch item M9, owner decision 2026-11-26).
@@ -18,7 +28,7 @@ const NEEDS_ATTENTION =
  *   catalog has it.
  * - cancelling: "Resume" undoes the pending cancellation; no new charge.
  * - no plan at all (or the server refuses): "Choose a plan" opens /pricing.
- * - a restart whose payment the bank wants confirmed (3-D Secure, S4): the
+ * - a restart whose payment the bank wants confirmed (3-D Secure): the
  *   server returns `paymentAction.clientSecret` with the plan recorded as
  *   `incomplete`; Stripe.js shows the bank's step here, and once it succeeds
  *   the subscription webhooks record the plan active.
@@ -112,8 +122,10 @@ export class PlanReactivateComponent implements OnInit {
       await stripeCardAuthenticator(this.stripeService)(clientSecret);
       return 'Payment confirmed. Your plan is active again.';
     } catch (err) {
-      const reason = (err && (err as any).message) || '';
-      return `Your bank didn't confirm the payment. ${reason} ${NEEDS_ATTENTION}`.replace(/\s+/g, ' ');
+      // Stripe's own message (the bank refused) says why; ours never apply here.
+      const stripeMessage: string = (err && (err as { message?: string }).message) || '';
+      const reason = OWN_MESSAGES.includes(stripeMessage) ? '' : ` ${stripeMessage}`;
+      return `Your plan was restarted, but your bank didn't confirm its first payment.${reason} ${FINISH_IN_BILLING}`;
     }
   }
 
@@ -125,7 +137,7 @@ export class PlanReactivateComponent implements OnInit {
       const { paymentAction, ...updated } = (await this.functions.reactivateOperatorSubscription(
         this.user,
       )) as User & { paymentAction?: { clientSecret?: string } };
-      const status = (updated as any)?.subscriptionMetadata?.status;
+      const status = updated.subscriptionMetadata?.status;
       this.confirming = false;
       if (LIVE.includes(status)) {
         this.notice = 'Your plan is active again.';

@@ -17,7 +17,12 @@ import { PaymentMethod } from 'ngx-stripe/lib/interfaces/payment-intent';
 import { LocalStorageService } from '../local-storage.service';
 import firebase from 'firebase/app';
 import { BillingInterval, HouseType } from 'src/app/entities/TierCatalog';
-import { CardAuthenticator, cardAuthenticationStep } from '../stripe/card-authentication';
+import {
+  CardAuthenticationFailure,
+  CardAuthenticator,
+  cardAuthenticationStep,
+  isCardAuthenticationFailure,
+} from '../stripe/card-authentication';
 
 @Injectable({
   providedIn: 'root',
@@ -235,19 +240,23 @@ export class AuthService extends BaseFirestoreService<User> {
     try {
       await this.checkout(user, paymentMethod, houseType, tier, billingInterval, authenticateCard);
     } catch (error) {
-      if (error && (error as { cardAuthenticationFailed?: boolean }).cardAuthenticationFailed) {
-        // The bank's 3-D Secure step failed or was abandoned before the second
-        // call: no subscription can exist. The account is kept, signed in, so
+      if (isCardAuthenticationFailure(error)) {
+        // The server handed the browser the 3-D Secure step. Whether the bank's
+        // step failed or the second call did, the account is kept, signed in:
         // the operator retries at once as an existing account (billing-info),
-        // and a long step can't leave a sign-in too old for deleteAccount.
-        throw { ...(error as object), accountKept: true };
+        // and nothing is deleted. A long step can leave a sign-in too old for
+        // deleteAccount (300 s), and a second call that failed ambiguously (a
+        // dropped response after the create) may leave a subscription the
+        // record doesn't name yet, which deleting the account would not cancel;
+        // the retry is refused as unrecorded-subscription instead.
+        const kept: CardAuthenticationFailure = { ...error, accountKept: true };
+        throw kept;
       }
       // The Auth user + Firestore doc were already created above. A failed
-      // subscription (declined card, a 3-D Secure check the bank refused,
-      // backend validation, a timeout) must not
-      // leave an orphaned account, or a subscription billing one, behind:
-      // the server removes both before the error surfaces, so the same email
-      // can be retried.
+      // subscription (a declined card, backend validation, a timeout) must not
+      // leave an orphaned account, or a subscription billing one, behind: the
+      // server removes both before the error surfaces, so the same email can
+      // be retried.
       await this.cleanupOrphanedAccount();
       throw error;
     }
@@ -299,13 +308,14 @@ export class AuthService extends BaseFirestoreService<User> {
   }
 
   /**
-   * createOperatorSubscription, with the 3-D Secure round trip (S4): when the
-   * bank asks to confirm the card, the server stops before any subscription and
+   * createOperatorSubscription, with the 3-D Secure round trip: when the bank
+   * asks to confirm the card, the server stops before any subscription and
    * hands back the step; the browser shows it (authenticateCard), then calls
    * checkout again with the authenticated SetupIntent. The server re-checks the
    * account and takes the checkout lock again on that call. A refused or
-   * abandoned step rejects with its message and `cardAuthenticationFailed`, no
-   * second call is made, and nothing is charged.
+   * abandoned step rejects with its message and `cardAuthenticationFailed`, and
+   * no second call is made (nothing is charged). A failed second call rejects
+   * with its code, message and details and `secondCallFailed`.
    */
   private async checkout(
     user: User,
@@ -332,16 +342,32 @@ export class AuthService extends BaseFirestoreService<User> {
         // `message` read explicitly: an Error's isn't an own property, so a
         // spread alone would drop it.
         const message = (failure as { message?: string } | null)?.message;
-        throw { ...(failure as object), message, cardAuthenticationFailed: true };
+        const failed: CardAuthenticationFailure = {
+          ...(failure as object),
+          message,
+          cardAuthenticationFailed: true,
+        };
+        throw failed;
       });
-      return this.functions.initializeSubscription(
-        user,
-        paymentMethod,
-        houseType,
-        tier,
-        billingInterval,
-        step.setupIntentId,
-      );
+      try {
+        return await this.functions.initializeSubscription(
+          user,
+          paymentMethod,
+          houseType,
+          tier,
+          billingInterval,
+          step.setupIntentId,
+        );
+      } catch (secondError) {
+        const e = secondError as { code?: string; message?: string; details?: unknown } | null;
+        const failed: CardAuthenticationFailure = {
+          code: e?.code,
+          message: e?.message,
+          details: e?.details,
+          secondCallFailed: true,
+        };
+        throw failed;
+      }
     }
   }
 

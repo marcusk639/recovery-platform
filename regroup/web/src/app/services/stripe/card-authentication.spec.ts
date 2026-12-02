@@ -1,6 +1,7 @@
 import { StripeService } from 'ngx-stripe';
 import {
   cardAuthenticationStep,
+  isCardAuthenticationFailure,
   NOT_CONFIRMED_MESSAGE,
   stripeCardAuthenticator,
 } from './card-authentication';
@@ -42,13 +43,14 @@ describe('card-authentication', () => {
       });
     });
 
-    it('keeps the message when Stripe.js throws an Error', async () => {
-      const handleNextAction = jasmine
-        .createSpy('handleNextAction')
-        .and.rejectWith(new Error('This PaymentIntent is not in a state to handle a next action.'));
+    it("shows the operator our message, not the developer text, when Stripe.js throws (S4 review)", async () => {
+      const thrown = new Error('This PaymentIntent is not in a state to handle a next action.');
+      const handleNextAction = jasmine.createSpy('handleNextAction').and.rejectWith(thrown);
+      const logged = spyOn(console, 'error');
       await expectAsync(stripeCardAuthenticator(serviceWith({ handleNextAction }))('s')).toBeRejectedWith({
-        message: 'This PaymentIntent is not in a state to handle a next action.',
+        message: NOT_CONFIRMED_MESSAGE,
       });
+      expect(logged).toHaveBeenCalledWith(jasmine.any(String), thrown);
     });
 
     it('rejects when the intent did not succeed', async () => {
@@ -64,6 +66,21 @@ describe('card-authentication', () => {
       await expectAsync(stripeCardAuthenticator(serviceWith(undefined))('s')).toBeRejectedWith(
         jasmine.objectContaining({ message: jasmine.any(String) }),
       );
+    });
+  });
+
+  describe('isCardAuthenticationFailure', () => {
+    it('recognises a failed bank step and a failed second call', () => {
+      expect(isCardAuthenticationFailure({ message: 'x', cardAuthenticationFailed: true })).toBe(true);
+      expect(isCardAuthenticationFailure({ code: 'functions/internal', secondCallFailed: true })).toBe(true);
+    });
+
+    it('rejects anything else', () => {
+      expect(isCardAuthenticationFailure({ message: 'declined' })).toBe(false);
+      expect(isCardAuthenticationFailure({ accountKept: true })).toBe(false);
+      expect(isCardAuthenticationFailure({ cardAuthenticationFailed: 'yes' })).toBe(false);
+      expect(isCardAuthenticationFailure(null)).toBe(false);
+      expect(isCardAuthenticationFailure('error')).toBe(false);
     });
   });
 });
