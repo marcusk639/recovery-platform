@@ -15,6 +15,8 @@ import { ContactPageComponent } from './components/inner-pages/contact-page/cont
 import { PrivacyPolicyComponent } from './components/privacypolicy/privacy-policy/privacy-policy.component';
 import { TermsComponent } from './components/terms/privacy-policy/terms.component';
 import { MyAccountComponent } from './components/accounts/my-account/my-account.component';
+import { DeleteAccountComponent } from './components/accounts/delete-account/delete-account.component';
+import { AccountDeletedComponent } from './components/accounts/account-deleted/account-deleted.component';
 import { AuthGuard } from './guards/auth.guard';
 import { AppLinkLandingComponent } from './components/app-link-landing/app-link-landing.component';
 
@@ -56,6 +58,11 @@ export const routes: Routes = [
   { path: 'checkout-return', component: AppLinkLandingComponent },
   { path: 'app', children: [{ path: '**', component: AppLinkLandingComponent }] },
   { path: 'my-account', component: MyAccountComponent, canActivate: [AuthGuard] },
+  // No AuthGuard: the guard needs the users doc, and an account a partial
+  // deletion left without it must still be able to retry. The component
+  // requires a signed-in, non-anonymous Auth account itself.
+  { path: 'delete-account', component: DeleteAccountComponent },
+  { path: 'account-deleted', component: AccountDeletedComponent },
   // Store builds before launch P5 open /billing from "Manage Subscription";
   // current builds open /my-account?from=app (mobile services/webBilling.ts).
   // my-account hosts the Stripe billing portal.

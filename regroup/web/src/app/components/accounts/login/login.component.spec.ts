@@ -91,6 +91,14 @@ describe("LoginComponent", () => {
       expect(navigate).toHaveBeenCalledWith(["/signup"], { queryParams: {} });
     });
 
+    // /delete-account sends a signed-out visitor here with next=delete-account
+    // (the Play Console delete-account URL); nothing else in the query travels.
+    it("with next=delete-account, returns to /delete-account and carries nothing", async () => {
+      const navigate = await signInWith({ next: "delete-account", from: "app", tier: "pro" });
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(navigate).toHaveBeenCalledWith(["/delete-account"]);
+    });
+
     it("ignores next=foo and goes to my-account", async () => {
       const navigate = await signInWith({ next: "foo" });
       expect(navigate).toHaveBeenCalledWith(["my-account"]);
@@ -101,7 +109,8 @@ describe("LoginComponent", () => {
       expect(navigate).toHaveBeenCalledWith(["my-account"], { queryParams: { from: "app" } });
     });
 
-    // next is never a redirect target: only the literal "signup" is honoured.
+    // next is never a redirect target: only the literal "signup" and
+    // "delete-account" are honoured (loginReturnTarget).
     for (const next of [
       "//evil.example",
       "/admin",
@@ -111,6 +120,12 @@ describe("LoginComponent", () => {
       "/signup",
       "Signup",
       "signup ",
+      "/delete-account",
+      "Delete-account",
+      "delete-account ",
+      "deleteAccount",
+      "constructor",
+      "__proto__",
     ]) {
       it(`ignores next=${next} and goes to my-account`, async () => {
         const navigate = await signInWith({ next, tier: "pro" });

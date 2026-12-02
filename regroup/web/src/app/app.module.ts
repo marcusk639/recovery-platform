@@ -103,12 +103,15 @@ import { TermsComponent } from './components/terms/privacy-policy/terms.componen
 import { AppLinkLandingComponent } from './components/app-link-landing/app-link-landing.component';
 import { PlanReactivateComponent } from './components/accounts/plan-reactivate/plan-reactivate.component';
 import { MyAccountComponent } from './components/accounts/my-account/my-account.component';
+import { DeleteAccountComponent } from './components/accounts/delete-account/delete-account.component';
+import { AccountDeletedComponent } from './components/accounts/account-deleted/account-deleted.component';
 import { ModalComponent } from './components/modal/modal.component';
 import { AuthGuard } from './guards/auth.guard';
 import { TierPickerComponent } from './components/pricing/tier-picker/tier-picker.component';
 import { OrderSummaryComponent } from './components/pricing/order-summary/order-summary.component';
 import { emulatorProviders } from './emulator-providers';
 import { analyticsImports, analyticsProviders } from './analytics-providers';
+import { errorReportingProviders } from './sentry/sentry-error-handler';
 
 @NgModule({
   declarations: [
@@ -176,6 +179,8 @@ import { analyticsImports, analyticsProviders } from './analytics-providers';
     ErrorComponent,
     LoginComponent,
     MyAccountComponent,
+    DeleteAccountComponent,
+    AccountDeletedComponent,
     SignupComponent,
     ResetComponent,
     BreadcrumbPricingComponent,
@@ -231,6 +236,8 @@ import { analyticsImports, analyticsProviders } from './analytics-providers';
     ...emulatorProviders(environment),
     // A no-op AngularFireAnalytics in the e2e builds; empty otherwise.
     ...analyticsProviders(environment),
+    // Angular errors to Sentry in the browser (app/sentry/); console as before.
+    ...errorReportingProviders,
   ],
   bootstrap: [AppComponent],
 })

@@ -1,5 +1,5 @@
 import * as admin from "firebase-admin";
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onCall, HttpsError } from "../util/sentry/https";
 import { logger } from "firebase-functions";
 import { z } from "zod";
 import { parseInput } from "../validation";

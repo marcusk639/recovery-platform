@@ -2,7 +2,7 @@ import {
   onDocumentCreated,
   onDocumentUpdated,
   onDocumentWritten,
-} from 'firebase-functions/v2/firestore';
+} from '../../util/sentry/firestore';
 import { auth } from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { Notification } from '../../entities/Notification';

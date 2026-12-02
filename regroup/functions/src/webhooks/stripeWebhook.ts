@@ -16,7 +16,8 @@ import {
 // `createStripeClient()` would throw on an empty key). Memoized on first use.
 let _stripe: Stripe | undefined;
 const getStripe = (): Stripe => (_stripe ??= createStripeClient());
-import { onRequest } from "firebase-functions/v2/https";
+import { onRequest } from "../util/sentry/https";
+import { reportError } from "../util/sentry/reporting";
 import { rentDecrementCents, restoreRefundedRent } from "./refundRestore";
 import { logger } from "firebase-functions";
 import {
@@ -33,12 +34,8 @@ import {
   type WebhookSecretCandidate,
 } from "../util/stripeWebhookSecrets";
 import { verifyStripeWebhook } from "../util/verifyStripeWebhook";
-import {
-  restoreTransferAfterWonDispute,
-  type EventContext,
-  reverseTransferForDispute,
-  reverseTransfersForRefunds,
-} from "./transferReversals";
+import { type EventContext, reverseTransfersForRefunds } from "./transferReversals";
+import { handlePaymentDisputeEvent } from "./paymentDisputeEvents";
 import { sendFcmToHouseAdmins } from "../util/notifications";
 import { pushData, SUBSCRIPTION_PUSH_TARGET, type PushTarget } from "../util/pushTarget";
 import { sendFailure } from "../util/fcmLog";
@@ -832,78 +829,6 @@ async function handlePaymentIntentFailed(
 }
 
 // ---------------------------------------------------------------------------
-// Event handler: charge.dispute.created
-// ---------------------------------------------------------------------------
-
-async function handleDisputeCreated(
-  dispute: Stripe.Dispute,
-  stripeClient: Stripe,
-  ctx: EventContext,
-): Promise<void> {
-  const chargeId =
-    typeof dispute.charge === "string" ? dispute.charge : dispute.charge?.id;
-
-  if (!chargeId) {
-    logger.warn("charge.dispute.created: no charge id", {
-      disputeId: dispute.id,
-    });
-    return;
-  }
-
-  // Retrieve the charge to get the associated PaymentIntent
-  let paymentIntentId: string | null = null;
-  let houseId: string | null = null;
-
-  try {
-    const charge = await stripeClient.charges.retrieve(chargeId);
-    if (typeof charge.payment_intent === "string") {
-      paymentIntentId = charge.payment_intent;
-    } else if (charge.payment_intent) {
-      paymentIntentId = charge.payment_intent.id;
-    }
-    houseId = charge.metadata?.houseId ?? null;
-  } catch (err) {
-    logger.warn("charge.dispute.created: could not retrieve charge", {
-      chargeId,
-      err: (err as Error).message,
-    });
-  }
-
-  // Mark payment document as disputed
-  if (paymentIntentId) {
-    const db = admin.firestore();
-    await db.collection("payments").doc(paymentIntentId).set(
-      {
-        disputed: true,
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      },
-      { merge: true },
-    );
-  }
-
-  // Notify house admins if we know which house this belongs to
-  if (houseId) {
-    await sendFcmToHouseAdmins(
-      houseId,
-      "Payment Dispute Filed",
-      `A payment dispute has been filed for a charge of $${(
-        dispute.amount / 100
-      ).toFixed(2)}. Please respond promptly.`,
-      "paymentDashboard",
-    );
-  } else {
-    logger.warn(
-      "charge.dispute.created: could not determine houseId for notification",
-      { disputeId: dispute.id },
-    );
-  }
-
-  // Stripe debits the disputed amount from the platform. Pull the house's
-  // share back from its transfer (returned if the dispute is won).
-  await reverseTransferForDispute(stripeClient, dispute, ctx);
-}
-
-// ---------------------------------------------------------------------------
 // Event handler: charge.refunded (and charge.refund.updated)
 //
 // Records the cumulative refunded amount on the payment doc so analytics can net
@@ -1694,6 +1619,7 @@ export const stripeWebhook = onRequest(
       logger.error("stripeWebhook: webhook secret unavailable", {
         err: (err as Error).message,
       });
+      await reportError(err, { kind: "webhook", handler: "stripeWebhook", reason: "secret-unavailable" });
       res.status(500).send("Webhook Error: endpoint not configured");
       return;
     }
@@ -1741,6 +1667,12 @@ export const stripeWebhook = onRequest(
       logger.error("stripeWebhook: idempotency check failed", {
         eventId: event.id,
         err: (err as Error).message,
+      });
+      await reportError(err, {
+        kind: "webhook",
+        handler: "stripeWebhook",
+        eventType: event.type,
+        reason: "idempotency-check-failed",
       });
       outcome = "claimed";
     }
@@ -1797,12 +1729,24 @@ export const stripeWebhook = onRequest(
           );
           break;
 
+        // A rent dispute's lifecycle: money first, then the resident's
+        // balance, then the record and the house's notice
+        // (paymentDisputeEvents.ts). funds_withdrawn catches an inquiry that
+        // escalates after its created event took no money.
         case "charge.dispute.created":
-          await handleDisputeCreated(
-            event.data.object,
-            getStripe(),
-            reversalCtx,
-          );
+          await handlePaymentDisputeEvent("created", event.data.object, {
+            stripe: getStripe(),
+            db: admin.firestore(),
+            ctx: reversalCtx,
+          });
+          break;
+
+        case "charge.dispute.funds_withdrawn":
+          await handlePaymentDisputeEvent("funds_withdrawn", event.data.object, {
+            stripe: getStripe(),
+            db: admin.firestore(),
+            ctx: reversalCtx,
+          });
           break;
 
         case "charge.refunded":
@@ -1826,11 +1770,11 @@ export const stripeWebhook = onRequest(
         }
 
         case "charge.dispute.closed":
-          await restoreTransferAfterWonDispute(
-            getStripe(),
-            event.data.object,
-            reversalCtx,
-          );
+          await handlePaymentDisputeEvent("closed", event.data.object, {
+            stripe: getStripe(),
+            db: admin.firestore(),
+            ctx: reversalCtx,
+          });
           break;
 
         // --- Subscription events (RATS platform) ---
@@ -1904,6 +1848,12 @@ export const stripeWebhook = onRequest(
           err: (err as Error).message,
           stack: (err as Error).stack,
         });
+        await reportError(err, {
+          kind: "webhook",
+          handler: "stripeWebhook",
+          eventType: event.type,
+          reason: "handler-threw",
+        });
         res.status(500).send({ error: "handler failed" });
         return;
       }
@@ -1913,6 +1863,12 @@ export const stripeWebhook = onRequest(
         eventId: event.id,
         type: event.type,
         err: (err as Error).message,
+      });
+      await reportError(err, {
+        kind: "webhook",
+        handler: "stripeWebhook",
+        eventType: event.type,
+        reason: "permanent-failure",
       });
     }
 
@@ -1997,6 +1953,7 @@ export const handleStripeConnectWebhook = onRequest(
       logger.error("handleStripeConnectWebhook: webhook secret unavailable", {
         err: (err as Error).message,
       });
+      await reportError(err, { kind: "webhook", handler: "handleStripeConnectWebhook", reason: "secret-unavailable" });
       res.status(500).send("Webhook Error: endpoint not configured");
       return;
     }
@@ -2040,6 +1997,12 @@ export const handleStripeConnectWebhook = onRequest(
       logger.error("handleStripeConnectWebhook: idempotency check failed", {
         eventId: event.id,
         err: (err as Error).message,
+      });
+      await reportError(err, {
+        kind: "webhook",
+        handler: "handleStripeConnectWebhook",
+        eventType: event.type,
+        reason: "idempotency-check-failed",
       });
       outcome = "claimed";
     }
@@ -2110,6 +2073,12 @@ export const handleStripeConnectWebhook = onRequest(
             stack: (err as Error).stack,
           },
         );
+        await reportError(err, {
+          kind: "webhook",
+          handler: "handleStripeConnectWebhook",
+          eventType: event.type,
+          reason: "handler-threw",
+        });
         res.status(500).send({ error: "handler failed" });
         return;
       }
@@ -2117,6 +2086,12 @@ export const handleStripeConnectWebhook = onRequest(
         eventId: event.id,
         type: event.type,
         err: (err as Error).message,
+      });
+      await reportError(err, {
+        kind: "webhook",
+        handler: "handleStripeConnectWebhook",
+        eventType: event.type,
+        reason: "permanent-failure",
       });
     }
 

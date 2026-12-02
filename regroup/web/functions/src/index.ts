@@ -28,6 +28,10 @@ import { logger } from "firebase-functions";
 import * as fs from "fs";
 import * as path from "path";
 import { CONTENT_SECURITY_POLICY, CSP_HEADER_NAME } from "./csp";
+import { initSsrErrorReporting, reportSsrFailure } from "./sentry";
+
+// Sentry: off unless SENTRY_DSN is set for the project (see ./sentry.ts).
+initSsrErrorReporting();
 
 /**
  * Minimal structural types covering only the members used here. Deliberately not
@@ -130,10 +134,17 @@ export const ssr = onRequest(
     // but any future render throw would do the same, so the deadline stays.
     const response = res as unknown as ResponseLike;
     const request = req as unknown as RequestLike;
-    const deadline = setTimeout(
-      () => sendShell(response, "render-deadline-exceeded", pathOnly(request.originalUrl)),
-      RENDER_DEADLINE_MS,
-    );
+    // Each fallback reports first (flushed, at most 2 s), then sends the shell;
+    // sendShell does nothing if the render answered meanwhile. The report
+    // carries the reason only, never the URL.
+    const deadline = setTimeout(() => {
+      void reportSsrFailure(
+        new Error("ssr: render deadline exceeded"),
+        "render-deadline-exceeded",
+      ).then(() =>
+        sendShell(response, "render-deadline-exceeded", pathOnly(request.originalUrl)),
+      );
+    }, RENDER_DEADLINE_MS);
     response.on("close", () => clearTimeout(deadline));
 
     // Set before the render so it covers the Universal response; sendShell sets it
@@ -148,7 +159,9 @@ export const ssr = onRequest(
         url: pathOnly(request.originalUrl),
         message: err instanceof Error ? err.message : String(err),
       });
-      sendShell(response, "render-threw", pathOnly(request.originalUrl));
+      void reportSsrFailure(err, "render-threw").then(() =>
+        sendShell(response, "render-threw", pathOnly(request.originalUrl)),
+      );
     }
   },
 );

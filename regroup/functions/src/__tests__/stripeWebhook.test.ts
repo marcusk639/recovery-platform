@@ -45,6 +45,7 @@ jest.mock("firebase-admin", () => {
     serverTimestamp: jest.fn(() => "__FieldValue.serverTimestamp__"),
     increment: jest.fn((n: number) => ({ __increment: n })),
     delete: jest.fn(() => "__FieldValue.delete__"),
+    arrayUnion: jest.fn((...v: unknown[]) => ({ __arrayUnion: v })),
   };
   return {
     initializeApp: jest.fn(),
@@ -95,6 +96,11 @@ jest.mock("stripe", () => {
     },
     charges: {
       retrieve: mockChargesRetrieve,
+    },
+    // The dispute handler re-reads the dispute; here it is the event's object.
+    disputes: {
+      retrieve: (..._a: unknown[]) =>
+        Promise.resolve(mockConstructEvent.mock.results.at(-1)?.value?.data?.object),
     },
     accounts: { retrieve: mockV1AccountsRetrieve },
     subscriptions: { retrieve: mockSubscriptionsRetrieve },
@@ -1689,7 +1695,7 @@ describe("payment_intent.payment_failed", () => {
 
 describe("charge.dispute.created", () => {
   test("happy path: payment doc marked disputed, admin notified", async () => {
-    const dispute = makeDispute();
+    const dispute = makeDispute({ status: "needs_response" });
     const event = makeStripeEvent("charge.dispute.created", dispute);
     mockConstructEvent.mockReturnValue(event);
 
@@ -1739,6 +1745,19 @@ describe("charge.dispute.created", () => {
       };
     });
 
+    // The disputed mark is written in the dispute record's transaction.
+    mockRunTransaction.mockImplementation(async (fn: (txn: unknown) => Promise<unknown>) =>
+      fn({
+        get: jest.fn().mockResolvedValue({
+          exists: false,
+          get: () => undefined,
+          data: () => undefined,
+        }),
+        set: (_ref: unknown, data: unknown, opts: unknown) => mockSet(data, opts),
+        update: jest.fn(),
+      }),
+    );
+
     await stripeWebhook(makeRequest({}) as never, makeResponse() as never);
 
     // Payment marked as disputed
@@ -1751,14 +1770,16 @@ describe("charge.dispute.created", () => {
     expect(mockMessagingSend).toHaveBeenCalledWith(
       expect.objectContaining({
         notification: expect.objectContaining({
-          title: "Payment Dispute Filed",
+          title: "Rent payment disputed",
         }),
         data: expect.objectContaining({ screen: "paymentDashboard" }),
       }),
     );
   });
 
-  test("charge retrieve fails: no crash, returns 200", async () => {
+  // A transient Stripe error used to be swallowed, losing the disputed mark
+  // and the notice for good; now the event is released and Stripe retries it.
+  test("charge retrieve fails: the event is released for retry", async () => {
     const dispute = makeDispute();
     const event = makeStripeEvent("charge.dispute.created", dispute);
     mockConstructEvent.mockReturnValue(event);
@@ -1777,7 +1798,7 @@ describe("charge.dispute.created", () => {
     const res = makeResponse();
     await stripeWebhook(makeRequest({}) as never, res as never);
 
-    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.status).toHaveBeenCalledWith(500);
   });
 });
 
