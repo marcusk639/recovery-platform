@@ -30,8 +30,18 @@ describe("pushMessage", () => {
     expect(notifeeOf(message)).toEqual({
       title: "Rent Payment Received",
       body: "$100.00 received",
-      android: { channelId: "default-channel-id" },
+      android: { channelId: "default-channel-id", pressAction: { id: "default" } },
     });
+  });
+
+  it("names the press action that opens the app, so a tap on the app-shown push routes", () => {
+    // Upstream Notifee opens nothing on a tap without a pressAction (no PRESS
+    // event, so no routing). react-native-notify-kit 10.10.0 defaults it, but
+    // the payload says so itself, as rentReminder.ts does, so a library change
+    // can't silently break taps.
+    const message = pushMessage({ title: "T", body: "B", data: { screen: "paymentDashboard" } });
+
+    expect(notifeeOf(message).android.pressAction).toEqual({ id: "default" });
   });
 
   it("puts the routing data at the top level and in the notifee data", () => {

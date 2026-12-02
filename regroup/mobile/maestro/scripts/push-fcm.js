@@ -39,7 +39,7 @@ function buildMessage(kind, token, marker) {
             body: BODY,
             title: marker,
             data: {},
-            android: { channelId: CHANNEL_ID },
+            android: { channelId: CHANNEL_ID, pressAction: { id: 'default' } },
           }),
         },
       };
@@ -52,7 +52,7 @@ function buildMessage(kind, token, marker) {
           notifee: JSON.stringify({
             title: marker,
             body: BODY,
-            android: { channelId: CHANNEL_ID },
+            android: { channelId: CHANNEL_ID, pressAction: { id: 'default' } },
           }),
         },
       };

@@ -16,11 +16,17 @@
  *   (notificationTaps.ts).
  * - The channel is `default-channel-id`, the one the app creates at startup;
  *   an id the app never created falls back to Android's "Miscellaneous".
+ * - The notifee `pressAction` `default` opens the app on a tap of the
+ *   app-shown push and fires the PRESS event the tap routing reads. Upstream
+ *   Notifee does neither without it; react-native-notify-kit 10.10.0 fills
+ *   it in, but the payload names it, as rentReminder.ts does, so a library
+ *   change can't silently break taps.
  *
  * Dependency-free, so every sender can import it.
  */
 
 export const DEFAULT_CHANNEL_ID = "default-channel-id";
+const DEFAULT_PRESS_ACTION = { id: "default" };
 
 export interface PushContent {
   title: string;
@@ -54,7 +60,7 @@ export function pushMessage(content: PushContent): PushMessageParts {
         title,
         body,
         ...(notifeeData ? { data: notifeeData } : {}),
-        android: { channelId: DEFAULT_CHANNEL_ID },
+        android: { channelId: DEFAULT_CHANNEL_ID, pressAction: DEFAULT_PRESS_ACTION },
       }),
     },
   };

@@ -1609,7 +1609,7 @@ describe("payment_intent.payment_failed", () => {
         title: "Payment Failed",
         body: sent.notification.body,
         data: { screen: "residentPayment", houseId: "house_1" },
-        android: { channelId: "default-channel-id" },
+        android: { channelId: "default-channel-id", pressAction: { id: "default" } },
       }),
     );
   });

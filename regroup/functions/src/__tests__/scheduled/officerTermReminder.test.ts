@@ -171,7 +171,7 @@ describe("sendOfficerTermReminders", () => {
       title: "Officer Term Expiring",
       body: call.notification.body,
       data: { houseId: "house-1", role: "president", type: "officer_term_reminder" },
-      android: { channelId: "default-channel-id" },
+      android: { channelId: "default-channel-id", pressAction: { id: "default" } },
     });
   });
 

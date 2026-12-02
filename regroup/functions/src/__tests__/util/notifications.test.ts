@@ -133,7 +133,10 @@ describe("sendNotification", () => {
 
     const call = mockSendEachForMulticast.mock.calls[0][0];
     const notifee = JSON.parse(call.data.notifee);
-    expect(notifee.android).toEqual({ channelId: "default-channel-id" });
+    expect(notifee.android).toEqual({
+      channelId: "default-channel-id",
+      pressAction: { id: "default" },
+    });
   });
 
   // A data-only message shows nothing when the app is in the background: the
@@ -564,7 +567,7 @@ describe("sendFcmToHouseAdmins", () => {
       title: "Rent Payment Received",
       body: "$100.00 received",
       data: { screen: "paymentDashboard", houseId: "house-1" },
-      android: { channelId: "default-channel-id" },
+      android: { channelId: "default-channel-id", pressAction: { id: "default" } },
     });
   });
 

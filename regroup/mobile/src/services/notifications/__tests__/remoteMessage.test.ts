@@ -16,6 +16,11 @@ import { ensureNotificationChannels } from '../channels';
 import { logException } from '../../../util/logging';
 import { displayRemoteMessage } from '../remoteMessage';
 import { tapTargetOf } from '../notificationTap';
+// The library's own Android validator (not mocked): what displayNotification
+// sends to native. A deep path the package's types don't declare.
+const { default: validateAndroidNotification } = jest.requireActual(
+  'react-native-notify-kit/dist/validators/validateAndroidNotification',
+) as { default: (android: unknown) => { pressAction?: unknown } };
 import type { RemoteMessage } from '../../../../firebase-setup';
 
 const display = notifee.displayNotification as jest.Mock;
@@ -132,7 +137,7 @@ describe('displayRemoteMessage', () => {
           title: 'Rent Payment Received',
           body: '$100.00 received',
           data: target,
-          android: { channelId: 'default-channel-id' },
+          android: { channelId: 'default-channel-id', pressAction: { id: 'default' } },
         }),
       },
     } as unknown as RemoteMessage;
@@ -151,9 +156,17 @@ describe('displayRemoteMessage', () => {
         expect.objectContaining({
           title: 'Rent Payment Received',
           body: '$100.00 received',
-          android: { channelId: 'default-channel-id' },
+          // The press action is what makes a tap open the app and fire PRESS;
+          // without it upstream Notifee does nothing on a tap.
+          android: { channelId: 'default-channel-id', pressAction: { id: 'default' } },
         }),
       );
+      // What notify-kit hands the native layer: a press action that launches
+      // the app's activity, so the tap reaches notificationTaps' PRESS handler.
+      expect(validateAndroidNotification(shown.android).pressAction).toEqual({
+        id: 'default',
+        launchActivity: 'default',
+      });
       // A PRESS on the shown notification hands its data to tapTargetOf.
       expect(tapTargetOf(shown.data)).toEqual(target);
     });

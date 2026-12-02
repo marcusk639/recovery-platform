@@ -14,7 +14,7 @@ describe('push-fcm', () => {
       title: 'push-e2e-resident-1',
       body: 'Device pass push check',
       data: {},
-      android: { channelId: 'default-channel-id' },
+      android: { channelId: 'default-channel-id', pressAction: { id: 'default' } },
     });
   });
 
@@ -31,7 +31,7 @@ describe('push-fcm', () => {
     expect(JSON.parse(msg.data.notifee)).toEqual({
       title: 'push-e2e-admin-1',
       body: 'Device pass push check',
-      android: { channelId: 'default-channel-id' },
+      android: { channelId: 'default-channel-id', pressAction: { id: 'default' } },
     });
   });
 
