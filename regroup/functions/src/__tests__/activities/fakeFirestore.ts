@@ -22,6 +22,7 @@ const OPS: Record<string, (a: any, b: any) => boolean> = {
   '>': (a, b) => a > b,
   '<': (a, b) => a < b,
   '<=': (a, b) => a <= b,
+  'array-contains': (a, b) => Array.isArray(a) && a.includes(b),
 };
 
 const isDelete = (v: unknown) =>

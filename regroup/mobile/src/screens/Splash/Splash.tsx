@@ -114,12 +114,15 @@ export const withSplash = <P extends object>(
 
     const updateTokenIfNecessary = useCallback(
       async (fcmToken: string) => {
-        const { user, updating } = latest.current.userState;
+        const { user, updating, loggingOut } = latest.current.userState;
         // iOS reports the current token at every launch, not only on rotation,
         // so a token already saved is skipped. The write adds to the stored
         // list (arrayUnion) instead of writing this device's copy of it, which
         // would drop a token another device saved since that copy was read.
-        if (!user || updating || user.messagingToken?.includes(fcmToken)) {
+        // While logging out, the user in state is the one leaving: logout
+        // has just taken this device's token off them (M8), and FCM may
+        // hand out a new one before the sign-out lands.
+        if (!user || updating || loggingOut || user.messagingToken?.includes(fcmToken)) {
           return;
         }
         try {

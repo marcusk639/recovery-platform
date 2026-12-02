@@ -25,6 +25,7 @@ export { onHouseDeleted } from './houseTombstone';
 export { onActivityWritten } from './activityWeekSummary';
 export { onGuestLinkedRestamp } from './guestRestamp';
 export { onUserAdminProfileSync } from './adminProfileSync';
+export { onUserPushTokenClaim } from './pushTokenClaim';
 export { onGuestWrite } from './guestWrite';
 export { onHouseRentSettingsWrite } from './houseRentSettings';
 export { onHouseListingSync } from './houseListing';

@@ -716,6 +716,24 @@ describe("Splash (withSplash HOC)", () => {
         expect(mockAddMessagingToken).not.toHaveBeenCalled();
       });
 
+      // M8: logout deletes this device's token; FCM may hand out a new one
+      // (onTokenRefresh) before the sign-out lands, while the signed-out
+      // user is still in state. Saving it would put the token straight back
+      // on the account that is leaving.
+      it("does not save a refreshed token while logging out", async () => {
+        renderSplash({
+          user: { uid: "user-123", email: "test@example.com" } as any,
+          loggingOut: true,
+        });
+        await act(async () => {});
+        const onRefresh = (mockOnTokenRefresh.mock.calls[0] as any[])[0];
+        await act(async () => {
+          await onRefresh("refreshed-token");
+        });
+
+        expect(mockAddMessagingToken).not.toHaveBeenCalled();
+      });
+
       // Regression coverage (2026-11-11, found by push.sh on the staging
       // build): on a real launch the user is null at mount and arrives after
       // autoLogin. The token handlers kept the mount-time closure, saw no

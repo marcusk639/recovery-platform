@@ -1,4 +1,4 @@
-import { arrayUnion, doc, updateDoc } from '@react-native-firebase/firestore';
+import { arrayRemove, arrayUnion, doc, updateDoc } from '@react-native-firebase/firestore';
 import { userCollection } from './users';
 
 /**
@@ -9,4 +9,13 @@ import { userCollection } from './users';
  */
 export async function addMessagingToken(userId: string, token: string): Promise<void> {
   await updateDoc(doc(userCollection, userId), { messagingToken: arrayUnion(token) });
+}
+
+/**
+ * Removes one device's FCM token from users/{id}.messagingToken, leaving the
+ * user's other devices' tokens. Logout calls it (services/pushTokenRelease.ts)
+ * so the next person to sign in on this device doesn't get this user's pushes.
+ */
+export async function removeMessagingToken(userId: string, token: string): Promise<void> {
+  await updateDoc(doc(userCollection, userId), { messagingToken: arrayRemove(token) });
 }

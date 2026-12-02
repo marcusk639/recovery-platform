@@ -94,6 +94,8 @@ Key modal routes: OxfordDashboard, OfficerManagement, EESTracker, BusinessMeetin
 | `meetingErrors.ts`              | Messages for the meeting callables' refusals (hourly limit) |
 | `message.tsx`                   | DM conversations, house chat messages                     |
 | `notifications.tsx`             | Fetch, mark read, FCM token registration                  |
+| `messagingToken.ts`             | Add (arrayUnion) or remove (arrayRemove) one device's FCM token on the user |
+| `pushTokenRelease.ts`           | Logout's best-effort release of this device's token (remove from user, `deleteToken`), M8 |
 | `notifications/rentReminder.ts` | Rent reminder as a react-native-notify-kit trigger        |
 | `notifications/channels.ts`     | Android channels (`default`, `default-channel-id`)        |
 | `notifications/remoteMessage.ts`| FCM message handling                                      |
