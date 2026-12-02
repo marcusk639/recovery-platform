@@ -13,7 +13,7 @@ import { userCollection } from './users';
  * the stored array rather than writing the app's copy of it, which would drop
  * a token another device added since that copy was read.
  *
- * messagingTokenAddedAt (the server's time; the rules accept nothing else)
+ * messagingTokenAddedAt (the server's time; the rules refuse a later one)
  * tells the server's push token backstop which account registered a token
  * last (M8, functions users/pushTokenClaims.ts).
  */

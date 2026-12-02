@@ -20,7 +20,8 @@
  *   its own later registration of this token, whose event then takes the
  *   token off this account. When the holder added a token is
  *   `messagingTokenAddedAt`, which the app stamps with the server's time on
- *   every add (the rules accept nothing else) and the server's removals
+ *   every add (the rules refuse a stamp later than the server's time; an
+ *   older one or none only weakens the writer's own doc) and the server's removals
  *   leave alone, so an unrelated write to the doc doesn't count. A doc
  *   without it (app builds from before it) falls back to its updateTime.
  * All reads come before any write, and each holder is rewritten once,

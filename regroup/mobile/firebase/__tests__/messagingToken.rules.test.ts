@@ -20,6 +20,7 @@ import {
 import {
   arrayRemove,
   arrayUnion,
+  deleteField,
   doc,
   getDoc,
   serverTimestamp,
@@ -112,7 +113,56 @@ describe('users/{uid}.messagingToken', () => {
     );
   });
 
-  it('refuses any other messagingTokenAddedAt, on update and on create', async () => {
+  // Sign-up converts the anonymous session with a whole-doc setDoc of the
+  // app's copy of the user (services/users.tsx createUser), which never
+  // carries the stamp, so the write drops it. Dropping it must not be refused.
+  it('lets an owner write their doc without the stamp (whole-doc setDoc, or deleteField)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'users/alice'), {
+        messagingTokenAddedAt: Timestamp.fromMillis(Date.now() - 60_000),
+      });
+    });
+    await assertSucceeds(
+      setDoc(doc(as('alice'), 'users/alice'), {
+        id: 'alice',
+        email: 'alice@example.com',
+        messagingToken: [],
+        subscriptionMetadata: { status: 'active', houses: {} },
+      }),
+    );
+
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'users/bob'), {
+        messagingTokenAddedAt: Timestamp.fromMillis(Date.now() - 60_000),
+      });
+    });
+    await assertSucceeds(
+      updateDoc(doc(as('bob'), 'users/bob'), { messagingTokenAddedAt: deleteField() }),
+    );
+  });
+
+  // A profile save writes the app's copy of the user, whose stamp is the one
+  // read at login; the server's copy has been re-stamped since. An older
+  // stamp only makes the writer's own doc easier for the backstop to strip.
+  it('lets an owner echo an older stamp from a stale copy of their doc', async () => {
+    const readAtLogin = Timestamp.fromMillis(Date.now() - 60 * 60 * 1000);
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'users/alice'), {
+        messagingTokenAddedAt: Timestamp.fromMillis(Date.now() - 60_000),
+      });
+    });
+    await assertSucceeds(
+      updateDoc(doc(as('alice'), 'users/alice'), {
+        firstName: 'Alice',
+        messagingTokenAddedAt: readAtLogin,
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(as('alice'), 'users/alice'), { messagingTokenAddedAt: 'not-a-time' }),
+    );
+  });
+
+  it('refuses a messagingTokenAddedAt later than the server time, on update and on create', async () => {
     const future = Timestamp.fromMillis(Date.now() + 365 * 24 * 60 * 60 * 1000);
     await assertFails(
       updateDoc(doc(as('alice'), 'users/alice'), {
