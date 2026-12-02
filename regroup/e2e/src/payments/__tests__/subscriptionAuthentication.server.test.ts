@@ -5,11 +5,12 @@ import { deliverType, lifecycle, nowS, operatorMeta } from '../harness/flows';
 import { adminDb, seedOperator, SeededOperator } from '../harness/fixtures';
 import { assertSafeTarget } from '../harness/guards';
 
-// SUB-112 (S4): 3-D Secure at checkout and at Reactivate, the server's half.
-// The bank's challenge itself runs in the browser (Stripe.js handleNextAction)
-// and has no server-side stand-in, so the "passed" leg here uses a SetupIntent
-// the test confirms with a card that needs no challenge, tagged as the first
-// call tags its own. The browser leg is the row's remaining gap.
+// SUB-014 and SUB-015 (S4): 3-D Secure at checkout and at Reactivate, the
+// server's half. The bank's challenge itself runs in the browser (Stripe.js
+// handleNextAction) and has no server-side stand-in, so the "passed" leg here
+// uses a SetupIntent the test confirms with a card that needs no challenge,
+// tagged as the first call tags its own. The browser leg is SUB-112, still
+// missing (regroup/web has no browser harness).
 
 let stripe: Stripe;
 beforeAll(async () => {
@@ -47,7 +48,7 @@ const firstCall = async (op: SeededOperator): Promise<Step> => {
   return res.errorDetails as Step;
 };
 
-test('SUB-112: a card needing 3-D Secure at setup gets the browser step, with no subscription and the lock free', async () => {
+test('SUB-014: a card needing 3-D Secure at setup gets the browser step, with no subscription and the lock free', async () => {
   const op = await seedOperator({ status: '' });
   const step = await firstCall(op);
 
@@ -65,7 +66,7 @@ test('SUB-112: a card needing 3-D Secure at setup gets the browser step, with no
   expect((await operatorMeta(op.uid)).checkoutStartedAt).toBe(0);
 });
 
-test('SUB-112: authentication not completed: the second call is refused, nothing billed, its customer deleted', async () => {
+test('SUB-014: authentication not completed: the second call is refused, nothing billed, its customer deleted', async () => {
   const op = await seedOperator({ status: '' });
   const step = await firstCall(op);
   const customer = (await stripe.setupIntents.retrieve(step.setupIntentId)).customer as string;
@@ -79,7 +80,7 @@ test('SUB-112: authentication not completed: the second call is refused, nothing
   expect((await operatorMeta(op.uid)).checkoutStartedAt).toBe(0);
 });
 
-test("SUB-112: another operator's SetupIntent is refused and left alone", async () => {
+test("SUB-014: another operator's SetupIntent is refused and left alone", async () => {
   const owner = await seedOperator({ status: '' });
   const step = await firstCall(owner);
   const intruder = await seedOperator({ status: '' });
@@ -88,11 +89,44 @@ test("SUB-112: another operator's SetupIntent is refused and left alone", async 
 
   expect(res.errorCode).toBe('failed-precondition');
   expect(await subscriptionsOf(intruder.email)).toHaveLength(0);
+  expect(await subscriptionsOf(owner.email)).toHaveLength(0);
   const customer = (await stripe.setupIntents.retrieve(step.setupIntentId)).customer as string;
   expect((await stripe.customers.retrieve(customer)).deleted).toBeFalsy();
 });
 
-test('SUB-112: an authenticated SetupIntent: the second call starts the trial on its customer, once', async () => {
+// What the owner's first call leaves once their browser step succeeded: a
+// customer whose default card a tagged off-session SetupIntent confirmed.
+const authenticatedSetupFor = async (op: SeededOperator) => {
+  const customer = await stripe.customers.create({ email: op.email, payment_method: 'pm_card_visa' });
+  const paymentMethod = (await stripe.paymentMethods.list({ customer: customer.id })).data[0].id;
+  await stripe.customers.update(customer.id, { invoice_settings: { default_payment_method: paymentMethod } });
+  const setupIntent = await stripe.setupIntents.create({
+    customer: customer.id,
+    payment_method: paymentMethod,
+    payment_method_types: ['card'],
+    usage: 'off_session',
+    confirm: true,
+    metadata: { userId: op.uid, purpose: 'regroup_checkout' },
+  });
+  expect(setupIntent.status).toBe('succeeded');
+  return { customer, paymentMethod, setupIntent };
+};
+
+test("SUB-014: another operator's authenticated SetupIntent is refused, and nothing bills either operator", async () => {
+  const owner = await seedOperator({ status: '' });
+  const { customer, paymentMethod, setupIntent } = await authenticatedSetupFor(owner);
+  const intruder = await seedOperator({ status: '' });
+
+  const res = await callAs(intruder.uid, 'createOperatorSubscription', checkout(intruder, paymentMethod, setupIntent.id));
+
+  expect(res.errorCode).toBe('failed-precondition');
+  expect(await subscriptionsOf(intruder.email)).toHaveLength(0);
+  expect(await subscriptionsOf(owner.email)).toHaveLength(0);
+  expect((await stripe.customers.retrieve(customer.id)).deleted).toBeFalsy();
+  expect((await operatorMeta(intruder.uid)).checkoutStartedAt).toBe(0);
+});
+
+test('SUB-014: an authenticated SetupIntent: the second call starts the trial on its customer, once', async () => {
   const op = await seedOperator({ status: '' });
   // What the first call leaves once the browser step succeeded: a customer
   // whose default card a tagged off-session SetupIntent confirmed.
@@ -123,7 +157,7 @@ test('SUB-112: an authenticated SetupIntent: the second call starts the trial on
   expect(await subscriptionsOf(op.email)).toHaveLength(1);
 });
 
-test('SUB-112: Reactivate with a card the bank always challenges records the plan incomplete and hands back the payment step', async () => {
+test('SUB-015: Reactivate with a card the bank always challenges records the plan incomplete and hands back the payment step', async () => {
   const { op } = await lifecycle(stripe);
   const since = nowS() - 5;
   await stripe.subscriptions.cancel(op.subscriptionId);
