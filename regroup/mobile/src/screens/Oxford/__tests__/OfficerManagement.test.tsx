@@ -440,7 +440,7 @@ describe("OfficerManagement", () => {
         userId: authUid, // Officer references the Auth UID — NOT the Firestore doc ID
         role: "president",
         termStartDate: "2026-01-01",
-        termEndDate: "2026-12-31",
+        termEndDate: "2099-12-31", // far off: a term within 30 days gets an "Expires in" suffix
         isActive: true,
         electedAt: "2026-01-01T00:00:00.000Z",
       };
