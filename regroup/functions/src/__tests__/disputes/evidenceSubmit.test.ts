@@ -19,95 +19,21 @@ import {
   submitDueDisputeEvidence,
 } from '../../disputes/evidenceSubmit';
 
-type Doc = Record<string, any>;
-const HOUR = 3600 * 1000;
-const DAY = 24 * HOUR;
-const NOW = Date.UTC(2026, 10, 30, 12);
-const ts = (ms: number) => ({ toMillis: () => ms, toDate: () => new Date(ms) });
+import {
+  DAY,
+  HOUR,
+  LEASE,
+  NOW,
+  fakeDb,
+  fakeStripe,
+  orderedBy,
+  pending,
+  storage,
+  ts,
+  writes,
+  type Doc,
+} from './evidenceSubmitFakes';
 
-const writes: string[] = [];
-const isPlainMap = (v: unknown) =>
-  !!v && typeof v === 'object' && !Array.isArray(v) && !('__inc' in v) && !('toMillis' in v);
-
-function fakeDb(docs: Record<string, Doc>) {
-  // set(..., { merge: true }) as Firestore does it: nested maps merge.
-  const write = (path: string, data: Doc) => {
-    const cur = (docs[path] = docs[path] ?? {});
-    for (const [k, v] of Object.entries(data)) {
-      writes.push(k);
-      if (v && typeof v === 'object' && '__inc' in v) cur[k] = (cur[k] ?? 0) + v.__inc;
-      else if (isPlainMap(v) && isPlainMap(cur[k])) cur[k] = { ...cur[k], ...v };
-      else cur[k] = v;
-    }
-  };
-  const ref = (path: string) => ({
-    path,
-    get: async () => ({ id: path.split('/')[1], exists: path in docs, data: () => docs[path] }),
-    set: async (data: Doc) => write(path, data),
-  });
-  return {
-    collection: (name: string) => ({
-      doc: (id: string) => ref(`${name}/${id}`),
-      where: (f: string, _o: string, v: unknown) => ({
-        orderBy: (field: string, dir: string) => {
-          orderedBy.push(`${field} ${dir}`);
-          return {
-            limit: () => ({
-              get: async () => ({
-                docs: Object.entries(docs)
-                  .filter(([p, d]) => p.startsWith(`${name}/`) && d[f] === v)
-                  .map(([p, d]) => ({ id: p.split('/')[1], data: () => d })),
-              }),
-            }),
-          };
-        },
-      }),
-    }),
-    runTransaction: async (fn: (t: any) => Promise<any>) =>
-      fn({
-        get: async (r: { path: string }) => ({ exists: r.path in docs, data: () => docs[r.path] }),
-        set: (r: { path: string }, data: Doc) => write(r.path, data),
-      }),
-  } as any;
-}
-
-const orderedBy: string[] = [];
-
-const pending = (extra: Doc = {}): Doc => ({
-  disputeId: 'dp_1',
-  houseId: 'house_1',
-  paymentIntentId: null,
-  amountCents: 80000,
-  isRent: true,
-  evidenceState: 'pending',
-  status: 'needs_response',
-  createdAt: ts(NOW - DAY),
-  dueBy: ts(NOW + 10 * DAY),
-  ...extra,
-});
-
-function fakeStripe(status = 'needs_response') {
-  const update = jest.fn(async (_id: string, _p: unknown) => ({}));
-  const retrieve = jest.fn(async (id: string) => ({
-    id,
-    status,
-    evidence_details: { submission_count: 0 },
-  }));
-  const create = jest.fn(async () => ({ id: 'file_lease' }));
-  return {
-    stripe: { disputes: { update, retrieve }, files: { create } } as unknown as Stripe,
-    update,
-    retrieve,
-  };
-}
-const storage = {
-  read: jest.fn(async () => ({
-    data: Buffer.from('pdf'),
-    contentType: 'application/pdf',
-    name: 'lease.pdf',
-  })),
-};
-const LEASE = 'houses/house_1/dispute-evidence/dp_1/lease.pdf';
 const run = (docs: Record<string, Doc>, stripe: Stripe) =>
   submitDueDisputeEvidence({ db: fakeDb(docs), stripe, storage }, NOW);
 
