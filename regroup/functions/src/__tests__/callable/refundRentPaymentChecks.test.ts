@@ -57,12 +57,33 @@ describe('which payments', () => {
     await refused('failed-precondition');
   });
 
-  it('refuses a disputed payment, by our record or by Stripe', async () => {
+  it('refuses a disputed payment, by our record or by Stripe, and sends the operator to support', async () => {
+    // Owner decision: a disputed payment is support's to settle, never a refund.
+    const toSupport = {
+      code: 'failed-precondition',
+      message: expect.stringContaining('Contact Regroup support at admin@regroup-app.com'),
+      details: { reason: 'disputed', supportEmail: 'admin@regroup-app.com' },
+    };
     store['payments/pi_1'] = { ...store['payments/pi_1'], disputed: true };
-    await refused('failed-precondition');
+    await expect(refund('owner')).rejects.toMatchObject(toSupport);
     store['payments/pi_1'] = { ...store['payments/pi_1'], disputed: false };
     stripeState.disputed = true;
-    await refused('failed-precondition');
+    await expect(refund('owner')).rejects.toMatchObject(toSupport);
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+  });
+
+  it('names the configured support address (SUPPORT_EMAIL) on a disputed payment', async () => {
+    process.env.SUPPORT_EMAIL = 'help@example.org';
+    try {
+      stripeState.disputed = true;
+      await expect(refund('owner')).rejects.toMatchObject({
+        message: expect.stringContaining('help@example.org'),
+        details: { reason: 'disputed', supportEmail: 'help@example.org' },
+      });
+    } finally {
+      delete process.env.SUPPORT_EMAIL;
+    }
   });
 
   it("refuses a charge that no longer transfers to the house's account", async () => {

@@ -232,4 +232,17 @@ describe('RefundPaymentModal', () => {
     );
     expect(queryByTestId('refund-continue')).toBeNull();
   });
+
+  it('sends the operator to support when the payment is disputed', async () => {
+    mockPreview.mockRejectedValue({
+      code: 'failed-precondition',
+      message: 'disputed',
+      details: { reason: 'disputed', supportEmail: 'admin@regroup-app.com' },
+    });
+    const { findByTestId, queryByTestId } = renderModal();
+    expect(await findByTestId('refund-error')).toHaveTextContent(
+      /disputed with the resident's bank.*Contact Regroup support at admin@regroup-app\.com\.$/,
+    );
+    expect(queryByTestId('refund-continue')).toBeNull();
+  });
 });

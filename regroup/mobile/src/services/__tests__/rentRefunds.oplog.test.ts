@@ -120,6 +120,20 @@ describe('refundErrorMessage', () => {
     ).toBe('This payment has already been refunded in full.');
   });
 
+  it('sends the operator to support, at the address the server names, for a disputed payment', () => {
+    const disputed = (details: unknown) =>
+      refundErrorMessage({ code: 'functions/failed-precondition', message: 'whatever', details });
+    expect(disputed({ reason: 'disputed', supportEmail: 'help@example.org' })).toBe(
+      "This payment is disputed with the resident's bank, so it can't be refunded here. Contact Regroup support at help@example.org.",
+    );
+    // No usable address from the server: the published one.
+    for (const supportEmail of [undefined, '', 'not an email', 42]) {
+      expect(disputed({ reason: 'disputed', supportEmail })).toBe(
+        "This payment is disputed with the resident's bank, so it can't be refunded here. Contact Regroup support at admin@regroup-app.com.",
+      );
+    }
+  });
+
   it('a generic message for anything else', () => {
     expect(refundErrorMessage({ code: 'internal', message: 'INTERNAL' })).toBe(
       REFUND_FAILED_MESSAGE,

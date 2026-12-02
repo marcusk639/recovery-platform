@@ -12,6 +12,7 @@
  */
 import type Stripe from 'stripe';
 import { HttpsError } from 'firebase-functions/v2/https';
+import { supportAddress } from '../util/supportAddress';
 
 export interface RefundTarget {
   charge: Stripe.Charge;
@@ -40,6 +41,22 @@ const refuse = (message: string): never => {
   throw new HttpsError('failed-precondition', message);
 };
 
+/**
+ * A disputed payment is support's to settle, never a refund (owner decision
+ * 2026-12-01): refunding while the bank's dispute runs can pay the resident
+ * twice. The refusal names the support address, and `details` lets the app
+ * word it itself.
+ */
+const refuseDisputed = (): never => {
+  const supportEmail = supportAddress();
+  throw new HttpsError(
+    'failed-precondition',
+    "This payment is disputed with the resident's bank, so it can't be refunded here. " +
+      `Contact Regroup support at ${supportEmail}.`,
+    { reason: 'disputed', supportEmail },
+  );
+};
+
 /** The record alone: an app payment of this house that succeeded and isn't disputed. */
 export function checkPaymentRecord(paymentId: string, payment: PaymentRecordFields): void {
   // Manual payments (cash, check) have no PaymentIntent: nothing to refund in Stripe.
@@ -47,9 +64,7 @@ export function checkPaymentRecord(paymentId: string, payment: PaymentRecordFiel
     refuse('Only a payment made in the app can be refunded here.');
   }
   if (payment.status !== 'succeeded') refuse('Only a payment that went through can be refunded.');
-  if (payment.disputed === true) {
-    refuse("This payment is disputed with the resident's bank, so it can't be refunded.");
-  }
+  if (payment.disputed === true) refuseDisputed();
   if (payment.currency !== undefined && payment.currency !== 'usd') {
     refuse('Only a payment in US dollars can be refunded here.');
   }
@@ -70,9 +85,7 @@ export function refundTarget(
   if (!charge || typeof charge === 'string' || charge.status !== 'succeeded') {
     return refuse('Only a payment that went through can be refunded.');
   }
-  if (charge.disputed) {
-    refuse("This payment is disputed with the resident's bank, so it can't be refunded.");
-  }
+  if (charge.disputed) refuseDisputed();
   const destination = idOf(charge.transfer_data?.destination);
   const transferId = idOf(charge.transfer);
   if (

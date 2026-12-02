@@ -121,16 +121,41 @@ export async function refundRentPayment(params: {
 
 export const REFUND_FAILED_MESSAGE = "Couldn't refund this payment. Please try again.";
 
+/** The address the site publishes; the server's own (SUPPORT_EMAIL) wins when it sends one. */
+const DEFAULT_SUPPORT_EMAIL = 'admin@regroup-app.com';
+const PLAUSIBLE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * A disputed payment is support's to settle, never a refund (owner decision
+ * 2026-12-01). The server refuses it with `details.reason: 'disputed'` and
+ * the support address.
+ */
+export function disputedRefundMessage(supportEmail: unknown): string {
+  const address =
+    typeof supportEmail === 'string' && PLAUSIBLE_EMAIL.test(supportEmail)
+      ? supportEmail
+      : DEFAULT_SUPPORT_EMAIL;
+  return (
+    "This payment is disputed with the resident's bank, so it can't be refunded here. " +
+    `Contact Regroup support at ${address}.`
+  );
+}
+
 /**
  * What a failed refund or preview tells the user. The server's refusals
  * (failed-precondition, out-of-range, invalid-argument, permission-denied,
  * unavailable) carry messages written for the user; anything else, or a
- * network failure, gets a generic one.
+ * network failure, gets a generic one. A disputed payment gets the app's
+ * own words, naming support.
  */
 export function refundErrorMessage(error: unknown): string {
-  const err = (error ?? {}) as { code?: unknown; message?: unknown };
+  const err = (error ?? {}) as { code?: unknown; message?: unknown; details?: unknown };
   // Bare from @react-native-firebase, "functions/"-prefixed from the web SDK.
   const code = typeof err.code === 'string' ? err.code.replace(/^functions\//, '') : '';
+  const details = (err.details ?? {}) as { reason?: unknown; supportEmail?: unknown };
+  if (code === 'failed-precondition' && details.reason === 'disputed') {
+    return disputedRefundMessage(details.supportEmail);
+  }
   const message =
     typeof err.message === 'string' ? err.message.replace(/^\[[^\]]+\]\s*/, '').trim() : '';
   const userFacing = [
