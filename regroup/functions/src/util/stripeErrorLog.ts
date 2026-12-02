@@ -31,7 +31,7 @@ export const stripeErrorLogFields = (error: unknown) => {
   const e = error as { message?: unknown; stack?: unknown };
   return {
     ...describeStripeError(error),
-    errorMessage: typeof e?.message === 'string' ? redactText(e.message) : String(error),
+    errorMessage: redactText(typeof e?.message === 'string' ? e.message : String(error)),
     stack: typeof e?.stack === 'string' ? redactText(e.stack) : undefined,
   };
 };

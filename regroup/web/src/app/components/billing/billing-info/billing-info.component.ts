@@ -167,16 +167,26 @@ export class BillingInfoComponent implements OnInit {
     return this.fromApp ? { from: 'app' } : {};
   }
 
-  /** /login, then back to /signup with this plan (util/signup-return.ts). */
+  /**
+   * /login, then back to /signup with this plan (util/signup-return.ts). The
+   * same object until an input changes: RouterLink rebuilds its URL for a new one.
+   */
   get signInQueryParams(): { [key: string]: string } {
-    return {
-      next: 'signup',
-      ...(this.houseType ? { houseType: this.houseType } : {}),
-      ...(this.tier ? { tier: this.tier } : {}),
-      period: this.billingInterval,
-      ...this.accountQueryParams,
-    };
+    const key = [this.houseType, this.tier, this.billingInterval, this.fromApp].join('|');
+    if (key !== this.signInParamsKey) {
+      this.signInParamsKey = key;
+      this.signInParams = {
+        next: 'signup',
+        ...(this.houseType ? { houseType: this.houseType } : {}),
+        ...(this.tier ? { tier: this.tier } : {}),
+        period: this.billingInterval,
+        ...this.accountQueryParams,
+      };
+    }
+    return this.signInParams;
   }
+  private signInParamsKey: string | null = null;
+  private signInParams: { [key: string]: string } = {};
 
   buy() {
     const name = this.stripeTest.get('name').value;

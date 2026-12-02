@@ -10,7 +10,10 @@ import {
   storedBillingInterval,
 } from "../util/tierPricing";
 import { assertPaymentMethodUsable, CHECKOUT_SETUP_PURPOSE } from "./cardValidation";
-import { discardAbandonedCheckoutCustomers } from "./abandonedCheckoutCustomers";
+import {
+  discardAbandonedCheckoutCustomers,
+  discardCheckoutCustomersQuickly,
+} from "./abandonedCheckoutCustomers";
 import { authenticatedCheckoutCustomer, SETUP_AUTHENTICATION_WINDOW_MS } from "./checkoutCardSetup";
 import { periodEndSeconds } from "../util/subscriptionPeriod";
 import { isResourceMissing, isStripeRefusal } from "../util/stripe";
@@ -692,20 +695,20 @@ const createValidatedCustomer = async (
 };
 
 /**
- * After a checkout's subscription is recorded (still under its lock): deletes
- * this operator's other checkout customers that never had a subscription, of
- * any age, so a customer left by a 3-D Secure step that was cancelled, failed,
- * or refused on its second call doesn't keep the operator's email and card.
- * Safe at any age now: the record names a plan, so any later second call
- * naming one of their SetupIntents is refused (`plan-exists`) before Stripe.
- * Best effort, never throws.
+ * After a checkout's record is written: deletes this operator's other checkout
+ * customers that never had a subscription, of any age, so a customer left by a
+ * 3-D Secure step that was cancelled, failed, or refused on its second call
+ * doesn't keep the operator's email and card. Safe at any age now: the record
+ * names a plan, so any later checkout, a second call naming one of their
+ * SetupIntents included, is refused (`plan-exists`) before Stripe. Best effort
+ * and time-capped (api/abandonedCheckoutCustomers.ts), never throws.
  */
 export const discardOtherCheckoutCustomers = (
   userId: string,
   email: string,
   subscribedCustomerId: string,
 ): Promise<number> =>
-  discardAbandonedCheckoutCustomers(stripe, userId, { email, keep: subscribedCustomerId });
+  discardCheckoutCustomersQuickly(userId, { email, keep: subscribedCustomerId });
 
 /**
  * Tier-model customer initialization. Mirrors initializeCustomer but creates a

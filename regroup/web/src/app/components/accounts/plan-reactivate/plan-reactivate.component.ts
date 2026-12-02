@@ -9,6 +9,8 @@ import {
   UNAVAILABLE_MESSAGE,
 } from 'src/app/services/stripe/card-authentication';
 
+type StoredPlan = { status?: string; tier?: string; houseType?: string };
+
 const RESTARTABLE = ['canceled', 'cancelling'];
 const LIVE = ['active', 'trialing'];
 // Stripe gives an incomplete subscription 23 hours to be paid, then ends it
@@ -71,8 +73,9 @@ export class PlanReactivateComponent implements OnInit {
     });
   }
 
-  private get meta(): any {
-    return (this.user as any)?.subscriptionMetadata;
+  private get meta(): StoredPlan | undefined {
+    // The stored record carries tier and houseType, which the web entity omits.
+    return this.user?.subscriptionMetadata as StoredPlan | undefined;
   }
 
   get status(): string {
@@ -125,7 +128,8 @@ export class PlanReactivateComponent implements OnInit {
       // Stripe's own message (the bank refused) says why; ours never apply here.
       const stripeMessage: string = (err && (err as { message?: string }).message) || '';
       const reason = OWN_MESSAGES.includes(stripeMessage) ? '' : ` ${stripeMessage}`;
-      return `Your plan was restarted, but your bank didn't confirm its first payment.${reason} ${FINISH_IN_BILLING}`;
+      // The step may never have opened (Stripe.js unavailable), so don't blame the bank.
+      return `Your plan was restarted, but its first payment wasn't confirmed.${reason} ${FINISH_IN_BILLING}`;
     }
   }
 
@@ -150,7 +154,8 @@ export class PlanReactivateComponent implements OnInit {
     } catch (err) {
       // HttpsError messages from the callable are written for operators.
       this.error =
-        (err && (err as any).message) || 'Your plan could not be restarted. Please try again.';
+        (err as { message?: string } | null)?.message ||
+        'Your plan could not be restarted. Please try again.';
       this.showChoosePlan = true;
       this.confirming = false;
     } finally {

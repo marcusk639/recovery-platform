@@ -1,5 +1,6 @@
 import { logger } from 'firebase-functions';
-import type Stripe from 'stripe';
+import Stripe from 'stripe';
+import { STRIPE_API_VERSION } from '../util/stripeApiVersion';
 import { CHECKOUT_SETUP_PURPOSE } from './cardValidation';
 import { isResourceMissing } from '../util/stripe';
 import { stripeErrorLogFields } from '../util/stripeErrorLog';
@@ -19,9 +20,10 @@ export type AbandonedCheckoutClient = Pick<Stripe, 'customers' | 'subscriptions'
 
 export type SweepOptions = {
   /**
-   * Also list the customers with this email. The list is consistent, unlike the
-   * metadata search (which lags about a minute), but exact: a customer made with
-   * another email, or the same one in other case, is found only by the search.
+   * Also list the customers with this email (as given, and lowercased when that
+   * differs). The list is consistent, unlike the metadata search (which lags
+   * about a minute), but exact and case-sensitive: a customer made with another
+   * email is found only by the search.
    */
   email?: string;
   /** Only customers created before this time (epoch ms). */
@@ -82,9 +84,13 @@ const candidates = async (
   options: SweepOptions,
 ): Promise<Stripe.Customer[]> => {
   const byId = new Map<string, Stripe.Customer>();
+  const emails = options.email ? [...new Set([options.email, options.email.toLowerCase()])] : [];
   const lists = await Promise.all([
-    options.email ? listByEmail(client, options.email) : Promise.resolve([]),
-    searchByMetadata(client, uid),
+    ...emails.map((email) => listByEmail(client, email)),
+    // The uid goes into the search query, quoted: a quote or a backslash could
+    // change what it matches. Firebase uids use only these characters; any
+    // other uid is found by the email list only.
+    /^[A-Za-z0-9_-]+$/.test(uid) ? searchByMetadata(client, uid) : Promise.resolve([]),
   ]);
   for (const customer of lists.flat()) byId.set(customer.id, customer);
   const cutoffS = options.createdBefore !== undefined ? options.createdBefore / 1000 : Infinity;
@@ -117,12 +123,6 @@ export async function discardAbandonedCheckoutCustomers(
   uid: string,
   options: SweepOptions = {},
 ): Promise<number> {
-  // The uid goes into a Stripe search query, quoted: a quote or a backslash
-  // could change what the query matches. Firebase uids use only these.
-  if (!/^[A-Za-z0-9_-]+$/.test(uid)) {
-    if (options.strict) throw new Error('Abandoned checkout customers: unexpected user id');
-    return 0;
-  }
   let found: Stripe.Customer[];
   try {
     found = await candidates(client, uid, options);
@@ -153,4 +153,42 @@ export async function discardAbandonedCheckoutCustomers(
     throw new Error(`Abandoned checkout customers not deleted: ${failed.join(', ')}`);
   }
   return deleted;
+}
+
+/** The whole post-checkout sweep's budget, and each Stripe call's. */
+export const AFTER_CHECKOUT_SWEEP_CAP_MS = 10_000;
+const QUICK_CALL_TIMEOUT_MS = 8000;
+
+/**
+ * The sweep after a checkout succeeded, best effort, on a short client with no
+ * retries, and given up (not awaited further) after AFTER_CHECKOUT_SWEEP_CAP_MS:
+ * the callable awaits it before answering, and a slow Stripe must not push a
+ * checkout that already succeeded past its 60 s timeout (the web would then
+ * delete the new account). A customer it misses is deleted by the next
+ * checkout or by account deletion.
+ */
+export async function discardCheckoutCustomersQuickly(
+  uid: string,
+  options: SweepOptions,
+  client?: AbandonedCheckoutClient,
+): Promise<number> {
+  const stripe: AbandonedCheckoutClient =
+    client ??
+    new Stripe(process.env.STRIPE_SECRET_KEY!, {
+      apiVersion: STRIPE_API_VERSION,
+      timeout: QUICK_CALL_TIMEOUT_MS,
+      maxNetworkRetries: 0,
+    });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cap = new Promise<number>((resolve) => {
+    timer = setTimeout(() => {
+      logger.warn('Abandoned checkout customer sweep gave up after its time cap', { userId: uid });
+      resolve(0);
+    }, AFTER_CHECKOUT_SWEEP_CAP_MS);
+  });
+  try {
+    return await Promise.race([discardAbandonedCheckoutCustomers(stripe, uid, { ...options, strict: false }), cap]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
