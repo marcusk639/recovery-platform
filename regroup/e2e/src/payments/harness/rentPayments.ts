@@ -9,6 +9,8 @@ import { callAs } from './callables';
 import { adminApp, adminDb, seedResident, SeededHouse, SeededResident, uniqueId } from './fixtures';
 import { deliverType, docData, nowS } from './flows';
 import { confirmWithCard, paymentIntentId } from './payWithTestCard';
+
+type RentCard = 'pm_card_visa' | 'pm_card_refundFail' | 'pm_card_pendingRefund';
 import { waitFor } from './waitFor';
 
 export type PaidRent = {
@@ -49,6 +51,7 @@ export async function payRent(
   house: SeededHouse,
   amount: number,
   method: 'card' | 'us_bank_account' = 'card',
+  card: RentCard = 'pm_card_visa',
 ): Promise<PaidRent> {
   const r = await seedResident(house, { rentOwed: amount });
   const since = nowS() - 5;
@@ -62,7 +65,7 @@ export async function payRent(
   if (res.errorCode) throw new Error(`createPaymentIntent: ${res.errorCode}: ${res.errorMessage}`);
   const secret = (res.data as { clientSecret: string }).clientSecret;
   const pi = paymentIntentId(secret);
-  if (method === 'card') await confirmWithCard(stripe, secret, 'pm_card_visa');
+  if (method === 'card') await confirmWithCard(stripe, secret, card);
   else await confirmWithBank(stripe, pi);
   // ACH sits in processing until the sandbox settles it.
   await waitFor(

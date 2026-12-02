@@ -91,12 +91,17 @@ export const stripeState = {
   reversals: [] as Array<{ amount: number; metadata: Doc }>,
   /** Makes the webhook reverse a new refund's share before the callable reads on. */
   webhookWinsRace: false,
+  /** Transfers that paid the house back for failed refunds (refundPayback.ts). */
+  paybacks: [] as Array<{ id: string; amount: number; amount_reversed: number }>,
 };
 
 const charge = () => ({
   id: 'ch_1',
   amount: RENT,
-  amount_refunded: stripeState.refunds.reduce((s, r) => s + r.amount, 0),
+  // Stripe lowers it again when a refund fails or is canceled.
+  amount_refunded: stripeState.refunds
+    .filter((r) => r.status !== 'failed' && r.status !== 'canceled')
+    .reduce((s, r) => s + r.amount, 0),
   application_fee_amount: 3680,
   status: stripeState.chargeStatus,
   disputed: stripeState.disputed,
@@ -141,6 +146,7 @@ export const stripe = {
       amount_reversed: stripeState.reversals.reduce((s, r) => s + r.amount, 0),
     })),
     listReversals: jest.fn(async () => ({ data: [...stripeState.reversals] })),
+    list: jest.fn(async () => ({ data: [...stripeState.paybacks] })),
   },
 };
 
@@ -159,6 +165,7 @@ export function resetFakes(): void {
     createError: null,
     reversals: [],
     webhookWinsRace: false,
+    paybacks: [],
   });
   push.send.mockReset();
   push.send.mockResolvedValue({ outcome: 'sent', sent: 1 });

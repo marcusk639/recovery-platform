@@ -12,6 +12,7 @@ import type Stripe from 'stripe';
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { houseCostOfRefund, platformMarginOf } from '../webhooks/houseShare';
+import { paybackTransfers } from '../webhooks/refundPayback';
 import { deliverToStaff } from '../util/staffDelivery';
 import {
   chargeTarget,
@@ -73,7 +74,9 @@ async function loadTarget(
  * transfer. Read BEFORE the refund is made: afterwards the webhook may
  * already have reversed it, and the cap would shrink the figure to the
  * margin. For a refund an earlier attempt made (`madeRefundId`), its own
- * reversal is added back for the same reason.
+ * reversal is added back for the same reason. What the charge's paybacks
+ * still hold counts too: after a failed refund was paid back, the webhook
+ * reverses from them what the transfer no longer holds (refundPayback.ts).
  */
 async function houseCost(
   ctx: FlowContext,
@@ -95,7 +98,11 @@ async function houseCost(
         .filter((r) => r.metadata?.refundId === madeRefundId)
         .reduce((sum, r) => sum + r.amount, 0);
     }
-    return Math.min(cost, Math.max(0, transfer.amount - reversed));
+    const inPaybacks = (await paybackTransfers(ctx.stripe, target.chargeId)).reduce(
+      (sum, t) => sum + Math.max(0, t.amount - t.amount_reversed),
+      0,
+    );
+    return Math.min(cost, Math.max(0, transfer.amount - reversed) + inPaybacks);
   });
 }
 

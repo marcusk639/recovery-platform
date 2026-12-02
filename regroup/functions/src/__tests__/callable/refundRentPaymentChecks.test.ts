@@ -31,7 +31,7 @@ jest.mock('../../util/stripe', () => ({
 }));
 
 import { refundRentPayment } from '../../callable/refundRentPayment';
-import { logs, push, resetFakes, store, stripe, stripeState, writes } from './helpers/refundFakes';
+import { logs, push, RENT, resetFakes, store, stripe, stripeState, writes } from './helpers/refundFakes';
 
 const call = (uid: string, data: object) =>
   (refundRentPayment as any)({ auth: { uid, token: {} }, data });
@@ -169,6 +169,18 @@ describe('preview', () => {
     });
     await expect(call('owner', { paymentId: 'pi_1', preview: true })).resolves.toMatchObject({
       houseCostCents: 1000,
+    });
+  });
+
+  it('after a failed refund was paid back, prices the whole share (the payback holds the rest)', async () => {
+    // The failed refund's 99250 reversal stays on the transfer; refund.failed
+    // paid it back as a new transfer, which the webhook reverses from too.
+    stripeState.refunds = [{ id: 're_failed', amount: RENT, status: 'failed', metadata: {} }];
+    stripeState.reversals = [{ amount: 99250, metadata: { refundId: 're_failed' } }];
+    stripeState.paybacks = [{ id: 'tr_pb', amount: 99250, amount_reversed: 0 }];
+    await expect(call('owner', { paymentId: 'pi_1', preview: true })).resolves.toMatchObject({
+      refundableCents: RENT,
+      houseCostCents: 99250,
     });
   });
 

@@ -10,7 +10,11 @@ export async function confirmWithCard(
     | 'pm_card_visa'
     | 'pm_card_chargeDeclined'
     | 'pm_card_chargeDeclinedInsufficientFunds'
-    | 'pm_card_chargeDeclinedExpiredCard',
+    | 'pm_card_chargeDeclinedExpiredCard'
+    // Refunds that change status later (docs.stripe.com/testing#refunds): one fails
+    // a few minutes after it succeeded, the other is pending, then succeeds.
+    | 'pm_card_refundFail'
+    | 'pm_card_pendingRefund',
 ): Promise<Stripe.PaymentIntent> {
   return stripe.paymentIntents.confirm(paymentIntentId(clientSecret), { payment_method: pm });
 }

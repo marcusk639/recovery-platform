@@ -1,5 +1,6 @@
 import * as admin from "firebase-admin";
 import { logger } from "firebase-functions";
+import { refundEventSuperseded } from "./refundFailureRent";
 
 /**
  * Puts a refunded rent payment back on the resident's balance (#198; owner
@@ -9,17 +10,23 @@ import { logger } from "firebase-functions";
  * records how much has been put back, and a repeated or later event restores
  * only the difference. The read and both writes are one transaction.
  *
+ * A payload older than the last failed-refund reconcile (`eventCreated`
+ * before `refundRestoreAsOf`, refundFailureRent.ts) is skipped: it may still
+ * count a refund that failed.
+ *
  * Returns the cents put back (0 when there was nothing to do).
  */
 export async function restoreRefundedRent(
   db: admin.firestore.Firestore,
   paymentIntentId: string,
   amountRefundedCents: number,
+  eventCreated?: number,
 ): Promise<number> {
   const paymentRef = db.collection("payments").doc(paymentIntentId);
   const restored = await db.runTransaction(async (txn) => {
     const payment = await txn.get(paymentRef);
     if (!payment.exists || payment.get("rentApplied") !== true) return 0;
+    if (refundEventSuperseded(payment, eventCreated)) return 0;
     const guestId = payment.get("guestId");
     if (typeof guestId !== "string" || !guestId) return 0;
     const guestRef = db.collection("guests").doc(guestId);

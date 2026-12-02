@@ -11,6 +11,7 @@
 const mockConstructEvent = jest.fn();
 const mockChargesRetrieve = jest.fn();
 const mockRefundsList = jest.fn();
+const mockRefundsRetrieve = jest.fn();
 const mockCreateReversal = jest.fn();
 const mockListReversals = jest.fn();
 const mockTransfersRetrieve = jest.fn();
@@ -87,7 +88,7 @@ jest.mock('stripe', () =>
         Promise.resolve(mockConstructEvent.mock.results.at(-1)?.value?.data?.object),
     },
     charges: { retrieve: mockChargesRetrieve },
-    refunds: { list: mockRefundsList },
+    refunds: { list: mockRefundsList, retrieve: mockRefundsRetrieve },
     transfers: {
       retrieve: mockTransfersRetrieve,
       createReversal: mockCreateReversal,
@@ -150,6 +151,20 @@ const entryPoints: Array<{
       { id: 'trr_1', amount: 5000, currency: 'usd', metadata: { disputeId: 'dp_1' } },
     ],
   },
+  {
+    // A refund that failed after its reversal: the house is paid back.
+    name: 'refund.failed',
+    event: evt('refund.failed', { id: 're_1', charge: 'ch_house', status: 'failed' }),
+    moneyCall: mockTransfersCreate,
+    priorReversals: [{ id: 'trr_1', amount: 500, currency: 'usd', metadata: { refundId: 're_1' } }],
+  },
+  {
+    // The same failure, as charge.refund.updated (Stripe sends both).
+    name: 'charge.refund.updated (failed)',
+    event: evt('charge.refund.updated', { id: 're_1', charge: 'ch_house', status: 'failed' }),
+    moneyCall: mockTransfersCreate,
+    priorReversals: [{ id: 'trr_1', amount: 500, currency: 'usd', metadata: { refundId: 're_1' } }],
+  },
 ];
 
 /** Stripe state in which the entry point reaches its money-moving call. */
@@ -190,6 +205,7 @@ beforeEach(() => {
   for (const m of [
     mockChargesRetrieve,
     mockRefundsList,
+    mockRefundsRetrieve,
     mockCreateReversal,
     mockListReversals,
     mockTransfersRetrieve,
@@ -197,6 +213,13 @@ beforeEach(() => {
     mockTransfersList,
   ])
     m.mockReset();
+  // refund.failed reads the refund first; it failed after its reversal.
+  mockRefundsRetrieve.mockResolvedValue({
+    id: 're_1',
+    charge: 'ch_house',
+    status: 'failed',
+    amount: 500,
+  });
   process.env.STRIPE_SECRET_KEY = 'sk_test_fake';
   process.env.STRIPE_WEBHOOK_SECRET = 'whsec_fake';
   process.env.STRIPE_TEST_WEBHOOK_SECRET = 'whsec_test_fake';

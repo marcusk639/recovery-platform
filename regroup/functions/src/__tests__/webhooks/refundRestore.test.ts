@@ -49,6 +49,16 @@ const rentPayment = (extra: Doc = {}): Record<string, Doc> => ({
 });
 
 describe("restoreRefundedRent (#198)", () => {
+  it("skips a late payload from before a failed refund was reconciled", async () => {
+    // refundFailureRent.ts reconciled at t=2000; this charge.refunded is from
+    // t=1000 and its amount_refunded still counts the refund that failed.
+    const docs = rentPayment({ refundRestoredCents: 0, refundRestoreAsOf: 2000 });
+    expect(await restoreRefundedRent(fakeDb(docs), "pi_1", 15000, 1000)).toBe(0);
+    expect(docs["guests/g1"].rentOwed).toBe(0);
+    // A payload from after it is applied as usual.
+    expect(await restoreRefundedRent(fakeDb(docs), "pi_1", 15000, 2001)).toBe(15000);
+  });
+
   it("puts a full refund back on the balance", async () => {
     const docs = rentPayment();
     expect(await restoreRefundedRent(fakeDb(docs), "pi_1", 15000)).toBe(15000);

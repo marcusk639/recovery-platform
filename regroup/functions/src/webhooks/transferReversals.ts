@@ -30,6 +30,7 @@ import type Stripe from 'stripe';
 import { logger } from 'firebase-functions';
 import { isResourceMissing } from '../util/stripe';
 import { houseNetShare, houseShareOf, platformMarginOf, refundShareThrough } from './houseShare';
+import { paybackTransfers, refundDidFail, reversalsOn, reverseFromPaybacks } from './refundPayback';
 
 /** Dispute statuses in which Stripe has taken the disputed money from the platform. */
 const FUNDS_WITHDRAWN: ReadonlySet<Stripe.Dispute.Status> = new Set([
@@ -37,7 +38,6 @@ const FUNDS_WITHDRAWN: ReadonlySet<Stripe.Dispute.Status> = new Set([
   'under_review',
   'lost',
 ]);
-
 
 function transferIdOf(charge: Stripe.Charge): string | null {
   const t = charge.transfer;
@@ -68,6 +68,8 @@ export interface EventContext {
    * (an unset or unrecognised key counts as live).
    */
   deployedLivemode: boolean;
+  /** event.created (epoch seconds), when the webhook knows it. */
+  eventCreated?: number;
 }
 
 /**
@@ -85,7 +87,7 @@ export interface EventContext {
  * Scoped to this one lookup on purpose: resource_missing from any later call (a
  * stale transfer, a deleted destination) also propagates.
  */
-async function retrieveChargeOrNull(
+export async function retrieveChargeOrNull(
   stripe: Stripe,
   chargeId: string,
   ctx: EventContext,
@@ -146,17 +148,23 @@ export async function reverseTransfersForRefunds(
   // charge.refund.updated brings them back here once they settle. A refund
   // made with reverse_transfer (e.g. ticked in the Dashboard) was already
   // pulled back by Stripe. Oldest first, so the running totals are stable.
-  const refunds = (await stripe.refunds.list({ charge: chargeId, limit: 100 })).data
+  const listed = (await stripe.refunds.list({ charge: chargeId, limit: 100 })).data;
+  const refunds = listed
     .filter((r) => r.status === 'succeeded' && !r.transfer_reversal)
     .sort((a, b) => (a.created ?? 0) - (b.created ?? 0) || a.id.localeCompare(b.id));
   const succeeded = new Set(refunds.map((r) => r.id));
+  // Only a charge with a failed refund can have paybacks (refundPayback.ts):
+  // their reversals count, and they can cover what the transfer no longer holds.
+  const paybacks = listed.some((r) => refundDidFail(r.status))
+    ? await paybackTransfers(stripe, chargeId)
+    : [];
   const reversedByRefund = new Map<string, number>();
-  for (const r of await existingReversals(stripe, transferId)) {
+  for (const r of await reversalsOn(stripe, [transferId, ...paybacks.map((p) => p.id)])) {
     const id = r.metadata?.refundId;
     if (!id) continue;
     reversedByRefund.set(id, (reversedByRefund.get(id) ?? 0) + r.amount);
-    // A refund that failed after its reversal leaves the house short; putting
-    // it back is a manual step (refunds runbook). Ids only.
+    // A refund that failed after its reversal is paid back to the house by
+    // refund.failed (refundFailure.ts); its reversal stays. Ids only.
     if (!succeeded.has(id)) {
       logger.warn('transferReversals: reversal for a refund that is no longer succeeded', {
         chargeId,
@@ -189,21 +197,32 @@ export async function reverseTransfersForRefunds(
 
     const transfer = await remainingOnTransfer(stripe, transferId);
     const amount = Math.min(wanted, transfer.amount - transfer.amount_reversed);
-    if (amount <= 0) continue;
-
-    const reversal = await stripe.transfers.createReversal(
-      transferId,
-      { amount, metadata: { reason: 'refund', refundId: refund.id, chargeId } },
-      { idempotencyKey: `refund-reversal-${refund.id}` },
-    );
-    reversedSoFar += reversal.amount;
+    let reversed = 0;
+    if (amount > 0) {
+      const reversal = await stripe.transfers.createReversal(
+        transferId,
+        { amount, metadata: { reason: 'refund', refundId: refund.id, chargeId } },
+        { idempotencyKey: `refund-reversal-${refund.id}` },
+      );
+      reversed += reversal.amount;
+      logger.info('transferReversals: reversed house share of a refund', {
+        chargeId,
+        refundId: refund.id,
+        reversalId: reversal.id,
+        amount,
+      });
+    }
+    // A failed refund's reversal stays on the transfer, and its payback holds
+    // that money now: a refund made again takes the rest from there.
+    if (wanted > reversed && paybacks.length > 0) {
+      reversed += await reverseFromPaybacks(stripe, paybacks, wanted - reversed, {
+        refundId: refund.id,
+        chargeId,
+      });
+    }
+    if (reversed <= 0) continue;
+    reversedSoFar += reversed;
     created += 1;
-    logger.info('transferReversals: reversed house share of a refund', {
-      chargeId,
-      refundId: refund.id,
-      reversalId: reversal.id,
-      amount,
-    });
   }
   return created;
 }
