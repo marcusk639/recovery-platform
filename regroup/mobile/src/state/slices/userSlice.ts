@@ -421,6 +421,8 @@ const userSlice = createSlice({
       })
       .addCase(createUser.fulfilled, (state, action) => {
         state.loggingOutSuccessful = false;
+        // Sign-up converts the anonymous session into a real account.
+        state.anonymous = false;
         state.user = action.payload;
         state.creatingUser = false;
         state.loggedIn = true;

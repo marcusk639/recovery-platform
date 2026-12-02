@@ -50,7 +50,10 @@ jest.mock("../../../firebase-setup", () => ({
 
 jest.mock("@react-native-firebase/auth", () => {
   const authFn = jest.fn(() => ({
-    currentUser: null,
+    // A test may set the Firebase Auth user (e.g. an anonymous one).
+    get currentUser() {
+      return (global as any).__splashTestAuthUser ?? null;
+    },
     // onAuthStateChanged is pulled lazily from the module-level variable below
     get onAuthStateChanged() {
       // eslint-disable-next-line @typescript-eslint/no-use-before-define
@@ -732,6 +735,59 @@ describe("Splash (withSplash HOC)", () => {
 
           expect(mockRequestPermission).not.toHaveBeenCalled();
           expect(mockAddMessagingToken).not.toHaveBeenCalled();
+        });
+
+        afterEach(() => {
+          (global as any).__splashTestAuthUser = undefined;
+        });
+
+        it("asks nothing while Firebase Auth's user is anonymous, even if the user doc isn't flagged", async () => {
+          (global as any).__splashTestAuthUser = { uid: "anon-1", isAnonymous: true };
+          renderSplash({ user: { uid: "anon-1", id: "anon-1" } as any });
+          await act(async () => {});
+
+          expect(mockRequestPermission).not.toHaveBeenCalled();
+          expect(mockAddMessagingToken).not.toHaveBeenCalled();
+        });
+
+        // Sign-up converts the anonymous account in place (createUser);
+        // whatever the state's anonymous flag says, the real user gets a token.
+        it("saves the token once sign-up converts the anonymous session to a real account", async () => {
+          const { rerender } = renderSplash({ user: anon, anonymous: true });
+          await act(async () => {});
+
+          (global as any).__splashTestUserState = {
+            ...baseUserState,
+            user: signedIn,
+            anonymous: true,
+          };
+          rerender(<SplashHOC navigation={{} as any} />);
+          await act(async () => {});
+
+          expect(mockAddMessagingToken).toHaveBeenCalledWith({
+            user: signedIn,
+            token: "mock-fcm-token",
+          });
+        });
+
+        it("doesn't log the thunk declining a token as a failure", async () => {
+          mockAddMessagingToken.mockReturnValueOnce({
+            type: "user/addMessagingToken",
+            arg: {},
+            unwrap: jest.fn().mockRejectedValue(
+              Object.assign(new Error("Aborted due to condition callback returning false."), {
+                name: "ConditionError",
+              }),
+            ),
+          });
+          renderSplash({ user: signedIn });
+          await act(async () => {});
+
+          expect(mockAddMessagingToken).toHaveBeenCalled();
+          expect(logException).not.toHaveBeenCalledWith(
+            expect.anything(),
+            "Failed to persist messaging token",
+          );
         });
 
         it("saves the token once a real account signs in after the anonymous session", async () => {

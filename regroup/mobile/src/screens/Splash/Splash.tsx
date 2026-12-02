@@ -75,6 +75,17 @@ interface SplashProps {
  * - Replaced 6 dispatch calls with RTK thunks (.unwrap() for error handling)
  * - Added comments for missing thunks (updateUser, setSubscriptionStatus)
  */
+/**
+ * Push permission and the FCM token are for a real account only, never an
+ * anonymous session (owner decision 2026-12-02): the user doc must not be
+ * anonymous, and nor may Firebase Auth's user (an older anonymous doc may
+ * lack the flag). Sign-up converts the session in place and replaces the
+ * user in state, so the token effect runs again then.
+ */
+function isRealAccount(user: Parameters<typeof isSignedInUser>[0]): boolean {
+  return isSignedInUser(user) && getAuth().currentUser?.isAnonymous !== true;
+}
+
 export const withSplash = <P extends object>(
   WrappedComponent: React.ComponentType<P>,
 ) => {
@@ -114,7 +125,7 @@ export const withSplash = <P extends object>(
 
     const updateTokenIfNecessary = useCallback(
       async (fcmToken: string) => {
-        const { user, updating, loggingOut, anonymous } = latest.current.userState;
+        const { user, updating, loggingOut } = latest.current.userState;
         // iOS reports the current token at every launch, not only on rotation,
         // so a token already saved is skipped. The write adds to the stored
         // list (arrayUnion) instead of writing this device's copy of it, which
@@ -124,8 +135,7 @@ export const withSplash = <P extends object>(
         // hand out a new one before the sign-out lands. An anonymous session
         // gets no token (owner decision 2026-12-02).
         if (
-          !isSignedInUser(user) ||
-          anonymous ||
+          !isRealAccount(user) ||
           updating ||
           loggingOut ||
           user?.messagingToken?.includes(fcmToken)
@@ -137,6 +147,8 @@ export const withSplash = <P extends object>(
             addMessagingToken({ user: user as User, token: fcmToken }),
           ).unwrap();
         } catch (error) {
+          // The thunk declining (an anonymous Auth user) is not a failure.
+          if ((error as { name?: string } | null)?.name === "ConditionError") return;
           logException(error, "Failed to persist messaging token");
         }
       },
@@ -362,10 +374,10 @@ export const withSplash = <P extends object>(
     // anonymous session (owner decision 2026-12-02); a sign-in changes
     // userState.user, so this runs again then.
     useEffect(() => {
-      if (isSignedInUser(userState.user) && !userState.anonymous) {
+      if (isRealAccount(userState.user)) {
         handleMessagingToken();
       }
-    }, [userState.user, userState.anonymous, handleMessagingToken]);
+    }, [userState.user, handleMessagingToken]);
 
     // A link held while signed out is delivered once a user signs in.
     const signedIn = isSignedInUser(userState.user);

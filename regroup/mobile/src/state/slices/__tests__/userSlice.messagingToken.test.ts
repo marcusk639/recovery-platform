@@ -51,6 +51,19 @@ describe("addMessagingToken thunk", () => {
     expect(store.getState().user.user?.messagingToken).toEqual([]);
   });
 
+  // Sign-up converts the anonymous account in place; the state must stop
+  // calling the session anonymous, or nothing keyed on it treats the new
+  // account as real.
+  it("a sign-up (createUser) ends the anonymous session in state", () => {
+    const initial = userReducer(undefined, { type: "@@INIT" });
+    const state = userReducer(
+      { ...initial, anonymous: true },
+      { type: "user/createUser/fulfilled", payload: { id: "u1", isAnonymous: false } },
+    );
+
+    expect(state.anonymous).toBe(false);
+  });
+
   it("never saves a token while Firebase Auth's current user is anonymous", async () => {
     const auth = getAuth() as unknown as { currentUser: unknown };
     const before = auth.currentUser;
