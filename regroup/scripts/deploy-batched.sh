@@ -59,6 +59,7 @@ ALL_FUNCTIONS=(
   onUserAdminProfileSync
   updateDisputes warmWebsite officerTermReminder weeklyTransfers restoreDemoAccount
   overdueRentNotification scheduledRentCollection rentCharges houseListingGraceSweep
+  abandonedCheckoutSweep
 )
 
 BATCH_SIZE=5

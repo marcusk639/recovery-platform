@@ -100,7 +100,7 @@ const candidates = async (
 };
 
 /** Deletes the customer unless a subscription was ever made on it; true if deleted. */
-const deleteIfNeverSubscribed = async (client: AbandonedCheckoutClient, customerId: string): Promise<boolean> => {
+export const deleteIfNeverSubscribed = async (client: AbandonedCheckoutClient, customerId: string): Promise<boolean> => {
   const subs = await client.subscriptions.list({ customer: customerId, status: 'all', limit: 1 });
   if (subs.data.length > 0) return false;
   try {
