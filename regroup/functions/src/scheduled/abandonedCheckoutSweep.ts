@@ -22,7 +22,7 @@
  * day with its own page budget (PAGES_PER_DAY). Stripe search has no
  * documented order and no cursor between runs, so slicing by day is what makes
  * every customer reachable: a day with more tagged customers than its budget
- * is logged as truncated. A daily run sees each customer about 29 times, which
+ * is logged as truncated and fails the run (it would be over budget every run). A daily run sees each customer about 29 times, which
  * covers missed runs, and the work stays bounded by a month of checkouts.
  * Each customer has its own try, and each day's search too; failures are
  * counted, logged by id only, and fail the run after the rest are swept, so
@@ -150,5 +150,10 @@ export const abandonedCheckoutSweep = onSchedule(
     logger.info('abandoned_checkout_sweep.done', { ...result });
     // Every other customer was still swept; failing the run makes it visible.
     if (result.failed > 0) throw new Error(`abandoned_checkout_sweep.failed: ${result.failed}`);
+    // A day over its page budget is over it on every run (each run's slices
+    // move by whole days), so its extra customers would never be reached.
+    if (result.truncatedDays > 0) {
+      throw new Error(`abandoned_checkout_sweep.truncated: ${result.truncatedDays} day(s)`);
+    }
   },
 );

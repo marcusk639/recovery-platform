@@ -197,6 +197,13 @@ describe('sweepAbandonedCheckoutCustomers', () => {
     await expect(sweep()).resolves.toMatchObject({ deleted: days() });
   });
 
+  it('sweeps a customer on a day boundary, and one a second before it, exactly once each', async () => {
+    const boundary = Math.floor((NOW - SWEEP_WINDOW_MS) / 1000) + 3 * 24 * 60 * 60;
+    hold(customer('cus_on', boundary), customer('cus_before', boundary - 1));
+    await expect(sweep()).resolves.toMatchObject({ deleted: 2 });
+    expect(mockDel.mock.calls).toEqual([['cus_before'], ['cus_on']]);
+  });
+
   it('counts a customer Stripe already deleted as done', async () => {
     hold(customer('cus_gone'));
     mockDel.mockRejectedValue(
@@ -223,6 +230,15 @@ describe('abandonedCheckoutSweep (the daily job)', () => {
       'abandoned_checkout_sweep.failed',
     );
     expect(mockDel).toHaveBeenCalledWith('cus_b');
+  });
+
+  it('fails the run when a day ran out of pages, so customers kept out of reach are seen', async () => {
+    mockSearch.mockImplementation(async ({ query }: { query: string }) =>
+      inRange(query, twoDaysOld()) ? page([], { has_more: true, next_page: 'again' }) : page([]),
+    );
+    await expect((abandonedCheckoutSweep as unknown as () => Promise<void>)()).rejects.toThrow(
+      'abandoned_checkout_sweep.truncated',
+    );
   });
 
   it('succeeds when nothing failed', async () => {
