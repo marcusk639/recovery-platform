@@ -130,6 +130,9 @@ export async function recordDisputeStage(
         reason: dispute.reason,
         method: payment.method,
         takenCents: payment.takenCents,
+        // The evidence job sends nothing for a record without isRent: true
+        // (disputes/evidenceSubmit.ts), whatever its evidenceState says.
+        isRent: payment.isRent,
         dueBy:
           typeof dueBy === 'number' ? admin.firestore.Timestamp.fromMillis(dueBy * 1000) : null,
         status: keepClosed ? stored.status : dispute.status,

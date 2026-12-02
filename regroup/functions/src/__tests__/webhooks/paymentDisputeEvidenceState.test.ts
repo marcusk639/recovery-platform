@@ -74,6 +74,34 @@ describe('recordDisputeStage: evidenceState', () => {
     expect(invoice['paymentDisputes/dp_1'].evidenceState).toBe('manual');
   });
 
+  it('records whether the payment is rent, which the evidence job checks before sending anything', async () => {
+    const rent: Record<string, Doc> = {};
+    await recordDisputeStage(fakeDb(rent), dispute('needs_response'), payment(), 'chargeback');
+    expect(rent['paymentDisputes/dp_1'].isRent).toBe(true);
+
+    const invoice: Record<string, Doc> = {};
+    await recordDisputeStage(
+      fakeDb(invoice),
+      dispute('needs_response'),
+      payment({ isRent: false, houseId: null }),
+      null,
+    );
+    expect(invoice['paymentDisputes/dp_1'].isRent).toBe(false);
+  });
+
+  it('a subscription-invoice inquiry that escalates stays manual, whatever was stored', async () => {
+    const docs: Record<string, Doc> = {
+      'paymentDisputes/dp_1': { status: 'warning_needs_response', evidenceState: 'closed' },
+    };
+    await recordDisputeStage(
+      fakeDb(docs),
+      dispute('needs_response'),
+      payment({ isRent: false, houseId: null }),
+      null,
+    );
+    expect(docs['paymentDisputes/dp_1'].evidenceState).toBe('manual');
+  });
+
   it('keeps a submitted dispute submitted on a later event', async () => {
     const docs: Record<string, Doc> = {
       'paymentDisputes/dp_1': {

@@ -34,15 +34,16 @@ export function evidenceStateFor(
   method: string | null,
   isRent: boolean,
 ): EvidenceState {
+  // A dispute that isn't rent is never Regroup's to answer, whatever the
+  // record held: checked first, so no stored state can reopen it.
+  if (!isRent) return 'manual';
   if (stored) {
-    // Only an answered inquiry reopens: manual (not rent) and notContestable
-    // (ACH) are never Regroup's to answer.
+    // Only an answered inquiry reopens: notContestable (ACH) is final.
     const answered = stored === 'submitted' || stored === 'closed';
     const escalated = isInquiry(storedStatus) && status === 'needs_response';
     if (!(answered && escalated)) return stored;
     return method === 'us_bank_account' ? 'notContestable' : 'pending';
   }
-  if (!isRent) return 'manual';
   if (method === 'us_bank_account' && !isInquiry(status)) return 'notContestable';
   return AWAITING_RESPONSE.has(status) ? 'pending' : 'closed';
 }

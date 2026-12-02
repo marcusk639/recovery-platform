@@ -9,6 +9,8 @@
  *   due: its deadline 72 hours away or less, or 5 days after its evidence
  *   window opened (`evidenceWindowStartAt`, reset when an inquiry escalates),
  *   so house money staff have time to attach a file first.
+ * - Only a record marked rent (`isRent: true`) is ever sent anything; a
+ *   pending one that isn't is set to manual (claim below).
  * - Each run takes the most urgent pending disputes first (by `dueBy`), claims
  *   one (`evidenceClaimedAt`, 15 minutes, in a transaction that re-reads it),
  *   and re-reads the dispute from Stripe: one Stripe no longer awaits (answered
@@ -116,7 +118,13 @@ export async function stageDisputeEvidence(
   const ref = disputeRef(deps, disputeId);
   const snap = await ref.get();
   const data = snap.data();
-  if (!snap.exists || !data || data.evidenceState !== 'pending' || data.evidenceStagedAt) {
+  if (
+    !snap.exists ||
+    !data ||
+    data.evidenceState !== 'pending' ||
+    data.isRent !== true ||
+    data.evidenceStagedAt
+  ) {
     return 'skipped';
   }
   const fileUpdates = await sendEvidence(deps, recordOf(disputeId, data), false);
@@ -130,12 +138,24 @@ export async function stageDisputeEvidence(
   return 'staged';
 }
 
-/** Takes the record's claim and returns its current data, unless it's not pending or held. */
+/**
+ * Takes the record's claim and returns its current data, unless it's not
+ * pending or held. A pending record not marked as rent (`isRent: true`, from
+ * the webhook) is never answered: it is set to manual and nothing is sent, so
+ * no state bug can send the rent ledger for an operator's subscription invoice.
+ */
 async function claim(deps: EvidenceDeps, id: string, nowMs: number): Promise<Data | null> {
   const ref = disputeRef(deps, id);
   return deps.db.runTransaction(async (txn) => {
     const data = (await txn.get(ref)).data();
     if (!data || data.evidenceState !== 'pending') return null;
+    if (data.isRent !== true) {
+      logger.warn('dispute_evidence: pending dispute not marked rent; set to manual', {
+        disputeId: id,
+      });
+      txn.set(ref, { evidenceState: 'manual', evidenceClaimedAt: null }, { merge: true });
+      return null;
+    }
     const held = typeof data.evidenceClaimedAt === 'number' ? data.evidenceClaimedAt : 0;
     if (nowMs - held < EVIDENCE_CLAIM_MS) return null;
     txn.set(ref, { evidenceClaimedAt: nowMs }, { merge: true });

@@ -50,9 +50,20 @@ describe('evidenceStateFor: an existing record', () => {
   it.each(['manual', 'notContestable'] as const)(
     "never reopens a %s dispute on escalation (it is not Regroup's to answer)",
     (stored) => {
+      // notContestable exists only for rent (an ACH reversal); manual only for not rent.
+      const isRent = stored === 'notContestable';
+      expect(
+        evidenceStateFor(stored, 'warning_needs_response', 'needs_response', 'card', isRent),
+      ).toBe(stored);
+    },
+  );
+
+  it.each(['submitted', 'closed', 'pending'] as const)(
+    'a dispute not on rent is manual whatever it held (%s), even on escalation',
+    (stored) => {
       expect(
         evidenceStateFor(stored, 'warning_needs_response', 'needs_response', 'card', false),
-      ).toBe(stored);
+      ).toBe('manual');
     },
   );
 

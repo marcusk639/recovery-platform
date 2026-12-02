@@ -78,6 +78,7 @@ const pending = (extra: Doc = {}): Doc => ({
   houseId: 'house_1',
   paymentIntentId: null,
   amountCents: 80000,
+  isRent: true,
   evidenceState: 'pending',
   status: 'needs_response',
   createdAt: ts(NOW - DAY),
@@ -204,6 +205,33 @@ describe('submitDueDisputeEvidence', () => {
       expect(docs['paymentDisputes/dp_1']).toMatchObject({ evidenceState: 'closed' });
     },
   );
+
+  it.each([
+    ['marked not rent', { isRent: false }],
+    ['with no rent marker', { isRent: undefined }],
+  ])(
+    'never sends anything for a pending dispute %s (an operator subscription invoice, say)',
+    async (_label, extra) => {
+      const docs = { 'paymentDisputes/dp_1': pending({ dueBy: ts(NOW + HOUR), ...extra }) };
+      const { stripe, update, retrieve } = fakeStripe();
+
+      const result = await run(docs, stripe);
+
+      expect(update).not.toHaveBeenCalled();
+      expect(retrieve).not.toHaveBeenCalled();
+      expect(docs['paymentDisputes/dp_1'].evidenceState).toBe('manual');
+      expect(result).toMatchObject({ submitted: 0, staged: 0, failed: 0 });
+    },
+  );
+
+  it('the webhook never stages a pending dispute that is not rent', async () => {
+    const docs = { 'paymentDisputes/dp_1': pending({ isRent: false }) };
+    const { stripe, update } = fakeStripe();
+    expect(await stageDisputeEvidence({ db: fakeDb(docs), stripe, storage }, 'dp_1')).toBe(
+      'skipped',
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
 
   it('skips a dispute another run is working on', async () => {
     const docs = {
