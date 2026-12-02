@@ -1,49 +1,88 @@
 /**
- * logException labels must be fixed text (S15, owner 2026-12-02). The label
- * reaches Sentry as the `context` tag, and the scrubber can redact emails and
- * phone numbers but cannot recognise a name. So a label, or an Error built
- * inline as the first argument, may not interpolate or concatenate anything
- * but the step names allowlisted below.
+ * Free text that reaches Sentry must be fixed (S15, owner 2026-12-02). The
+ * scrubber redacts emails, phones and tokens but cannot recognise a name, so
+ * logException labels, Error messages built anywhere in app code, and direct
+ * Sentry calls may not interpolate or concatenate anything but the values
+ * allowlisted below. What the scan covers: ./logLabelScan.ts.
+ *
+ * Not covered: an identifier or property passed as logException's error is
+ * assumed to be an error value; the scan cannot see types.
  *
  * LOG_LABEL_SCAN_ROOT points the scan at another copy of the app (used to
  * prove the test fails on a planted bad call); it defaults to this app.
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import ts from 'typescript';
+import { scanSource, type Allowlist, type MessageHelpers } from './logLabelScan';
 
 const APP_ROOT = process.env.LOG_LABEL_SCAN_ROOT ?? path.resolve(__dirname, '../../..');
 
 /**
- * Interpolations allowed, per file, as the exact expression text: step names
- * from a fixed set, opaque ids (house ids, as #351's scrubber keeps them),
- * counts, and error codes or names. Never a person's data or an error message.
+ * Interpolations allowed, as exact expression text, per file and enclosing
+ * function: step names from a fixed set, opaque ids (house ids are hashes, kept
+ * readable as #351's scrubber keeps ids), counts, and error codes or class
+ * names. Never a person's data or another error's message.
  */
-const ALLOWED_INTERPOLATIONS: Record<string, string[]> = {
-  // A step name from submitOrgSetup's own fixed list.
-  'src/screens/SetupWizards/submitOrgSetup.ts': ['name'],
+const ALLOWLIST: Allowlist = {
+  // A step name: submitOrgSetup passes `step` only literals.
+  'src/screens/SetupWizards/submitOrgSetup.ts#step': ['name'],
   // WebBillingPage: 'pricing' | 'my-account'.
-  'src/services/webBilling.ts': ['page'],
+  'src/services/webBilling.ts#openWebBilling': ['page'],
   // A URL's host, never its path or query.
-  'src/screens/RentPayment/PaymentWebView.tsx': ['host'],
-  // Counts only.
-  'src/screens/Profile/GuestInvites.tsx': ['unsent.length', 'emails.length'],
-  // House id and the Firebase error code.
-  'src/screens/HouseSettings/AdminManagement.tsx': [
+  'src/screens/RentPayment/PaymentWebView.tsx#PaymentWebView': ['host'],
+  // Counts only; the addresses stay on the device.
+  'src/screens/Profile/GuestInvites.tsx#GuestInvites': ['unsent.length', 'emails.length'],
+  // The house id and the Firebase error code.
+  'src/screens/HouseSettings/AdminManagement.tsx#AdminManagement': [
     'house.id',
     'typeof code === "string" ? code : "unknown"',
   ],
+  // An application id (house and uid hash); the message itself is fixed.
+  'src/services/applications.ts#submitApplication': ['appId'],
+  // REQUIRED_HEADERS names and counts, shown to the importer.
+  'src/services/guestImport.ts#parseGuestCsvReport': [
+    "missingHeaders.join(', ')",
+    'plural',
+    'count',
+    'MAX_IMPORT_ROWS',
+  ],
   // House id, invitation role and the Firebase error code.
-  'src/services/setup-wizard-invites.ts': ['houseId', 'role', 'errorCode(result.reason)'],
+  'src/services/setup-wizard-invites.ts#sendAllInvites': ['houseId', 'role', 'errorCode(result.reason)'],
   // House id, the upload stage, and the error's code and class name.
-  'src/services/setup-wizard-photos.ts': [
+  'src/services/setup-wizard-photos.ts#fail': [
     'houseId',
     'stage',
     "String(code ?? 'unknown')",
     "String(name ?? '')",
   ],
-  // House ids, counts and the error's class name.
-  'src/services/setup-wizard.ts': [
+  // e2e launch arguments (port settings), e2e builds only.
+  'src/config/firebase-emulator.ts#parsePort': ['name', 'JSON.stringify(raw)'],
+  // Local constants holding fixed text.
+  'src/hooks/useBaseActivityScreen.ts#useBaseActivityScreen': ['stillLoading'],
+  'src/hooks/useHouseSetupWizard.ts#useHouseSetupWizard': ['message'],
+  // One of four fixed messages chosen above.
+  'src/services/errors/storage.tsx#handleError': ['errorMessage'],
+  // A guest id and a money field's name (rentOwed, choreFees).
+  'src/services/guest.tsx#updateGuest': ['updatedGuest.id', 'field'],
+  // Issue and house ids.
+  'src/services/issues.ts#updateIssueStatus': ['issueId', '_house.id'],
+  // An amount in cents, with no name or account.
+  'src/services/payments.ts#createRentPaymentIntent': ['amountInCents'],
+  'src/services/payments.ts#recordManualPayment': ['amountInCents'],
+  // createHouses' own failed-precondition / invalid-argument text (fixed
+  // strings in functions/src/houses, checked 2026-12-02).
+  'src/services/setup-wizard-errors.ts#toCreateHousesError': ['serverMessage'],
+  // The email validator's fixed messages.
+  'src/services/users.tsx#signInWithEmail': ['emailValidation.error'],
+  'src/services/users.tsx#sendForgotPasswordEmail': ['emailValidation.error'],
+  // Message helpers (MESSAGE_HELPERS): each call's text is checked instead.
+  'src/services/activity.ts#failure': ['message'],
+  'src/services/guest.tsx#dischargeError': ['message'],
+  'src/services/setup-wizard-errors.ts#withCause': ['message'],
+  'src/services/users.tsx#rateLimitError': ['message'],
+  'src/services/users.tsx#invalidEmailError': ['message'],
+  // House ids (hashes), counts and the error's class name.
+  'src/services/setup-wizard.ts#initializeHouses': [
     'houseIds.join(",")',
     'serverIds',
     'sent.sent',
@@ -53,143 +92,147 @@ const ALLOWED_INTERPOLATIONS: Record<string, string[]> = {
   ],
 };
 
-type Violation = { file: string; line: number; text: string };
-
-const isFixed = (node: ts.Expression, allowed: string[]): boolean => {
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-    return true;
-  }
-  if (ts.isParenthesizedExpression(node)) {
-    return isFixed(node.expression, allowed);
-  }
-  if (ts.isTemplateExpression(node)) {
-    return node.templateSpans.every((span) => allowed.includes(span.expression.getText()));
-  }
-  if (ts.isConditionalExpression(node)) {
-    return isFixed(node.whenTrue, allowed) && isFixed(node.whenFalse, allowed);
-  }
-  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-    return isFixed(node.left, allowed) && isFixed(node.right, allowed);
-  }
-  return false;
+const MESSAGE_HELPERS: MessageHelpers = {
+  'src/services/activity.ts': ['failure'],
+  'src/services/guest.tsx': ['dischargeError'],
+  'src/services/setup-wizard-errors.ts': ['withCause'],
+  'src/services/users.tsx': ['rateLimitError', 'invalidEmailError'],
 };
 
-/** Local names bound to logException by imports from util/logging. */
-function logExceptionNames(source: ts.SourceFile): Set<string> {
-  const names = new Set(['logException']);
-  source.statements.forEach((statement) => {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
-      return;
-    }
-    const bindings = statement.importClause?.namedBindings;
-    if (/util\/logging$/.test(statement.moduleSpecifier.text) && bindings && ts.isNamedImports(bindings)) {
-      bindings.elements
-        .filter((e) => (e.propertyName ?? e.name).text === 'logException')
-        .forEach((e) => names.add(e.name.text));
-    }
-  });
-  return names;
-}
-
-const isLogExceptionCall = (call: ts.CallExpression, names: Set<string>): boolean => {
-  const callee = call.expression;
-  return (
-    (ts.isIdentifier(callee) && names.has(callee.text)) ||
-    (ts.isPropertyAccessExpression(callee) && callee.name.text === 'logException')
-  );
-};
-
-/** The free text a call sends: its label, and the message of an Error built inline. */
-function textArguments(call: ts.CallExpression): ts.Expression[] {
-  const [error, label] = call.arguments;
-  const out: ts.Expression[] = label ? [label] : [];
-  if (error && ts.isNewExpression(error) && error.arguments?.[0]) {
-    out.push(error.arguments[0]);
-  }
-  return out;
-}
-
-export function scanSource(file: string, text: string): Violation[] {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const names = logExceptionNames(source);
-  const allowed = ALLOWED_INTERPOLATIONS[file] ?? [];
-  const violations: Violation[] = [];
-  const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node) && isLogExceptionCall(node, names)) {
-      for (const arg of textArguments(node)) {
-        if (!isFixed(arg, allowed)) {
-          const { line } = source.getLineAndCharacterOfPosition(arg.getStart());
-          violations.push({ file, line: line + 1, text: arg.getText() });
-        }
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  return violations;
-}
+/** App code shipped in the bundle; tests, mocks, native and tooling dirs are skipped. */
+const SKIP_DIRS = new Set([
+  'node_modules',
+  '__tests__',
+  '__mocks__',
+  '_archive',
+  '_legacy',
+  'android',
+  'ios',
+  'e2e',
+  'maestro',
+  'scripts',
+  'docs',
+  'firebase',
+  'fastlane',
+  'artifacts',
+  'assets',
+  'patches',
+  'prompts',
+  'coverage',
+  // Integration-test support (src/integration), never bundled.
+  'integration',
+]);
+const CODE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
+const NOT_APP = /(\.test\.|\.d\.ts$|^jest\.|^babel\.config|^metro\.config|^react-native\.config|\.config\.js$)/;
 
 function appFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      return entry.name === '__tests__' || entry.name === 'node_modules' ? [] : appFiles(full);
+      return SKIP_DIRS.has(entry.name) || entry.name.startsWith('.') ? [] : appFiles(full);
     }
-    return /\.(ts|tsx|js)$/.test(entry.name) && !/\.test\.(ts|tsx|js)$/.test(entry.name) ? [full] : [];
+    return CODE.test(entry.name) && !NOT_APP.test(entry.name) ? [full] : [];
   });
 }
 
-describe('logException labels', () => {
-  it('are fixed text everywhere in the app', () => {
-    const files = [...appFiles(path.join(APP_ROOT, 'src')), path.join(APP_ROOT, 'App.tsx')];
+const rel = (file: string) => path.relative(APP_ROOT, file).split(path.sep).join('/');
+
+describe('free text sent to Sentry', () => {
+  const used = new Set<string>();
+  const files = appFiles(APP_ROOT);
+  const violations = files.flatMap((file) =>
+    scanSource(rel(file), fs.readFileSync(file, 'utf8'), ALLOWLIST, MESSAGE_HELPERS, used),
+  );
+
+  it('is fixed everywhere in the app', () => {
+    expect(files.map(rel)).toEqual(expect.arrayContaining(['App.tsx', 'index.js', 'firebase-setup.ts']));
     expect(files.length).toBeGreaterThan(100);
-    const violations = files.flatMap((file) =>
-      scanSource(path.relative(APP_ROOT, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf8')),
-    );
     expect(violations).toEqual([]);
   });
 
-  describe('the scan', () => {
-    const scan = (code: string, file = 'src/x.ts') =>
-      scanSource(file, `import { logException } from '../util/logging';\n${code}`).length;
+  it('has no allowlist entry that nothing uses', () => {
+    const listed = Object.entries(ALLOWLIST).flatMap(([key, texts]) => texts.map((t) => `${key}|${t}`));
+    expect(listed.filter((entry) => !used.has(entry))).toEqual([]);
+  });
+});
 
-    it('accepts literal labels, literal concatenation and a choice of literals', () => {
-      expect(scan(`logException(e, 'Failed to save'); logException(e, \`plain\`);`)).toBe(0);
-      expect(scan(`logException(new Error('a ' + 'b'));`)).toBe(0);
-      expect(scan(`logException(e, ok ? 'a' : 'b');`)).toBe(0);
-      expect(scan(`logException(e);`)).toBe(0);
-    });
+describe('the scan', () => {
+  const scan = (code: string, file = 'src/x.ts', allow: Allowlist = {}) =>
+    scanSource(file, `import { logException } from '../util/logging';\n${code}`, allow).map((v) => v.why);
 
-    it('refuses an Error built from another error message', () => {
-      expect(scan(`logException(new Error(copy.copyError), 'keepLocalCopy');`)).toBe(1);
-      expect(scan(`logException(e, ok ? 'a' : user.email);`)).toBe(1);
-    });
+  it('accepts literal labels, literal concatenation and a choice of literals', () => {
+    expect(scan(`logException(e, 'Failed to save'); logException(e, \`plain\`);`)).toEqual([]);
+    expect(scan(`logException(new Error('a ' + 'b'));`)).toEqual([]);
+    expect(scan(`logException(e, ok ? 'a' : 'b'); logException(res.reason);`)).toEqual([]);
+  });
 
-    it('refuses a template that interpolates a value', () => {
-      expect(scan('logException(e, `Failed for ${guest.firstName}`);')).toBe(1);
-      expect(scan('logException(e, `Failed for ${name}`);')).toBe(1);
-    });
+  it('refuses a label that interpolates, concatenates or is a variable', () => {
+    expect(scan('logException(e, `Failed for ${guest.firstName}`);')).toHaveLength(1);
+    expect(scan(`logException(e, 'Failed for ' + user.email);`)).toHaveLength(1);
+    expect(scan(`logException(e, label); logException(e, describe(guest));`)).toHaveLength(2);
+    expect(scan(`logException(e, ok ? 'a' : user.email);`)).toHaveLength(1);
+  });
 
-    it('refuses concatenation and variables', () => {
-      expect(scan(`logException(e, 'Failed for ' + user.email);`)).toBe(1);
-      expect(scan(`logException(e, label);`)).toBe(1);
-      expect(scan(`logException(e, describe(guest));`)).toBe(1);
-    });
+  it('checks every Error built, wherever it is logged or thrown', () => {
+    expect(scan('const err = new Error(`no guest ${guest.name}`); logException(err);')).toHaveLength(1);
+    expect(scan('throw new Error(`no guest ${guest.name}`);')).toHaveLength(1);
+    expect(scan('logException(Error(`x ${guest.name}`));')).toHaveLength(1);
+    expect(scan('throw new PaymentError(`card of ${user.email}`);')).toHaveLength(1);
+    expect(scan(`logException(new Error(copy.copyError), 'keepLocalCopy');`)).toHaveLength(1);
+  });
 
-    it('checks an Error built inline as the first argument', () => {
-      expect(scan('logException(new Error(`no guest ${guest.email}`));')).toBe(1);
-    });
+  it('refuses free text passed as the error', () => {
+    expect(scan('logException(`removeGuest ${guest.name}`);')).toHaveLength(1);
+    expect(scan('logException({ message: guest.name });')).toHaveLength(1);
+    expect(scan('logException(toError(guest));')).toHaveLength(1);
+    expect(scan('logException(e instanceof Error ? e : new Error(`x ${guest.name}`));')).toHaveLength(1);
+  });
 
-    it('allows only the listed step names, only in their file', () => {
-      const call = 'logException(e, `OrgSetup: ${name} failed`);';
-      expect(scan(call, 'src/screens/SetupWizards/submitOrgSetup.ts')).toBe(0);
-      expect(scan('logException(e, `OrgSetup: ${guest} failed`);', 'src/screens/SetupWizards/submitOrgSetup.ts')).toBe(1);
-    });
+  it('refuses spreads, aliases and element access', () => {
+    expect(scan('logException(...args);')).toHaveLength(1);
+    expect(scan('const lg = logException; lg(e, `x ${user.email}`);')).toHaveLength(1);
+    expect(scan(`L['logException'](e);`)).toHaveLength(1);
+  });
 
-    it('follows renamed imports and namespace calls', () => {
-      const renamed = `import { logException as log } from '../util/logging';\nlog(e, \`x \${user.email}\`);`;
-      expect(scanSource('src/y.ts', renamed)).toHaveLength(1);
-      expect(scan('logging.logException(e, `x ${user.email}`);')).toBe(1);
-    });
+  it('follows renamed imports and namespace calls', () => {
+    const renamed = `import { logException as log } from '../util/logging';\nlog(e, \`x \${user.email}\`);`;
+    expect(scanSource('src/y.ts', renamed, {})).toHaveLength(1);
+    expect(scan('logging.logException(e, `x ${user.email}`);')).toHaveLength(1);
+  });
+
+  it('checks direct Sentry calls outside src/util/logging.ts', () => {
+    expect(scan('Sentry.captureMessage(`x ${user.email}`);')).toHaveLength(1);
+    expect(scan(`Sentry.captureMessage('fixed', { tags: { reason: 'r' } });`)).toEqual([]);
+    expect(scan('Sentry.captureException(err, `x ${user.email}`);')).toHaveLength(1);
+    expect(scan(`Sentry.setUser({ email }); Sentry.setTag('k', v);`)).toHaveLength(2);
+    expect(scan(`Sentry.setTag('k', v);`, 'src/util/logging.ts')).toEqual([]);
+  });
+
+  it('treats UPPER_CASE constants and a fixed fallback as fixed', () => {
+    expect(scan('throw new Error(NOT_ALLOWED);')).toEqual([]);
+    expect(scan(`throw new Error(serverText || 'Try again');`)).toHaveLength(1);
+    expect(scan(`throw new Error(serverText || 'Try again');`, 'src/x.ts', { 'src/x.ts#<module>': ['serverText'] })).toEqual([]);
+  });
+
+  it("checks the text passed to a listed message helper at every call", () => {
+    const helpers = { 'src/h.ts': ['failure'] };
+    const code = "import { logException } from '../util/logging';\nthrow failure(`x ${guest.name}`, e);";
+    expect(scanSource('src/h.ts', code, {}, helpers)).toHaveLength(1);
+    expect(scanSource('src/h.ts', "throw failure('Failed to save', e);", {}, helpers)).toEqual([]);
+  });
+
+  it('allows a listed value only in its own file and function', () => {
+    const allow = { 'src/s.ts#step': ['name'] };
+    const inStep = 'const step = (name: string) => logException(e, `OrgSetup: ${name} failed`);';
+    expect(scan(inStep, 'src/s.ts', allow)).toEqual([]);
+    expect(scan(inStep.replace('step', 'other'), 'src/s.ts', allow)).toHaveLength(1);
+    expect(scan(inStep, 'src/t.ts', allow)).toHaveLength(1);
+    expect(scan('const step = (name: string) => logException(e, `x ${guest}`);', 'src/s.ts', allow)).toHaveLength(1);
+  });
+
+  it('parses each file by its extension and refuses a file it cannot parse', () => {
+    expect(scanSource('src/c.ts', 'const v = <any>guest; logException(e, `x ${v}`);', {})).toHaveLength(1);
+    expect(scanSource('src/c.tsx', 'const v = <any>guest;', {})[0].why).toMatch(/does not parse/);
+    expect(scanSource('src/c.jsx', 'logException(e, `x ${v}`);', {})).toHaveLength(1);
   });
 });

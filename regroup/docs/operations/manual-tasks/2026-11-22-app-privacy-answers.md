@@ -26,7 +26,7 @@ The same for every row: **not used for tracking**, and no data is sold or shared
 | Diagnostics → Crash Data               | No                 | App Functionality            | Sentry, no default PII, screenshots or breadcrumbs; JS events rebuilt by an allowlist, native crashes not (`src/config/sentry.ts`)     |
 | Diagnostics → Performance Data         | No                 | App Functionality            | Sentry app-hang reports and crash-free session counts; tracing is off (S15)                                                            |
 
-**Decided (owner, 2026-12-02): Crash Data and Performance Data are "Linked to the user: No".** Sentry gets no user id, email or name (S15: user, extras and breadcrumbs are dropped; sessions carry a random install id). If a change starts sending any of those, revisit this row.
+**Decided (owner, 2026-12-02): Crash Data and Performance Data are "Linked to the user: No".** Sentry gets no account id, email or name: JS events drop the user, extras and breadcrumbs (S15). Native crash events and sessions carry a random per-install id (the native SDK's default `user.id`), and some error tags carry hashed house ids; neither is tied to an account in Sentry. If a change starts sending an account id, email or name, revisit this row.
 
 **Not collected: Location.** The app reads the device location only to search for houses and 12-step meetings near the user (`screens/HouseSearch/HouseSearchScreen.tsx:121`, `screens/StatUpdates/MeetingSearch/useMeetingSearch.ts:111`). The coordinates go with that one search and are not stored or logged, which Apple doesn't count as collection. If a later change stores or logs them, declare Location → Precise Location and add it to the manifest.
 
