@@ -2,8 +2,8 @@
  * remoteMessage.ts
  *
  * Shows a foreground FCM message whose data carries a Notifee-shaped
- * `notifee` JSON string: the server contract of `sendNotification` in
- * regroup/functions/src/util/notifications.ts. On iOS, a message with a
+ * `notifee` JSON string: the server contract every push is built with,
+ * `pushMessage` in regroup/functions/src/util/pushMessage.ts. On iOS, a message with a
  * `notification` block is presented by RNFirebase itself, per the
  * `messaging_ios_foreground_presentation_options` in firebase.json, so it is
  * not shown again here. Android shows nothing in the foreground, so it is.

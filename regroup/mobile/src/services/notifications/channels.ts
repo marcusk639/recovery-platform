@@ -7,7 +7,7 @@
  * showed on Android.
  *
  * One channel, 'default-channel-id', for both server pushes (the id
- * regroup/functions/src/util/notifications.ts sends) and rent reminders
+ * regroup/functions/src/util/pushMessage.ts sends) and rent reminders
  * (rentReminder.ts).
  *
  * Startup (index.js) starts the work; every display and schedule path awaits

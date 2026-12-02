@@ -533,21 +533,53 @@ describe("sendFcmToHouseAdmins", () => {
 
     await sendFcmToHouseAdmins("house-1", "Rent Overdue", "Body", "paymentDashboard");
 
-    expect(mockMessagingSend).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: { screen: "paymentDashboard", houseId: "house-1" },
-      })
-    );
+    const sent = mockMessagingSend.mock.calls[0][0];
+    // Top level: a tap on the OS-shown push. notifee data: a tap on the one
+    // the app shows itself in the Android foreground.
+    expect(sent.data).toEqual({
+      screen: "paymentDashboard",
+      houseId: "house-1",
+      notifee: expect.any(String),
+    });
+    expect(JSON.parse(sent.data.notifee).data).toEqual({
+      screen: "paymentDashboard",
+      houseId: "house-1",
+    });
   });
 
-  it("sends no data block without a tap target", async () => {
+  it("carries the notifee payload so an Android phone with the app open shows the money push", async () => {
+    getDocGetMock("houses", "house-1").mockResolvedValue(house());
+    getDocGetMock("users", "owner-uid").mockResolvedValue(userWithTokens("t-owner"));
+    mockMessagingSend.mockResolvedValue({});
+
+    await sendFcmToHouseAdmins(
+      "house-1",
+      "Rent Payment Received",
+      "$100.00 received",
+      "paymentDashboard"
+    );
+
+    const notifee = JSON.parse(mockMessagingSend.mock.calls[0][0].data.notifee);
+    expect(notifee).toEqual({
+      title: "Rent Payment Received",
+      body: "$100.00 received",
+      data: { screen: "paymentDashboard", houseId: "house-1" },
+      android: { channelId: "default-channel-id" },
+    });
+  });
+
+  it("sends only the notifee data without a tap target", async () => {
     getDocGetMock("houses", "house-1").mockResolvedValue(house());
     getDocGetMock("users", "owner-uid").mockResolvedValue(userWithTokens("t-owner"));
     mockMessagingSend.mockResolvedValue({});
 
     await sendFcmToHouseAdmins("house-1", "Title", "Body");
 
-    expect(mockMessagingSend.mock.calls[0][0]).not.toHaveProperty("data");
+    const sent = mockMessagingSend.mock.calls[0][0];
+    expect(Object.keys(sent.data)).toEqual(["notifee"]);
+    expect(JSON.parse(sent.data.notifee)).toEqual(
+      expect.objectContaining({ title: "Title", body: "Body" })
+    );
   });
 
   it("does not throw when the house document does not exist", async () => {
