@@ -120,14 +120,14 @@ describe("sendContactEmail", () => {
       "admin@regroup-app.com",
       "admin@regroup-app.com",
     ]);
-    expect(logger.error).not.toHaveBeenCalledWith("contact_email.bad_support_address");
+    expect(logger.error).not.toHaveBeenCalledWith("support_address.invalid");
   });
 
   it("falls back to the site's published address when SUPPORT_EMAIL is not an email", async () => {
     process.env.SUPPORT_EMAIL = "not-an-email";
     await run();
     expect(mockSendEmail.mock.calls[0][0].to).toBe("admin@regroup-app.com");
-    expect(logger.error).toHaveBeenCalledWith("contact_email.bad_support_address");
+    expect(logger.error).toHaveBeenCalledWith("support_address.invalid");
   });
 
   it("counts each new submission against one form-wide limit", async () => {

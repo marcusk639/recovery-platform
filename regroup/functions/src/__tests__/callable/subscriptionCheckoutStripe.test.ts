@@ -90,7 +90,7 @@ jest.mock('../../util/superAdminClaim', () => ({
 
 import { createOperatorSubscription } from '../../callable/subscriptions';
 import { CHECKOUT_REFUSAL_MESSAGES, releaseCheckout } from '../../util/checkoutGuard';
-import { STRIPE_REFUSAL_MESSAGES } from '../../util/stripe';
+import { stripeRefusalMessages } from '../../util/stripe';
 
 const NEVER_SUBSCRIBED = { status: '', subscriptionId: '', customerId: '', houses: {} };
 const checkout = (clientMeta: object = NEVER_SUBSCRIBED) =>
@@ -181,7 +181,7 @@ describe('a subscription create Stripe refused (a 4xx: no default payment method
     const error = await checkout().catch((e: unknown) => e);
     expect(error).toMatchObject({
       code: 'failed-precondition',
-      message: STRIPE_REFUSAL_MESSAGES.checkout.request,
+      message: stripeRefusalMessages().checkout.request,
     });
     expect(lockOf()).toBe(0);
     // Logged for support by its request id; not Stripe's message, not the email.
@@ -201,7 +201,7 @@ describe('a subscription create Stripe refused (a 4xx: no default payment method
     mockInitializeTierCustomer.mockRejectedValueOnce(refused('StripeCardError', 402));
     await expect(checkout()).rejects.toMatchObject({
       code: 'failed-precondition',
-      message: STRIPE_REFUSAL_MESSAGES.checkout.card,
+      message: stripeRefusalMessages().checkout.card,
     });
     expect(lockOf()).toBe(0);
   });
