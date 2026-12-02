@@ -59,6 +59,11 @@ export interface OwedPayback {
   sending: { cents: number; atMs: number } | null;
   /** Definite refusals so far; each moves the next try to a new idempotency key. */
   refusals: number;
+  /**
+   * Ambiguous answers whose transfer a later try didn't find; past the first,
+   * each moves the next try to a new key (Stripe replays a cached 500).
+   */
+  ambiguous: number;
   owedSinceMs: number;
   overdueLogged: boolean;
 }
@@ -79,7 +84,7 @@ export const offsetFor = (
   tag: Pick<ReversalTag, 'reason' | 'id'>,
 ) => paybacks.reduce((sum, p) => sum + Number(p.offsets[offsetKey(tag)] ?? 0), 0);
 
-function fromDoc(data: admin.firestore.DocumentData): OwedPayback {
+export function fromDoc(data: admin.firestore.DocumentData): OwedPayback {
   return {
     refundId: String(data.refundId),
     chargeId: String(data.chargeId),
@@ -98,19 +103,20 @@ function fromDoc(data: admin.firestore.DocumentData): OwedPayback {
         ? { cents: Number(data.sending.cents ?? 0), atMs: Number(data.sending.atMs ?? 0) }
         : null,
     refusals: Number(data.refusals ?? 0),
+    ambiguous: Number(data.ambiguous ?? 0),
     owedSinceMs: Number(data.owedSinceMs ?? 0),
     overdueLogged: data.overdueLoggedAt !== undefined && data.overdueLoggedAt !== null,
   };
 }
 
-const ref = (db: admin.firestore.Firestore, refundId: string) =>
+export const paybackRef = (db: admin.firestore.Firestore, refundId: string) =>
   db.collection(REFUND_PAYBACKS).doc(refundId);
 
 export async function readPayback(
   db: admin.firestore.Firestore,
   refundId: string,
 ): Promise<OwedPayback | null> {
-  const snap = await ref(db, refundId).get();
+  const snap = await paybackRef(db, refundId).get();
   return snap.exists ? fromDoc(snap.data() ?? {}) : null;
 }
 
@@ -125,6 +131,7 @@ export async function recordOwedPayback(
     | 'paybackTransferId'
     | 'sending'
     | 'refusals'
+    | 'ambiguous'
     | 'owedSinceMs'
     | 'overdueLogged'
   > & {
@@ -135,7 +142,7 @@ export async function recordOwedPayback(
 ): Promise<OwedPayback> {
   if (!SAFE_ID.test(p.refundId)) throw new Error('refundPaybackOwed: unexpected refund id');
   return db.runTransaction(async (txn) => {
-    const snap = await txn.get(ref(db, p.refundId));
+    const snap = await txn.get(paybackRef(db, p.refundId));
     if (snap.exists) return fromDoc(snap.data() ?? {});
     const data = {
       ...p,
@@ -144,45 +151,13 @@ export async function recordOwedPayback(
       wanted: {},
       sending: null,
       refusals: 0,
+      ambiguous: 0,
       owedSinceMs: nowMs,
       attempts: 0,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
     };
-    txn.set(ref(db, p.refundId), data);
+    txn.set(paybackRef(db, p.refundId), data);
     return fromDoc(data);
-  });
-}
-
-export async function markPaybackPaid(
-  db: admin.firestore.Firestore,
-  refundId: string,
-  paybackTransferId: string | null,
-): Promise<void> {
-  await ref(db, refundId).update({
-    status: 'paid',
-    paybackTransferId,
-    sending: null,
-    paidAt: admin.firestore.FieldValue.serverTimestamp(),
-  });
-}
-
-/**
- * A transfer attempt that didn't go through: the payback stays owed. Only a
- * definite refusal (nothing was made) frees the send claim and moves the next
- * try to a new key; after an ambiguous answer the claim stays, so no offset
- * is taken until a later try has looked for the transfer.
- */
-export async function markPaybackAttempt(
-  db: admin.firestore.Firestore,
-  refundId: string,
-  errorCode: string | null,
-  definite: boolean,
-): Promise<void> {
-  await ref(db, refundId).update({
-    attempts: admin.firestore.FieldValue.increment(1),
-    ...(definite ? { sending: null, refusals: admin.firestore.FieldValue.increment(1) } : {}),
-    lastErrorCode: errorCode,
-    lastAttemptAt: admin.firestore.FieldValue.serverTimestamp(),
   });
 }
 
@@ -190,7 +165,9 @@ export async function markPaybackOverdueLogged(
   db: admin.firestore.Firestore,
   refundId: string,
 ): Promise<void> {
-  await ref(db, refundId).update({ overdueLoggedAt: admin.firestore.FieldValue.serverTimestamp() });
+  await paybackRef(db, refundId).update({
+    overdueLoggedAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
 }
 
 export async function owedPaybacksForCharge(
@@ -214,6 +191,17 @@ export class PaybackSending extends Error {
 }
 
 /**
+ * A payback paid after the caller listed the charge's paybacks: its transfer
+ * isn't among the sources the caller holds, so the event fails and its
+ * redelivery reverses the share from that transfer.
+ */
+export class PaybackPaidMeanwhile extends Error {
+  constructor(refundId: string) {
+    super(`refundPayback: payback ${refundId} was paid meanwhile; retry to reverse from it`);
+  }
+}
+
+/**
  * Takes up to `cents` of this tag's share from a payback still owed, instead
  * of a reversal, and records the share's whole (`wantedCents`) for a refund.
  * Once per tag: an offset already recorded is returned as it is (callers skip
@@ -229,15 +217,18 @@ export async function settleFromOwed(
   if (!SAFE_ID.test(refundId) || !SAFE_ID.test(tag.id)) return 0;
   const key = offsetKey(tag);
   const taken = await db.runTransaction(async (txn) => {
-    const snap = await txn.get(ref(db, refundId));
+    const snap = await txn.get(paybackRef(db, refundId));
     if (!snap.exists) return 0;
     const p = fromDoc(snap.data() ?? {});
     if (p.offsets[key] !== undefined) return Number(p.offsets[key]);
-    if (p.status !== 'owed') return 0;
+    if (p.status !== 'owed') {
+      if (p.paybackTransferId) throw new PaybackPaidMeanwhile(refundId);
+      return 0;
+    }
     if (p.sending) throw new PaybackSending(refundId);
     const take = Math.max(0, Math.min(cents, dueCents(p)));
     if (take > 0) {
-      txn.update(ref(db, refundId), {
+      txn.update(paybackRef(db, refundId), {
         [`offsets.${key}`]: take,
         ...(tag.wantedCents !== undefined ? { [`wanted.${key}`]: tag.wantedCents } : {}),
       });
@@ -254,42 +245,4 @@ export async function settleFromOwed(
     });
   }
   return taken;
-}
-
-export type SendClaim =
-  | { kind: 'send'; cents: number; record: OwedPayback }
-  | { kind: 'paid' }
-  | { kind: 'nothingDue'; record: OwedPayback | null }
-  | { kind: 'busy' };
-
-/**
- * Claims the payback for sending `amountCents` less offsets (raising the
- * recorded amount when more was reversed for the refund since it was
- * recorded). One transaction, so no offset lands between the amount and the
- * claim; a live claim held by another run answers `busy`.
- */
-export async function claimPaybackSend(
-  db: admin.firestore.Firestore,
-  refundId: string,
-  amountCents: number,
-  nowMs: number = Date.now(),
-): Promise<SendClaim> {
-  return db.runTransaction(async (txn): Promise<SendClaim> => {
-    const snap = await txn.get(ref(db, refundId));
-    if (!snap.exists) return { kind: 'nothingDue', record: null };
-    const p = fromDoc(snap.data() ?? {});
-    if (p.status === 'paid') return { kind: 'paid' };
-    if (p.sending && nowMs - p.sending.atMs < SEND_CLAIM_MS) return { kind: 'busy' };
-    const record = { ...p, amountCents: Math.max(p.amountCents, amountCents) };
-    const cents = dueCents(record);
-    if (record.amountCents !== p.amountCents) {
-      txn.update(ref(db, refundId), { amountCents: record.amountCents });
-    }
-    if (cents <= 0) return { kind: 'nothingDue', record };
-    txn.update(ref(db, refundId), {
-      amountCents: record.amountCents,
-      sending: { cents, atMs: nowMs },
-    });
-    return { kind: 'send', cents, record };
-  });
 }

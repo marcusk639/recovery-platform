@@ -84,8 +84,10 @@ export async function reverseTransfersForRefunds(
   // their reversals count, and they can cover what the transfer no longer holds.
   // Paybacks still owed count too: a share taken from one is an offset.
   const anyFailed = listed.some((r) => refundDidFail(r.status));
-  const paybacks = anyFailed ? await paybackTransfers(stripe, chargeId) : [];
+  // Owed first: a payback is marked paid only after its transfer exists, so
+  // one paid in between is in the transfer list read after.
   const owed = anyFailed ? await ledger.forCharge(chargeId) : [];
+  const paybacks = anyFailed ? await paybackTransfers(stripe, chargeId) : [];
   const sources = { paybacks, owed, ledger };
   const canTopUp = paybacks.length > 0 || owed.some((p) => p.status === 'owed');
   const reversedByRefund = new Map<string, number>();

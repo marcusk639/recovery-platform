@@ -71,11 +71,12 @@ export async function reverseTransferForDispute(
     return false;
   }
 
+  // Owed first: a payback is marked paid only after its transfer exists.
+  const owed = await ledger.forCharge(chargeId);
   const paybacks = await paybackTransfers(stripe, chargeId);
   const mine = (await reversalsOn(stripe, [transferId, ...paybacks.map((p) => p.id)])).filter(
     (r) => r.metadata?.disputeId === dispute.id,
   );
-  const owed = await ledger.forCharge(chargeId);
   const tag = { reason: 'dispute' as const, id: dispute.id, chargeId };
   const share = houseShareOf(dispute.amount, charge);
   let taken = mine.reduce((sum, r) => sum + r.amount, 0) + offsetsTaken(owed, tag);

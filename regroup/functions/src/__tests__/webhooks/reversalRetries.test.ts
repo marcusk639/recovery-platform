@@ -292,3 +292,29 @@ describe('reversal entry points retry (500) when the reversal step fails', () =>
     },
   );
 });
+
+describe('charge.refund.updated for a refund that failed', () => {
+  it('handles the failure (the payback first) before a reversal step that fails', async () => {
+    arrangeReversibleCharge([
+      { id: 'trr_1', amount: 500, currency: 'usd', metadata: { refundId: 're_1' } },
+    ]);
+    // Another refund on the charge still needs its reversal, and that call fails.
+    mockRefundsList.mockResolvedValue({
+      data: [
+        { id: 're_1', status: 'failed', amount: 500 },
+        { id: 're_2', status: 'succeeded', amount: 500 },
+      ],
+    });
+    mockTransfersCreate.mockResolvedValue({ id: 'tr_pb', amount: 500 });
+    mockCreateReversal.mockRejectedValue(
+      Object.assign(new Error('api'), { type: 'StripeAPIError', code: 'api_error' }),
+    );
+
+    const res = await run(
+      evt('charge.refund.updated', { id: 're_1', charge: 'ch_house', status: 'failed' }),
+    );
+
+    expect(mockTransfersCreate).toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(500);
+  });
+});

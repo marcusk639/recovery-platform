@@ -27,16 +27,14 @@ import {
   type OwedLedger,
 } from './refundPayback';
 import {
-  claimPaybackSend,
   dueCents,
-  markPaybackAttempt,
-  markPaybackPaid,
   offsetFor,
   owedPaybacksForCharge,
   readPayback,
   recordOwedPayback,
   type OwedPayback,
 } from './refundPaybackOwed';
+import { claimPaybackSend, markPaybackAttempt, markPaybackPaid } from './refundPaybackSend';
 
 export interface PaybackState {
   /** What the house is paid back, or owed, for the refund (0 when nothing was taken). */
@@ -46,6 +44,19 @@ export interface PaybackState {
 
 const idOf = (v: string | { id: string } | null | undefined): string | null =>
   typeof v === 'string' ? v : (v?.id ?? null);
+
+/**
+ * Nothing was made: a 400/402/404 refusal (isStripeRefusal), or a key reused
+ * with other parameters (StripeIdempotencyError; not idempotency_key_in_use,
+ * a same-key request still running).
+ */
+const isDefiniteRefusal = (err: unknown): boolean => {
+  const e = err as { type?: unknown; code?: unknown };
+  return (
+    isStripeRefusal(err) ||
+    (e?.type === 'StripeIdempotencyError' && e.code !== 'idempotency_key_in_use')
+  );
+};
 
 /** An error Stripe answered or a call it didn't (the SDK's error types all start "Stripe"). */
 const isStripeError = (err: unknown): boolean =>
@@ -113,15 +124,19 @@ export async function attemptPayback(
     return { cents: 0, paid: true };
   }
 
-  const { cents, record: claimed } = claim;
+  const { cents, record: claimed, atMs: claimAtMs } = claim;
   // The fixed key for the first try at the recorded amount; after a definite
   // refusal or a lower amount, one with both in it (Stripe caches a refused
   // request under its key, and refuses a key reused with other parameters).
   // An ambiguous answer leaves the counter, so its retry repeats the same key.
+  // A first ambiguous answer is retried under the same key (it may still
+  // answer); past it, Stripe would only replay its cached answer.
+  const ambiguousStep = Math.max(0, claimed.ambiguous - 1);
   const key =
-    cents === claimed.amountCents && claimed.refusals === 0
+    cents === claimed.amountCents && claimed.refusals === 0 && ambiguousStep === 0
       ? claimed.idempotencyKey
-      : `${claimed.idempotencyKey}-${cents}-${claimed.refusals}`;
+      : `${claimed.idempotencyKey}-${cents}-${claimed.refusals}` +
+        (ambiguousStep > 0 ? `-${ambiguousStep}` : '');
   const ids = { refundId: record.refundId, chargeId: record.chargeId };
   try {
     const transfer = await stripe.transfers.create(
@@ -149,7 +164,7 @@ export async function attemptPayback(
       amount: cents,
       errorCode,
     });
-    await markPaybackAttempt(db, record.refundId, errorCode, isStripeRefusal(err));
+    await markPaybackAttempt(db, record.refundId, errorCode, isDefiniteRefusal(err), claimAtMs);
     return { cents, paid: false };
   }
 }

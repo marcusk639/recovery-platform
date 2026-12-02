@@ -1782,6 +1782,15 @@ export const stripeWebhook = onRequest(
             typeof refund.charge === "string"
               ? refund.charge
               : refund.charge?.id;
+          // The failure first: a reversal step held up by another refund's
+          // payback must not hold up this one's balance, record and push.
+          if (refundDidFail(refund.status)) {
+            await handleRefundFailed(refund, {
+              stripe: getStripe(),
+              db: admin.firestore(),
+              ctx: reversalCtx,
+            });
+          }
           if (chargeId) {
             await reverseTransfersForRefunds(
               getStripe(),
@@ -1789,13 +1798,6 @@ export const stripeWebhook = onRequest(
               reversalCtx,
               owedLedgerIn(admin.firestore()),
             );
-          }
-          if (refundDidFail(refund.status)) {
-            await handleRefundFailed(refund, {
-              stripe: getStripe(),
-              db: admin.firestore(),
-              ctx: reversalCtx,
-            });
           }
           break;
         }
