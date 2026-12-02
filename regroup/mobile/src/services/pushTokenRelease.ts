@@ -26,7 +26,9 @@ async function withTimeout<T>(work: Promise<T>): Promise<T | typeof TIMED_OUT> {
 }
 
 /** Runs one step; a failure or timeout is logged by name only, never thrown. */
-async function bestEffort(step: string, work: () => Promise<unknown>): Promise<unknown> {
+type ReleaseStep = 'read token' | 'remove from user' | 'delete token';
+
+async function bestEffort(step: ReleaseStep, work: () => Promise<unknown>): Promise<unknown> {
   try {
     const result = await withTimeout(work());
     if (result === TIMED_OUT) {

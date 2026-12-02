@@ -72,6 +72,8 @@ const ALLOWLIST: Allowlist = {
   // A guest doc id (a Firestore auto-id from createGuestId, not the Auth uid)
   // and a money field's name (rentOwed, choreFees).
   'src/services/guest.tsx#updateGuest': ['updatedGuest.id', 'field'],
+  // One of three fixed step names (the ReleaseStep type).
+  'src/services/pushTokenRelease.ts#bestEffort': ['step'],
   // Issue and house ids.
   'src/services/issues.ts#updateIssueStatus': ['issueId', '_house.id'],
   // An amount in cents, with no name or account.
