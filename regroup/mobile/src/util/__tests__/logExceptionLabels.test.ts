@@ -1,12 +1,19 @@
 /**
- * Free text that reaches Sentry must be fixed (S15, owner 2026-12-02). The
- * scrubber redacts emails, phones and tokens but cannot recognise a name, so
- * logException labels, Error messages built anywhere in app code, and direct
- * Sentry calls may not interpolate or concatenate anything but the values
- * allowlisted below. What the scan covers: ./logLabelScan.ts.
+ * A tripwire, not a proof (S15, owner 2026-12-02). The real control is the
+ * Sentry scrubber (src/config/sentryPrivacy.ts and sentryScrub.ts), which
+ * rebuilds every JS event from an allowlist and redacts emails, phones, tokens
+ * and URL queries. It cannot recognise a name, so this test catches the usual
+ * ways a name gets into free text: a logException label, any Error built in
+ * app code (every text argument), text or a `.message`/`.name`-style property
+ * passed as the error, direct Sentry calls, and Sentry imports outside the
+ * config and logging modules. Interpolation is allowed only for the values
+ * listed below, keyed by file and function. What the scan reads and refuses:
+ * ./logLabelScan.ts.
  *
- * Not covered: an identifier or property passed as logException's error is
- * assumed to be an error value; the scan cannot see types.
+ * Not covered: it cannot see types, so a plain variable passed as the error is
+ * assumed to be an error value, and an UPPER_CASE identifier is assumed to be
+ * a fixed constant; strings thrown or rejected without an Error are not
+ * checked.
  *
  * LOG_LABEL_SCAN_ROOT points the scan at another copy of the app (used to
  * prove the test fails on a planted bad call); it defaults to this app.
@@ -62,15 +69,17 @@ const ALLOWLIST: Allowlist = {
   'src/hooks/useHouseSetupWizard.ts#useHouseSetupWizard': ['message'],
   // One of four fixed messages chosen above.
   'src/services/errors/storage.tsx#handleError': ['errorMessage'],
-  // A guest id and a money field's name (rentOwed, choreFees).
+  // A guest doc id (a Firestore auto-id from createGuestId, not the Auth uid)
+  // and a money field's name (rentOwed, choreFees).
   'src/services/guest.tsx#updateGuest': ['updatedGuest.id', 'field'],
   // Issue and house ids.
   'src/services/issues.ts#updateIssueStatus': ['issueId', '_house.id'],
   // An amount in cents, with no name or account.
   'src/services/payments.ts#createRentPaymentIntent': ['amountInCents'],
   'src/services/payments.ts#recordManualPayment': ['amountInCents'],
-  // createHouses' own failed-precondition / invalid-argument text (fixed
-  // strings in functions/src/houses, checked 2026-12-02).
+  // createHouses' failed-precondition text (fixed) or its invalid-argument
+  // text, the first Zod issue for the house input, which can quote a submitted
+  // house field value but no person's details.
   'src/services/setup-wizard-errors.ts#toCreateHousesError': ['serverMessage'],
   // The email validator's fixed messages.
   'src/services/users.tsx#signInWithEmail': ['emailValidation.error'],
@@ -186,6 +195,24 @@ describe('the scan', () => {
     expect(scan('logException({ message: guest.name });')).toHaveLength(1);
     expect(scan('logException(toError(guest));')).toHaveLength(1);
     expect(scan('logException(e instanceof Error ? e : new Error(`x ${guest.name}`));')).toHaveLength(1);
+  });
+
+  it("refuses a text property as the error: .message, .name, .email", () => {
+    expect(scan('logException(error.message);')).toHaveLength(1);
+    expect(scan('logException(guest.name); logException(user.email);')).toHaveLength(2);
+    expect(scan('logException(result.reason); logException(err);')).toEqual([]);
+  });
+
+  it('checks every text argument of an Error constructor', () => {
+    expect(scan('throw new AggregateError(errs, `failed for ${guest.name}`);')).toHaveLength(1);
+    expect(scan('throw new FirebaseError(code, message);')).toHaveLength(2);
+    expect(scan(`throw new Error('Failed', { cause: error });`)).toEqual([]);
+  });
+
+  it('refuses a Sentry import outside the config and logging modules', () => {
+    expect(scanSource('src/a.ts', "import { captureException as ce } from '@sentry/react-native';", {})).toHaveLength(1);
+    expect(scanSource('src/a.ts', "const S = require('@sentry/react-native');", {})).toHaveLength(1);
+    expect(scanSource('src/util/logging.ts', "import * as Sentry from '@sentry/react-native';", {})).toEqual([]);
   });
 
   it('refuses spreads, aliases and element access', () => {

@@ -43,6 +43,31 @@ const SENTRY_CALLS = new Set([
 ]);
 const SENTRY_EXEMPT_FILES = new Set(['src/util/logging.ts']);
 
+/**
+ * The only files that may import @sentry/react-native. Everywhere else, a
+ * destructured or renamed Sentry function would get past the checks below.
+ */
+export const SENTRY_IMPORT_FILES = new Set([
+  'App.tsx',
+  'src/util/logging.ts',
+  'src/config/sentry.ts',
+  'src/config/sentryPrivacy.ts',
+  'src/services/operator-setup.ts',
+]);
+
+/** Properties that hold text, often a person's: never passed as the error. */
+const TEXT_PROPERTIES = new Set([
+  'message',
+  'name',
+  'text',
+  'displayName',
+  'email',
+  'phone',
+  'phoneNumber',
+  'firstName',
+  'lastName',
+]);
+
 const scriptKind = (file: string): ts.ScriptKind =>
   file.endsWith('.tsx')
     ? ts.ScriptKind.TSX
@@ -146,7 +171,10 @@ export function scanSource(
     if (ts.isConditionalExpression(node)) {
       return isSafeErrorArg(node.whenTrue, allowed) && isSafeErrorArg(node.whenFalse, allowed);
     }
-    if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) {
+    if (ts.isPropertyAccessExpression(node)) {
+      return !TEXT_PROPERTIES.has(node.name.text);
+    }
+    if (ts.isIdentifier(node)) {
       return true;
     }
     if ((ts.isNewExpression(node) || ts.isCallExpression(node)) && isErrorCallee(node.expression)) {
@@ -178,10 +206,25 @@ export function scanSource(
     currentKey = `${file}#${enclosingName(node)}`;
     const allowed = allowlist[currentKey] ?? [];
     if ((ts.isNewExpression(node) || ts.isCallExpression(node)) && isErrorCallee(node.expression)) {
-      const message = node.arguments?.[0];
-      if (message && !isFixed(message, allowed)) {
-        report(message, 'Error message is not fixed text');
-      }
+      // Every argument but an options object ({ cause }) or a list of errors.
+      const errorList = (node.expression as ts.Identifier).text === 'AggregateError' ? 1 : 0;
+      (node.arguments ?? [])
+        .slice(errorList)
+        .filter((arg) => !ts.isObjectLiteralExpression(arg) && !ts.isArrayLiteralExpression(arg))
+        .filter((arg) => !isFixed(arg, allowed))
+        .forEach((arg) => report(arg, 'Error message is not fixed text'));
+    }
+    const importsSentry =
+      (ts.isImportDeclaration(node) &&
+        ts.isStringLiteral(node.moduleSpecifier) &&
+        node.moduleSpecifier.text.startsWith('@sentry/')) ||
+      (ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === 'require' &&
+        ts.isStringLiteral(node.arguments[0] ?? node) &&
+        (node.arguments[0] as ts.StringLiteral).text.startsWith('@sentry/'));
+    if (importsSentry && !SENTRY_IMPORT_FILES.has(file)) {
+      report(node, 'only the Sentry config and logging modules may import Sentry');
     }
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
