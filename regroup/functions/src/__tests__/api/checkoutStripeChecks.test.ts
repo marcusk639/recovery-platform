@@ -141,6 +141,15 @@ describe('findLiveSubscriptionForUser', () => {
     expect(mockSubscriptionsSearch).not.toHaveBeenCalled();
   });
 
+  it('S4 review L1: lists the lowercased email too, which checkout customers are created with', async () => {
+    mockCustomersList.mockImplementation(async ({ email }: { email: string }) => ({
+      data: email === 'op@test.com' ? [{ id: 'cus_lower' }] : [],
+    }));
+    mockSubscriptionsList.mockResolvedValue({ data: [sub('sub_orphan', 'trialing')] });
+    await expect(findLiveSubscriptionForUser('uid_1', 'Op@Test.com')).resolves.toMatchObject({ id: 'sub_orphan' });
+    expect(mockSubscriptionsList).toHaveBeenCalledWith(expect.objectContaining({ customer: 'cus_lower' }));
+  });
+
   it('then searches by the userId every tier subscription carries, for another email', async () => {
     mockSubscriptionsSearch.mockResolvedValue({ data: [sub('sub_c', 'past_due')] });
     await expect(find()).resolves.toMatchObject({ id: 'sub_c' });

@@ -37,6 +37,37 @@ describe('runAccountDeletion', () => {
     expect(h.deletions.u1.completed).toEqual(ALL);
   });
 
+  it("deletes the checkout customers an abandoned 3-D Secure step left, for any account (S4)", async () => {
+    await runAccountDeletion('u1', NOW);
+
+    expect(h.deleteAbandonedCheckoutCustomers).toHaveBeenCalledWith('u1', undefined);
+    expect(h.closeOperator).not.toHaveBeenCalled();
+  });
+
+  it("finds them by the stored email too, which Stripe lists without the search's lag", async () => {
+    h.users.u1 = { id: 'u1', email: 'op@example.com' };
+
+    await runAccountDeletion('u1', NOW);
+
+    expect(h.deleteAbandonedCheckoutCustomers).toHaveBeenCalledWith('u1', 'op@example.com');
+  });
+
+  it('S4 review: a failed abandoned-customer sweep fails the personal step, and the resume runs it again', async () => {
+    h.deleteAbandonedCheckoutCustomers.mockRejectedValueOnce(
+      new Error('Abandoned checkout customers not deleted: cus_1'),
+    );
+
+    await expect(runAccountDeletion('u1', NOW)).rejects.toThrow('cus_1');
+    expect(h.deletions.u1.completed).toEqual(['operator', 'members']);
+    expect(h.deletions.u1.lastError).toBe('personal');
+    expect(h.deleteUser).not.toHaveBeenCalled();
+
+    const result = await runAccountDeletion('u1', '2026-10-21T00:00:00.000Z');
+
+    expect(h.deleteAbandonedCheckoutCustomers).toHaveBeenCalledTimes(2);
+    expect(result.completed).toEqual(ALL);
+  });
+
   it('runs the operator step only for house owners', async () => {
     h.houses = { h1: { ownerId: 'u1' } };
     h.users.u1 = { id: 'u1', subscriptionMetadata: { subscriptionId: 'sub_1' } };

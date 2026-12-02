@@ -41,6 +41,20 @@ describe('CloudFunctionService', () => {
     });
   });
 
+  // S4: the 3-D Secure round trip's second call names the authenticated SetupIntent.
+  it('sends the setupIntentId on the second call, and no such key on the first', async () => {
+    const user = new User();
+    user.id = 'uid-1';
+    user.email = 'a@b.com';
+
+    await service.initializeSubscription(user, 'pm_1', 'traditional', 'starter', 'month', 'seti_1');
+    await service.initializeSubscription(user, 'pm_1', 'traditional', 'starter', 'month');
+
+    const [second, first] = callableFn.calls.allArgs().map((args) => args[0]);
+    expect(second.setupIntentId).toBe('seti_1');
+    expect(Object.keys(first)).not.toContain('setupIntentId');
+  });
+
   it('fetches the tier catalog via the getTierCatalog callable', async () => {
     await service.getTierCatalog();
     expect(httpsCallable).toHaveBeenCalledWith('getTierCatalog');

@@ -36,6 +36,7 @@ jest.mock('firebase-admin', () => ({
 const mockInitializeTierCustomer = jest.fn();
 jest.mock('../../api/stripe', () => ({
   initializeTierCustomer: (...a: unknown[]) => mockInitializeTierCustomer(...a),
+  discardOtherCheckoutCustomers: jest.fn(async () => 0),
   findLiveSubscriptionForUser: async () => null,
   failedBeforeSubscription: () => false,
 }));

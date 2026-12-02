@@ -5,8 +5,9 @@
 import { h, resetHarness } from './deletionHarness';
 
 const mockStripe = {
-  customers: { retrieve: jest.fn(), del: jest.fn() },
-  subscriptions: { retrieve: jest.fn(), cancel: jest.fn() },
+  // list/search: the abandoned-checkout sweep (none here); it throws on a failure.
+  customers: { retrieve: jest.fn(), del: jest.fn(), list: jest.fn(), search: jest.fn() },
+  subscriptions: { retrieve: jest.fn(), cancel: jest.fn(), list: jest.fn() },
 };
 
 jest.mock('firebase-admin', () => require('./deletionHarness').adminModule);
@@ -31,6 +32,9 @@ beforeEach(() => {
   jest.spyOn(logger, 'error').mockImplementation(() => undefined);
   jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
   mockStripe.customers.del.mockResolvedValue({ deleted: true });
+  mockStripe.customers.list.mockResolvedValue({ data: [], has_more: false });
+  mockStripe.customers.search.mockResolvedValue({ data: [], has_more: false });
+  mockStripe.subscriptions.list.mockResolvedValue({ data: [] });
   mockStripe.subscriptions.cancel.mockResolvedValue({ status: 'canceled' });
 });
 
@@ -87,4 +91,21 @@ describe('account deletion with planted billing ids', () => {
     expect(h.users.attacker).toBeDefined();
     expect(h.deleteUser).not.toHaveBeenCalled();
   });
+
+  it("S4 review: a Stripe failure sweeping abandoned checkout customers stops the deletion, keeping the account, and leaves another uid's customer", async () => {
+    h.users = { attacker: { id: 'attacker', email: 'op@example.com' } };
+    mockStripe.customers.list.mockResolvedValue({
+      has_more: false,
+      data: [{ id: 'cus_victim', created: 1, metadata: { userId: 'victim-uid', purpose: 'regroup_checkout' } }],
+    });
+    mockStripe.customers.search.mockRejectedValue(Object.assign(new Error('search down'), { type: 'StripeAPIError' }));
+
+    await expect(runAccountDeletion('attacker', NOW)).rejects.toThrow('search down');
+
+    expect(mockStripe.customers.list).toHaveBeenCalledWith({ email: 'op@example.com', limit: 100 });
+    expect(mockStripe.customers.del).not.toHaveBeenCalled();
+    expect(h.deletions.attacker.lastError).toBe('personal');
+    expect(h.deleteUser).not.toHaveBeenCalled();
+  });
 });
+

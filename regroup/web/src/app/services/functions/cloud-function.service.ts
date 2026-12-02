@@ -26,6 +26,8 @@ export class CloudFunctionService {
     houseType: HouseType,
     tier: string,
     billingInterval?: BillingInterval,
+    // The SetupIntent the browser authenticated (3-D Secure): the second call.
+    setupIntentId?: string,
   ) {
     // Forward only the identifiers the callable requires — never the full
     // User PII object. The createOperatorSubscription callable validates
@@ -43,6 +45,7 @@ export class CloudFunctionService {
         houseType,
         tier,
         billingInterval,
+        ...(setupIntentId ? { setupIntentId } : {}),
       })
       .toPromise();
   }

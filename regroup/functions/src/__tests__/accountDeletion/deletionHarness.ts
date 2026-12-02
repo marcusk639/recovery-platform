@@ -23,6 +23,8 @@ export const h = {
   unlinkHouse: jest.fn(),
   deleteCustomer: jest.fn(),
   deleteGuestCustomer: jest.fn(),
+  // Not recorded in `calls`: it runs in the personal step for every account.
+  deleteAbandonedCheckoutCustomers: jest.fn(),
   deleteUser: jest.fn(),
   userDelete: jest.fn(),
 };
@@ -39,6 +41,7 @@ export function resetHarness(): void {
   h.failDeletionWrites = false;
   h.failWriteWhen = null;
   h.closeOperator.mockResolvedValue({ housesClosed: [] });
+  h.deleteAbandonedCheckoutCustomers.mockResolvedValue(0);
   h.discharge.mockResolvedValue(undefined);
   h.removeStaff.mockResolvedValue(undefined);
   h.scrubArchive.mockResolvedValue(undefined);
@@ -139,6 +142,7 @@ export const stripeModule = {
     (a) => `deleteGuestCustomer:${a[0]}:${a[1]}`,
     h.deleteGuestCustomer,
   ),
+  deleteAbandonedCheckoutCustomers: (...a: unknown[]) => h.deleteAbandonedCheckoutCustomers(...a),
 };
 
 export const operatorModule = {
