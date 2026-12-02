@@ -93,7 +93,7 @@ jest.mock('../../util/superAdminClaim', () => ({ grantPotentialSuperAdminClaim: 
 
 import { reactivateOperatorSubscription } from '../../callable/subscriptions';
 import { CHECKOUT_LOCK_MS, CHECKOUT_REFUSAL_MESSAGES } from '../../util/checkoutGuard';
-import { STRIPE_REFUSAL_MESSAGES } from '../../util/stripe';
+import { stripeRefusalMessages } from '../../util/stripe';
 
 const CANCELED = {
   status: 'canceled',
@@ -195,7 +195,7 @@ describe('reactivateOperatorSubscription: one subscription per account', () => {
     );
     await expect(reactivate()).rejects.toMatchObject({
       code: 'failed-precondition',
-      message: STRIPE_REFUSAL_MESSAGES.reactivate.request,
+      message: stripeRefusalMessages().reactivate.request,
     });
     expect(mockStored!.subscriptionMetadata.checkoutStartedAt).toBe(0);
   });

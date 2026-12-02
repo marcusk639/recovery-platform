@@ -34,7 +34,7 @@ import {
   reactivateSubscription,
 } from '../../api/stripe';
 import OperatorSubscription from '../../entities/OperatorSubscription';
-import { isStripeRefusal, STRIPE_REFUSAL_MESSAGES, stripeRefusalError } from '../../util/stripe';
+import { isStripeRefusal, stripeRefusalMessages, stripeRefusalError } from '../../util/stripe';
 
 /** Shaped as stripe-node builds its errors: type, HTTP status, code, request id. */
 const stripeError = (type: string, statusCode: number, extra: object = {}) =>
@@ -116,12 +116,12 @@ describe('stripeRefusalError', () => {
     const declined = stripeRefusalError(DECLINED(), 'checkout', 'uid_1');
     expect(declined).toMatchObject({
       code: 'failed-precondition',
-      message: STRIPE_REFUSAL_MESSAGES.checkout.card,
+      message: stripeRefusalMessages().checkout.card,
     });
     const refused = stripeRefusalError(NO_PAYMENT_METHOD(), 'reactivate', 'uid_1');
     expect(refused).toMatchObject({
       code: 'failed-precondition',
-      message: STRIPE_REFUSAL_MESSAGES.reactivate.request,
+      message: stripeRefusalMessages().reactivate.request,
     });
   });
 
@@ -132,14 +132,14 @@ describe('stripeRefusalError', () => {
     (flow) => {
       expect(stripeRefusalError(ARCHIVED_PRICE(), flow, 'uid_1')).toMatchObject({
         code: 'failed-precondition',
-        message: STRIPE_REFUSAL_MESSAGES[flow].plan,
+        message: stripeRefusalMessages()[flow].plan,
       });
       const noSuchPrice = stripeError('StripeInvalidRequestError', 400, {
         code: 'resource_missing',
         param: 'items[0][price]',
       });
       expect(stripeRefusalError(noSuchPrice, flow, 'uid_1')?.message).toBe(
-        STRIPE_REFUSAL_MESSAGES[flow].plan,
+        stripeRefusalMessages()[flow].plan,
       );
     },
   );
@@ -154,14 +154,14 @@ describe('stripeRefusalError', () => {
   ] as const)('an invalid request about %s gets the %s message', (param, kind) => {
     const refusal = stripeError('StripeInvalidRequestError', 400, { param });
     expect(stripeRefusalError(refusal, 'checkout', 'uid_1')?.message).toBe(
-      STRIPE_REFUSAL_MESSAGES.checkout[kind],
+      stripeRefusalMessages().checkout[kind],
     );
   });
 
   it("a card error is the card's, whatever its param", () => {
     const declined = stripeError('StripeCardError', 402, { param: 'items[0][price]' });
     expect(stripeRefusalError(declined, 'checkout', 'uid_1')?.message).toBe(
-      STRIPE_REFUSAL_MESSAGES.checkout.card,
+      stripeRefusalMessages().checkout.card,
     );
   });
 
@@ -279,7 +279,7 @@ describe("reactivateSubscription's tier create when Stripe refuses it", () => {
     const error = await caught(restart());
     expect(failedBeforeSubscription(error)).toBe(true);
     expect(stripeRefusalError(error, 'reactivate', 'uid_1')?.message).toBe(
-      STRIPE_REFUSAL_MESSAGES.reactivate.card,
+      stripeRefusalMessages().reactivate.card,
     );
     expect(mockCustomersDel).not.toHaveBeenCalled();
   });
