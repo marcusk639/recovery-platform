@@ -39,6 +39,7 @@ import { handlePaymentDisputeEvent } from "./paymentDisputeEvents";
 import { sendFcmToHouseAdmins } from "../util/notifications";
 import { pushData, SUBSCRIPTION_PUSH_TARGET, type PushTarget } from "../util/pushTarget";
 import { sendFailure } from "../util/fcmLog";
+import { pushMessage } from "../util/pushMessage";
 import { syncOperatorTier } from "./syncOperatorTier";
 import { syncOperatorStatus } from "./subscriptionState";
 import {
@@ -132,8 +133,9 @@ async function sendFcmToUser(
       messaging
         .send({
           token,
-          notification: { title, body },
-          ...(target ? { data: pushData(target) } : {}),
+          // notifee payload and channel too, or Android shows nothing with the
+          // app open (util/pushMessage.ts).
+          ...pushMessage({ title, body, ...(target ? { data: pushData(target) } : {}) }),
         })
         .catch((err: Error) => {
           logger.warn("sendFcmToUser: send failed (non-fatal)", sendFailure(token, err));

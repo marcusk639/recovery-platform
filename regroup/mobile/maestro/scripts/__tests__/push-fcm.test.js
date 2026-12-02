@@ -14,15 +14,24 @@ describe('push-fcm', () => {
       title: 'push-e2e-resident-1',
       body: 'Device pass push check',
       data: {},
-      android: { channelId: 'default-channel-id' },
+      android: { channelId: 'default-channel-id', pressAction: { id: 'default' } },
     });
   });
 
-  it('builds an admin push the way sendFcmToHouseAdmins does: a notification on default-channel-id', () => {
-    expect(buildMessage('admin', 'tok-1', 'push-e2e-admin-1')).toEqual({
+  it('builds an admin push the way sendFcmToHouseAdmins does: a notification on default-channel-id plus notifee JSON', () => {
+    const msg = buildMessage('admin', 'tok-1', 'push-e2e-admin-1');
+
+    expect(msg).toEqual({
       token: 'tok-1',
       notification: { title: 'push-e2e-admin-1', body: 'Device pass push check' },
       android: { notification: { channelId: 'default-channel-id' } },
+      data: { notifee: expect.any(String) },
+    });
+    // S16: without it an Android phone with the app open shows nothing.
+    expect(JSON.parse(msg.data.notifee)).toEqual({
+      title: 'push-e2e-admin-1',
+      body: 'Device pass push check',
+      android: { channelId: 'default-channel-id', pressAction: { id: 'default' } },
     });
   });
 

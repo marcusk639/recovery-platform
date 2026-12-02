@@ -14,14 +14,13 @@ import { BatchResponse } from "firebase-admin/lib/messaging/messaging-api";
 import { houseStaffRecipients } from "./staffRecipients";
 import { sendFailure } from "./fcmLog";
 import { pushData, type PushScreen, type PushTarget } from "./pushTarget";
-
-const DEFAULT_CHANNEL_ID = "default-channel-id";
+import { pushMessage } from "./pushMessage";
 
 interface SendNotificationParams {
   recipientId: string;
   title: string;
   body: string;
-  data?: Record<string, unknown>;
+  data?: Record<string, string>;
   target?: PushTarget;
 }
 
@@ -29,7 +28,7 @@ export async function sendNotification(
   params: SendNotificationParams
 ): Promise<void> {
   const { recipientId, title, body, data, target } = params;
-  const tap = target ? pushData(target) : {};
+  const tap = target ? pushData(target) : undefined;
   try {
     const user = await getUser(recipientId);
 
@@ -37,31 +36,11 @@ export async function sendNotification(
       throw new Error("User is undefined.");
     }
 
-    // The notification block is what the OS shows with the app in the
-    // background (the app's background handler is a no-op, and iOS doesn't
-    // deliver data-only pushes to a backgrounded app). The notifee data is what
-    // the app shows itself in the Android foreground, where FCM shows nothing.
-    // The tap target goes in both: the top-level data is what a tap on the
-    // OS-shown notification hands the app, the notifee data what a tap on the
-    // app-shown one does.
-    // The channel is `default-channel-id`: the one the app creates at startup
-    // (`regroup/mobile/src/services/notifications/service.ts`). An id the app
-    // never created falls back to Android's "Miscellaneous" channel.
+    // What the app needs in every push (notification block, channel, notifee
+    // payload, tap target in both places): util/pushMessage.ts.
     const result = await admin.messaging(app).sendEachForMulticast({
       tokens: user.messagingToken,
-      notification: { title, body },
-      android: { notification: { channelId: DEFAULT_CHANNEL_ID } },
-      data: {
-        notifee: JSON.stringify({
-          body,
-          title,
-          data: target ? { ...data, ...tap } : data,
-          android: {
-            channelId: DEFAULT_CHANNEL_ID,
-          },
-        }),
-        ...tap,
-      },
+      ...pushMessage({ title, body, data: tap, notifeeOnly: data }),
     });
 
     const tokensToRemove = await getInvalidTokensFromResult(result, user);
@@ -265,9 +244,11 @@ export async function deliverToHouseAdmins(
     tokens.map((token) =>
       messaging.send({
         token,
-        notification: { title, body },
-        android: { notification: { channelId: DEFAULT_CHANNEL_ID } },
-        ...(screen ? { data: pushData({ screen, houseId }) } : {}),
+        ...pushMessage({
+          title,
+          body,
+          ...(screen ? { data: pushData({ screen, houseId }) } : {}),
+        }),
       })
     )
   );

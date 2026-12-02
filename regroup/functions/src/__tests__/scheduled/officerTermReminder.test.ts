@@ -158,6 +158,23 @@ describe("sendOfficerTermReminders", () => {
     });
   });
 
+  it("carries the notifee payload and channel so an Android phone with the app open shows it", async () => {
+    const officerDoc = makeOfficerDoc({ termEndDate: futureDateStr(15) });
+    mockCollectionGroupGet.mockResolvedValue({ docs: [officerDoc], empty: false });
+    mockGetAll.mockResolvedValue([makeUserSnap("user-1", ["token-abc"])]);
+
+    await sendOfficerTermReminders();
+
+    const call = mockSendEachForMulticast.mock.calls[0][0];
+    expect(call.android).toEqual({ notification: { channelId: "default-channel-id" } });
+    expect(JSON.parse(call.data.notifee)).toEqual({
+      title: "Officer Term Expiring",
+      body: call.notification.body,
+      data: { houseId: "house-1", role: "president", type: "officer_term_reminder" },
+      android: { channelId: "default-channel-id", pressAction: { id: "default" } },
+    });
+  });
+
   it("batches user lookups via db.getAll() instead of individual reads", async () => {
     const doc1 = makeOfficerDoc({
       userId: "user-1",

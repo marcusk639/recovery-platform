@@ -22,6 +22,13 @@ const mockRunTransaction = jest.fn();
 
 // FCM mock
 const mockMessagingSend = jest.fn();
+// A push's message data: exactly the tap target (no other key, so a push that
+// names no house really names none) plus the notifee payload
+// (util/pushMessage.ts).
+const tapData = (target: Record<string, string>) => ({
+  ...target,
+  notifee: expect.any(String),
+});
 
 // Stripe mock
 const mockConstructEvent = jest.fn();
@@ -1378,12 +1385,39 @@ describe("payment_intent.succeeded", () => {
     expect(mockMessagingSend).toHaveBeenCalledWith(
       expect.objectContaining({
         token: "token_guest_1",
-        data: { screen: "paymentHistory", houseId: "house_1" },
+        data: tapData({ screen: "paymentHistory", houseId: "house_1" }),
       }),
     );
     expect(mockMessagingSend).toHaveBeenCalledWith(
       expect.objectContaining({
         token: "token_admin_1",
+        data: tapData({ screen: "paymentDashboard", houseId: "house_1" }),
+      }),
+    );
+  });
+
+  test("rent received: both pushes carry the notifee payload, with the tap target, for the Android foreground", async () => {
+    mockConstructEvent.mockReturnValue(
+      makeStripeEvent("payment_intent.succeeded", makePaymentIntent({ amount: 10000 })),
+    );
+    setupForPaymentSucceeded();
+
+    await stripeWebhook(makeRequest({}) as never, makeResponse() as never);
+
+    const byToken = new Map(
+      mockMessagingSend.mock.calls.map((c) => [c[0].token, c[0]] as const),
+    );
+    const notifeeOf = (token: string) => JSON.parse(byToken.get(token).data.notifee);
+    expect(notifeeOf("token_guest_1")).toEqual(
+      expect.objectContaining({
+        title: byToken.get("token_guest_1").notification.title,
+        body: byToken.get("token_guest_1").notification.body,
+        data: { screen: "paymentHistory", houseId: "house_1" },
+      }),
+    );
+    expect(notifeeOf("token_admin_1")).toEqual(
+      expect.objectContaining({
+        title: "Rent Payment Received",
         data: { screen: "paymentDashboard", houseId: "house_1" },
       }),
     );
@@ -1552,7 +1586,30 @@ describe("payment_intent.payment_failed", () => {
       expect.objectContaining({
         token: "token_guest_1",
         notification: expect.objectContaining({ title: "Payment Failed" }),
+        data: tapData({ screen: "residentPayment", houseId: "house_1" }),
+      }),
+    );
+  });
+
+  test("the resident's failure push carries the notifee payload the Android foreground shows, with its tap target", async () => {
+    mockConstructEvent.mockReturnValue(
+      makeStripeEvent("payment_intent.payment_failed", makeFailedPaymentIntent("card_declined")),
+    );
+    setupForPaymentFailed();
+
+    await stripeWebhook(makeRequest({}) as never, makeResponse() as never);
+
+    const sent = mockMessagingSend.mock.calls
+      .map((c) => c[0])
+      .find((m) => m.token === "token_guest_1");
+    expect(sent.android).toEqual({ notification: { channelId: "default-channel-id" } });
+    const notifee = JSON.parse(sent.data.notifee);
+    expect(notifee).toEqual(
+      expect.objectContaining({
+        title: "Payment Failed",
+        body: sent.notification.body,
         data: { screen: "residentPayment", houseId: "house_1" },
+        android: { channelId: "default-channel-id", pressAction: { id: "default" } },
       }),
     );
   });
@@ -2097,7 +2154,7 @@ describe("invoice.payment_failed", () => {
     expect(mockMessagingSend).toHaveBeenCalledWith(
       expect.objectContaining({
         notification: expect.objectContaining({ title: "Subscription Payment Failed" }),
-        data: { screen: "webBilling" },
+        data: tapData({ screen: "webBilling" }),
       }),
     );
   });
@@ -2190,7 +2247,7 @@ describe("customer.subscription.deleted", () => {
     expect(mockMessagingSend).toHaveBeenCalledWith(
       expect.objectContaining({
         notification: expect.objectContaining({ title: "Subscription Canceled" }),
-        data: { screen: "webBilling" },
+        data: tapData({ screen: "webBilling" }),
       }),
     );
   });
@@ -2348,7 +2405,7 @@ describe("customer.subscription.updated", () => {
     expect(mockMessagingSend).toHaveBeenCalledWith(
       expect.objectContaining({
         notification: expect.objectContaining({ title: "Subscription Past Due" }),
-        data: { screen: "webBilling" },
+        data: tapData({ screen: "webBilling" }),
       }),
     );
   });

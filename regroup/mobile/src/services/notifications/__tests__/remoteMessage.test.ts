@@ -3,7 +3,7 @@
  *
  * displayRemoteMessage shows a foreground FCM message whose data carries a
  * Notifee-shaped `notifee` JSON payload (the server contract in
- * regroup/functions/src/util/notifications.ts), after the Android channels
+ * regroup/functions/src/util/pushMessage.ts), after the Android channels
  * exist, with the same iOS foreground presentation the AppDelegate used.
  */
 jest.mock('react-native-notify-kit', () => require('react-native-notify-kit/jest-mock'));
@@ -15,6 +15,12 @@ import notifee from 'react-native-notify-kit';
 import { ensureNotificationChannels } from '../channels';
 import { logException } from '../../../util/logging';
 import { displayRemoteMessage } from '../remoteMessage';
+import { tapTargetOf } from '../notificationTap';
+// The library's own Android validator (not mocked): what displayNotification
+// sends to native. A deep path the package's types don't declare.
+const { default: validateAndroidNotification } = jest.requireActual(
+  'react-native-notify-kit/dist/validators/validateAndroidNotification',
+) as { default: (android: unknown) => { pressAction?: unknown } };
 import type { RemoteMessage } from '../../../../firebase-setup';
 
 const display = notifee.displayNotification as jest.Mock;
@@ -115,6 +121,62 @@ describe('displayRemoteMessage', () => {
       await displayRemoteMessage(both);
 
       expect(display).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a money push as regroup/functions sends it (util/pushMessage.ts, S16)', () => {
+    // The rent-received push to house money staff, exactly as the server
+    // builds it: notification block, notifee JSON, and the tap target both at
+    // the top level and in the notifee data.
+    const target = { screen: 'paymentDashboard', houseId: 'house-1' };
+    const moneyPush = {
+      notification: { title: 'Rent Payment Received', body: '$100.00 received' },
+      data: {
+        ...target,
+        notifee: JSON.stringify({
+          title: 'Rent Payment Received',
+          body: '$100.00 received',
+          data: target,
+          android: { channelId: 'default-channel-id', pressAction: { id: 'default' } },
+        }),
+      },
+    } as unknown as RemoteMessage;
+    const os = Platform.OS;
+    afterEach(() => {
+      Platform.OS = os;
+    });
+
+    it('is shown in the Android foreground on the channel the app creates, and a tap opens its screen', async () => {
+      Platform.OS = 'android';
+      await displayRemoteMessage(moneyPush);
+
+      expect(display).toHaveBeenCalledTimes(1);
+      const shown = display.mock.calls[0][0];
+      expect(shown).toEqual(
+        expect.objectContaining({
+          title: 'Rent Payment Received',
+          body: '$100.00 received',
+          // The press action is what makes a tap open the app and fire PRESS;
+          // without it upstream Notifee does nothing on a tap.
+          android: { channelId: 'default-channel-id', pressAction: { id: 'default' } },
+        }),
+      );
+      // What notify-kit hands the native layer: a press action that launches
+      // the app's activity, so the tap reaches notificationTaps' PRESS handler.
+      expect(validateAndroidNotification(shown.android).pressAction).toEqual({
+        id: 'default',
+        launchActivity: 'default',
+      });
+      // A PRESS on the shown notification hands its data to tapTargetOf.
+      expect(tapTargetOf(shown.data)).toEqual(target);
+    });
+
+    it('is left to iOS, which presents it itself; a tap there reads the top-level data', async () => {
+      Platform.OS = 'ios';
+      await displayRemoteMessage(moneyPush);
+
+      expect(display).not.toHaveBeenCalled();
+      expect(tapTargetOf(moneyPush.data)).toEqual(target);
     });
   });
 

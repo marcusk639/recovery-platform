@@ -972,7 +972,11 @@ Pinned exactly so the migration cannot change them; none is fixed here.
     opens the app (Notifee does nothing on tap without it; the old library opened the app). Nothing
     routes on `data.screen` yet, as before. Server pushes keep their payload as sent, so a tap on a
     foreground-displayed Android push still does nothing (unchanged; a server-side `pressAction`
-    would fix it).
+    would fix it). _Correction (2026-12-02, S16, #361):_ that holds for upstream Notifee, not for
+    `react-native-notify-kit` 10.10.0, which fills in `{ id: 'default', launchActivity: 'default' }`
+    when `pressAction` is omitted (since 9.3.0, in its validator and its native layer; only an
+    explicit `null` opts out). Server pushes now name it anyway (`functions/src/util/pushMessage.ts`),
+    and `remoteMessage.test.ts` checks it through the library's own validator.
 - **Splash (recorded behaviour fix).** `onMessage` is registered once in an effect and unsubscribed
   on unmount; before, it ran in the render body, adding a listener every render that was never
   removed, so one foreground push could show several banners. It calls `displayRemoteMessage`.
