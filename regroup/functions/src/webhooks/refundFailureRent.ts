@@ -98,10 +98,12 @@ export async function recordFailedRefund(
       const recordedReturn = Number(marker.houseReturnedCents ?? 0);
       // A reversal made after an earlier delivery found nothing to pay back.
       const returnedCents = Math.max(recordedReturn, live.returnedCents);
-      txn.update(paymentRef, {
+      const changes = {
         ...(notice === 'due' ? { [`${key}.noticeClaimedAt`]: nowMs } : {}),
         ...(returnedCents > recordedReturn ? { [`${key}.houseReturnedCents`]: returnedCents } : {}),
-      });
+      };
+      // Firestore refuses an update with no field: a repeated event changes nothing.
+      if (Object.keys(changes).length > 0) txn.update(paymentRef, changes);
       return {
         found: true,
         houseId,

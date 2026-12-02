@@ -23,6 +23,10 @@ export function fakeDb(docs: Record<string, Doc>) {
         : value;
   };
   const apply = (path: string, data: Doc) => {
+    // As Firestore does (found by the payment suite): an update needs a field.
+    if (Object.keys(data).length === 0) {
+      throw new Error('Update() requires either a single JavaScript object or field/value pairs');
+    }
     const target = (docs[path] = docs[path] ?? {});
     for (const [field, value] of Object.entries(data)) setPath(target, field, value);
   };

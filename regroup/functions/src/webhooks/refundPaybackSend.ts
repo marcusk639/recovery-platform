@@ -83,10 +83,13 @@ export async function claimPaybackSend(
     if (p.sending && nowMs - p.sending.atMs < SEND_CLAIM_MS) return { kind: 'busy' };
     const record = { ...p, amountCents: Math.max(p.amountCents, amountCents) };
     const cents = dueCents(record);
-    if (record.amountCents !== p.amountCents) {
-      txn.update(paybackRef(db, refundId), { amountCents: record.amountCents });
+    // One write per transaction to the record.
+    if (cents <= 0) {
+      if (record.amountCents !== p.amountCents) {
+        txn.update(paybackRef(db, refundId), { amountCents: record.amountCents });
+      }
+      return { kind: 'nothingDue', record };
     }
-    if (cents <= 0) return { kind: 'nothingDue', record };
     txn.update(paybackRef(db, refundId), {
       amountCents: record.amountCents,
       sending: { cents, atMs: nowMs },

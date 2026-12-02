@@ -10,6 +10,7 @@ import { seedConnectedHouse, seedOperator, SeededHouse } from '../harness/fixtur
 import { deliverType, docData } from '../harness/flows';
 import { assertSafeTarget } from '../harness/guards';
 import { payRent, PaidRent, seedStaff } from '../harness/rentPayments';
+import { runPaybackRetry } from '../harness/paybackRetry';
 import { topUpAvailableBalance } from '../harness/platformBalance';
 import { waitFor } from '../harness/waitFor';
 
@@ -52,8 +53,6 @@ async function refund(uid: string, paid: PaidRent, requestId: string): Promise<s
 test(
   'RENT-061: a refund that fails after its reversal pays the house back and takes the rent off again',
   async () => {
-    // The payback is a platform transfer: give the sandbox an available balance.
-    await topUpAvailableBalance(stripe, 2 * RENT);
     const paid = await payRent(stripe, house, RENT, 'card', 'pm_card_refundFail');
     const manager = await seedStaff(house, 'manager');
     const refundId = await refund(manager.uid, paid, 'rent061-fail-first');
@@ -75,7 +74,24 @@ test(
     expect((await stripe.transfers.retrieve(paid.transferId)).amount_reversed).toBe(
       CARD_HOUSE_RETURNS,
     );
-    // Ours: the house is paid back exactly that, once, to its own account.
+    // Ours, at once whatever the platform's balance: the rent comes off again,
+    // the audit record says refund_failed, and the payback is recorded owed
+    // (paid already only if the sandbox's available balance covered it).
+    expect((await docData(`guests/${paid.r.guestId}`)).rentOwed).toBe(0);
+    const owed = await docData(`refundPaybacks/${refundId}`);
+    expect(owed).toMatchObject({
+      amountCents: CARD_HOUSE_RETURNS,
+      idempotencyKey: `refund-payback-${refundId}`,
+    });
+    if (owed.status === 'owed') {
+      // The owner's choice: the hourly retry pays it once the balance allows.
+      expect(await paybacksFor(paid.charge.id)).toEqual([]);
+      expect(owed.lastErrorCode).toBe('balance_insufficient');
+      await topUpAvailableBalance(stripe, CARD_HOUSE_RETURNS);
+      await runPaybackRetry();
+      await runPaybackRetry();
+    }
+    // The house is paid back exactly that, once, to its own account.
     const paybacks = await paybacksFor(paid.charge.id);
     expect(paybacks.map((t) => [t.amount, t.destination, t.metadata?.refundId])).toEqual([
       [CARD_HOUSE_RETURNS, charge.transfer_data?.destination, refundId],
