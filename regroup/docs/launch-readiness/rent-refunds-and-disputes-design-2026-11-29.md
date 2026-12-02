@@ -242,8 +242,8 @@ names appear on the lock screen.
      that the evidence never contains recovery terms or meeting, chore or check-in data; scheduler selection and
      double-submit guard; a Stripe error leaves the record retryable.
    - Test-mode run: dispute card 4000000000000259, inquiry card 4000000000001976, outcomes with `winning_evidence` /
-     `losing_evidence` (https://docs.stripe.com/testing#disputes). Also test Smart Disputes auto-respond on top of staged
-     evidence (4000000001000043), to decide whether the backstop stays on.
+     `losing_evidence` (https://docs.stripe.com/testing#disputes). (Smart Disputes auto-respond: decided off by the
+     owner, 2026-12-02, so no backstop test is needed; see below.)
 4. **`feat(regroup-functions)` + `feat(regroup-mobile)`: house refunds.** Not started.
    - `refundRentPayment` plus a "Refund" action in `PaymentDashboard`, money staff (owner and manager) only.
    - Tests: peer leader, resident and other-house callers are refused; destination mismatch; disputed payment; amount
@@ -261,8 +261,9 @@ names appear on the lock screen.
   rest. This is already accepted in `RENT_FEE`.
 - **Dispute fees against margin.** A lost dispute costs the platform $30, about four $800 card payments' worth of margin
   ($6 each). Watch the dispute rate. ACH has no countered fee and cannot be contested.
-- **Smart Disputes and staged evidence.** It is undocumented whether auto-respond submits our staged packet at $15 or
-  its own at 30%. Settle that in test mode before relying on the backstop, and otherwise turn auto-respond off.
+- **Smart Disputes and staged evidence.** Decided (owner, 2026-12-02): auto-respond is OFF on the live account, in both
+  the Payments and Connect dispute settings (billing go-live runbook step 5c, plan M2 (f)). Stripe accepts one answer per
+  dispute, and ours is the neutral ledger.
 - **Evidence privacy.** The mapper is the one place that decides what leaves for the card issuer. Keep it pure and
   tested.
 
