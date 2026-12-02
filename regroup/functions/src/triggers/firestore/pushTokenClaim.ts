@@ -6,7 +6,7 @@ import { eventAgeMinutes, isStaleEvent } from '../../util/eventAge';
 
 /**
  * When a users/{uid} write adds an FCM token, takes that token off the other
- * users docs that hold it (users/pushTokenClaims), so a token left on
+ * users docs that hold it (the logic is in users/pushTokenClaims.ts), so a token left on
  * an account by an offline logout stops delivering that account's pushes to
  * the next person signed in on the device (M8). Does nothing for writes that
  * add no token.
@@ -29,7 +29,13 @@ export const onUserPushTokenClaim = onDocumentWritten(
       });
       return;
     }
+    // The event time orders this registration against the others; without
+    // one, guessing could take the token off a later registration.
     const at = event.time ? Date.parse(event.time) : NaN;
-    await claimPushTokens(ratsFirestore, uid, added, Number.isNaN(at) ? Date.now() : at);
+    if (Number.isNaN(at)) {
+      logger.error('push_token_claim.no_event_time', { uid });
+      return;
+    }
+    await claimPushTokens(ratsFirestore, uid, added, at);
   },
 );

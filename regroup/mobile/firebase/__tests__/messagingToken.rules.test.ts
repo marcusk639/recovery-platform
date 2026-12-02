@@ -17,7 +17,16 @@ import {
   assertFails,
   RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { arrayRemove, arrayUnion, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import {
+  arrayRemove,
+  arrayUnion,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+} from 'firebase/firestore';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -89,6 +98,41 @@ describe('users/{uid}.messagingToken', () => {
     const anon = testEnv.unauthenticatedContext().firestore();
     await assertFails(
       updateDoc(doc(anon, 'users/alice'), { messagingToken: arrayRemove('alice-phone') }),
+    );
+  });
+
+  // messagingTokenAddedAt tells the server backstop which account registered
+  // a token last, so a client may only stamp it with the server's time.
+  it('lets a user stamp messagingTokenAddedAt with the server time when adding a token', async () => {
+    await assertSucceeds(
+      updateDoc(doc(as('alice'), 'users/alice'), {
+        messagingToken: arrayUnion('new-phone'),
+        messagingTokenAddedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  it('refuses any other messagingTokenAddedAt, on update and on create', async () => {
+    const future = Timestamp.fromMillis(Date.now() + 365 * 24 * 60 * 60 * 1000);
+    await assertFails(
+      updateDoc(doc(as('alice'), 'users/alice'), {
+        messagingToken: arrayUnion('new-phone'),
+        messagingTokenAddedAt: future,
+      }),
+    );
+    await assertFails(
+      setDoc(doc(as('carol'), 'users/carol'), {
+        id: 'carol',
+        messagingToken: ['carol-phone'],
+        messagingTokenAddedAt: future,
+      }),
+    );
+    await assertSucceeds(
+      setDoc(doc(as('dave'), 'users/dave'), {
+        id: 'dave',
+        messagingToken: ['dave-phone'],
+        messagingTokenAddedAt: serverTimestamp(),
+      }),
     );
   });
 

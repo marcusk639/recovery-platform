@@ -11,16 +11,21 @@
  * included, reach them. So when a write adds a token to users/{uid}, the
  * token is taken off the other users docs that hold it.
  *
- * Events can arrive late, be retried or run out of order, so each token is
- * one transaction that reads the users docs holding it now and decides from
+ * Events can arrive late, be retried or run out of order, so one transaction
+ * per event reads the users docs holding its tokens now and decides from
  * them, never from the event alone:
  * - the claiming doc must still hold the token (it may have logged out since,
  *   or a later registration elsewhere already took it);
- * - a holder whose doc was written after this event (updateTime > event time)
- *   is left alone: that write may be its own, later, registration of the
- *   token, whose event then takes the token off this account.
- * Each other holder's list is rewritten without the token from the copy read
- * in the transaction, so a concurrent change to it retries the transaction.
+ * - a holder that registered a token after this event keeps it: that may be
+ *   its own later registration of this token, whose event then takes the
+ *   token off this account. When the holder added a token is
+ *   `messagingTokenAddedAt`, which the app stamps with the server's time on
+ *   every add (the rules accept nothing else) and the server's removals
+ *   leave alone, so an unrelated write to the doc doesn't count. A doc
+ *   without it (app builds from before it) falls back to its updateTime.
+ * All reads come before any write, and each holder is rewritten once,
+ * without every claimed token it held, from the copy read in the
+ * transaction, so a concurrent change to it retries the transaction.
  * Idempotent: a redelivery finds no other holder. A legacy single-string
  * `messagingToken` is not matched (array-contains). Logs ids and counts
  * only, never a token.
@@ -45,34 +50,58 @@ export function addedPushTokens(before: Data | undefined, after: Data | undefine
   return [...new Set(tokenList(after))].filter((t) => !had.has(t));
 }
 
-type Outcome =
-  | { kind: 'not_held' }
-  | { kind: 'claimed'; releasedFrom: string[]; keptNewer: string[] };
+function addedAtMs(holder: FirebaseFirestore.QueryDocumentSnapshot): number | undefined {
+  const stamp = holder.data().messagingTokenAddedAt as { toMillis?: () => number } | undefined;
+  if (stamp && typeof stamp.toMillis === 'function') return stamp.toMillis();
+  return holder.updateTime?.toMillis();
+}
 
-async function claimOne(
+interface Outcome {
+  notHeld: number;
+  releasedFrom: string[];
+  keptNewer: string[];
+}
+
+async function claimAll(
   db: Firestore,
   uid: string,
-  token: string,
+  tokens: string[],
   eventTimeMs: number,
 ): Promise<Outcome> {
-  const holdersQuery = db.collection('users').where('messagingToken', 'array-contains', token);
+  const users = db.collection('users');
   return db.runTransaction(async (tx) => {
-    const holders = await tx.get(holdersQuery);
-    if (!holders.docs.some((d) => d.id === uid)) return { kind: 'not_held' };
-    const releasedFrom: string[] = [];
-    const keptNewer: string[] = [];
-    for (const holder of holders.docs) {
-      if (holder.id === uid) continue;
-      const writtenAt = holder.updateTime?.toMillis();
-      if (typeof writtenAt === 'number' && writtenAt > eventTimeMs) {
-        keptNewer.push(holder.id);
-        continue;
-      }
-      const remaining = tokenList(holder.data()).filter((t) => t !== token);
-      tx.update(holder.ref, { messagingToken: remaining });
-      releasedFrom.push(holder.id);
+    const snapshots = [];
+    for (const token of tokens) {
+      snapshots.push(await tx.get(users.where('messagingToken', 'array-contains', token)));
     }
-    return { kind: 'claimed', releasedFrom, keptNewer };
+    const strip = new Map<
+      string,
+      { holder: FirebaseFirestore.QueryDocumentSnapshot; tokens: Set<string> }
+    >();
+    const outcome: Outcome = { notHeld: 0, releasedFrom: [], keptNewer: [] };
+    snapshots.forEach((holders, i) => {
+      if (!holders.docs.some((d) => d.id === uid)) {
+        outcome.notHeld += 1;
+        return;
+      }
+      for (const holder of holders.docs) {
+        if (holder.id === uid) continue;
+        const addedAt = addedAtMs(holder);
+        if (typeof addedAt === 'number' && addedAt > eventTimeMs) {
+          if (!outcome.keptNewer.includes(holder.id)) outcome.keptNewer.push(holder.id);
+          continue;
+        }
+        const entry = strip.get(holder.id) ?? { holder, tokens: new Set<string>() };
+        entry.tokens.add(tokens[i]);
+        strip.set(holder.id, entry);
+      }
+    });
+    for (const [id, { holder, tokens: claimed }] of strip) {
+      const remaining = tokenList(holder.data()).filter((t) => !claimed.has(t));
+      tx.update(holder.ref, { messagingToken: remaining });
+      outcome.releasedFrom.push(id);
+    }
+    return outcome;
   });
 }
 
@@ -89,14 +118,15 @@ export async function claimPushTokens(
   if (tokens.length > MAX_TOKENS_PER_EVENT) {
     logger.warn('push_token_claim.truncated', { uid, added: tokens.length });
   }
-  for (const token of tokens.slice(0, MAX_TOKENS_PER_EVENT)) {
-    const outcome = await claimOne(db, uid, token, eventTimeMs);
-    if (outcome.kind === 'not_held') {
-      logger.info('push_token_claim.not_held', { uid });
-      continue;
-    }
-    const { releasedFrom, keptNewer } = outcome;
-    if (releasedFrom.length > 0) logger.info('push_token_claim.released', { uid, releasedFrom });
-    if (keptNewer.length > 0) logger.info('push_token_claim.kept_newer', { uid, keptNewer });
-  }
+  const { notHeld, releasedFrom, keptNewer } = await claimAll(
+    db,
+    uid,
+    tokens.slice(0, MAX_TOKENS_PER_EVENT),
+    eventTimeMs,
+  );
+  if (notHeld > 0) logger.info('push_token_claim.not_held', { uid });
+  if (releasedFrom.length > 0) logger.info('push_token_claim.released', { uid, releasedFrom });
+  // Expected when two accounts register close together; persistent ones
+  // would mean a stale token is being kept on an account.
+  if (keptNewer.length > 0) logger.warn('push_token_claim.kept_newer', { uid, keptNewer });
 }

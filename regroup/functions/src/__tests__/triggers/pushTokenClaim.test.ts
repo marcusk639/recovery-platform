@@ -36,7 +36,10 @@ describe('onUserPushTokenClaim', () => {
     await trigger.handler({
       time,
       params: { userId: 'B' },
-      data: { before: snap({ messagingToken: ['old'] }), after: snap({ messagingToken: ['old', 'new'] }) },
+      data: {
+        before: snap({ messagingToken: ['old'] }),
+        after: snap({ messagingToken: ['old', 'new'] }),
+      },
     });
     expect(claimMock).toHaveBeenCalledWith({ name: 'rats-db' }, 'B', ['new'], Date.parse(time));
 
@@ -62,6 +65,17 @@ describe('onUserPushTokenClaim', () => {
       data: { before: snap({ messagingToken: ['a'] }), after: undefined },
     });
     expect(claimMock).not.toHaveBeenCalled();
+  });
+
+  it('skips an event with no time rather than guess one', async () => {
+    const error = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+    await trigger.handler({
+      params: { userId: 'B' },
+      data: { before: snap({}), after: snap({ messagingToken: ['new'] }) },
+    });
+    expect(claimMock).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith('push_token_claim.no_event_time', { uid: 'B' });
+    error.mockRestore();
   });
 
   it('stops retrying an event older than RETRY_CUTOFF_MS', async () => {

@@ -895,15 +895,23 @@ service cloud.firestore {
               request.resource.data.subscriptionMetadata.subscriptionId == '') &&
             (!('houses' in request.resource.data.subscriptionMetadata) ||
               (request.resource.data.subscriptionMetadata.houses is map &&
-                request.resource.data.subscriptionMetadata.houses.size() == 0))));
+                request.resource.data.subscriptionMetadata.houses.size() == 0)))) &&
+        (!('messagingTokenAddedAt' in request.resource.data) ||
+          request.resource.data.messagingTokenAddedAt == request.time);
 
       // affectedKeys() reports only keys whose value actually changed, so a
       // whole-object write that echoes the same metadata back still passes.
       // The demo account may not change its profile email (S5): its sign-in
       // details are shared with App Review.
+      // messagingTokenAddedAt (on create too) is the server's time only: the
+      // push token backstop (functions users/pushTokenClaims.ts, M8) trusts
+      // it to say which account registered a token last.
       allow update: if isSameUser(userId) &&
         !request.resource.data.diff(resource.data).affectedKeys()
           .hasAny(['subscriptionMetadata']) &&
+        (!request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['messagingTokenAddedAt']) ||
+          request.resource.data.messagingTokenAddedAt == request.time) &&
         (!isDemoAccount() ||
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['email']));
 

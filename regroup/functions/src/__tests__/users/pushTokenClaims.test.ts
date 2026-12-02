@@ -9,6 +9,7 @@
 // of order.
 
 import { logger } from 'firebase-functions';
+import { Timestamp } from 'firebase-admin/firestore';
 import { FakeFirestore, asFirestore } from '../activities/fakeFirestore';
 import {
   addedPushTokens,
@@ -21,6 +22,7 @@ const T0 = Date.parse('2026-12-01T10:00:00Z');
 const claim = (uid: string, tokens: string[], atMs = T0) =>
   claimPushTokens(asFirestore(db), uid, tokens, atMs);
 const tokensOf = (uid: string) => db.read('users', uid)?.messagingToken;
+const stamp = (ms: number) => Timestamp.fromMillis(ms);
 /** Seeds users/{uid} as last written at atMs. */
 const user = (uid: string, messagingToken: unknown, atMs = T0 - 60_000) => {
   db.seed('users', uid, { messagingToken });
@@ -29,6 +31,7 @@ const user = (uid: string, messagingToken: unknown, atMs = T0 - 60_000) => {
 
 beforeEach(() => {
   db = new FakeFirestore();
+  db.writeTimeMs = T0 + 120_000; // the trigger runs after the events it handles
   for (const level of ['info', 'warn', 'error'] as const) {
     jest.spyOn(logger, level).mockImplementation(() => undefined);
   }
@@ -109,7 +112,7 @@ describe('claimPushTokens', () => {
 
     await claim('A', ['shared'], T0);
     expect(tokensOf('B')).toEqual(['shared']);
-    expect(logger.info).toHaveBeenCalledWith('push_token_claim.kept_newer', {
+    expect(logger.warn).toHaveBeenCalledWith('push_token_claim.kept_newer', {
       uid: 'A',
       keptNewer: ['B'],
     });
@@ -126,6 +129,7 @@ describe('claimPushTokens', () => {
       ['A', 'B'],
     ]) {
       db = new FakeFirestore();
+      db.writeTimeMs = T0 + 120_000;
       user('B', ['shared'], T0); // B registered first
       user('A', ['shared'], T0 + 5000); // A signed back in on the phone later
       const at: Record<string, number> = { B: T0, A: T0 + 5000 };
@@ -137,6 +141,44 @@ describe('claimPushTokens', () => {
         B: [],
       });
     }
+  });
+
+  it('strips a holder whose doc had an unrelated write after the event (its stamp is older)', async () => {
+    // A's token was stamped at T0-60s; A then edited their profile after B
+    // registered, which moved updateTime but not the stamp.
+    user('A', ['shared'], T0 + 30_000);
+    db.seed('users', 'A', {
+      messagingToken: ['shared'],
+      messagingTokenAddedAt: stamp(T0 - 60_000),
+    });
+    user('B', ['shared'], T0);
+
+    await claim('B', ['shared']);
+
+    expect(tokensOf('A')).toEqual([]);
+  });
+
+  it('keeps the token on a holder whose stamp is later than the event, and warns', async () => {
+    db.seed('users', 'A', { messagingToken: ['shared'], messagingTokenAddedAt: stamp(T0 + 5000) });
+    user('B', ['shared'], T0);
+
+    await claim('B', ['shared']);
+
+    expect(tokensOf('A')).toEqual(['shared']);
+    expect(logger.warn).toHaveBeenCalledWith('push_token_claim.kept_newer', {
+      uid: 'B',
+      keptNewer: ['A'],
+    });
+  });
+
+  it('takes every token of one write off a holder that has several of them', async () => {
+    // Stripping the first token rewrites the holder; the second must still go.
+    user('A', ['t1', 't2', 'a-tablet']);
+    user('B', ['t1', 't2'], T0);
+
+    await claim('B', ['t1', 't2']);
+
+    expect(tokensOf('A')).toEqual(['a-tablet']);
   });
 
   it('handles at most MAX_TOKENS_PER_EVENT tokens from one write', async () => {
