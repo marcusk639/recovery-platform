@@ -31,6 +31,10 @@ export type SentryOptions = {
  * well, not only `enabled: false`: without one, neither the JS nor the native
  * SDK has anywhere to send.
  *
+ * Dev builds (__DEV__) send nothing either, the same way (owner, 2026-12-02):
+ * they run against production Firebase, so a developer's crash can carry real
+ * residents' data. Only store and release builds report.
+ *
  * Privacy (Sentry RN 8): no default PII (IP address, user identifiers), no
  * screenshots and no view hierarchy, since screens show residents' names,
  * recovery and payment details. Session replay is not configured (no replay
@@ -49,9 +53,10 @@ export type SentryOptions = {
  */
 export const sentryOptions = (): SentryOptions => {
   const variant = e2eVariant();
+  const reports = variant === null && !__DEV__;
   return {
-    dsn: variant === null ? SENTRY_DSN : undefined,
-    enabled: variant === null,
+    dsn: reports ? SENTRY_DSN : undefined,
+    enabled: reports,
     environment: variant !== null ? `e2e-${variant}` : __DEV__ ? 'development' : 'production',
     sendDefaultPii: false,
     attachScreenshot: false,

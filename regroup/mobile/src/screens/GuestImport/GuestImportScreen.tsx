@@ -51,7 +51,8 @@ const GuestImportScreen: React.FC = () => {
         destination: 'cachesDirectory',
       });
       if (copy.status === 'error') {
-        logException(new Error(copy.copyError), 'GuestImportScreen: keepLocalCopy');
+        // Not copyError: the picker's native message can quote the file name.
+        logException(new Error('keepLocalCopy failed'), 'GuestImportScreen: keepLocalCopy');
         setParseError('Could not read file. Make sure it is a valid CSV.');
         return;
       }

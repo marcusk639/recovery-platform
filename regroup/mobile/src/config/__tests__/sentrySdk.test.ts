@@ -23,6 +23,8 @@ describe('Sentry SDK with the app options', () => {
       // Tracing on here only, so the transaction test proves
       // beforeSendTransaction rather than an unsampled span.
       tracesSampleRate: 1,
+      // Jest runs with __DEV__ true, which turns reporting off in the app.
+      enabled: true,
       dsn: 'https://key@o0.ingest.sentry.io/1',
       enableNative: false,
       transport: () => ({

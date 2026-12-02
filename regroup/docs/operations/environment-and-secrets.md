@@ -159,7 +159,7 @@ Four places report errors to Sentry. Each is **off until it has a DSN**, so test
 
 | What                                      | DSN lives in                                                                                                 | Reports from                                                   |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
-| Mobile app                                | `mobile/src/config/sentry.ts` (set)                                                                          | Store builds (not e2e)                                         |
+| Mobile app                                | `mobile/src/config/sentry.ts` (set)                                                                          | Store and release builds (not dev, not e2e)                    |
 | Website, browser                          | `SENTRY_WEB_DSN` in `web/src/app/sentry/sentry-browser.ts` (empty)                                           | The production build for `phoenix-cleanhouse` only             |
 | Website, `ssr` function                   | `SENTRY_DSN` in `web/functions/.env.<projectId>` (unset)                                                     | That project's deploy; never the emulator                      |
 | Cloud Functions (`regroup/functions`)     | `SENTRY_DSN` in `scripts/stripe-prices.env`, which `env:write` copies into `functions/.env.phoenix-cleanhouse` | That project's deploy; never the emulator or Jest              |
@@ -207,6 +207,6 @@ Without either, an iOS archive skips both uploads and prints `Sentry: source map
 
 ## Known gaps
 
-- Sentry (web and functions): the website ships no source maps (`ng build --prod` makes none), so its stack traces are minified. A function that catches its own error and answers with it (rather than throwing) is not reported, except the two Stripe webhooks, which report their 500s and permanent failures. Errors inside the Angular render on the server go to Cloud Logging only. Mobile native crash reports skip the JS scrubber (see "Mobile app (S15)" above); the server-side Data Scrubber on the mobile project (owner step 2) is their backstop.
+- Sentry (web and functions): the website ships no source maps (`ng build --prod` makes none), so its stack traces are minified. A function that catches its own error and answers with it (rather than throwing) is not reported, except the two Stripe webhooks, which report their 500s and permanent failures. Errors inside the Angular render on the server go to Cloud Logging only. Mobile native crash reports skip the JS scrubber (see "Mobile app (S15)" above); the server-side Data Scrubber on the mobile project (owner step 2) is their backstop. A native `beforeSend` that redacts them is a follow-up, not a launch item (owner, 2026-12-02).
 
 - The preflight accepts `functions/.env` alone as deploy config: it blocks only when neither that nor `.env.<projectId>` exists (`loadDeployConfig` and the no-config check in `scripts/preflight-billing.js`). Requiring `.env.<projectId>` would close the fallback for every project; until then, the checklist's first item is the guard.
