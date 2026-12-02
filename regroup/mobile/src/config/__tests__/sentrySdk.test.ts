@@ -20,6 +20,9 @@ describe('Sentry SDK with the app options', () => {
     delete process.env.E2E_VARIANT;
     Real.init({
       ...sentryOptions(),
+      // Tracing on here only, so the transaction test proves
+      // beforeSendTransaction rather than an unsampled span.
+      tracesSampleRate: 1,
       dsn: 'https://key@o0.ingest.sentry.io/1',
       enableNative: false,
       transport: () => ({

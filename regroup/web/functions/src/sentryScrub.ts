@@ -13,6 +13,8 @@
  * Dropped: user, request (URL, headers, cookies, body), breadcrumbs, extra,
  *          every context but `runtime`, server_name, transaction, frame local
  *          variables, mechanism data, modules, debug_meta.
+ * The mobile app's beforeSend (mobile/src/config/sentryPrivacy.ts) adds back a
+ * few device facts and source-map debug ids on top of this.
  *
  * The same file lives in four packages, which share no code:
  *   regroup/functions/src/util/sentry/scrub.ts      (Cloud Functions)

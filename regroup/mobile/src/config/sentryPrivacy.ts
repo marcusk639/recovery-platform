@@ -6,7 +6,8 @@
  * breadcrumbs, extra or local variables; emails, phones, digit runs, tokens and
  * URL queries redacted. On top of it the app keeps a few device facts that
  * mobile triage needs and that identify nobody: OS name and version, device
- * model and family, app version and build, and the React Native engine info.
+ * model and family, app version and build, the React Native engine info and
+ * source-map debug ids (sourceMapImages, below).
  * Never the device name (often the owner's name), locale, time zone or memory.
  *
  * Native crashes, ANRs and app hangs are captured by the native SDKs and never
@@ -64,15 +65,48 @@ function mobileContexts(contexts: unknown): Json {
   return out;
 }
 
+const DEBUG_ID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
+
+/**
+ * Source-map debug images: a bundle file name and a random id, nothing else.
+ * Today's builds inject no debug ids (metro.config.js has no Sentry
+ * serializer), so stacks are matched by release and dist; this keeps them
+ * readable if a build ever starts injecting ids.
+ */
+function sourceMapImages(debugMeta: unknown): Json[] {
+  if (!isObject(debugMeta) || !Array.isArray(debugMeta.images)) {
+    return [];
+  }
+  return debugMeta.images
+    .filter(isObject)
+    .filter(
+      (image) =>
+        image.type === 'sourcemap' &&
+        typeof image.code_file === 'string' &&
+        typeof image.debug_id === 'string' &&
+        DEBUG_ID.test(image.debug_id),
+    )
+    .map((image) => ({
+      type: 'sourcemap',
+      code_file: (image.code_file as string).split(/[?#]/)[0],
+      debug_id: image.debug_id,
+    }));
+}
+
 /** beforeSend: a new event holding only the allowlisted fields. */
 export function scrubMobileEvent<T extends object>(event: T): T {
+  const source = event as unknown as Json;
   const scrubbed = scrubEvent(event, { allowedTagKeys: MOBILE_TAG_KEYS }) as unknown as Json;
   const contexts = {
     ...(isObject(scrubbed.contexts) ? scrubbed.contexts : {}),
-    ...mobileContexts((event as unknown as Json).contexts),
+    ...mobileContexts(source.contexts),
   };
   if (Object.keys(contexts).length > 0) {
     scrubbed.contexts = contexts;
+  }
+  const images = sourceMapImages(source.debug_meta);
+  if (images.length > 0) {
+    scrubbed.debug_meta = { images };
   }
   return scrubbed as unknown as T;
 }

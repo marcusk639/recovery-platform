@@ -77,7 +77,10 @@ describe('scrubMobileEvent', () => {
   const scrubbed = scrubMobileEvent(rnEvent());
   const text = JSON.stringify(scrubbed);
 
-  it('leaves no name, email, phone, Firestore URL, query string or breadcrumb anywhere', () => {
+  // The names here sit in fields that are dropped (user, extra, breadcrumbs,
+  // device name). A name inside the error message itself can't be detected:
+  // code must never put one there (CLAUDE.md, "Privacy").
+  it('drops the fields that hold names; redacts emails, phones, URLs and queries', () => {
     for (const needle of [
       'Jane',
       'jane@example.com',
@@ -136,6 +139,31 @@ describe('scrubMobileEvent', () => {
       app: { app_version: '1.54', app_build: '120' },
       react_native_context: { js_engine: 'hermes', react_native_version: '0.88.1', fabric: true },
     });
+  });
+
+  it('drops a device field longer than 64 characters', () => {
+    const event = rnEvent();
+    (event.contexts as { device: Record<string, unknown> }).device.model = `Jane ${'x'.repeat(60)}`;
+    const contexts = scrubMobileEvent(event).contexts as { device: Record<string, unknown> };
+    expect(contexts.device).toEqual({ family: 'iOS', simulator: false });
+  });
+
+  it('keeps source-map debug ids and nothing else from debug_meta', () => {
+    const id = '0d6c4a1e-5b2f-4c3d-9e8f-1a2b3c4d5e6f';
+    const event = {
+      ...rnEvent(),
+      debug_meta: {
+        images: [
+          { type: 'sourcemap', code_file: 'app:///index.android.bundle?x=1', debug_id: id, extra: 'Jane' },
+          { type: 'sourcemap', code_file: 'app:///a.bundle', debug_id: 'jane@example.com' },
+          { type: 'macho', code_file: '/Users/jane/Library/x', debug_id: id },
+        ],
+      },
+    };
+    expect(scrubMobileEvent(event).debug_meta).toEqual({
+      images: [{ type: 'sourcemap', code_file: 'app:///index.android.bundle', debug_id: id }],
+    });
+    expect(scrubMobileEvent(rnEvent())).not.toHaveProperty('debug_meta');
   });
 
   it('does not change the event it was given', () => {

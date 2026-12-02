@@ -526,7 +526,10 @@ crash reports, set up the source-map upload on the archiving machine ("Mobile so
 debug symbols", same page) before the store build; `npm run check:env:release` checks it.
 
 **Expected result:** Console → Functions → any function → Environment variables lists `SENTRY_DSN`;
-the archive log has no `Sentry: source map upload skipped` line.
+the archive log has no `Sentry: source map upload skipped` line; in Sentry, the **mobile** project
+(DSN id `4306202`) → Settings → Security & Privacy shows Data Scrubber, Use Default Scrubbers and
+Prevent Storing of IP Addresses all on. Do that last check before the store build even if the
+website and functions wait: it is the only scrubber native crash reports pass through.
 
 ### Part D — Open sales (B4)
 
