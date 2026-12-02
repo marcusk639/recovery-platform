@@ -144,3 +144,42 @@ it('M2: a key reused with other parameters counts as a refusal, so the next try 
   expect(keys).toEqual(['refund-payback-re_1', 'refund-payback-re_1-99250-1']);
   expect(t.docs['refundPaybacks/re_1'].status).toBe('paid');
 });
+
+it('a 500 whose transfer did go through: the lookup (transfers.list by group, every page) finds it, no new key', async () => {
+  const t = owedAfterFailure();
+  const create = t.stripe.transfers.create.getMockImplementation()!;
+  const keys: string[] = [];
+  t.stripe.transfers.create.mockImplementation(async (p: any, o?: { idempotencyKey?: string }) => {
+    keys.push(o?.idempotencyKey ?? '');
+    await (create as any)(p, o); // Stripe made it...
+    throw Object.assign(new Error('api'), { type: 'StripeAPIError', statusCode: 500 }); // ...and answered 500
+  });
+  // The group holds 100 other transfers first: the payback is on the second page.
+  const list = t.stripe.transfers.list.getMockImplementation()!;
+  const filler = Array.from({ length: 100 }, (_, i) => ({
+    id: `tr_other${i}`,
+    amount: 1,
+    metadata: {},
+  }));
+  t.stripe.transfers.list.mockImplementation(async (p: any) => {
+    const all = [...filler, ...(await (list as any)(p)).data];
+    const from = p.starting_after ? all.findIndex((x) => x.id === p.starting_after) + 1 : 0;
+    return { data: all.slice(from, from + 100), has_more: from + 100 < all.length };
+  });
+
+  await attemptPayback(t.stripe, t.db, (await readPayback(t.db, 're_1'))!);
+  await attemptPayback(
+    t.stripe,
+    t.db,
+    (await readPayback(t.db, 're_1'))!,
+    Date.now() + 6 * 60 * 1000,
+  );
+
+  expect(keys).toEqual(['refund-payback-re_1']);
+  expect(t.docs['refundPaybacks/re_1'].status).toBe('paid');
+  // A strongly consistent list by transfer group, never the Search API.
+  for (const [params] of t.stripe.transfers.list.mock.calls) {
+    expect(params).toMatchObject({ transfer_group: 'refund-payback-ch_1' });
+  }
+  expect((t.stripe.transfers as any).search).toBeUndefined();
+});

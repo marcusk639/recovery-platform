@@ -49,7 +49,22 @@ export async function paybackTransfers(
   stripe: Stripe,
   chargeId: string,
 ): Promise<Stripe.Transfer[]> {
-  return (await stripe.transfers.list({ transfer_group: paybackGroup(chargeId), limit: 100 })).data;
+  // transfers.list, never the Search API: a list is strongly consistent, so a
+  // transfer that was just made is found (search lags about a minute, and a
+  // miss there would let a retry under a new key pay the house twice). The
+  // transfer group needs no time window, so clock skew can't hide one.
+  const all: Stripe.Transfer[] = [];
+  let startingAfter: string | undefined;
+  for (;;) {
+    const page = await stripe.transfers.list({
+      transfer_group: paybackGroup(chargeId),
+      limit: 100,
+      ...(startingAfter ? { starting_after: startingAfter } : {}),
+    });
+    all.push(...page.data);
+    if (!page.has_more || page.data.length === 0) return all;
+    startingAfter = page.data[page.data.length - 1].id;
+  }
 }
 
 /** A reversal and the transfer it was listed under. */
