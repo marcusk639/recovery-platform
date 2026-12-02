@@ -75,17 +75,14 @@ const PaymentWebView: React.FC<Props> = ({ navigation, route }) => {
   // operator can investigate a CF returning an unexpected host.
   const urlIsTrusted = isAllowedPaymentUrl(paymentUrl);
   if (paymentUrl && !urlIsTrusted) {
-    logException(
-      new Error(
-        `PaymentWebView refused to load untrusted paymentUrl host: ${(() => {
-          try {
-            return new URL(paymentUrl).host;
-          } catch {
-            return '<unparseable>';
-          }
-        })()}`,
-      ),
-    );
+    // The host only: the path and query can carry tokens or ids.
+    let host = '<unparseable>';
+    try {
+      host = new URL(paymentUrl).host;
+    } catch {
+      // keep the placeholder
+    }
+    logException(new Error(`PaymentWebView refused to load untrusted paymentUrl host: ${host}`));
   }
 
   const handleMessage = useCallback(

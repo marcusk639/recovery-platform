@@ -97,7 +97,8 @@ export const finishOperatorSetup = async (
     if (data?.completed === true) {
       return repairOnly && !data.houseIds?.length ? 'not-needed' : 'completed';
     }
-    // uid and a reason tag only: no names, emails or house details.
+    // No names, emails or house details. Only the message and the reason tag
+    // reach Sentry: beforeSend drops every extra, this uid included (S15).
     Sentry.captureMessage('finishOperatorSetup: server found no owned houses', {
       level: 'warning',
       tags: { reason: 'setup-recovery-incomplete' },

@@ -33,7 +33,7 @@ import {
   RootStackParamList,
   MainTabParamList,
 } from './src/navigation';
-// Initialize Sentry. Disabled in e2e builds; see src/config/sentry.ts.
+// Initialize Sentry. Disabled in dev and e2e builds; see src/config/sentry.ts.
 Sentry.init(sentryOptions());
 
 // Reported after Sentry.init, not beside the constant above: captureException
