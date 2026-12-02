@@ -192,6 +192,31 @@ describe('gatherEvidence', () => {
     expect(reader.read).not.toHaveBeenCalled();
   });
 
+  it('marks a staff file that is gone from Storage and answers without it', async () => {
+    const { stripe, create } = fakeStripe();
+    const reader = { read: jest.fn(async () => null) };
+    const path = 'houses/house_1/dispute-evidence/dp_1/lease.pdf';
+    const { sources, fileUpdates } = await gatherEvidence(
+      { db: fakeDb(docs()), stripe, storage: reader },
+      record({ staffEvidence: [{ storagePath: path, kind: 'lease' }] }),
+    );
+    expect(create).not.toHaveBeenCalled();
+    expect(sources.staffFiles).toEqual([]);
+    expect(fileUpdates).toEqual({ [fileKey(path)]: { rejected: 'missing' } });
+  });
+
+  it('names each file sent to the issuer by its kind, never by what staff called it', async () => {
+    const { stripe, create } = fakeStripe();
+    const path = 'houses/house_1/dispute-evidence/dp_1/Serenity House lease FINAL.PDF';
+    await gatherEvidence(
+      { db: fakeDb(docs()), stripe, storage: storage() },
+      record({ staffEvidence: [{ storagePath: path, kind: 'lease' }] }),
+    );
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ file: expect.objectContaining({ name: 'lease.pdf' }) }),
+    );
+  });
+
   it.each([
     'houses/other_house/dispute-evidence/dp_1/lease.pdf',
     'houses/house_1/dispute-evidence/dp_2/lease.pdf',

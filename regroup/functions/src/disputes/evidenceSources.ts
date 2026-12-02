@@ -13,7 +13,8 @@
  * `staffEvidenceFiles` map keyed by fileKey(path), which callers merge, so an
  * entry appended meanwhile is never overwritten. A file is uploaded once. A
  * file Stripe refuses (too big, wrong type) is dropped and marked, rather than
- * blocking the answer; any other error propagates and the caller retries.
+ * blocking the answer, and so is one no longer in Storage; any other error
+ * propagates and the caller retries. Files reach Stripe named by their kind.
  */
 import type * as admin from 'firebase-admin';
 import { createHash } from 'crypto';
@@ -31,7 +32,7 @@ export interface StaffEvidenceEntry {
 /** What became of one staff file: uploaded, or why it was left out. */
 export type StaffFileResult =
   | { stripeFileId: string }
-  | { rejected: 'outside_folder' | 'stripe_refused' | 'refused_on_submit' };
+  | { rejected: 'outside_folder' | 'missing' | 'stripe_refused' | 'refused_on_submit' };
 
 /** The key of a staff file in `staffEvidenceFiles` (a path can't be a field name). */
 export const fileKey = (storagePath: string): string =>
@@ -51,8 +52,18 @@ export interface DisputeEvidenceRecord {
 }
 
 export interface StorageReader {
-  read(path: string): Promise<{ data: Buffer; contentType: string; name: string }>;
+  /** The file, or null when it is not in Storage (deleted, never uploaded). */
+  read(path: string): Promise<{ data: Buffer; contentType: string } | null>;
 }
+
+/**
+ * The name a staff file is sent to the issuer under: its kind and extension
+ * only (lease.pdf), never what staff called it, which can name the house.
+ */
+export const issuerFileName = (kind: StaffEvidenceKind, storagePath: string): string => {
+  const ext = /\.([A-Za-z0-9]{1,8})$/.exec(storagePath)?.[1]?.toLowerCase();
+  return ext ? `${kind}.${ext}` : kind;
+};
 
 export interface EvidenceDeps {
   db: admin.firestore.Firestore;
@@ -114,10 +125,22 @@ async function uploadStaffFiles(
       continue;
     }
     const file = await storage.read(entry.storagePath);
+    if (!file) {
+      logger.warn('dispute_evidence: staff file not in Storage; answering without it', {
+        disputeId: record.disputeId,
+        index,
+      });
+      updates[key] = { rejected: 'missing' };
+      continue;
+    }
     try {
       const uploaded = await stripe.files.create({
         purpose: 'dispute_evidence',
-        file: { data: file.data, name: file.name, type: file.contentType },
+        file: {
+          data: file.data,
+          name: issuerFileName(entry.kind, entry.storagePath),
+          type: file.contentType,
+        },
       });
       updates[key] = { stripeFileId: uploaded.id };
     } catch (err) {
@@ -132,9 +155,15 @@ async function uploadStaffFiles(
   return { files, updates };
 }
 
+/**
+ * `bare`: the disputed payment and the resident only, no earlier payments and
+ * no staff files (the evidence job's last chance before a deadline, when
+ * those keep failing).
+ */
 export async function gatherEvidence(
   deps: EvidenceDeps,
   record: DisputeEvidenceRecord,
+  { bare = false }: { bare?: boolean } = {},
 ): Promise<{ sources: EvidenceSources; fileUpdates: Record<string, StaffFileResult> }> {
   const { db } = deps;
   const payment = record.paymentIntentId
@@ -146,9 +175,12 @@ export async function gatherEvidence(
     : null;
 
   // Only earlier payments Stripe confirms (priorPayments.ts).
-  const prior = guestId ? await verifiedPriorPayments(deps, guestId, record.paymentIntentId) : [];
+  const prior =
+    guestId && !bare ? await verifiedPriorPayments(deps, guestId, record.paymentIntentId) : [];
 
-  const { files, updates } = await uploadStaffFiles(deps, record);
+  const { files, updates } = bare
+    ? { files: [], updates: {} }
+    : await uploadStaffFiles(deps, record);
   const results = { ...record.staffEvidenceFiles, ...updates };
   return {
     sources: {

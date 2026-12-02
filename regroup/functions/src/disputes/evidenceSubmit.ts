@@ -15,29 +15,31 @@
  *   one (`evidenceClaimedAt`, 15 minutes, in a transaction that re-reads it),
  *   and re-reads the dispute from Stripe: one Stripe no longer awaits (answered
  *   in the Dashboard, or decided) is marked closed and never sent anything.
- * - If Stripe refuses the submission with the staff files (over its size or
- *   page limits, say), it is submitted again without them and the files are
- *   marked, so a dispute is answered rather than retried to its deadline.
+ * - If Stripe refuses the submission with the staff files, it is submitted
+ *   again without them (evidenceSend.ts).
  * - Any other error leaves the record pending, with `evidenceAttempts` and
- *   `evidenceLastError` (type and code only), for the next run.
+ *   `evidenceLastError` (type and code only), for the next run. In the last
+ *   24 hours before the deadline, a dispute that already failed is answered
+ *   with the bare ledger if the full answer fails again (submitEvidence).
+ * - An inquiry that escalates while it is being submitted stays pending for
+ *   its new response (recordSubmitted).
  */
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
-import { isStripeRefusal } from '../util/stripe';
-import { buildDisputeEvidence } from './evidenceMapper';
 import { AWAITING_RESPONSE } from './evidenceState';
-import {
-  gatherEvidence,
-  type DisputeEvidenceRecord,
-  type EvidenceDeps,
-  type StaffFileResult,
-} from './evidenceSources';
+import { errorTag, recordOf, sendEvidence } from './evidenceSend';
+import type { DisputeEvidenceRecord, EvidenceDeps, StaffFileResult } from './evidenceSources';
 
 const HOUR_MS = 3600 * 1000;
 /** Submit when the deadline is this close... */
 export const SUBMIT_BEFORE_DUE_MS = 72 * HOUR_MS;
 /** ...or once the evidence window has been open this long. */
 export const SUBMIT_AFTER_OPEN_MS = 5 * 24 * HOUR_MS;
+/**
+ * In the last this-long before the deadline, a dispute that already failed is
+ * answered with the bare ledger if the full answer fails again.
+ */
+export const LAST_CHANCE_MS = 24 * HOUR_MS;
 /** How long one run's claim on a dispute holds. */
 export const EVIDENCE_CLAIM_MS = 15 * 60 * 1000;
 /** Disputes looked at per run, most urgent first. */
@@ -50,65 +52,8 @@ const millis = (value: unknown): number | null => {
   return typeof toMillis === 'function' ? toMillis.call(value) : null;
 };
 
-const recordOf = (id: string, data: Data): DisputeEvidenceRecord => ({
-  disputeId: id,
-  houseId: typeof data.houseId === 'string' ? data.houseId : null,
-  paymentIntentId: typeof data.paymentIntentId === 'string' ? data.paymentIntentId : null,
-  amountCents: typeof data.amountCents === 'number' ? data.amountCents : 0,
-  staffEvidence: Array.isArray(data.staffEvidence) ? (data.staffEvidence as unknown[]) : [],
-  staffEvidenceFiles:
-    data.staffEvidenceFiles && typeof data.staffEvidenceFiles === 'object'
-      ? (data.staffEvidenceFiles as Record<string, StaffFileResult>)
-      : {},
-});
-
-export const errorTag = (err: unknown): string => {
-  const e = err as { type?: unknown; code?: unknown } | null;
-  return [
-    typeof e?.type === 'string' ? e.type : 'Error',
-    typeof e?.code === 'string' ? e.code : null,
-  ]
-    .filter(Boolean)
-    .join(':');
-};
-
 const disputeRef = (deps: EvidenceDeps, id: string) =>
   deps.db.collection('paymentDisputes').doc(id);
-
-/**
- * Builds the evidence and sends it, staged or submitted. Returns the staff
- * file results to merge into `staffEvidenceFiles`.
- */
-async function sendEvidence(
-  deps: EvidenceDeps,
-  record: DisputeEvidenceRecord,
-  submit: boolean,
-): Promise<Record<string, StaffFileResult>> {
-  const { sources, fileUpdates } = await gatherEvidence(deps, record);
-  try {
-    await deps.stripe.disputes.update(record.disputeId, {
-      evidence: buildDisputeEvidence(sources),
-      submit,
-    });
-    return fileUpdates;
-  } catch (err) {
-    if (!submit || sources.staffFiles.length === 0 || !isStripeRefusal(err)) throw err;
-    logger.warn('dispute_evidence: Stripe refused the files; submitting without them', {
-      disputeId: record.disputeId,
-      error: errorTag(err),
-    });
-    await deps.stripe.disputes.update(record.disputeId, {
-      evidence: buildDisputeEvidence({ ...sources, staffFiles: [] }),
-      submit,
-    });
-    const refused = Object.fromEntries(
-      Object.entries({ ...record.staffEvidenceFiles, ...fileUpdates })
-        .filter(([, r]) => 'stripeFileId' in r)
-        .map(([key]): [string, StaffFileResult] => [key, { rejected: 'refused_on_submit' }]),
-    );
-    return { ...fileUpdates, ...refused };
-  }
-}
 
 /** Stages the evidence for a pending, unstaged dispute. Called from the webhook; the caller catches. */
 export async function stageDisputeEvidence(
@@ -206,18 +151,73 @@ async function handleOne(deps: EvidenceDeps, id: string, nowMs: number): Promise
     return 'staged';
   }
 
-  const fileUpdates = await sendEvidence(deps, record, true);
-  await ref.set(
-    {
-      evidenceState: 'submitted',
-      evidenceSubmittedAt: now,
-      evidenceSubmittedStatus: current.status,
-      staffEvidenceFiles: fileUpdates,
-      evidenceClaimedAt: null,
-    },
-    { merge: true },
-  );
+  const lastChance =
+    dueBy !== null &&
+    dueBy - nowMs <= LAST_CHANCE_MS &&
+    typeof data.evidenceAttempts === 'number' &&
+    data.evidenceAttempts >= 1;
+  const fileUpdates = await submitEvidence(deps, record, lastChance);
+  await recordSubmitted(deps, id, data, current.status, fileUpdates);
   return 'submitted';
+}
+
+/**
+ * Submits the full answer; on its last chance, a failure is followed at once
+ * by the bare ledger (no earlier payments, no staff files), so a file or a
+ * lookup that keeps failing can't cost the dispute by default.
+ */
+async function submitEvidence(
+  deps: EvidenceDeps,
+  record: DisputeEvidenceRecord,
+  lastChance: boolean,
+): Promise<Record<string, StaffFileResult>> {
+  try {
+    return await sendEvidence(deps, record, true);
+  } catch (err) {
+    if (!lastChance) throw err;
+    logger.warn('dispute_evidence: submitting the bare ledger before the deadline', {
+      disputeId: record.disputeId,
+      error: errorTag(err),
+    });
+    await sendEvidence(deps, record, true, true);
+    return {};
+  }
+}
+
+/**
+ * Marks the record submitted, unless an inquiry escalated while it was being
+ * answered (the webhook gave it a fresh evidence window): that chargeback
+ * needs its own response, so the record stays pending for the next run.
+ */
+async function recordSubmitted(
+  deps: EvidenceDeps,
+  id: string,
+  claimed: Data,
+  status: string,
+  fileUpdates: Record<string, StaffFileResult>,
+): Promise<void> {
+  const ref = disputeRef(deps, id);
+  await deps.db.runTransaction(async (txn) => {
+    const stored = (await txn.get(ref)).data() ?? {};
+    const reopened =
+      stored.evidenceState === 'pending' &&
+      millis(stored.evidenceWindowStartAt) !== millis(claimed.evidenceWindowStartAt);
+    txn.set(
+      ref,
+      {
+        ...(reopened
+          ? {}
+          : {
+              evidenceState: 'submitted',
+              evidenceSubmittedAt: admin.firestore.FieldValue.serverTimestamp(),
+              evidenceSubmittedStatus: status,
+            }),
+        staffEvidenceFiles: fileUpdates,
+        evidenceClaimedAt: null,
+      },
+      { merge: true },
+    );
+  });
 }
 
 export interface EvidenceRunResult {
@@ -249,14 +249,22 @@ export async function submitDueDisputeEvidence(
       result.failed += 1;
       const tag = errorTag(err);
       logger.error('dispute_evidence.failed', { disputeId: doc.id, error: tag });
-      await disputeRef(deps, doc.id).set(
-        {
-          evidenceAttempts: admin.firestore.FieldValue.increment(1),
-          evidenceLastError: tag,
-          evidenceClaimedAt: null,
-        },
-        { merge: true },
-      );
+      // Never let this write stop the run: the claim expires on its own.
+      await disputeRef(deps, doc.id)
+        .set(
+          {
+            evidenceAttempts: admin.firestore.FieldValue.increment(1),
+            evidenceLastError: tag,
+            evidenceClaimedAt: null,
+          },
+          { merge: true },
+        )
+        .catch((writeErr: unknown) =>
+          logger.error('dispute_evidence.record_failed', {
+            disputeId: doc.id,
+            error: errorTag(writeErr),
+          }),
+        );
     }
   }
   return result;
