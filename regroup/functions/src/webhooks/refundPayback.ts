@@ -29,6 +29,7 @@ import type * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import {
   offsetFor,
+  offsetKey,
   owedPaybacksForCharge,
   settleFromOwed,
   type OwedPayback,
@@ -185,6 +186,10 @@ export async function takeShortfall(
   for (const p of sources.owed) {
     if (taken >= amount) break;
     if (p.status !== 'owed' || p.refundId === tag.id) continue;
+    // Already counted by the caller (its offsets are in the totals), or paid
+    // already (its transfer exists; reverseFromPaybacks took from it above).
+    if (p.offsets[offsetKey(tag)] !== undefined) continue;
+    if (sources.paybacks.some((t) => t.metadata?.refundId === p.refundId)) continue;
     taken += await sources.ledger.settle(p.refundId, tag, amount - taken);
   }
   return taken;

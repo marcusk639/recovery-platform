@@ -89,17 +89,21 @@ export async function reverseTransfersForRefunds(
   const sources = { paybacks, owed, ledger };
   const canTopUp = paybacks.length > 0 || owed.some((p) => p.status === 'owed');
   const reversedByRefund = new Map<string, number>();
+  // A share taken in several parts records its whole (wantedCents, on a
+  // reversal or an offset), and which paybacks hold a part, so a retry after
+  // a partial run completes it.
+  const wantedByRefund = new Map<string, number>();
+  const paybacksHolding = new Map<string, Set<string>>();
   for (const p of owed) {
     for (const [key, cents] of Object.entries(p.offsets)) {
       if (!key.startsWith('refund:')) continue;
       const id = key.slice('refund:'.length);
       reversedByRefund.set(id, (reversedByRefund.get(id) ?? 0) + Number(cents || 0));
+      const wanted = Number(p.wanted[key]);
+      if (Number.isFinite(wanted))
+        wantedByRefund.set(id, Math.max(wanted, wantedByRefund.get(id) ?? 0));
     }
   }
-  // A share taken in several reversals records its whole (wantedCents), and
-  // which paybacks hold a part, so a retry after a partial run completes it.
-  const wantedByRefund = new Map<string, number>();
-  const paybacksHolding = new Map<string, Set<string>>();
   for (const r of await reversalsOn(stripe, [transferId, ...paybacks.map((p) => p.id)])) {
     const id = r.metadata?.refundId;
     if (!id) continue;

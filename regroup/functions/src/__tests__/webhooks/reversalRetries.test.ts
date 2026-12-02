@@ -18,9 +18,20 @@ const mockTransfersRetrieve = jest.fn();
 const mockTransfersCreate = jest.fn();
 const mockTransfersList = jest.fn();
 
+// Docs a transaction writes (a failed refund's owed payback) are kept for the test.
+const mockStore: Record<string, Record<string, unknown>> = {};
+
 jest.mock('firebase-admin', () => {
-  const missingDoc = (id: string) =>
-    Promise.resolve({ exists: false, id, data: () => undefined, get: () => undefined });
+  const snap = (id: string, path: string) => {
+    const data = mockStore[path];
+    return Promise.resolve({
+      exists: data !== undefined,
+      id,
+      data: () => data,
+      get: (f: string) => data?.[f],
+    });
+  };
+  const missingDoc = (id: string, path = '') => snap(id, path);
   const collection = (col: string) => {
     const query: any = {
       where: jest.fn(() => query),
@@ -31,9 +42,13 @@ jest.mock('firebase-admin', () => {
       ...query,
       doc: jest.fn((id: string) => ({
         path: `${col}/${id}`,
-        get: jest.fn(() => missingDoc(id)),
+        get: jest.fn(() => missingDoc(id, `${col}/${id}`)),
         set: jest.fn(() => Promise.resolve()),
-        update: jest.fn(() => Promise.resolve()),
+        update: jest.fn((data: Record<string, unknown>) => {
+          const path = `${col}/${id}`;
+          if (mockStore[path]) mockStore[path] = { ...mockStore[path], ...data };
+          return Promise.resolve();
+        }),
       })),
     };
   };
@@ -41,9 +56,13 @@ jest.mock('firebase-admin', () => {
     collection,
     runTransaction: jest.fn(async (fn: (txn: any) => Promise<unknown>) =>
       fn({
-        get: jest.fn(() => Promise.resolve({ exists: false, get: () => undefined })),
-        set: jest.fn(),
-        update: jest.fn(),
+        get: jest.fn((ref: { path: string }) => snap('', ref.path)),
+        set: jest.fn((ref: { path: string }, data: Record<string, unknown>) => {
+          mockStore[ref.path] = { ...data };
+        }),
+        update: jest.fn((ref: { path: string }, data: Record<string, unknown>) => {
+          if (mockStore[ref.path]) mockStore[ref.path] = { ...mockStore[ref.path], ...data };
+        }),
       }),
     ),
     batch: jest.fn(() => ({ update: jest.fn(), commit: jest.fn(() => Promise.resolve()) })),
@@ -206,6 +225,7 @@ const run = async (event: Record<string, unknown>) => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  for (const k of Object.keys(mockStore)) delete mockStore[k];
   for (const m of [
     mockChargesRetrieve,
     mockRefundsList,

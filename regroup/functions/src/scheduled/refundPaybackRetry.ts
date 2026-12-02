@@ -40,24 +40,27 @@ export async function retryOwedPaybacks(
   const result: PaybackRetryResult = { owed: owed.length, paid: 0, stillOwed: 0, failed: 0 };
   for (const record of owed) {
     const ids = { refundId: record.refundId, chargeId: record.chargeId };
+    let cents = 0;
     try {
-      const state = await attemptPayback(stripe, db, record);
+      const state = await attemptPayback(stripe, db, record, nowMs);
       if (state.paid) {
         result.paid += 1;
         continue;
       }
+      cents = state.cents;
       result.stillOwed += 1;
-      if (!record.overdueLogged && nowMs - record.owedSinceMs > OVERDUE_DAYS * DAY_MS) {
-        logger.error('refund_payback.overdue', {
-          ...ids,
-          amount: state.cents,
-          owedDays: Math.floor((nowMs - record.owedSinceMs) / DAY_MS),
-        });
-        await markPaybackOverdueLogged(db, record.refundId);
-      }
-    } catch (err) {
+    } catch {
       result.failed += 1;
       logger.error('refund_payback.retry_failed', ids);
+    }
+    // Still owed, for whatever reason: past OVERDUE_DAYS, tell an alert once.
+    if (!record.overdueLogged && nowMs - record.owedSinceMs > OVERDUE_DAYS * DAY_MS) {
+      logger.error('refund_payback.overdue', {
+        ...ids,
+        amount: cents || record.amountCents,
+        owedDays: Math.floor((nowMs - record.owedSinceMs) / DAY_MS),
+      });
+      await markPaybackOverdueLogged(db, record.refundId).catch(() => undefined);
     }
   }
   return result;

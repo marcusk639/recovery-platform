@@ -26,10 +26,12 @@ import {
   type OwedLedger,
 } from './refundPayback';
 import {
+  claimPaybackSend,
   dueCents,
   markPaybackAttempt,
   markPaybackPaid,
   offsetFor,
+  owedPaybacksForCharge,
   readPayback,
   recordOwedPayback,
   type OwedPayback,
@@ -49,53 +51,77 @@ const isStripeError = (err: unknown): boolean =>
   typeof (err as { type?: unknown })?.type === 'string' &&
   String((err as { type: string }).type).startsWith('Stripe');
 
-/** Tries the payback's transfer once; a Stripe failure leaves it owed. */
+/** How long a payback recorded at 0 (nothing reversed yet) is checked for a late reversal. */
+export const ZERO_RECHECK_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Tries the payback's transfer once; a Stripe failure leaves it owed. The
+ * amount is what is reversed for the refund now (a reversal can land after
+ * the failure), never less than recorded, less offsets; sending is claimed
+ * in a transaction first (claimPaybackSend), so no offset is taken from money
+ * in flight. The key is the record's fixed one while the amount is the one
+ * recorded; offsets that lower it change the key (Stripe refuses a key reused
+ * with other parameters), and the metadata lookup still prevents a second
+ * transfer.
+ */
 export async function attemptPayback(
   stripe: Stripe,
   db: admin.firestore.Firestore,
   record: OwedPayback,
+  nowMs: number = Date.now(),
 ): Promise<PaybackState> {
-  const cents = dueCents(record);
-  if (record.status === 'paid') return { cents, paid: true };
-  const made = (await paybackTransfers(stripe, record.chargeId)).find(
-    (t) => t.metadata?.refundId === record.refundId,
-  );
+  if (record.status === 'paid') return { cents: dueCents(record), paid: true };
+  const paybacks = await paybackTransfers(stripe, record.chargeId);
+  const made = paybacks.find((t) => t.metadata?.refundId === record.refundId);
   if (made) {
     await markPaybackPaid(db, record.refundId, made.id);
     return { cents: made.amount, paid: true };
   }
-  if (cents <= 0) {
-    // Later refunds or disputes took all of it instead of a reversal.
+  const reversals = record.transferId
+    ? await reversalsOn(stripe, [record.transferId, ...paybacks.map((p) => p.id)])
+    : [];
+  const owed = await owedPaybacksForCharge(db, record.chargeId);
+  const reversedNow =
+    reversedForRefund(
+      { id: record.refundId, transfer_reversal: record.stripeReversalId },
+      reversals,
+    ) + offsetFor(owed, { reason: 'refund', id: record.refundId });
+
+  const claim = await claimPaybackSend(db, record.refundId, reversedNow, nowMs);
+  if (claim.kind === 'paid') return { cents: dueCents(record), paid: true };
+  if (claim.kind === 'busy') return { cents: dueCents(record), paid: false };
+  if (claim.kind === 'nothingDue') {
+    const r = claim.record;
+    if (!r) return { cents: 0, paid: false };
+    // Nothing reversed yet (a pending refund that failed): look again for a
+    // day for a late reversal, then close it.
+    if (r.amountCents === 0 && nowMs - r.owedSinceMs < ZERO_RECHECK_MS) {
+      return { cents: 0, paid: false };
+    }
     await markPaybackPaid(db, record.refundId, null);
     return { cents: 0, paid: true };
   }
+
+  const { cents, record: claimed } = claim;
+  const key =
+    cents === claimed.amountCents ? claimed.idempotencyKey : `${claimed.idempotencyKey}-${cents}`;
   const ids = { refundId: record.refundId, chargeId: record.chargeId };
   try {
     const transfer = await stripe.transfers.create(
       {
         amount: cents,
-        currency: record.currency,
-        destination: record.destination,
+        currency: claimed.currency,
+        destination: claimed.destination,
         transfer_group: paybackGroup(record.chargeId),
         metadata: { reason: 'refund_failed', ...ids },
       },
-      { idempotencyKey: record.idempotencyKey },
+      { idempotencyKey: key },
     );
     await markPaybackPaid(db, record.refundId, transfer.id);
     logger.info('refundPayback: paid the house back for a failed refund', {
       ...ids,
       amount: cents,
     });
-    // A share a later refund or dispute took while this was in flight was
-    // paid anyway: ids and amounts only, for a manual look.
-    const after = await readPayback(db, record.refundId);
-    if (after && dueCents(after) < cents) {
-      logger.error('refundPayback: paid back more than was still due', {
-        ...ids,
-        paid: cents,
-        due: dueCents(after),
-      });
-    }
     return { cents, paid: true };
   } catch (err) {
     if (!isStripeError(err)) throw err;
@@ -114,8 +140,9 @@ export async function attemptPayback(
 /**
  * Records what a failed refund took from the house as owed (once), then
  * tries to pay it. Nothing is owed when nothing was reversed for it (a
- * pending refund that failed). Throws only on a missing destination or a
- * non-Stripe failure; the money itself never fails the event.
+ * pending refund that failed), but a record at 0 is kept for a day in case
+ * a reversal lands late. Throws only on a missing destination or a non-Stripe
+ * failure; the money itself never fails the event.
  */
 export async function oweFailedRefundShare(
   stripe: Stripe,
@@ -134,7 +161,6 @@ export async function oweFailedRefundShare(
     const owed = await ledger.forCharge(charge.id);
     const amount =
       reversedForRefund(refund, reversals) + offsetFor(owed, { reason: 'refund', id: refund.id });
-    if (amount <= 0) return { cents: 0, paid: true };
     const original = await stripe.transfers.retrieve(transferId);
     const destination = idOf(original.destination);
     if (!destination) {
@@ -153,6 +179,8 @@ export async function oweFailedRefundShare(
       destination,
       currency: original.currency,
       idempotencyKey: `refund-payback-${refund.id}`,
+      transferId,
+      stripeReversalId: idOf(refund.transfer_reversal),
       houseId: charge.metadata?.houseId || null,
       paymentIntentId: idOf(charge.payment_intent),
     });
