@@ -1,6 +1,7 @@
 // S4 review M1: a customer a 3-D Secure step left behind (email + card, no
-// subscription) is deleted on the operator's next checkout and at account
-// deletion. Only an operator's own tagged customer with no subscription ever.
+// subscription) is deleted on the operator's next checkout, after a checkout
+// succeeds, and at account deletion. Only an operator's own tagged customer
+// with no subscription ever.
 
 jest.mock('firebase-functions', () => ({
   logger: { info: jest.fn(), error: jest.fn(), warn: jest.fn() },
@@ -16,8 +17,10 @@ import { CHECKOUT_SETUP_PURPOSE } from '../../api/cardValidation';
 import { SETUP_AUTHENTICATION_WINDOW_MS } from '../../api/checkoutCardSetup';
 
 const NOW = 1_800_000_000_000;
-const OLD = Math.floor((NOW - SETUP_AUTHENTICATION_WINDOW_MS) / 1000) - 60;
+const CUTOFF = NOW - SETUP_AUTHENTICATION_WINDOW_MS;
+const OLD = Math.floor(CUTOFF / 1000) - 60;
 const RECENT = Math.floor(NOW / 1000) - 60;
+const QUERY = `metadata['userId']:'u1' AND metadata['purpose']:'${CHECKOUT_SETUP_PURPOSE}'`;
 const mockList = jest.fn();
 const mockSearch = jest.fn();
 const mockDel = jest.fn();
@@ -36,34 +39,37 @@ const customer = (id: string, created: number, metadata: object = { userId: 'u1'
   created,
   metadata,
 });
+const page = (data: object[], more: object = {}) => ({ data, has_more: false, ...more });
+const checkoutSweep = () =>
+  discardAbandonedCheckoutCustomers(client, 'u1', { email: 'op@x.com', createdBefore: CUTOFF });
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  jest.resetAllMocks();
+  mockList.mockResolvedValue(page([]));
+  mockSearch.mockResolvedValue(page([]));
   mockSubs.mockResolvedValue({ data: [] });
   mockDel.mockResolvedValue({ deleted: true });
 });
 
-describe("checkout's sweep (by email, under the lock)", () => {
+describe("checkout's sweep (by email and search, under the lock)", () => {
   it('deletes an old tagged customer with no subscription', async () => {
-    mockList.mockResolvedValue({ data: [customer('cus_old', OLD)] });
-    await expect(
-      discardAbandonedCheckoutCustomers(client, 'u1', { email: 'op@x.com', now: NOW }),
-    ).resolves.toBe(1);
-    expect(mockList).toHaveBeenCalledWith({ email: 'op@x.com', limit: 20 });
+    mockList.mockResolvedValue(page([customer('cus_old', OLD)]));
+    await expect(checkoutSweep()).resolves.toBe(1);
+    expect(mockList).toHaveBeenCalledWith({ email: 'op@x.com', limit: 100 });
     expect(mockSubs).toHaveBeenCalledWith({ customer: 'cus_old', status: 'all', limit: 1 });
     expect(mockDel).toHaveBeenCalledWith('cus_old');
   });
 
   it('leaves one whose SetupIntent a second call may still use (another tab)', async () => {
-    mockList.mockResolvedValue({ data: [customer('cus_recent', RECENT)] });
-    await discardAbandonedCheckoutCustomers(client, 'u1', { email: 'op@x.com', now: NOW });
+    mockList.mockResolvedValue(page([customer('cus_recent', RECENT)]));
+    await checkoutSweep();
     expect(mockDel).not.toHaveBeenCalled();
   });
 
   it('leaves a customer any subscription was made on, even an ended one', async () => {
-    mockList.mockResolvedValue({ data: [customer('cus_paid', OLD)] });
+    mockList.mockResolvedValue(page([customer('cus_paid', OLD)]));
     mockSubs.mockResolvedValue({ data: [{ id: 'sub_1', status: 'canceled' }] });
-    await discardAbandonedCheckoutCustomers(client, 'u1', { email: 'op@x.com', now: NOW });
+    await checkoutSweep();
     expect(mockDel).not.toHaveBeenCalled();
   });
 
@@ -72,35 +78,121 @@ describe("checkout's sweep (by email, under the lock)", () => {
     ['an untagged customer (rent autopay, legacy)', {}],
     ['no purpose', { userId: 'u1' }],
   ])('leaves %s with the same email alone', async (_label, metadata) => {
-    mockList.mockResolvedValue({ data: [customer('cus_x', OLD, metadata)] });
-    await discardAbandonedCheckoutCustomers(client, 'u1', { email: 'op@x.com', now: NOW });
+    mockList.mockResolvedValue(page([customer('cus_x', OLD, metadata)]));
+    await checkoutSweep();
     expect(mockDel).not.toHaveBeenCalled();
   });
 
-  it('never throws: a Stripe failure is logged by uid and type', async () => {
+  it('never throws: a Stripe failure is logged by uid and type, with the message redacted', async () => {
     mockList.mockRejectedValue(Object.assign(new Error('op@x.com down'), { type: 'StripeAPIError' }));
-    await expect(
-      discardAbandonedCheckoutCustomers(client, 'u1', { email: 'op@x.com', now: NOW }),
-    ).resolves.toBe(0);
+    await expect(checkoutSweep()).resolves.toBe(0);
     const logged = JSON.stringify((logger.error as jest.Mock).mock.calls);
     expect(logged).toContain('StripeAPIError');
+    expect(logged).toContain('[email] down');
     expect(logged).not.toContain('op@x.com');
+  });
+
+  it('L-A: finds a customer made with another email (or other case) through the metadata search', async () => {
+    mockSearch.mockResolvedValue(page([customer('cus_case', OLD)]));
+    await expect(checkoutSweep()).resolves.toBe(1);
+    expect(mockSearch).toHaveBeenCalledWith({ query: QUERY, limit: 100 });
+    expect(mockDel).toHaveBeenCalledWith('cus_case');
+  });
+
+  it('checks a customer both lookups find once', async () => {
+    mockList.mockResolvedValue(page([customer('cus_old', OLD)]));
+    mockSearch.mockResolvedValue(page([customer('cus_old', OLD)]));
+    await expect(checkoutSweep()).resolves.toBe(1);
+    expect(mockDel).toHaveBeenCalledTimes(1);
   });
 });
 
-describe("account deletion's sweep (by metadata search, any age)", () => {
+describe("the sweep after a checkout succeeded (any age, keeps the subscribed customer)", () => {
+  const afterCheckout = () =>
+    discardAbandonedCheckoutCustomers(client, 'u1', { email: 'op@x.com', keep: 'cus_new' });
+
+  it('deletes a recent abandoned customer but never the one just subscribed', async () => {
+    mockList.mockResolvedValue(page([customer('cus_new', RECENT), customer('cus_left', RECENT)]));
+    await expect(afterCheckout()).resolves.toBe(1);
+    expect(mockDel).toHaveBeenCalledWith('cus_left');
+    expect(mockDel).not.toHaveBeenCalledWith('cus_new');
+    expect(mockSubs).not.toHaveBeenCalledWith(expect.objectContaining({ customer: 'cus_new' }));
+  });
+});
+
+describe("account deletion's sweep (strict, any age)", () => {
+  const strict = (email?: string) => discardAbandonedCheckoutCustomers(client, 'u1', { email, strict: true });
+
   it('deletes every tagged customer with no subscription, recent ones too', async () => {
-    mockSearch.mockResolvedValue({ data: [customer('cus_a', RECENT), customer('cus_b', OLD)] });
+    mockSearch.mockResolvedValue(page([customer('cus_a', RECENT), customer('cus_b', OLD)]));
     await expect(discardAbandonedCheckoutCustomers(client, 'u1')).resolves.toBe(2);
-    expect(mockSearch).toHaveBeenCalledWith({
-      query: `metadata['userId']:'u1' AND metadata['purpose']:'${CHECKOUT_SETUP_PURPOSE}'`,
-      limit: 20,
-    });
+    expect(mockSearch).toHaveBeenCalledWith({ query: QUERY, limit: 100 });
     expect(mockList).not.toHaveBeenCalled();
   });
 
   it('refuses a uid that could break out of the search query', async () => {
     await expect(discardAbandonedCheckoutCustomers(client, "u1' OR '1")).resolves.toBe(0);
     expect(mockSearch).not.toHaveBeenCalled();
+  });
+
+  it('skips a subscribed customer and another uid’s customer that the search returns', async () => {
+    mockSearch.mockResolvedValue(
+      page([
+        customer('cus_paid', RECENT),
+        customer('cus_other', RECENT, { userId: 'u2', purpose: CHECKOUT_SETUP_PURPOSE }),
+        customer('cus_left', RECENT),
+      ]),
+    );
+    mockSubs.mockImplementation(async ({ customer: id }: { customer: string }) => ({
+      data: id === 'cus_paid' ? [{ id: 'sub_1', status: 'active' }] : [],
+    }));
+    await expect(strict()).resolves.toBe(1);
+    expect(mockDel.mock.calls).toEqual([['cus_left']]);
+  });
+
+  it('lists by email too, which sees a customer the lagging search misses', async () => {
+    mockList.mockResolvedValue(page([customer('cus_fresh', RECENT)]));
+    await expect(strict('op@x.com')).resolves.toBe(1);
+    expect(mockList).toHaveBeenCalledWith({ email: 'op@x.com', limit: 100 });
+    expect(mockDel).toHaveBeenCalledWith('cus_fresh');
+  });
+
+  it('pages through both lookups', async () => {
+    mockSearch
+      .mockResolvedValueOnce(page([customer('cus_1', OLD)], { has_more: true, next_page: 'p2' }))
+      .mockResolvedValueOnce(page([customer('cus_2', OLD)]));
+    mockList
+      .mockResolvedValueOnce(page([customer('cus_3', OLD)], { has_more: true }))
+      .mockResolvedValueOnce(page([customer('cus_4', OLD)]));
+    await expect(strict('op@x.com')).resolves.toBe(4);
+    expect(mockSearch).toHaveBeenLastCalledWith({ query: QUERY, limit: 100, page: 'p2' });
+    expect(mockList).toHaveBeenLastCalledWith({ email: 'op@x.com', limit: 100, starting_after: 'cus_3' });
+  });
+
+  it('one failed delete does not stop the rest, then throws so the step resumes', async () => {
+    mockSearch.mockResolvedValue(page([customer('cus_a', OLD), customer('cus_b', OLD)]));
+    mockDel.mockImplementation(async (id: string) => {
+      if (id === 'cus_a') throw Object.assign(new Error('boom'), { type: 'StripeAPIError' });
+      return { deleted: true };
+    });
+    await expect(strict()).rejects.toThrow(/cus_a/);
+    expect(mockDel).toHaveBeenCalledWith('cus_b');
+  });
+
+  it('throws when the lookup fails', async () => {
+    mockSearch.mockRejectedValue(Object.assign(new Error('down'), { type: 'StripeAPIError' }));
+    await expect(strict()).rejects.toThrow('down');
+  });
+
+  it('counts a customer Stripe already deleted as done (a resumed run)', async () => {
+    mockSearch.mockResolvedValue(page([customer('cus_gone', OLD)]));
+    mockDel.mockRejectedValue(
+      Object.assign(new Error('No such customer'), {
+        type: 'StripeInvalidRequestError',
+        statusCode: 404,
+        code: 'resource_missing',
+      }),
+    );
+    await expect(strict()).resolves.toBe(1);
   });
 });

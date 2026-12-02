@@ -115,6 +115,23 @@ describe('authenticatedCheckoutCustomer', () => {
     expect(mockRetrieveCustomer).not.toHaveBeenCalled();
   });
 
+  it.each(['requires_action', 'requires_payment_method', 'canceled'])(
+    "S4 review: another operator's unconfirmed SetupIntent (%s) is refused as unusable, its customer untouched",
+    async (status) => {
+      // Ownership is checked before status: otherwise naming someone else's
+      // pending SetupIntent would delete their customer.
+      mockRetrieveSetupIntent.mockResolvedValue(
+        setupIntent({ status, metadata: { userId: 'user-2', purpose: CHECKOUT_SETUP_PURPOSE } }),
+      );
+      await expect(use()).rejects.toMatchObject({
+        code: 'failed-precondition',
+        message: CARD_SETUP_UNUSABLE_MESSAGE,
+      });
+      expect(mockDeleteCustomer).not.toHaveBeenCalled();
+      expect(mockRetrieveCustomer).not.toHaveBeenCalled();
+    },
+  );
+
   it('refuses a SetupIntent Stripe does not have', async () => {
     mockRetrieveSetupIntent.mockRejectedValue(
       Object.assign(new Error('No such setupintent'), {

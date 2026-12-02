@@ -21,6 +21,7 @@ import { welcomeNewOperator } from "../util/operatorWelcomeEmail";
 import {
   initializeCustomer,
   initializeTierCustomer,
+  discardOtherCheckoutCustomers,
   updateSubscriptionItem,
   getSubscriptionItem,
   retrievePaymentMethod,
@@ -117,7 +118,7 @@ const createOperatorSubscriptionSchema = z.object({
   // Monthly (default) or annual billing. Annual resolves a separate Stripe
   // price per tier (~17% off, P-4). Legacy callers omit this and get monthly.
   billingInterval: z.enum(["month", "year"] as const).optional(),
-  // The second call after the browser's 3-D Secure step (S4).
+  // The second call after the browser's 3-D Secure step.
   setupIntentId: z.string().regex(/^seti_[A-Za-z0-9]+$/).optional(),
 });
 
@@ -544,8 +545,10 @@ export const createOperatorSubscription = onCall(
       }
       // In parallel, so the welcome adds no wait beyond the admin notice's
       // (its own is capped). Best effort, first plan only, to the sign-in
-      // email: welcomeNewOperator never throws.
+      // email: welcomeNewOperator never throws. Beside them, the customers
+      // abandoned 3-D Secure steps left are deleted (never throws).
       await Promise.all([
+        discardOtherCheckoutCustomers(data.user.id, data.user.email, tierMetadata.customerId),
         sendEmail({
           to: "admin@regroup-app.com",
           from: regroupEmail,
@@ -565,6 +568,12 @@ export const createOperatorSubscription = onCall(
       return finishCheckout(data.user, writtenTierMetadata);
     }
 
+    // Unreachable (refused above with the flag off). The legacy path has no
+    // 3-D Secure round trip: never let it ignore a SetupIntent it was handed.
+    if (data.setupIntentId) {
+      await releaseCheckout(claim);
+      throw new HttpsError("failed-precondition", BILLING_OFF_MESSAGE);
+    }
     const firestoreUser = await getUser(data.user.id);
     const oxfordEnabled =
       firestoreUser?.subscriptionMetadata?.oxfordEnabled ?? false;
@@ -744,7 +753,7 @@ export const reactivateOperatorSubscription = onCall(
           storedMetadata.subscriptionId,
           subscriptionMetadata.status,
         );
-    // A first payment the bank wants authenticated (S4): the browser's step.
+    // A first payment the bank wants authenticated: the browser's step.
     const paymentAction =
       replacement && subscriptionMetadata.status === "incomplete"
         ? await pendingPaymentAction(subscriptionMetadata.subscriptionId)

@@ -53,6 +53,7 @@ const mockApplyBundleDiscountToSubscription = jest
 jest.mock("../../api/stripe", () => ({
   initializeCustomer: mockInitializeCustomer,
   initializeTierCustomer: mockInitializeTierCustomer,
+  discardOtherCheckoutCustomers: jest.fn(async () => 0),
   // Checkout's Stripe-side checks: no unrecorded subscription here
   // (covered in subscriptionCheckoutStripe.test.ts).
   findLiveSubscriptionForUser: async () => null,

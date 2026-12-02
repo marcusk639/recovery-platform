@@ -33,8 +33,10 @@ jest.mock('firebase-admin', () => ({
 
 const mockInitializeTierCustomer = jest.fn();
 const mockFindLive = jest.fn();
+const mockDiscardOthers = jest.fn();
 jest.mock('../../api/stripe', () => ({
   initializeTierCustomer: (...a: unknown[]) => mockInitializeTierCustomer(...a),
+  discardOtherCheckoutCustomers: (...a: unknown[]) => mockDiscardOthers(...a),
   findLiveSubscriptionForUser: (...a: unknown[]) => mockFindLive(...a),
   failedBeforeSubscription: (e: { beforeSubscription?: boolean } | null) => !!e?.beforeSubscription,
 }));
@@ -75,13 +77,15 @@ jest.mock('../../util/email', () => ({ sendEmail: jest.fn(), regroupEmail: 'x@y.
 jest.mock('../../api/stripeDeletion', () => ({ closeOperatorBilling: jest.fn() }));
 jest.mock('../../util/operatorHouses', () => ({ setOperatorHousesStatus: jest.fn() }));
 jest.mock('../../util/houseRoles', () => ({ isPrimaryOwner: jest.fn() }));
-jest.mock('../../util/salesSwitch', () => ({ isSalesOpen: async () => true }));
+const mockIsSalesOpen = jest.fn();
+jest.mock('../../util/salesSwitch', () => ({ isSalesOpen: () => mockIsSalesOpen() }));
 jest.mock('../../util/superAdminClaim', () => ({
   grantPotentialSuperAdminClaim: jest.fn().mockResolvedValue(true),
 }));
 
 import { createOperatorSubscription } from '../../callable/subscriptions';
 import { CHECKOUT_REFUSAL_MESSAGES } from '../../util/checkoutGuard';
+import { writeOperatorSubscription } from '../../util/operatorSubscriptionWrite';
 
 const NEVER_SUBSCRIBED = { status: '', subscriptionId: '', customerId: '', houses: {} };
 const checkout = (extra: object = {}) =>
@@ -113,6 +117,8 @@ const authenticationRequired = () =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockFindLive.mockResolvedValue(null);
+  mockDiscardOthers.mockResolvedValue(0);
+  mockIsSalesOpen.mockResolvedValue(true);
   mockStored = undefined;
   process.env.TIER_BILLING_ENABLED = 'true';
   process.env.STRIPE_PRICE_TRAD_STARTER = 'price_starter';
@@ -195,6 +201,54 @@ describe('createOperatorSubscription: the 3-D Secure round trip', () => {
     await expect(checkout({ setupIntentId: 'seti_3ds' })).rejects.toMatchObject({
       details: { reason: 'unrecorded-subscription' },
     });
+    expect(mockInitializeTierCustomer).not.toHaveBeenCalled();
+  });
+
+  it('second call refused before any subscription (an unusable SetupIntent): the lock is freed', async () => {
+    storeUser(NEVER_SUBSCRIBED);
+    mockInitializeTierCustomer.mockRejectedValue(
+      Object.assign(new HttpsError('failed-precondition', "We couldn't use this card confirmation."), {
+        beforeSubscription: true,
+      }),
+    );
+
+    await expect(checkout({ setupIntentId: 'seti_3ds' })).rejects.toMatchObject({
+      code: 'failed-precondition',
+    });
+    expect(mockStored?.subscriptionMetadata.checkoutStartedAt).toBe(0);
+    expect(mockDiscardOthers).not.toHaveBeenCalled();
+  });
+
+  it("S4 review: once the plan is recorded, deletes the operator's other checkout customers, keeping the subscribed one", async () => {
+    storeUser(NEVER_SUBSCRIBED);
+    const order: string[] = [];
+    (writeOperatorSubscription as jest.Mock).mockImplementationOnce(async (_uid: string, meta: object) => {
+      order.push('record');
+      return { ...meta, houses: {} };
+    });
+    mockDiscardOthers.mockImplementation(async () => {
+      order.push('sweep');
+      return 1;
+    });
+
+    await checkout({ setupIntentId: 'seti_3ds' });
+
+    expect(mockDiscardOthers).toHaveBeenCalledWith('user-1', 'op@test.com', 'cus_3ds');
+    expect(order).toEqual(['record', 'sweep']);
+  });
+
+  it('the legacy path (tier billing turned off mid-call) refuses a SetupIntent and frees the lock', async () => {
+    storeUser(NEVER_SUBSCRIBED);
+    // The flag is read before and after the sales switch: off by the second read.
+    mockIsSalesOpen.mockImplementation(async () => {
+      delete process.env.TIER_BILLING_ENABLED;
+      return true;
+    });
+
+    await expect(checkout({ setupIntentId: 'seti_3ds' })).rejects.toMatchObject({
+      code: 'failed-precondition',
+    });
+    expect(mockStored?.subscriptionMetadata.checkoutStartedAt).toBe(0);
     expect(mockInitializeTierCustomer).not.toHaveBeenCalled();
   });
 });

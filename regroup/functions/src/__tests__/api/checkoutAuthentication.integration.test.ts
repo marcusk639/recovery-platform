@@ -35,6 +35,7 @@ const mockCustomersDel = jest.fn();
 const mockSubscriptionsCreate = jest.fn();
 const mockSubscriptionsList = jest.fn();
 const mockCustomersList = jest.fn();
+const mockCustomersSearch = jest.fn();
 
 jest.mock('stripe', () =>
   jest.fn().mockImplementation(() => ({
@@ -46,6 +47,7 @@ jest.mock('stripe', () =>
       create: (...args: unknown[]) => mockCustomersCreate(...args),
       retrieve: (...args: unknown[]) => mockCustomersRetrieve(...args),
       list: (...args: unknown[]) => mockCustomersList(...args),
+      search: (...args: unknown[]) => mockCustomersSearch(...args),
       del: (...args: unknown[]) => mockCustomersDel(...args),
     },
     subscriptions: {
@@ -94,7 +96,8 @@ describe('initializeTierCustomer with a card that needs 3-D Secure', () => {
     process.env.STRIPE_API_VERSION = '2026-01-28.clover';
     process.env.STRIPE_PRICE_TRAD_STARTER = 'price_starter';
     mockCustomersCreate.mockResolvedValue({ id: 'cus_1' });
-    mockCustomersList.mockResolvedValue({ data: [] });
+    mockCustomersList.mockResolvedValue({ data: [], has_more: false });
+    mockCustomersSearch.mockResolvedValue({ data: [], has_more: false });
     mockSubscriptionsList.mockResolvedValue({ data: [] });
     mockCustomersDel.mockResolvedValue({ id: 'cus_1', deleted: true });
     mockSubscriptionsCreate.mockResolvedValue({
@@ -231,5 +234,51 @@ describe('initializeTierCustomer with a card that needs 3-D Secure', () => {
       expect.objectContaining({ metadata: { userId: 'user_1', purpose: CHECKOUT_SETUP_PURPOSE } }),
       expect.anything(),
     );
+  });
+
+  it("S4 review: the first call sweeps this operator's old abandoned customer by email, before creating its own", async () => {
+    const nowS = Math.floor(Date.now() / 1000);
+    const tag = { userId: 'user_1', purpose: CHECKOUT_SETUP_PURPOSE };
+    mockCustomersList.mockResolvedValue({
+      has_more: false,
+      data: [
+        { id: 'cus_old', created: nowS - 2 * 60 * 60, metadata: tag },
+        { id: 'cus_recent', created: nowS - 60, metadata: tag },
+        { id: 'cus_other', created: nowS - 2 * 60 * 60, metadata: { ...tag, userId: 'user_2' } },
+      ],
+    });
+    const order: string[] = [];
+    mockCustomersDel.mockImplementation(async (id: string) => {
+      order.push(`del:${id}`);
+      return { id, deleted: true };
+    });
+    mockCustomersCreate.mockImplementation(async () => {
+      order.push('create');
+      return { id: 'cus_1' };
+    });
+    mockSetupIntentsCreate.mockResolvedValue({ status: 'succeeded' });
+
+    await initializeTierCustomer('op@example.com', 'pm_1', 'traditional', 'starter', 'user_1', 'month');
+
+    expect(mockCustomersList).toHaveBeenCalledWith(expect.objectContaining({ email: 'op@example.com' }));
+    expect(order).toEqual(['del:cus_old', 'create']);
+  });
+
+  it('S4 review: the second call sweeps nothing (its SetupIntent names the customer to use)', async () => {
+    mockSetupIntentsRetrieve.mockResolvedValue(authenticatedSetup());
+    mockCustomersRetrieve.mockResolvedValue({
+      id: 'cus_3ds',
+      invoice_settings: { default_payment_method: 'pm_1' },
+    });
+
+    await initializeTierCustomer(
+      'op@example.com', 'pm_1', 'traditional', 'starter', 'user_1', 'month',
+      { key: '1700000000000', beforeCreate: async () => undefined },
+      'seti_3ds',
+    );
+
+    expect(mockCustomersList).not.toHaveBeenCalled();
+    expect(mockCustomersSearch).not.toHaveBeenCalled();
+    expect(mockCustomersDel).not.toHaveBeenCalled();
   });
 });

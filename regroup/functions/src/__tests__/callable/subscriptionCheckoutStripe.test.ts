@@ -35,6 +35,7 @@ const mockInitializeTierCustomer = jest.fn();
 const mockFindLive = jest.fn();
 jest.mock('../../api/stripe', () => ({
   initializeTierCustomer: (...a: unknown[]) => mockInitializeTierCustomer(...a),
+  discardOtherCheckoutCustomers: jest.fn(async () => 0),
   findLiveSubscriptionForUser: (...a: unknown[]) => mockFindLive(...a),
   failedBeforeSubscription: (e: { beforeSubscription?: boolean } | null) => !!e?.beforeSubscription,
 }));

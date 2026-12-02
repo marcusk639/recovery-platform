@@ -6,6 +6,17 @@ jest.mock('firebase-functions', () => ({
   logger: { info: jest.fn(), error: jest.fn(), warn: jest.fn() },
 }));
 
+const mockStripeConstructor = jest.fn();
+jest.mock('stripe', () =>
+  jest.fn().mockImplementation((...args: unknown[]) => {
+    mockStripeConstructor(...args);
+    return {
+      subscriptions: { retrieve: (...a: unknown[]) => mockRetrieveSubscription(...a) },
+      paymentIntents: { retrieve: (...a: unknown[]) => mockRetrievePaymentIntent(...a) },
+    };
+  }),
+);
+
 import { logger } from 'firebase-functions';
 import { pendingPaymentAction, type PaymentActionClient } from '../../api/paymentAction';
 
@@ -104,8 +115,11 @@ describe('pendingPaymentAction', () => {
       Object.assign(new Error('op@example.com: api down'), { type: 'StripeAPIError' }),
     );
     await expect(pendingPaymentAction('sub_1', client)).resolves.toBeNull();
-    const logged = JSON.stringify((logger.warn as jest.Mock).mock.calls);
+    // Error level: the operator lost the step and must find Manage Billing.
+    const logged = JSON.stringify((logger.error as jest.Mock).mock.calls);
     expect(logged).toContain('sub_1');
+    expect(logged).toContain('StripeAPIError');
+    expect(logged).toContain('[email]: api down');
     expect(logged).not.toContain('op@example.com');
   });
 
@@ -116,5 +130,14 @@ describe('pendingPaymentAction', () => {
       (logger.warn as jest.Mock).mock.calls,
     ]);
     expect(logged).not.toContain('pi_1_secret_x');
+  });
+
+  it('S4 review: without a client it builds a short one with no retries, so the callable keeps its 60 s', async () => {
+    process.env.STRIPE_SECRET_KEY = 'sk_test_x';
+    await expect(pendingPaymentAction('sub_1')).resolves.toEqual({ clientSecret: 'pi_1_secret_x' });
+    expect(mockStripeConstructor).toHaveBeenCalledWith(
+      'sk_test_x',
+      expect.objectContaining({ timeout: 8000, maxNetworkRetries: 0 }),
+    );
   });
 });

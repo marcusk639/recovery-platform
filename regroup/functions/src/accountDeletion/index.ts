@@ -29,7 +29,8 @@ interface DeletionRecord {
   targets?: DeletionTargets;
 }
 
-type DeletionUser = OperatorDeletionUser & TargetUser;
+// `email`: the stored doc's, used only to find this account's tagged Stripe customers.
+type DeletionUser = OperatorDeletionUser & TargetUser & { email?: unknown };
 
 const deletionDoc = (uid: string) => ratsFirestore.collection('accountDeletions').doc(uid);
 
@@ -133,8 +134,9 @@ async function runStep(
         targets.houseIdsByGuest,
       );
       // Any account can hold one (a signup whose 3-D Secure step was abandoned
-      // has no plan and no house, so the operator step skips it).
-      await deleteAbandonedCheckoutCustomers(uid);
+      // has no plan and no house, so the operator step skips it). Throws on a
+      // Stripe failure, so the step resumes rather than leave them.
+      await deleteAbandonedCheckoutCustomers(uid, typeof user.email === 'string' && user.email ? user.email : undefined);
       return;
     case 'userDoc':
       await userCollection.doc(uid).delete();

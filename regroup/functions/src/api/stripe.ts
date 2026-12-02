@@ -11,7 +11,7 @@ import {
 } from "../util/tierPricing";
 import { assertPaymentMethodUsable, CHECKOUT_SETUP_PURPOSE } from "./cardValidation";
 import { discardAbandonedCheckoutCustomers } from "./abandonedCheckoutCustomers";
-import { authenticatedCheckoutCustomer } from "./checkoutCardSetup";
+import { authenticatedCheckoutCustomer, SETUP_AUTHENTICATION_WINDOW_MS } from "./checkoutCardSetup";
 import { periodEndSeconds } from "../util/subscriptionPeriod";
 import { isResourceMissing, isStripeRefusal } from "../util/stripe";
 import { operatorStatusFromStripe } from "../webhooks/subscriptionState";
@@ -663,11 +663,14 @@ const deleteUnusedCustomer = async (customerId: string, userId: string): Promise
 };
 
 /**
- * A new customer whose card passed the SetupIntent check (api/cardValidation.ts),
- * or an error, the customer then deleted, except for a card needing 3-D Secure,
- * whose customer waits for the browser step. Tagged with the operator, so one
- * left by an abandoned step is found and deleted: here, on the operator's next
- * checkout, and by account deletion (api/abandonedCheckoutCustomers.ts).
+ * Checkout's new customer, tagged with the operator and validated by the
+ * SetupIntent check (api/cardValidation.ts) before any subscription exists.
+ * When the card is unusable the check deletes the customer and throws. When the
+ * bank asks for 3-D Secure it keeps the customer for the browser's step and
+ * throws the step; a customer left by a step never finished is deleted later
+ * (api/abandonedCheckoutCustomers.ts). This checkout first deletes such
+ * customers older than the window in which a second call may still use them,
+ * so a step under way in another tab is left alone.
  */
 const createValidatedCustomer = async (
   email: string,
@@ -675,7 +678,10 @@ const createValidatedCustomer = async (
   userId: string,
   attemptKey: string,
 ): Promise<{ id: string }> => {
-  await discardAbandonedCheckoutCustomers(stripe, userId, { email });
+  await discardAbandonedCheckoutCustomers(stripe, userId, {
+    email,
+    createdBefore: Date.now() - SETUP_AUTHENTICATION_WINDOW_MS,
+  });
   const customer = await createCustomer(email, paymentMethod, `cust-${userId}-${attemptKey}`, {
     userId,
     purpose: CHECKOUT_SETUP_PURPOSE,
@@ -684,6 +690,22 @@ const createValidatedCustomer = async (
   await assertPaymentMethodUsable(stripe, customer.id, paymentMethod, { authenticateFor: userId });
   return customer;
 };
+
+/**
+ * After a checkout's subscription is recorded (still under its lock): deletes
+ * this operator's other checkout customers that never had a subscription, of
+ * any age, so a customer left by a 3-D Secure step that was cancelled, failed,
+ * or refused on its second call doesn't keep the operator's email and card.
+ * Safe at any age now: the record names a plan, so any later second call
+ * naming one of their SetupIntents is refused (`plan-exists`) before Stripe.
+ * Best effort, never throws.
+ */
+export const discardOtherCheckoutCustomers = (
+  userId: string,
+  email: string,
+  subscribedCustomerId: string,
+): Promise<number> =>
+  discardAbandonedCheckoutCustomers(stripe, userId, { email, keep: subscribedCustomerId });
 
 /**
  * Tier-model customer initialization. Mirrors initializeCustomer but creates a
@@ -698,8 +720,8 @@ export const initializeTierCustomer = async (
   userId: string,
   billingInterval: BillingInterval = "month",
   attempt: StripeAttempt = dayAttempt(),
-  // The SetupIntent the browser authenticated (3-D Secure, S4): its customer,
-  // made by the first call, is subscribed instead of a new one.
+  // The SetupIntent the browser authenticated (3-D Secure): its customer, made
+  // by the first call, is subscribed instead of a new one.
   setupIntentId?: string,
 ) => {
   // Without these keys a retry inside the attempt (Stripe's own network
@@ -708,9 +730,11 @@ export const initializeTierCustomer = async (
   // pointing at it. A second attempt is refused by the checkout lock, and one
   // whose subscription went unrecorded by findLiveSubscriptionForUser.
   let customer: { id: string };
-  // A SetupIntent's customer is shared by every call that names it, and one
-  // that took the lock over may have subscribed it: only this attempt's own
-  // customer is deleted when it stops (an unused shared one is swept later).
+  // When this attempt stops before its subscription, it deletes the customer
+  // only if it made that customer itself. A SetupIntent's customer is shared by
+  // every call naming that SetupIntent, and another call (one that took the
+  // lock over after this one's expired) may have subscribed it. An unused one
+  // is deleted later (api/abandonedCheckoutCustomers.ts).
   const deleteIfOwn = (id: string) => (setupIntentId ? undefined : deleteUnusedCustomer(id, userId));
   try {
     customer = setupIntentId

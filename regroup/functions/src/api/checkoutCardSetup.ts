@@ -4,9 +4,10 @@ import type Stripe from 'stripe';
 import { isResourceMissing } from '../util/stripe';
 import { CHECKOUT_SETUP_PURPOSE } from './cardValidation';
 import { CHECKOUT_REFUSAL_MESSAGES } from '../util/checkoutRefusals';
+import { stripeErrorLogFields } from '../util/stripeErrorLog';
 
 /**
- * Checkout's second call after the browser's 3-D Secure step (S4). The first
+ * Checkout's second call after the browser's 3-D Secure step. The first
  * call confirmed a SetupIntent on a new customer and the bank asked for
  * authentication (api/cardValidation.ts), so it kept the customer and stopped
  * before any subscription; the browser then authenticated the SetupIntent with
@@ -24,7 +25,12 @@ export type CheckoutSetupClient = Pick<Stripe, 'setupIntents' | 'customers' | 's
 /** How long after the first call its authenticated SetupIntent may be used. */
 export const SETUP_AUTHENTICATION_WINDOW_MS = 60 * 60 * 1000;
 
-/** Not this operator's checkout SetupIntent, too old, or not the card Stripe bills. */
+/**
+ * The named SetupIntent can't stand in for the card check: Stripe doesn't have
+ * it, it isn't this operator's checkout SetupIntent, it is too old, its card
+ * isn't the one Stripe bills, or its customer was deleted or already had a
+ * subscription.
+ */
 export const CARD_SETUP_UNUSABLE_MESSAGE =
   "We couldn't use this card confirmation, and you have not been charged. Please enter your card again.";
 
@@ -54,9 +60,10 @@ const retrieve = async (
 };
 
 /**
- * Deletes the customer of a SetupIntent the bank never confirmed. Safe: only a
- * succeeded SetupIntent's customer can have been subscribed (by this function's
- * success path), and a SetupIntent never leaves `succeeded`. Never throws.
+ * Deletes the customer of a SetupIntent the bank never confirmed. Safe: a
+ * customer is subscribed only after this module accepted its SetupIntent as
+ * `succeeded`, and a SetupIntent never leaves `succeeded`, so this customer has
+ * no subscription. Never throws.
  */
 const discardUnconfirmedCustomer = async (
   client: CheckoutSetupClient,
@@ -69,19 +76,23 @@ const discardUnconfirmedCustomer = async (
     logger.error('Unconfirmed checkout card: delete its customer by hand', {
       userId,
       customerId,
-      stripeErrorType: (error as { type?: unknown })?.type,
+      ...stripeErrorLogFields(error),
     });
   }
 };
 
 /**
- * The customer to subscribe, when `setupIntentId` is this operator's checkout
- * SetupIntent (server-set metadata), created within the window, `succeeded`,
- * and its card is the customer's default (what Stripe bills: the browser holds
- * the client secret and could confirm it with another card), and that no
- * subscription was ever made on (assertNeverSubscribed). Otherwise throws
- * failed-precondition before any subscription; an unconfirmed one's customer is
- * deleted. A Stripe failure other than a missing SetupIntent is rethrown.
+ * The customer to subscribe, when the SetupIntent `setupIntentId` names:
+ * - is this operator's checkout SetupIntent (server-set metadata; checked
+ *   first, so nothing is done to another operator's customer);
+ * - was created within the window;
+ * - is `succeeded`;
+ * - has the customer's default card, which is what Stripe bills (the browser
+ *   holds the client secret and could confirm it with another card);
+ * - and its customer never had a subscription (assertNeverSubscribed).
+ * Otherwise throws failed-precondition before any subscription; only an
+ * unconfirmed one's customer is deleted. A Stripe failure other than a missing
+ * SetupIntent is rethrown.
  */
 export async function authenticatedCheckoutCustomer(
   client: CheckoutSetupClient,

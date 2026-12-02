@@ -2,6 +2,7 @@ import { logger } from 'firebase-functions';
 import { HttpsError } from 'firebase-functions/v2/https';
 import Stripe from 'stripe';
 import { mapStripeError } from '../util/stripe';
+import { describeStripeError } from '../util/stripeErrorLog';
 
 /**
  * The minimal slice of the Stripe client this module needs. It is injected by the
@@ -20,7 +21,7 @@ export const CARD_REQUIRES_ACTION_MESSAGE =
   'This card requires additional verification. Please try a different card.';
 
 /**
- * Checkout's 3-D Secure step (S4). A card whose bank asks for authentication at
+ * Checkout's 3-D Secure step. A card whose bank asks for authentication at
  * setup is confirmed in the browser (stripe.handleNextAction on this
  * SetupIntent's client secret), then the checkout is called again with the
  * SetupIntent's id (api/checkoutCardSetup.ts). A client that doesn't know the
@@ -29,7 +30,11 @@ export const CARD_REQUIRES_ACTION_MESSAGE =
 export const CARD_AUTHENTICATION_REQUIRED_MESSAGE =
   'Your bank needs you to confirm this card before your plan can start.';
 
-/** Tags checkout's SetupIntent; the second call accepts only one carrying it. */
+/**
+ * Tags checkout's SetupIntent and its customer (`metadata.purpose`, with the
+ * operator's `userId`). The second call accepts only a SetupIntent carrying it,
+ * and the abandoned-customer sweep deletes only customers carrying it.
+ */
 export const CHECKOUT_SETUP_PURPOSE = 'regroup_checkout';
 
 /** `details.reason` of the HttpsError that hands the browser the 3-D Secure step. */
@@ -50,32 +55,13 @@ export const CARD_UNUSABLE_MESSAGE =
   'This payment method could not be verified. Please try a different card.';
 
 /**
- * Sanitized view of a Stripe error for logging. Stripe error objects can embed the
- * PaymentMethod (billing_details name/email, card last4), so never log the raw
- * object — the cross-product PII rule forbids it. Type/code/decline_code/request id
- * are the diagnostic content and carry no PII.
- */
-const describeStripeError = (error: unknown) => {
-  const e = error as {
-    type?: unknown;
-    code?: unknown;
-    decline_code?: unknown;
-    requestId?: unknown;
-  };
-  return {
-    stripeErrorType: typeof e?.type === 'string' ? e.type : 'unknown',
-    stripeErrorCode: typeof e?.code === 'string' ? e.code : undefined,
-    declineCode: typeof e?.decline_code === 'string' ? e.decline_code : undefined,
-    stripeRequestId: typeof e?.requestId === 'string' ? e.requestId : undefined,
-  };
-};
-
-/**
  * Deletes a Stripe customer whose card just failed validation.
  *
  * The customer was created moments earlier by `createCustomer` and has no
- * subscription, invoice, or payment history, so deleting it is safe and keeps the
- * invariant "a Stripe customer exists only for an operator who passed validation".
+ * subscription, invoice, or payment history, so deleting it is safe. A checkout
+ * customer exists only for a card that passed validation, or one waiting for the
+ * browser's 3-D Secure step (kept below; api/abandonedCheckoutCustomers.ts deletes
+ * it if the step is never finished).
  * Best-effort: a cleanup failure is logged but never masks the card error, since
  * the card error is what the operator needs to see.
  */

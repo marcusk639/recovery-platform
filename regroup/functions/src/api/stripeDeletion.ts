@@ -187,8 +187,10 @@ export const closeOperatorBilling = async (
  * Deletes the checkout customers an abandoned 3-D Secure step left for this
  * account (api/abandonedCheckoutCustomers.ts): the operator's email and card,
  * with no subscription and no record naming them. Their `metadata.userId` is
- * the ownership proof. Any age; the metadata search can miss one made in the
- * last minute. Never throws.
+ * the ownership proof. Any age. Found by metadata search (which can miss one
+ * made in the last minute) and, given the account's email, by the consistent
+ * email list. Throws when any could not be listed or deleted, so the deletion
+ * step fails and resumes (it is idempotent) instead of leaving them.
  */
-export const deleteAbandonedCheckoutCustomers = (uid: string): Promise<number> =>
-  discardAbandonedCheckoutCustomers(stripe, uid);
+export const deleteAbandonedCheckoutCustomers = (uid: string, email?: string): Promise<number> =>
+  discardAbandonedCheckoutCustomers(stripe, uid, { email, strict: true });

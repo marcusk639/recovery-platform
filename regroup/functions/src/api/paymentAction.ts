@@ -1,9 +1,10 @@
 import { logger } from 'firebase-functions';
 import Stripe from 'stripe';
 import { STRIPE_API_VERSION } from '../util/stripeApiVersion';
+import { stripeErrorLogFields } from '../util/stripeErrorLog';
 
 /**
- * Reactivate's 3-D Secure step (S4). Reactivate has no trial, so Stripe charges
+ * Reactivate's 3-D Secure step. Reactivate has no trial, so Stripe charges
  * the saved card as it creates the replacement. When the bank asks the operator
  * to authenticate that payment, Stripe's default payment_behavior
  * (allow_incomplete) still creates the subscription, `incomplete`, with its
@@ -41,11 +42,12 @@ const quickClient = (): PaymentActionClient =>
   });
 
 /**
- * The client secret of the subscription's latest invoice payment that requires
- * action; null otherwise (a decline, nothing to pay, or a failed
- * lookup). Runs after the replacement is recorded, so it never throws: without
- * the step the operator is told to finish the payment in Manage Billing, whose
- * invoice page handles authentication too. Logs ids only, never the secret.
+ * The client secret of the PaymentIntent on the subscription's latest invoice
+ * that is waiting for the bank's authentication (`requires_action`), or null
+ * when there is none (a decline, nothing to pay) or the lookup failed. Runs
+ * after the replacement is recorded, so it never throws: without the step the
+ * operator is told to finish the payment in Manage Billing, whose invoice page
+ * handles authentication too. Logs ids only, never the secret.
  */
 export async function pendingPaymentAction(
   subscriptionId: string,
@@ -71,9 +73,9 @@ export async function pendingPaymentAction(
     }
     return null;
   } catch (error) {
-    logger.warn('Reactivate could not look up its payment step', {
+    logger.error('Reactivate could not look up its payment step; the operator is sent to Manage Billing', {
       subscriptionId,
-      stripeErrorType: (error as { type?: unknown })?.type,
+      ...stripeErrorLogFields(error),
     });
     return null;
   }
