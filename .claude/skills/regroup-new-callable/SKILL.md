@@ -1,133 +1,89 @@
 ---
 name: regroup-new-callable
-description: Scaffold a new Firebase Cloud Functions v2 callable following the established project pattern. Invoke with the function name as the argument, e.g. /new-callable updateSubscriptionX.
+description: Scaffold a new Regroup Cloud Functions v2 callable following the current project pattern (Sentry-wrapped onCall, demo-account guard, Zod input, server-side authorization, deploy-list entry). Invoke with the function name as the argument, e.g. /regroup-new-callable archiveHouse.
 ---
 
 > **Unit:** `regroup/` — all relative paths below resolve from there. From the repo root:
 > `cd "${CLAUDE_PROJECT_DIR:-$(pwd)}/regroup"` first.
+
 # New Callable Scaffold
 
-Create a new callable function in `functions/src/callable/` following the project's
-established conventions. Every callable in this repo must follow this exact pattern.
+Create a new callable in `functions/src/callable/<name>.ts`. Copy the shape of a recent callable
+(`callable/paymentDisputeEvidence.ts`, `callable/previewRentCharges.ts`) rather than an old one, and
+read `functions/CLAUDE.md` ("Callable contracts", "Demo account", "Server-side entitlement gate")
+before deciding the guards.
 
 ## Argument
 
-The argument is the new function's camelCase name (e.g. `updateSubscriptionX`).
+The new function's camelCase name (e.g. `archiveHouse`).
 
-## Required Pattern
+## Required pattern, in this order
 
-Every callable MUST include all of the following, in this order:
-
-1. **Imports** — `onCall`, `HttpsError` from `firebase-functions/v2/https`; named secrets from `../config`; Zod; named lodash imports; `getUser`/`updateUser` from `../api/firestore`; Stripe helpers from `../api/stripe` if needed.
-
-2. **Zod schema** — strip unknown keys (no `.passthrough()`). Always include `ownerUserId: z.string().min(1)`.
-
-3. **`onCall` wrapper** — pass the correct secrets array (e.g. `{ secrets: [STRIPE_SECRET_KEY] }`).
-
-4. **Auth guard** — first line inside the handler:
-
-   ```ts
-   if (!request.auth) throw new HttpsError("unauthenticated", "Login required");
-   ```
-
-5. **`parseInput`** — always use `parseInput(schema, request.data)`, never call `.parse()` directly.
-
-6. **UID match guard** — verify the caller owns the resource:
-
-   ```ts
-   if (data.ownerUserId !== request.auth.uid)
-     throw new HttpsError("permission-denied", "User ID mismatch");
-   ```
-
-7. **Firestore read** — use `getUser(ownerUserId)` from `../api/firestore`, never raw admin SDK.
-
-8. **Guard missing metadata** — always check before accessing subscription fields:
-
-   ```ts
-   if (!user.subscriptionMetadata || !user.subscriptionMetadata.items) {
-     logger.warn("User has no subscription metadata, skipping");
-     return;
-   }
-   ```
-
-9. **Stripe-first ordering** — update Stripe before writing to Firestore. If Stripe
-   fails, Firestore is not touched.
-
-10. **Catch block with HttpsError re-throw** — first line of every catch:
-    ```ts
-    if (error instanceof HttpsError) throw error;
-    ```
+1. **Imports.** `onCall` and `HttpsError` from `../util/sentry/https`, **never** from
+   `firebase-functions/v2/https`: the wrapper reports server faults to Sentry, and
+   `__tests__/util/sentryWiring.test.ts` fails on a direct import. `logger` from `firebase-functions`.
+   Secrets from `../config` (`defineSecret`), passed in the `onCall` options.
+2. **Demo account.** If the callable changes state or costs money, its first line is
+   `refuseDemoAccount(request.auth);` (`../util/demoAccount`). Either way, classify the name in
+   `__tests__/callable/demoAccountGuard.test.ts` (`REFUSED` or `ALLOWED`): the test fails on an
+   unclassified callable.
+3. **Auth guard.** `if (!request.auth) throw new HttpsError('unauthenticated', 'Login required');`
+4. **Input.** A Zod schema, parsed with `parseInput(schema, request.data)` from `../validation`,
+   never `.parse()`. Unknown keys are stripped.
+5. **Authorization from the server, never the client.** Use `request.auth.uid`, never a uid in the
+   payload. House roles come from `house-roles` records and live claims
+   (`util/houseRoles.ts`, `assertHouseMoneyStaff` in `util/houseAuth.ts` for money paths), never
+   from `houses.ownerId` or `adminIds`.
+6. **Entitlement.** Decide whether the paywall applies (`enforceHouseEntitlement`,
+   `.claude/rules/regroup-paywall.md`). Payments, revocations, billing escape hatches and reads are
+   deliberately ungated.
+7. **Stripe before Firestore** when both change, and amounts in integer **cents**.
+8. **Errors.** Rethrow `HttpsError` as is; map anything else to a sanitized message. Never pass a
+   Stripe message to the client or log it. Log ids and codes only, no PII.
 
 ## Template
 
 ```typescript
-import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { logger } from "firebase-functions";
-import { z } from "zod";
-import { STRIPE_SECRET_KEY } from "../config";
-import { parseInput } from "../validation";
-import { getUser, updateUser } from "../api/firestore";
-import {
-  getSubscriptionItem,
-  updateSubscriptionItem,
-  updateSubscriptionMetadata,
-} from "../api/stripe";
+import * as admin from 'firebase-admin';
+import { logger } from 'firebase-functions';
+import { z } from 'zod';
+import { HttpsError, onCall } from '../util/sentry/https';
+import { refuseDemoAccount } from '../util/demoAccount';
+import { parseInput } from '../validation';
 
-// ── Schema ────────────────────────────────────────────────────────────────────
-const {{FunctionName}}Schema = z.object({
-  ownerUserId: z.string().min(1),
-  action: z.enum(["add", "remove"]),
-  // TODO: add fields specific to this callable
+const {{functionName}}Schema = z.object({
+  houseId: z.string().min(1),
+  // TODO: fields for this callable
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// {{functionName}}
-// ─────────────────────────────────────────────────────────────────────────────
-export const {{functionName}} = onCall(
-  { secrets: [STRIPE_SECRET_KEY] },
-  async (request) => {
-    if (!request.auth)
-      throw new HttpsError("unauthenticated", "Login required");
+export const {{functionName}} = onCall(async (request) => {
+  refuseDemoAccount(request.auth); // remove only for a read, and classify it ALLOWED
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Login required');
+  const uid = request.auth.uid;
+  const input = parseInput({{functionName}}Schema, request.data);
 
-    const data = parseInput({{FunctionName}}Schema, request.data) as {
-      ownerUserId: string;
-      action: "add" | "remove";
-    };
+  // TODO: authorize uid for input.houseId from house-roles / live claims
 
-    if (data.ownerUserId !== request.auth.uid)
-      throw new HttpsError("permission-denied", "User ID mismatch");
-
-    logger.info("{{functionName}}: start", { userId: data.ownerUserId });
-
-    const user = await getUser(data.ownerUserId);
-
-    if (!user.subscriptionMetadata || !user.subscriptionMetadata.items) {
-      logger.warn("{{functionName}}: no subscription metadata, skipping");
-      return;
-    }
-
-    try {
-      // TODO: Stripe operations first
-      // e.g. await updateSubscriptionItem(itemId, "guest", newQuantity);
-
-      // TODO: Firestore write after Stripe succeeds
-      // e.g. await updateUser(user.id!, { subscriptionMetadata: ... });
-
-      logger.info("{{functionName}}: complete");
-    } catch (error) {
-      if (error instanceof HttpsError) throw error;
-      logger.error("{{functionName}}: error", error);
-      throw new HttpsError("internal", "Operation failed");
-    }
-  },
-);
+  try {
+    // TODO: Stripe first (if any), then Firestore, in a transaction when the write depends on a read
+    logger.info('{{functionName}}: done', { uid, houseId: input.houseId });
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    logger.error('{{functionName}}: failed', { uid, houseId: input.houseId, error });
+    throw new HttpsError('internal', 'Something went wrong. Please try again.');
+  }
+});
 ```
 
-## After Scaffolding
+## After scaffolding
 
-1. Replace all `{{functionName}}` / `{{FunctionName}}` with the actual name.
-2. Export the function from `functions/src/index.ts`.
-3. Add a test file at `functions/src/__tests__/callable/{{functionName}}.test.ts`
-   following the pattern in `subscriptions.test.ts` (mock `getUser`, `updateUser`,
-   Stripe helpers; test auth guard, UID mismatch, metadata guard, and success path).
-4. Run `npm test` to confirm 0 failures.
+1. Replace `{{functionName}}` everywhere.
+2. Export it from `functions/src/index.ts`.
+3. Add the name to `ALL_FUNCTIONS` in `scripts/deploy-batched.sh`
+   (`__tests__/deployList.test.ts` checks the list equals the exports).
+4. Classify it in `__tests__/callable/demoAccountGuard.test.ts`.
+5. Write `functions/src/__tests__/callable/{{functionName}}.test.ts` first (TDD): unauthenticated,
+   demo account, wrong house or role, bad input, success. Shape mocked docs the way their production
+   writer writes them.
+6. `npm test` and `npx tsc --noEmit` from `functions/`.
