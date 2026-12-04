@@ -17,7 +17,8 @@ Owner rule: "Whichever method allows for full automation and also makes sense fo
 | 1. Platform-neutral reversals     | #346                                                                                             | `e8e06a95`       | Merged                                                                                     |
 | 1. Test-mode check of the premise | #354 (RENT-060)                                                                                  | `3c98dd6d`       | Merged: the transfer is the full charge, and a full card refund reverses $992.50 of $1,000 |
 | 2. Dispute lifecycle              | #347, landed on `main` as #349 (#347 was squash-merged into its stacked base branch, not `main`) | `cbda2401`       | Merged                                                                                     |
-| 3. Automated evidence             | #360 | `bb731581` | Merged; staff upload screen (PR 3b) not started |
+| 3. Automated evidence             | #360 | `bb731581` | Merged |
+| 3b. Staff evidence upload         | #366 | — | In review: Payment Dashboard "Add evidence", Storage rules, `listPaymentDisputeEvidence` / `attachPaymentDisputeEvidence` |
 | 4. House refunds (owner, manager) | #358 | `4531c3c1` | Merged, with refunds that fail later (owed paybacks, retried) |
 | 5. Runbook for the human items    | this PR | — | `regroup/docs/operations/rent-refunds-and-disputes-runbook.md` |
 
@@ -235,7 +236,10 @@ names appear on the lock screen.
    - Tests: routing; idempotency across replays; escalated inquiry (`created` as `warning_needs_response`, then
      `funds_withdrawn`); restore cap with refund plus lost dispute; ACH; notice text has no names; peer leaders get
      nothing.
-3. **`feat(regroup-functions)`: automated evidence.** In progress.
+3. **`feat(regroup-functions)`: automated evidence.** Done: #360 (`bb731581`). Staff files (PR 3b, `feat(regroup)`):
+   house money staff add a lease, messages with the resident or another document to a rent dispute still awaiting
+   its answer, from the Payment Dashboard. One file per kind (each kind fills one Stripe evidence field), PDF, JPEG or
+   PNG, 4.5 MB together; Storage rules and the attach callable both check; `functions/CLAUDE.md` "Dispute evidence".
    - Add the `buildDisputeEvidence` mapper (pure, with Firestore reads injected), staging at `created`, and the hourly
      `submitPaymentDisputeEvidence`. Add the function to `ALL_FUNCTIONS` / `deployList.test.ts`.
    - Tests: the mapper per reason (fraudulent, product_not_received, unrecognized, duplicate, general); a privacy test

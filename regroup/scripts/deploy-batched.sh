@@ -41,6 +41,7 @@ ALL_FUNCTIONS=(
   createInvitation peekInvitation redeemInvitation
   findMeetings userIsAtMeeting
   createPaymentIntent listPayments listHousePayments resolveFailedPaymentOffline refundRentPayment previewRentCharges
+  listPaymentDisputeEvidence attachPaymentDisputeEvidence
   getPaymentMethod updatePaymentInfo
   connectStripeAccount disconnectStripeAccount getStripeAccountStatus
   createOperatorSubscription reactivateOperatorSubscription cancelUserSubscription

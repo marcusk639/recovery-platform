@@ -37,6 +37,25 @@ the same neutral facts the code sends: the resident's name and email, the move-i
 refund, "Room rent for shared residential housing". Never the house's name, recovery or health details, check-ins,
 chores, drug tests or intake. A lease goes only if house money staff attached it to that dispute (owner, 2026-11-29).
 
+## Files house staff attach to a rent dispute
+
+The house's owner or a manager can add a lease, messages with the resident or another document to a rent dispute
+from the Payment Dashboard ("Add evidence"), while the dispute still awaits Regroup's answer. The app shows the
+deadline and when Regroup sends its answer (72 hours before the deadline, or 5 days after the dispute opened,
+whichever is first; files stop being taken 5 minutes before that, `details.reason: 'answer-in-progress'`). The record lists them in `staffEvidence`; what became of each is in `staffEvidenceFiles`
+(`stripeFileId`, or `rejected` with the reason). One file per kind, PDF, JPEG or PNG, 4.5 MB together.
+
+- **Staff ask to add a file after the answer was sent, or to a closed dispute:** the app refuses, naming support. Stripe
+  takes one answer per dispute, so it can't be added; if the dispute is still `needs_response` in the Dashboard (the
+  job's submission failed), add it there.
+- **Staff ask to replace or remove a file:** nobody can, by design (the rules refuse it, so a file can't change after
+  it was attached). If it shouldn't go to the issuer and the answer isn't sent yet, delete the entry from
+  `staffEvidence` in the console before the job submits; afterwards it's in the issuer's hands.
+- **A file shows "Not sent":** Stripe refused it (`stripe_refused`: often a PDF Stripe can't read, or too many pages)
+  or it was gone from Storage. The answer went without it.
+- Files are read only by the server (`houses/{houseId}/dispute-evidence/{disputeId}/`); open one from the Storage
+  console if you need to see it. They can hold a resident's details: don't copy them anywhere else.
+
 ## Pre-arbitration and arbitration
 
 Stripe emails the platform. Rare, with separate fees, and a judgment call: decide whether the amount justifies the fee.
