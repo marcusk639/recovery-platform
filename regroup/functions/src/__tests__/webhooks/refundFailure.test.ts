@@ -73,6 +73,8 @@ describe('handleRefundFailed', () => {
       refundFailures: {
         re_1: {
           amountCents: 100000,
+          refundStatus: 'failed',
+          failureReason: 'expired_or_canceled_card',
           rentTakenBackCents: 100000,
           houseReturnedCents: 99250,
           noticeSent: true,

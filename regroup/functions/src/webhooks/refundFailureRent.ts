@@ -70,7 +70,7 @@ export const safeRefundId = (id: string): boolean => /^[A-Za-z0-9_]+$/.test(id);
 export async function recordFailedRefund(
   db: admin.firestore.Firestore,
   paymentIntentId: string,
-  refund: { id: string; amount: number },
+  refund: { id: string; amount: number; status?: string | null; failure_reason?: string | null },
   live: { refundedCents: number; returnedCents: number; readAtMs: number },
   nowMs: number = Date.now(),
 ): Promise<FailureRecord> {
@@ -146,6 +146,9 @@ export async function recordFailedRefund(
       refundRestoreAsOfMs: live.readAtMs,
       [key]: {
         amountCents: refund.amount,
+        // checkPaymentRecord refuses another refund of a payment whose refund failed.
+        refundStatus: refund.status ?? null,
+        failureReason: refund.failure_reason ?? null,
         rentTakenBackCents: takenBackCents,
         houseReturnedCents: live.returnedCents,
         recordedAt: admin.firestore.FieldValue.serverTimestamp(),

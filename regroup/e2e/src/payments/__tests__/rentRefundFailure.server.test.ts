@@ -46,7 +46,8 @@ async function refund(uid: string, paid: PaidRent, requestId: string): Promise<s
     amountCents: RENT,
     requestId,
   });
-  expect(res.errorCode).toBeUndefined();
+  // The server's refusal message names the check that refused.
+  expect({ code: res.errorCode, message: res.errorMessage }).toEqual({ code: undefined, message: undefined });
   return (res.data as { refundId: string }).refundId;
 }
 
@@ -126,30 +127,20 @@ test(
     expect(await paybacksFor(paid.charge.id)).toHaveLength(1);
     expect((await docData(`guests/${paid.r.guestId}`)).rentOwed).toBe(0);
 
-    // Refunded again: the house still returns its whole share, the part the
-    // transfer no longer holds from the payback.
-    const preview = await callAs(manager.uid, 'refundRentPayment', {
-      paymentId: paid.pi,
-      preview: true,
-    });
-    expect(preview.data).toMatchObject({
-      refundableCents: RENT,
-      houseCostCents: CARD_HOUSE_RETURNS,
-    });
-    const again = await refund(manager.uid, paid, 'rent061-fail-again');
-    await deliverType(stripe, {
-      since: paid.since,
-      objectId: paid.pi,
-      type: 'charge.refunded',
-      count: await refundsOf(paid),
-    });
-    expect((await reversalsOn(paid.transferId)).filter((r) => r.refundId === again)).toEqual([
-      { amount: RENT - CARD_HOUSE_RETURNS, refundId: again },
-    ]);
-    expect(await reversalsOn(paybacks[0].id)).toEqual([
-      { amount: CARD_HOUSE_RETURNS - (RENT - CARD_HOUSE_RETURNS), refundId: again },
-    ]);
-    expect((await docData(`guests/${paid.r.guestId}`)).rentOwed).toBe(RENT);
+    // Stripe won't refund the charge again after a refund to the card failed ("A
+    // previous attempt to refund charge … to card … failed"), so the app refuses up
+    // front, preview included, and sends the operator to support.
+    for (const data of [
+      { paymentId: paid.pi, preview: true },
+      { paymentId: paid.pi, amountCents: RENT, requestId: 'rent061-fail-again' },
+    ]) {
+      const refused = await callAs(manager.uid, 'refundRentPayment', data);
+      expect(refused.errorCode).toBe('failed-precondition');
+      expect(refused.errorDetails).toMatchObject({ reason: 'refund-failed' });
+    }
+    expect(await refundsOf(paid)).toBe(1);
+    expect(await paybacksFor(paid.charge.id)).toHaveLength(1);
+    expect((await docData(`guests/${paid.r.guestId}`)).rentOwed).toBe(0);
   },
   TEST_MS,
 );

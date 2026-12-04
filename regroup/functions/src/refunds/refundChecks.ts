@@ -32,6 +32,8 @@ export interface PaymentRecordFields {
   stripePaymentIntentId?: unknown;
   disputed?: unknown;
   currency?: unknown;
+  /** Refunds that failed or were canceled after they were made (webhooks/refundFailureRent.ts). */
+  refundFailures?: unknown;
 }
 
 const idOf = (v: string | { id: string } | null | undefined): string | null =>
@@ -57,6 +59,30 @@ const refuseDisputed = (): never => {
   );
 };
 
+/**
+ * After a refund to the card or bank account fails, Stripe refuses another refund
+ * of the charge ("A previous attempt to refund charge … failed", test mode
+ * 2026-12-03; docs.stripe.com/refunds#failed-refunds: "arrange an alternative way").
+ * A canceled refund never reached the customer, so it doesn't block one. An entry
+ * with no status counts as failed.
+ */
+const hasFailedRefund = (failures: unknown): boolean =>
+  typeof failures === 'object' &&
+  failures !== null &&
+  Object.values(failures as Record<string, unknown>).some(
+    (entry) => (entry as { refundStatus?: unknown } | null)?.refundStatus !== 'canceled',
+  );
+
+const refuseAfterFailedRefund = (): never => {
+  const supportEmail = supportAddress();
+  throw new HttpsError(
+    'failed-precondition',
+    "This payment's earlier refund didn't reach the resident, and Stripe won't refund it again. " +
+      `Refund the resident another way, or contact Regroup support at ${supportEmail}.`,
+    { reason: 'refund-failed', supportEmail },
+  );
+};
+
 /** The record alone: an app payment of this house that succeeded and isn't disputed. */
 export function checkPaymentRecord(paymentId: string, payment: PaymentRecordFields): void {
   // Manual payments (cash, check) have no PaymentIntent: nothing to refund in Stripe.
@@ -65,6 +91,7 @@ export function checkPaymentRecord(paymentId: string, payment: PaymentRecordFiel
   }
   if (payment.status !== 'succeeded') refuse('Only a payment that went through can be refunded.');
   if (payment.disputed === true) refuseDisputed();
+  if (hasFailedRefund(payment.refundFailures)) refuseAfterFailedRefund();
   if (payment.currency !== undefined && payment.currency !== 'usd') {
     refuse('Only a payment in US dollars can be refunded here.');
   }
