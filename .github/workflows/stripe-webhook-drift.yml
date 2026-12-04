@@ -1,0 +1,59 @@
+name: Stripe webhook drift
+
+# Reads the webhook endpoints on Regroup's live Stripe account and on the
+# regroup-e2e (staging) sandbox, and fails when either differs from
+# regroup/e2e/src/stripeWebhooks.ts: missing or extra events, a disabled or
+# duplicated endpoint, another enabled endpoint on Cloud Functions or Cloud
+# Run, the wrong API version, or platform/Connect swapped.
+# stripeWebhookEvents.test.ts (CI job regroup-e2e) keeps that file equal to
+# the handler; this job checks the accounts against it. Read-only.
+#
+# Needs two repository secrets, each a restricted key whose only permission is
+# Webhook Endpoints: Read (regroup/docs/operations/environment-and-secrets.md):
+#   STRIPE_WEBHOOK_READ_KEY_PRODUCTION  rk_live_ on acct_1GfryQKsstp3aqoP
+#   STRIPE_WEBHOOK_READ_KEY_STAGING     rk_test_ on acct_1UUsyi44OQke4tKl
+# An unset secret fails the run rather than skipping it.
+
+on:
+  schedule:
+    - cron: "17 13 * * *" # daily
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - regroup/e2e/src/stripeWebhooks.ts
+      - regroup/e2e/src/webhookDrift.ts
+      - regroup/e2e/scripts/check-webhook-drift.ts
+      - regroup/e2e/launch-config.json # the pinned API version
+      - regroup/e2e/src/launchConfig.ts
+      - regroup/functions/src/webhooks/stripeWebhook.ts
+      - .github/workflows/stripe-webhook-drift.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stripe-webhook-drift
+  cancel-in-progress: false
+
+jobs:
+  drift:
+    name: Stripe webhook endpoints match the spec
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: regroup/e2e/package-lock.json
+      - name: Install dependencies
+        run: cd regroup/e2e && npm ci
+      - name: Compare live endpoints with the spec
+        env:
+          STRIPE_WEBHOOK_READ_KEY_PRODUCTION: ${{ secrets.STRIPE_WEBHOOK_READ_KEY_PRODUCTION }}
+          STRIPE_WEBHOOK_READ_KEY_STAGING: ${{ secrets.STRIPE_WEBHOOK_READ_KEY_STAGING }}
+        run: cd regroup/e2e && npm run -s webhooks:drift

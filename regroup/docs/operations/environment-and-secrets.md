@@ -196,6 +196,24 @@ Without either, an iOS archive skips both uploads and prints `Sentry: source map
 - **`functions/service-key.json`** (Admin SDK credentials for local scripts) is gitignored. Download it from the Firebase Console when needed, and delete it when done.
 - **If a secret gets committed or pasted somewhere public:** rotate it first (above), then remove it from the file. Report it in the PR without repeating the value.
 
+## Stripe webhook drift check (GitHub Actions)
+
+`.github/workflows/stripe-webhook-drift.yml` runs daily, on demand, and when the event spec or the handler changes on
+`main`. It lists the webhook endpoints on the live account and on the `regroup-e2e` sandbox, and fails when either
+differs from `regroup/e2e/src/stripeWebhooks.ts`. Fix a difference in the Dashboard (the endpoint → Update details →
+Select events), which keeps the signing secret. Run it locally with `npm run webhooks:drift` in `regroup/e2e`.
+
+It needs two repository secrets (GitHub → Settings → Secrets and variables → Actions). Each is a **restricted key**
+whose only permission is **Webhook Endpoints: Read** (Dashboard → Developers → API keys → Create restricted key):
+
+| Secret                               | Key                                                             |
+| ------------------------------------ | --------------------------------------------------------------- |
+| `STRIPE_WEBHOOK_READ_KEY_PRODUCTION` | `rk_live_` on `acct_1GfryQKsstp3aqoP`. A secret key is refused  |
+| `STRIPE_WEBHOOK_READ_KEY_STAGING`    | `rk_test_` on the `regroup-e2e` sandbox `acct_1UUsyi44OQke4tKl` |
+
+An unset secret fails the run rather than skipping it. Stripe error messages are reduced to their type in the output,
+because they can quote part of the key.
+
 ## Before a production functions deploy
 
 - [ ] `functions/.env` doesn't exist (or holds nothing a production key could fall back to).
