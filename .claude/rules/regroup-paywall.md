@@ -40,6 +40,9 @@ Deliberately NOT gated — do not "fix" these:
 - `refundRentPayment` — a refund gives a resident their own money back. Gating it
   would hold that money hostage to the operator's subscription, a bill the
   resident doesn't owe, and a lapsed operator settling up with residents needs it.
+- `attachPaymentDisputeEvidence` / `listPaymentDisputeEvidence` — house money staff
+  attach a lease or messages to a resident's rent dispute (disputes PR 3b). It is a
+  payments path: a lapsed operator still has to defend a payment the house was paid.
 - Claim **revocations** (`deleteAdminAuthorization`, `removePrivilegesForGuests`) —
   preventing an operator from removing someone's access is a safety problem.
 - `redeemInvitation` — an invitee mid-accept should not be stranded because the

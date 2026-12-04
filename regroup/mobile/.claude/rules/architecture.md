@@ -34,6 +34,7 @@ There is no `uiSlice`, `navigationSlice` or `cacheSlice`.
 | `charterComplianceQueries` | Charter compliance scoring hooks                                                                      |
 | `choreRotationQueries`     | Chore rotation schedule hooks                                                                         |
 | `disputeQueries`           | `useDisputes`                                                                                         |
+| `disputeEvidenceQueries`   | `useDisputeEvidence` (the house's rent disputes awaiting an answer, for the Payment Dashboard)        |
 | `documentQueries`          | House document upload/list/delete hooks                                                               |
 | `drugTestQueries`          | Drug test record hooks                                                                                |
 | `guestQueries`             | `useGuests`, `useGuest`, `useUpdateGuest`, `useCreateGuest`                                           |
@@ -108,6 +109,7 @@ Key modal routes: OxfordDashboard, OfficerManagement, EESTracker, BusinessMeetin
 | `phaseAdvancement.ts`           | Phase advancement eligibility + automation                |
 | `receiptService.ts`             | Payment receipt generation                                |
 | `rentRefunds.ts`                | `refundRentPayment` callable (owners and managers): preview a refund's cost to the house, refund with a per-confirm `requestId` (reused on retry), `canRefundPayment` for the dashboard's Refund action (`screens/HouseSettings/RefundPaymentModal.tsx`); a disputed payment's refusal sends the operator to support at the address the server names (`disputedRefundMessage`) |
+| `disputeEvidence.ts`            | Rent dispute evidence (owners and managers): `listPaymentDisputeEvidence` for the dashboard's "Add evidence", upload into `houses/{houseId}/dispute-evidence/{disputeId}/` as `{kind}-{random id}` (never the file's name), then `attachPaymentDisputeEvidence` (`screens/HouseSettings/DisputeEvidenceModal.tsx`) |
 | `rentCharges.ts`                | `previewRentCharges` callable (price in dollars, rows in cents); `listGuestCharges` (resident by `guestUserId`, staff by `guestId`) |
 | `reportExport.ts`               | PDF/CSV export for activity and compliance reports        |
 | `reportingService.ts`           | Admin analytics and reporting aggregation                 |

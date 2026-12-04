@@ -14,6 +14,7 @@ export * from './callable/meetings';
 export * from './callable/payments';
 export * from './callable/resolveFailedPayment';
 export * from './callable/refundRentPayment';
+export * from './callable/paymentDisputeEvidence';
 // What turning rent charging on would charge each resident (managers and above).
 export * from './callable/previewRentCharges';
 

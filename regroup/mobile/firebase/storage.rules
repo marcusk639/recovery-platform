@@ -208,6 +208,71 @@ service firebase.storage {
     }
 
     // =========================================================================
+    // 9. Rent dispute evidence:
+    //    houses/{houseId}/dispute-evidence/{disputeId}/{fileName}
+    //    Files house money staff attach to a rent dispute (a lease, messages
+    //    with the resident), which the evidence job sends to the card issuer
+    //    (functions disputes/evidenceSources.ts; attachPaymentDisputeEvidence
+    //    lists them on the dispute record).
+    //    Create: the house's money staff only, as the payment callables'
+    //      isHouseMoneyStaff: the owner (superAdmin claim) or an admin whose
+    //      server-only house-roles tier is owner or manager. Peer leaders hold
+    //      the same admin claim and are refused (owner decision 2026-11-10), as
+    //      are residents. Only into the folder of a rent dispute of that house
+    //      that still awaits its answer (paymentDisputes, server-only, read
+    //      here through cross-service rules). PDF, JPEG or PNG only, at most
+    //      4.5 MB: Stripe's limit on a dispute's combined evidence files
+    //      (https://docs.stripe.com/disputes/responding); the callable also
+    //      caps the files together.
+    //    Update, delete, overwrite: nobody. A file can't be swapped after it
+    //      was attached (the callable records its size and type).
+    //    Read: nobody, as Documents (section 8): a client read would mint a
+    //      download-token URL that outlives the caller's access. Only the
+    //      server reads these files.
+    //    Cross-service reads need the Storage service agent's Firestore role,
+    //    granted on the first deploy of these rules (billing go-live runbook
+    //    step 5d). A rule may read at most two Firestore documents: this one
+    //    reads house-roles (managers only) and the dispute.
+    // =========================================================================
+    function moneyTier(houseId) {
+      let path = /databases/(default)/documents/house-roles/$(houseId + '_' + request.auth.uid);
+      return firestore.exists(path)
+        && firestore.get(path).data.get('tier', '') in ['owner', 'manager'];
+    }
+
+    function isMoneyStaff(houseId) {
+      return isAuthenticated()
+        && (
+          (request.auth.token.superAdmin != null && houseId in request.auth.token.superAdmin)
+          || (request.auth.token.admin != null
+              && houseId in request.auth.token.admin
+              && moneyTier(houseId))
+        );
+    }
+
+    function disputeAwaitsEvidence(houseId, disputeId) {
+      let path = /databases/(default)/documents/paymentDisputes/$(disputeId);
+      let dispute = firestore.get(path);
+      return dispute != null
+        && dispute.data.get('houseId', '') == houseId
+        && dispute.data.get('isRent', false) == true
+        && dispute.data.get('evidenceState', '') == 'pending';
+    }
+
+    match /houses/{houseId}/dispute-evidence/{disputeId}/{fileName} {
+      allow read: if false;
+      // resource == null: Storage counts an upload over an existing object as
+      // a create, so this is what refuses the overwrite.
+      allow create: if notDemo()
+                    && resource == null
+                    && isMoneyStaff(houseId)
+                    && request.resource.contentType in ['application/pdf', 'image/jpeg', 'image/png']
+                    && request.resource.size <= 4500000
+                    && disputeAwaitsEvidence(houseId, disputeId);
+      allow update, delete: if false;
+    }
+
+    // =========================================================================
     // CATCH-ALL DENY
     // Any path not matched above is denied. Firebase denies by default but
     // we make it explicit for auditability.

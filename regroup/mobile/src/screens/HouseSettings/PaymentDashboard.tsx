@@ -28,6 +28,8 @@ import FailedPaymentBanner from "../Payments/FailedPaymentBanner";
 import StalePendingBanner from "../Payments/StalePendingBanner";
 import RentRoiCard from "./RentRoiCard";
 import RefundPaymentModal from "./RefundPaymentModal";
+import DisputeEvidenceModal from "./DisputeEvidenceModal";
+import { useDisputeEvidence } from "../../state/queries/disputeEvidenceQueries";
 import { canRefundPayment } from "../../services/rentRefunds";
 import { logException } from "../../util/logging";
 import { toDateSafe } from "../../util/firestore";
@@ -101,6 +103,8 @@ const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
   const [showManualModal, setShowManualModal] = useState(false);
   // The payment whose Refund was tapped (owners and managers; refundRentPayment).
   const [refunding, setRefunding] = useState<RentPayment | null>(null);
+  // The dispute whose Add evidence was tapped (owners and managers, PR 3b).
+  const [evidenceFor, setEvidenceFor] = useState<string | null>(null);
 
   const queryClient = useQueryClient();
 
@@ -183,6 +187,17 @@ const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
     dateFilter === "all"
       ? undefined
       : (dateFilter === "week" ? startOfISOWeek(new Date()) : startOfMonth(new Date())).toISOString();
+
+  // Rent disputes still awaiting Regroup's answer, by payment: they get
+  // "Add evidence" (listPaymentDisputeEvidence; looked up only when a
+  // payment is disputed).
+  const { data: openDisputes = [] } = useDisputeEvidence(
+    house?.id ?? "",
+    canRecordPayments && allPayments.some((p) => p.disputed === true),
+  );
+  const evidenceDispute = openDisputes.find(
+    (d) => d.disputeId === evidenceFor,
+  );
 
   const filteredPayments = useMemo(() => {
     if (dateFilter === "all") return allPayments;
@@ -489,6 +504,9 @@ const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
             // Refunds and disputes show as such, as in Payment history (review).
             const display = paymentDisplayStatus(item);
             const succeeded = display.tone === "good";
+            const openDispute = openDisputes.find(
+              (d) => d.paymentId === item.id,
+            );
             return (
               <View
                 key={item.id}
@@ -540,6 +558,19 @@ const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
                         style={styles.statusText}
                       />
                     </View>
+                    {canRecordPayments && openDispute && (
+                      <TouchableOpacity
+                        testID={`dispute-evidence-button-${item.id}`}
+                        onPress={() => setEvidenceFor(openDispute.disputeId)}
+                        style={styles.refundButton}
+                      >
+                        <RatsText
+                          translate={false}
+                          text="Add evidence"
+                          style={styles.refundButtonText}
+                        />
+                      </TouchableOpacity>
+                    )}
                     {canRecordPayments && canRefundPayment(item) && (
                       <TouchableOpacity
                         testID={`refund-button-${item.id}`}
@@ -590,6 +621,15 @@ const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
           residentName={guestName(refunding.guestId)}
           houseId={house?.id ?? ""}
           onClose={() => setRefunding(null)}
+        />
+      )}
+
+      {evidenceDispute && canRecordPayments && (
+        <DisputeEvidenceModal
+          key={evidenceDispute.disputeId}
+          dispute={evidenceDispute}
+          houseId={house?.id ?? ""}
+          onClose={() => setEvidenceFor(null)}
         />
       )}
     </View>

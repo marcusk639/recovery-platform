@@ -58,6 +58,7 @@ const REFUSED = [
   'updatePaymentInfo',
   'resolveFailedPaymentOffline',
   'refundRentPayment',
+  'attachPaymentDisputeEvidence',
   'applyBundleDiscount',
   'cancelUserSubscription',
   'createBillingPortalSession',
@@ -74,7 +75,8 @@ const REFUSED_ELSEWHERE = ['deleteAccount'];
  * findMeetings and userIsAtMeeting reach paid APIs (recovery-api, Google
  * geocoding), but any free signup can call them too, so refusing the demo
  * account would not lower that exposure; each account's calls are limited
- * instead (util/rateLimit.ts, #316). previewRentCharges (#307) only reads.
+ * instead (util/rateLimit.ts, #316). previewRentCharges (#307) only reads, and so does
+ * listPaymentDisputeEvidence (PR 3b).
  */
 const ALLOWED = [
   'complianceExport',
@@ -86,6 +88,7 @@ const ALLOWED = [
   'getTierCatalog',
   'listHousePayments',
   'listPayments',
+  'listPaymentDisputeEvidence',
   'myHouseTiers',
   'peekInvitation',
   'previewRentCharges',

@@ -81,11 +81,15 @@ const cents = (value: unknown): number => (typeof value === 'number' && value > 
 export const staffEvidenceFolder = (houseId: string, disputeId: string): string =>
   `houses/${houseId}/dispute-evidence/${disputeId}/`;
 
-function insideFolder(path: string, record: DisputeEvidenceRecord): boolean {
-  if (!record.houseId) return false;
-  const folder = staffEvidenceFolder(record.houseId, record.disputeId);
+/** Whether `path` is a file directly inside this dispute's folder (no deeper). */
+export function isInStaffFolder(path: string, houseId: string, disputeId: string): boolean {
+  const folder = staffEvidenceFolder(houseId, disputeId);
   const rest = path.slice(folder.length);
   return path.startsWith(folder) && rest !== '' && !rest.includes('/') && rest !== '..';
+}
+
+function insideFolder(path: string, record: DisputeEvidenceRecord): boolean {
+  return !!record.houseId && isInStaffFolder(path, record.houseId, record.disputeId);
 }
 
 const isEntry = (e: unknown): e is StaffEvidenceEntry =>
