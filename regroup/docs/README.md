@@ -40,16 +40,17 @@ Regroup is a React Native sober living house management app backed by Firebase. 
 
 ## Technical Reference
 
-| Doc                                                                                                      | Description                                                               | Status   |
-| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------- |
-| [`technical/architecture.md`](./technical/architecture.md)                                               | End-to-end architecture: Redux, React Query, navigation, Firebase         | CURRENT  |
-| [`technical/mobile/firestore-data-model.md`](./technical/mobile/firestore-data-model.md)                 | Firestore collection schemas and access patterns                          | CURRENT  |
-| [`technical/performance-scalability.md`](./technical/performance-scalability.md)                         | Firestore query patterns, indexing, scale limits (2026-02 analysis)       | AGING    |
-| [`technical/development.md`](./technical/development.md)                                                 | Local setup: points to the `mobile/`, `functions/` and `web/` CLAUDE.md   | STUB     |
-| [`operations/environment-and-secrets.md`](./operations/environment-and-secrets.md) | How to set env vars and secrets: functions config and Secret Manager, mobile bundled env, portal, web, emulators | CURRENT |
-| [`operations/rent-refunds-and-disputes-runbook.md`](./operations/rent-refunds-and-disputes-runbook.md) | What support handles by hand: non-rent disputes, unanswered rent disputes, failed refunds, owed paybacks, disputed-payment refunds, disconnects, negative balances | CURRENT |
-| [`technical/web/`](./technical/web/)                                                                     | Web app notes: Claude Code automations, 2026-05-26 iterative review       | CURRENT  |
-| [`archive/CODEBASE_ANALYSIS_REWRITE_VS_REFACTOR.md`](./archive/CODEBASE_ANALYSIS_REWRITE_VS_REFACTOR.md) | Historical: rewrite vs refactor decision (Nov 2025) — archived 2026-05-25 | ARCHIVED |
+| Doc                                                                                                      | Description                                                                                                                                                        | Status   |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| [`technical/architecture.md`](./technical/architecture.md)                                               | End-to-end architecture: Redux, React Query, navigation, Firebase                                                                                                  | CURRENT  |
+| [`technical/mobile/firestore-data-model.md`](./technical/mobile/firestore-data-model.md)                 | Firestore collection schemas and access patterns                                                                                                                   | CURRENT  |
+| [`technical/performance-scalability.md`](./technical/performance-scalability.md)                         | Firestore query patterns, indexing, scale limits (2026-02 analysis)                                                                                                | AGING    |
+| [`technical/development.md`](./technical/development.md)                                                 | Local setup: points to the `mobile/`, `functions/` and `web/` CLAUDE.md                                                                                            | STUB     |
+| [`operations/environment-and-secrets.md`](./operations/environment-and-secrets.md)                       | How to set env vars and secrets: functions config and Secret Manager, mobile bundled env, portal, web, emulators                                                   | CURRENT  |
+| [`operations/launch-manual-tasks.md`](./operations/launch-manual-tasks.md)                               | Launch checklist: every manual task before Regroup takes real money, in order, with status and links to the detailed steps                                         | CURRENT  |
+| [`operations/rent-refunds-and-disputes-runbook.md`](./operations/rent-refunds-and-disputes-runbook.md)   | What support handles by hand: non-rent disputes, unanswered rent disputes, failed refunds, owed paybacks, disputed-payment refunds, disconnects, negative balances | CURRENT  |
+| [`technical/web/`](./technical/web/)                                                                     | Web app notes: Claude Code automations, 2026-05-26 iterative review                                                                                                | CURRENT  |
+| [`archive/CODEBASE_ANALYSIS_REWRITE_VS_REFACTOR.md`](./archive/CODEBASE_ANALYSIS_REWRITE_VS_REFACTOR.md) | Historical: rewrite vs refactor decision (Nov 2025) — archived 2026-05-25                                                                                          | ARCHIVED |
 
 Also see the `.claude/` directory for conventions used by Claude Code:
 
@@ -86,10 +87,10 @@ Root-level supplementary docs (not canonical):
 
 ## Production Readiness
 
-| Doc                                                                                                                | Description                               | Status  |
-| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- | ------- |
-| [`GAP_ANALYSIS_PRODUCTION_READINESS.md`](./GAP_ANALYSIS_PRODUCTION_READINESS.md)                                   | Gaps to launch: auth, payments, App Store | CURRENT |
-| [`manual-tasks/2026-05-21-app-store-launch-checklist.md`](./manual-tasks/2026-05-21-app-store-launch-checklist.md) | App Store / Play Store submission steps   | CURRENT |
+| Doc                                                                                                                                    | Description                                                                                             | Status  |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------- |
+| [`GAP_ANALYSIS_PRODUCTION_READINESS.md`](./GAP_ANALYSIS_PRODUCTION_READINESS.md)                                                       | Gaps to launch: auth, payments, App Store                                                               | CURRENT |
+| [`manual-tasks/2026-05-21-app-store-launch-checklist.md`](./manual-tasks/2026-05-21-app-store-launch-checklist.md)                     | App Store / Play Store submission steps                                                                 | CURRENT |
 | [`launch-readiness/rent-refunds-and-disputes-design-2026-11-29.md`](./launch-readiness/rent-refunds-and-disputes-design-2026-11-29.md) | Who answers disputes and refunds rent, and what the house and platform each carry (approved 2026-11-29) | CURRENT |
 
 ---
