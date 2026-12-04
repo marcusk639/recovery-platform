@@ -220,8 +220,10 @@ service firebase.storage {
     //      the same admin claim and are refused (owner decision 2026-11-10), as
     //      are residents. Only into the folder of a rent dispute of that house
     //      that still awaits its answer (paymentDisputes, server-only, read
-    //      here through cross-service rules). PDF, JPEG or PNG only, at most
-    //      4.5 MB: Stripe's limit on a dispute's combined evidence files
+    //      here through cross-service rules). Named as the app names them,
+    //      {kind}-{random id}.{ext}, never what staff called the file (the
+    //      callable also checks the extension against the type). PDF, JPEG or
+    //      PNG only, at most 4.5 MB: Stripe's limit on a dispute's combined evidence files
     //      (https://docs.stripe.com/disputes/responding); the callable also
     //      caps the files together.
     //    Update, delete, overwrite: nobody. A file can't be swapped after it
@@ -232,12 +234,14 @@ service firebase.storage {
     //    Cross-service reads need the Storage service agent's Firestore role,
     //    granted on the first deploy of these rules (billing go-live runbook
     //    step 5d). A rule may read at most two Firestore documents: this one
-    //    reads house-roles (managers only) and the dispute.
+    //    reads house-roles (managers only) and the dispute, one get each.
+    //    An owner's superAdmin claim is not re-read live here (a removed
+    //    owner's token can upload for up to an hour); the callable checks
+    //    live, so such a file is never attached or sent.
     // =========================================================================
     function moneyTier(houseId) {
-      let path = /databases/(default)/documents/house-roles/$(houseId + '_' + request.auth.uid);
-      return firestore.exists(path)
-        && firestore.get(path).data.get('tier', '') in ['owner', 'manager'];
+      let role = firestore.get(/databases/(default)/documents/house-roles/$(houseId + '_' + request.auth.uid));
+      return role != null && role.data.get('tier', '') in ['owner', 'manager'];
     }
 
     function isMoneyStaff(houseId) {
@@ -256,7 +260,8 @@ service firebase.storage {
       return dispute != null
         && dispute.data.get('houseId', '') == houseId
         && dispute.data.get('isRent', false) == true
-        && dispute.data.get('evidenceState', '') == 'pending';
+        && dispute.data.get('evidenceState', '') == 'pending'
+        && !(dispute.data.get('status', '') in ['won', 'lost', 'warning_closed', 'prevented']);
     }
 
     match /houses/{houseId}/dispute-evidence/{disputeId}/{fileName} {
@@ -268,6 +273,7 @@ service firebase.storage {
                     && isMoneyStaff(houseId)
                     && request.resource.contentType in ['application/pdf', 'image/jpeg', 'image/png']
                     && request.resource.size <= 4500000
+                    && fileName.matches('^(lease|communication|other)-[A-Za-z0-9]{1,64}[.](pdf|jpg|png)$')
                     && disputeAwaitsEvidence(houseId, disputeId);
       allow update, delete: if false;
     }

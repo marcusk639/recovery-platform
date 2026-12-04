@@ -42,7 +42,7 @@ chores, drug tests or intake. A lease goes only if house money staff attached it
 The house's owner or a manager can add a lease, messages with the resident or another document to a rent dispute
 from the Payment Dashboard ("Add evidence"), while the dispute still awaits Regroup's answer. The app shows the
 deadline and when Regroup sends its answer (72 hours before the deadline, or 5 days after the dispute opened,
-whichever is first). The record lists them in `staffEvidence`; what became of each is in `staffEvidenceFiles`
+whichever is first; files stop being taken 5 minutes before that, `details.reason: 'answer-in-progress'`). The record lists them in `staffEvidence`; what became of each is in `staffEvidenceFiles`
 (`stripeFileId`, or `rejected` with the reason). One file per kind, PDF, JPEG or PNG, 4.5 MB together.
 
 - **Staff ask to add a file after the answer was sent, or to a closed dispute:** the app refuses, naming support. Stripe

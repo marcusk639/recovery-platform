@@ -169,15 +169,18 @@ const setupStore = (guests: Record<string, any> = {}) => {
   );
 };
 
-const makeWrapper = () => {
+const makeWrapper = (cachedDisputes?: unknown[]) => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   qc.setQueryData(['guests', 'list', PAYMENT_TEST_HOUSE.id], currentTestGuests);
+  if (cachedDisputes) {
+    qc.setQueryData(['disputeEvidence', 'house', PAYMENT_TEST_HOUSE.id], cachedDisputes);
+  }
   return ({ children }: any) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
 };
 
-const renderDashboard = () =>
+const renderDashboard = (cachedDisputes?: unknown[]) =>
   render(<PaymentDashboard navigation={mockNavigation} />, {
-    wrapper: makeWrapper(),
+    wrapper: makeWrapper(cachedDisputes),
   });
 
 const ALICE = { g1: { id: 'g1', userId: 'u1', firstName: 'Alice', lastName: 'Smith' } };
@@ -250,5 +253,14 @@ describe('PaymentDashboard dispute evidence', () => {
     await findByTestId('payment-row-pi_disputed');
     expect(queryByTestId('dispute-evidence-button-pi_disputed')).toBeNull();
     expect(mockListDisputeEvidence).not.toHaveBeenCalled();
+  });
+
+  it('not even from disputes cached while the account was a manager', async () => {
+    setupStore(ALICE);
+    mockMayEditRentMoney.mockReturnValue(false);
+    mockGetHousePaymentRecords.mockResolvedValue([record('pi_disputed', { disputed: true })]);
+    const { findByTestId, queryByTestId } = renderDashboard([OPEN]);
+    await findByTestId('payment-row-pi_disputed');
+    expect(queryByTestId('dispute-evidence-button-pi_disputed')).toBeNull();
   });
 });

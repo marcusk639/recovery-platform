@@ -45,6 +45,8 @@ const manager = { sub: 'manager', admin: { [HOUSE]: true } };
 const peerLeader = { sub: 'peer', admin: { [HOUSE]: true } };
 const otherManager = { sub: 'otherManager', admin: { [OTHER_HOUSE]: true } };
 const resident = { sub: 'resident', guest: { [HOUSE]: true } };
+// An admin claim for the house but no house-roles record at all.
+const noRecord = { sub: 'norecord', admin: { [HOUSE]: true } };
 const demoOwner = { sub: 'demo', superAdmin: { [HOUSE]: true }, demo: true };
 
 let testEnv: RulesTestEnvironment;
@@ -62,12 +64,13 @@ async function seed(): Promise<void> {
       ...dispute,
       evidenceState: 'submitted',
     });
-    await setDoc(doc(db, 'paymentDisputes/du_sde_notrent'), {
+    // Not rent, though pending: only isRent refuses it.
+    await setDoc(doc(db, 'paymentDisputes/du_sde_notrent'), { ...dispute, isRent: false });
+    await setDoc(doc(db, 'paymentDisputes/du_sde_won'), { ...dispute, status: 'won' });
+    await setDoc(doc(db, 'paymentDisputes/du_sde_other_house'), {
       ...dispute,
-      isRent: false,
-      evidenceState: 'manual',
+      houseId: OTHER_HOUSE,
     });
-    await setDoc(doc(db, 'paymentDisputes/du_sde_other_house'), { ...dispute, houseId: OTHER_HOUSE });
   });
 }
 
@@ -92,9 +95,17 @@ afterEach(async () => {
   await testEnv.clearStorage();
 });
 
+// A new name for every upload: an upload over an existing object is refused
+// (no overwrite), so reusing a name would make a refusal pass for that reason.
+let uploads = 0;
+const fresh = (kind = 'lease', ext = 'pdf', disputeId = DISPUTE) =>
+  `houses/${HOUSE}/dispute-evidence/${disputeId}/${kind}-u${Date.now().toString(
+    36,
+  )}x${++uploads}.${ext}`;
+
 const upload = (
   token: { sub: string } & Record<string, unknown>,
-  path = PATH,
+  path = fresh(),
   data: Buffer = PDF,
   contentType = 'application/pdf',
 ) => {
@@ -111,15 +122,16 @@ const seedFile = (path = PATH) =>
 describe('dispute evidence uploads: who', () => {
   it('lets the owner and a manager upload into a pending rent dispute of their house', async () => {
     await assertSucceeds(upload(owner));
-    await assertSucceeds(upload(manager, PATH.replace('lease-abc123', 'other-def456')));
+    await assertSucceeds(upload(manager, fresh('other')));
   });
 
   it("refuses a peer leader, a resident, another house's manager and a signed-out caller", async () => {
     await assertFails(upload(peerLeader));
     await assertFails(upload(resident));
     await assertFails(upload(otherManager));
+    await assertFails(upload(noRecord));
     const anon = testEnv.unauthenticatedContext().storage();
-    await assertFails(uploadBytes(ref(anon, PATH), PDF, { contentType: 'application/pdf' }));
+    await assertFails(uploadBytes(ref(anon, fresh()), PDF, { contentType: 'application/pdf' }));
   });
 
   it('refuses the demo account, even as an owner', async () => {
@@ -128,13 +140,13 @@ describe('dispute evidence uploads: who', () => {
 });
 
 describe('dispute evidence uploads: which dispute', () => {
-  const into = (disputeId: string, house = HOUSE) =>
-    `houses/${house}/dispute-evidence/${disputeId}/lease-abc123.pdf`;
+  const into = (disputeId: string) => fresh('lease', 'pdf', disputeId);
 
   it('refuses a dispute already answered, one that is not rent, and an unknown one', async () => {
     await assertFails(upload(owner, into('du_sde_submitted')));
     await assertFails(upload(owner, into('du_sde_notrent')));
     await assertFails(upload(owner, into('du_sde_missing')));
+    await assertFails(upload(owner, into('du_sde_won')));
   });
 
   it("refuses another house's dispute filed under this house", async () => {
@@ -147,24 +159,33 @@ describe('dispute evidence uploads: which dispute', () => {
 });
 
 describe('dispute evidence uploads: what', () => {
+  it("refuses a name that isn't {kind}-{id}.{ext}", async () => {
+    const folder = `houses/${HOUSE}/dispute-evidence/${DISPUTE}/`;
+    for (const name of [
+      'Smith lease.pdf',
+      'receipt-abc.pdf',
+      'lease-abc.exe',
+      'lease-abc.pdf.html',
+      'lease-.pdf',
+    ]) {
+      await assertFails(upload(owner, folder + name));
+    }
+  });
+
   it('accepts JPEG and PNG', async () => {
-    await assertSucceeds(upload(owner, PATH.replace('.pdf', '.jpg'), PDF, 'image/jpeg'));
-    await assertSucceeds(upload(owner, PATH.replace('.pdf', '.png'), PDF, 'image/png'));
+    await assertSucceeds(upload(owner, fresh('lease', 'jpg'), PDF, 'image/jpeg'));
+    await assertSucceeds(upload(owner, fresh('lease', 'png'), PDF, 'image/png'));
   });
 
   it('refuses other types: HEIC, GIF, Word, plain text', async () => {
     for (const type of ['image/heic', 'image/gif', 'application/msword', 'text/plain']) {
-      await assertFails(upload(owner, PATH, PDF, type));
+      await assertFails(upload(owner, fresh(), PDF, type));
     }
   });
 
   it('accepts exactly 4.5 MB and refuses a byte more', async () => {
-    await assertSucceeds(
-      upload(owner, PATH.replace('lease-abc123', 'lease-max'), Buffer.alloc(MAX_BYTES, 1)),
-    );
-    await assertFails(
-      upload(owner, PATH.replace('lease-abc123', 'lease-big'), Buffer.alloc(MAX_BYTES + 1, 1)),
-    );
+    await assertSucceeds(upload(owner, fresh(), Buffer.alloc(MAX_BYTES, 1)));
+    await assertFails(upload(owner, fresh(), Buffer.alloc(MAX_BYTES + 1, 1)));
   });
 });
 
@@ -181,7 +202,7 @@ describe('dispute evidence files: no reads, overwrites or deletes', () => {
 
   it('refuses overwriting an uploaded file, even by the owner', async () => {
     await seedFile();
-    await assertFails(upload(owner));
+    await assertFails(upload(owner, PATH));
   });
 
   it('refuses deleting an uploaded file, even by the owner', async () => {

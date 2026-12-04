@@ -71,7 +71,9 @@ describe('disputeTimeline', () => {
   });
 
   it('warns once Regroup is answering, and leaves out unknown dates', () => {
-    expect(disputeTimeline(DISPUTE, NOW + 6 * DAY)[2]).toMatch(/sending its answer now/);
+    expect(disputeTimeline(DISPUTE, NOW + 6 * DAY)[2]).toMatch(
+      /sending its answer now, so files can't be added/,
+    );
     expect(disputeTimeline({ ...DISPUTE, dueByMs: null, answerAtMs: null }, NOW)).toHaveLength(1);
   });
 });

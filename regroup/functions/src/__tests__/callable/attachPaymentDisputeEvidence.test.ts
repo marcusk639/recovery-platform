@@ -25,7 +25,9 @@ jest.mock('../../util/houseRoleStore', () =>
 
 import { attachPaymentDisputeEvidence } from '../../callable/paymentDisputeEvidence';
 import {
+  DAY,
   FOLDER,
+  NOW,
   logs,
   objects,
   resetFakes,
@@ -106,6 +108,8 @@ describe('attachPaymentDisputeEvidence: which disputes', () => {
       details: { reason: 'not-awaiting-evidence', supportEmail: 'admin@regroup-app.com' },
     });
     expect(writes).toEqual([]);
+    // Refused before Storage is read at all.
+    expect(storageCalls).toEqual([]);
   });
 });
 
@@ -127,6 +131,21 @@ describe('attachPaymentDisputeEvidence: which files', () => {
     expect(writes).toEqual([]);
   });
 
+  it("refuses a name that isn't the app's {kind}-{id}.{ext} for its kind and type", async () => {
+    objects[`${FOLDER}Smith lease.pdf`] = { size: 10, contentType: 'application/pdf' };
+    objects[`${FOLDER}lease-d4.png`] = { size: 10, contentType: 'application/pdf' };
+    for (const [storagePath, kind] of [
+      [`${FOLDER}Smith lease.pdf`, 'lease'],
+      [`${FOLDER}lease-d4.png`, 'lease'],
+      [`${FOLDER}lease-a1.pdf`, 'other'],
+    ]) {
+      await expect(attach('owner', { storagePath, kind })).rejects.toMatchObject({
+        code: 'invalid-argument',
+      });
+    }
+    expect(writes).toEqual([]);
+  });
+
   it("answers not-found when the file isn't in Storage", async () => {
     await expect(attach('owner', { storagePath: `${FOLDER}lease-zz.pdf` })).rejects.toMatchObject({
       code: 'not-found',
@@ -134,14 +153,17 @@ describe('attachPaymentDisputeEvidence: which files', () => {
     expect(writes).toEqual([]);
   });
 
-  it('refuses a file of another type, or one over 4.5 MB', async () => {
+  it('refuses a file of another type, or one over 4.5 MB, by what Storage holds', async () => {
     objects[`${FOLDER}lease-x.heic`] = { size: 100, contentType: 'image/heic' };
     objects[`${FOLDER}lease-big.pdf`] = { size: 4_500_001, contentType: 'application/pdf' };
-    for (const storagePath of [`${FOLDER}lease-x.heic`, `${FOLDER}lease-big.pdf`]) {
-      await expect(attach('owner', { storagePath })).rejects.toMatchObject({
-        code: 'invalid-argument',
-      });
-    }
+    await expect(attach('owner', { storagePath: `${FOLDER}lease-x.heic` })).rejects.toMatchObject({
+      code: 'invalid-argument',
+      message: 'Attach a PDF, JPEG or PNG file.',
+    });
+    await expect(attach('owner', { storagePath: `${FOLDER}lease-big.pdf` })).rejects.toMatchObject({
+      code: 'invalid-argument',
+      message: 'The file must be 4.5 MB or smaller.',
+    });
     expect(writes).toEqual([]);
   });
 });
@@ -180,7 +202,9 @@ describe('attachPaymentDisputeEvidence: the write', () => {
   it('does not duplicate a replayed attach', async () => {
     await attach('owner');
     await expect(attach('owner')).resolves.toMatchObject({ added: false });
-    await expect(attach('manager', { kind: 'other' })).resolves.toMatchObject({ added: false });
+    // Once the answer is being sent, a retry still gets its answer.
+    jest.spyOn(Date, 'now').mockReturnValue(NOW + 6 * DAY);
+    await expect(attach('manager')).resolves.toMatchObject({ added: false });
     expect(record().staffEvidence).toHaveLength(1);
     expect(writes).toHaveLength(1);
   });
@@ -218,6 +242,32 @@ describe('attachPaymentDisputeEvidence: the write', () => {
     expect(record().staffEvidence).toHaveLength(3);
   });
 
+  it('stops taking files 5 minutes before the job may submit the answer', async () => {
+    // The window opened at NOW, so the job may submit from NOW + 5 days.
+    jest.spyOn(Date, 'now').mockReturnValue(NOW + 5 * DAY - 6 * 60 * 1000);
+    await expect(attach('owner')).resolves.toMatchObject({ added: true });
+    jest.spyOn(Date, 'now').mockReturnValue(NOW + 5 * DAY - 4 * 60 * 1000);
+    await expect(
+      attach('owner', { storagePath: `${FOLDER}other-c3.jpg`, kind: 'other' }),
+    ).rejects.toMatchObject({
+      code: 'failed-precondition',
+      details: { reason: 'answer-in-progress' },
+    });
+    expect(record().staffEvidence).toHaveLength(1);
+  });
+
+  it('refuses when no answer time is known (the job treats it as due)', async () => {
+    store['paymentDisputes/du_1'] = {
+      ...record(),
+      dueBy: null,
+      evidenceWindowStartAt: null,
+      createdAt: null,
+    };
+    await expect(attach('owner')).rejects.toMatchObject({
+      details: { reason: 'answer-in-progress' },
+    });
+  });
+
   it('caps the files at three, counting malformed entries', async () => {
     store['paymentDisputes/du_1'] = { ...record(), staffEvidence: ['a', 'b', 'c'] };
     await expect(attach('owner')).rejects.toMatchObject({
@@ -236,7 +286,25 @@ describe('attachPaymentDisputeEvidence: the write', () => {
       get: () => (++reads > 1 ? { ...original, evidenceState: 'submitted' } : original),
       set: () => undefined,
     });
-    await expect(attach('owner')).rejects.toMatchObject({ code: 'failed-precondition' });
+    await expect(attach('owner')).rejects.toMatchObject({
+      code: 'failed-precondition',
+      details: { reason: 'not-awaiting-evidence' },
+    });
+    expect(writes).toEqual([]);
+  });
+
+  it("re-checks the dispute's house inside the transaction", async () => {
+    let reads = 0;
+    const original = store['paymentDisputes/du_1'];
+    Object.defineProperty(store, 'paymentDisputes/du_1', {
+      configurable: true,
+      enumerable: true,
+      get: () => (++reads > 1 ? { ...original, houseId: 'h2' } : original),
+      set: () => undefined,
+    });
+    await expect(attach('owner')).rejects.toMatchObject({
+      details: { reason: 'not-awaiting-evidence' },
+    });
     expect(writes).toEqual([]);
   });
 

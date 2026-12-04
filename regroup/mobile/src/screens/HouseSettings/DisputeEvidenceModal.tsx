@@ -36,7 +36,9 @@ const day = (ms: number | null) => (ms === null ? null : format(new Date(ms), 'M
 /** The lines that tell staff where the dispute stands and when Regroup answers it. */
 export function disputeTimeline(dispute: DisputeEvidence, nowMs: number): string[] {
   const lines = [
-    `The resident's bank is disputing this ${formatCents(asCents(dispute.amountCents))} rent payment. ` +
+    `The resident's bank is disputing this ${formatCents(
+      asCents(dispute.amountCents),
+    )} rent payment. ` +
       'Regroup answers for the house with the payment record, and with any file you add here.',
   ];
   const due = day(dispute.dueByMs);
@@ -45,7 +47,7 @@ export function disputeTimeline(dispute: DisputeEvidence, nowMs: number): string
   if (answer && dispute.answerAtMs !== null && dispute.answerAtMs > nowMs) {
     lines.push(`Regroup sends its answer around ${answer}. Files added after that aren't sent.`);
   } else if (answer) {
-    lines.push('Regroup is sending its answer now. A file added now may not be sent.');
+    lines.push("Regroup is sending its answer now, so files can't be added any more.");
   }
   return lines;
 }

@@ -102,6 +102,12 @@ describe('listPaymentDisputeEvidence: what it returns', () => {
     expect(JSON.stringify(disputes)).not.toContain('dispute-evidence');
   });
 
+  it('offers no kinds once Regroup is about to send its answer', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(NOW + 5 * DAY - 60 * 1000);
+    const { disputes } = await list('owner');
+    expect(disputes[0].openKinds).toEqual([]);
+  });
+
   it('answers 72 hours before a near deadline', async () => {
     store['paymentDisputes/du_1'] = {
       ...store['paymentDisputes/du_1'],

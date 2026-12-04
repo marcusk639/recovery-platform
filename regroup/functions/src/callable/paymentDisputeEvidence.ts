@@ -12,7 +12,9 @@ import {
   MAX_STAFF_FILES,
   STAFF_EVIDENCE_KINDS,
   STAFF_EVIDENCE_TYPES,
+  acceptsStaffFiles,
   awaitsStaffEvidence,
+  isEvidenceFileName,
   storedEntries,
   summarize,
 } from '../disputes/staffEvidence';
@@ -61,7 +63,7 @@ export const listPaymentDisputeEvidence = onCall(async (request) => {
   return {
     disputes: snap.docs
       .filter((d) => awaitsStaffEvidence(d.data() ?? {}))
-      .map((d) => summarize(d.id, d.data() ?? {})),
+      .map((d) => summarize(d.id, d.data() ?? {}, Date.now())),
   };
 });
 
@@ -144,12 +146,25 @@ export const attachPaymentDisputeEvidence = onCall(async (request) => {
   if (!(facts.size > 0 && facts.size <= MAX_STAFF_EVIDENCE_BYTES)) {
     throw new HttpsError('invalid-argument', 'The file must be 4.5 MB or smaller.');
   }
+  // The app's own name for it, with the extension its type needs: the issuer
+  // gets the file named by kind and that extension (evidenceSources.ts).
+  const name = input.storagePath.slice(input.storagePath.lastIndexOf('/') + 1);
+  if (!isEvidenceFileName(name, input.kind, facts.contentType)) {
+    throw new HttpsError('invalid-argument', "That file's name doesn't match its kind and type.");
+  }
 
   const result = await db.runTransaction(async (txn) => {
     const record = (await txn.get(ref)).data() ?? {};
     if (record.houseId !== houseId || !awaitsStaffEvidence(record)) throw notAwaiting();
     if (storedEntries(record).some((e) => e.storagePath === input.storagePath)) {
       return { added: false, record };
+    }
+    // Checked here, after the replay check, so a retried attach still answers.
+    if (!acceptsStaffFiles(record, Date.now())) {
+      throw refused(
+        'answer-in-progress',
+        "Regroup is sending its answer to this dispute now, so files can't be added any more.",
+      );
     }
     const refusal = limitRefusal(record, input.kind, facts.size);
     if (refusal) throw refusal;
@@ -180,5 +195,5 @@ export const attachPaymentDisputeEvidence = onCall(async (request) => {
     kind: input.kind,
     added: result.added,
   });
-  return { added: result.added, dispute: summarize(input.disputeId, result.record) };
+  return { added: result.added, dispute: summarize(input.disputeId, result.record, Date.now()) };
 });

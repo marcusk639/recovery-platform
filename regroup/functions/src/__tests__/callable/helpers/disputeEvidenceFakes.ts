@@ -109,6 +109,7 @@ export function resetFakes(): void {
   writes.length = 0;
   logs.length = 0;
   storageCalls.length = 0;
+  jest.spyOn(Date, 'now').mockReturnValue(NOW);
   store['houses/h1'] = { ownerId: 'owner' };
   store['houses/h2'] = { ownerId: 'otherOwner' };
   tiers.h1_manager = 'manager';
