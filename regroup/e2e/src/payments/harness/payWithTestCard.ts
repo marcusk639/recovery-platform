@@ -14,7 +14,9 @@ export async function confirmWithCard(
     // Refunds that change status later (docs.stripe.com/testing#refunds): one fails
     // a few minutes after it succeeded, the other is pending, then succeeds.
     | 'pm_card_refundFail'
-    | 'pm_card_pendingRefund',
+    | 'pm_card_pendingRefund'
+    // Succeeds, then Stripe opens a dispute on it (one eligible for Smart Disputes).
+    | 'pm_card_createAutoRepresentmentEligibleDispute',
 ): Promise<Stripe.PaymentIntent> {
   return stripe.paymentIntents.confirm(paymentIntentId(clientSecret), { payment_method: pm });
 }

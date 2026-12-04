@@ -9,10 +9,11 @@
 # (push-fcm.js) and reads what Android posted (check-notifications.js):
 #   1. resident push, app in the foreground: shown, on channel `default-channel-id`;
 #   2. data-only push, app in the foreground: the app keeps running, no crash;
-#   3. admin push, app in the background: shown, on channel `default-channel-id`;
-#   4. resident push, app in the background: shown, on channel `default-channel-id`.
-# Also reported, not required: an admin push in the foreground (the app shows
-# only notifee payloads itself; see services/notifications/remoteMessage.ts).
+#   3. admin push, app in the foreground: shown, on channel `default-channel-id`
+#      (the app shows only notifee payloads itself, services/notifications/
+#      remoteMessage.ts; every server push carries one since S16);
+#   4. admin push, app in the background: shown, on channel `default-channel-id`;
+#   5. resident push, app in the background: shown, on channel `default-channel-id`.
 #
 # iOS (--sim <udid>): no FCM. `xcrun simctl push` hands APNs payloads to the
 # E2EEmulator build (com.rats.dev.e2e.emu) signed in as guest-a, with the
@@ -109,9 +110,14 @@ if [[ -n "${DEVICE}" ]]; then
     fail "data-only push, foreground: the app restarted or crashed (adb logcat -b crash)"
   fi
 
+  # S16: money pushes now carry the notifee payload, so the app shows them.
   m="push-e2e-admin-fg-${RUN}"; send admin "$m"
-  if ch="$(posted "$m")"; then info "admin push, foreground: shown on ${ch}"; else
-    info "admin push, foreground: not shown (the app shows only notifee payloads)"; fi
+  if ch="$(posted "$m")"; then
+    [[ "$ch" == default-channel-id ]] && pass "admin push, foreground: shown on default-channel-id" ||
+      fail "admin push, foreground: shown on ${ch}, not default-channel-id"
+  else
+    fail "admin push, foreground: not shown (no notifee payload? functions/src/util/pushMessage.ts)"
+  fi
 
   adb_ shell input keyevent KEYCODE_HOME
   sleep 3

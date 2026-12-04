@@ -217,6 +217,22 @@ describe('updateOptionalInfo', () => {
     expect(readDoc('users/u1')).toEqual({ uid: 'u1', avatar: avatarUrl });
   });
 
+  // M8: the app's copy of the user carries the push token stamp read at
+  // login; only a token add may change it, so a profile save leaves it out.
+  it("leaves the push token stamp out of the user's write", async () => {
+    await updateOptionalInfo(
+      { uid: 'u1', firstName: 'F', messagingTokenAddedAt: { seconds: 1 } } as unknown as User,
+      undefined as unknown as Guest,
+      undefined as unknown as Admin,
+    );
+
+    expect(getOpLog()[0]).toEqual({
+      op: 'batch.update',
+      path: 'users/u1',
+      data: { uid: 'u1', firstName: 'F' },
+    });
+  });
+
   it('updates only the user when there is no guest or admin', async () => {
     await updateOptionalInfo(
       { uid: 'u1', firstName: 'F' } as User,

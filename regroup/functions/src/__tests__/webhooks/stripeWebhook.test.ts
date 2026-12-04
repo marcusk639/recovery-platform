@@ -2739,9 +2739,16 @@ describe("subscription notices reach the operator", () => {
     await (stripeWebhook as any)(makeReq(), makeRes());
 
     expect(mockMessagingSend).toHaveBeenCalledTimes(1);
-    expect(mockMessagingSend).toHaveBeenCalledWith(
-      expect.objectContaining({ token: "tok_operator", data: { screen: "webBilling" } }),
+    // Exactly the tap target (no house) plus the notifee payload, whose own
+    // data carries the same target for a tap in the Android foreground.
+    const sent = mockMessagingSend.mock.calls[0][0];
+    expect(sent).toEqual(
+      expect.objectContaining({
+        token: "tok_operator",
+        data: { screen: "webBilling", notifee: expect.any(String) },
+      }),
     );
+    expect(JSON.parse(sent.data.notifee).data).toEqual({ screen: "webBilling" });
   });
 
   it.each([

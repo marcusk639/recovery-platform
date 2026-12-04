@@ -21,6 +21,7 @@ import { welcomeNewOperator } from "../util/operatorWelcomeEmail";
 import {
   initializeCustomer,
   initializeTierCustomer,
+  discardOtherCheckoutCustomers,
   updateSubscriptionItem,
   getSubscriptionItem,
   retrievePaymentMethod,
@@ -65,6 +66,7 @@ import {
   assertCheckoutHeld,
   claimCheckout,
   claimReactivation,
+  REACTIVATABLE_STATUSES,
   releaseCheckout,
   restoreReversedCheckout,
   storedTierOnSale,
@@ -78,6 +80,7 @@ import {
   type SubscriptionDoc,
 } from "../api/firestore";
 import { closeOperatorBilling, subscriptionEnded } from "../api/stripeDeletion";
+import { pendingPaymentAction } from "../api/paymentAction";
 import { operatorStatusFromStripe } from "../webhooks/subscriptionState";
 import { parseInput, safeReturnUrlSchema } from "../validation";
 import { refuseDemoAccount } from "../util/demoAccount";
@@ -116,6 +119,8 @@ const createOperatorSubscriptionSchema = z.object({
   // Monthly (default) or annual billing. Annual resolves a separate Stripe
   // price per tier (~17% off, P-4). Legacy callers omit this and get monthly.
   billingInterval: z.enum(["month", "year"] as const).optional(),
+  // The second call after the browser's 3-D Secure step.
+  setupIntentId: z.string().regex(/^seti_[A-Za-z0-9]+$/).optional(),
 });
 
 const reactivateOperatorSubscriptionSchema = z.object({
@@ -476,9 +481,11 @@ export const createOperatorSubscription = onCall(
           data.user.id,
           billingInterval,
           { key: String(claim.startedAt), beforeCreate: () => assertCheckoutHeld(claim) },
+          data.setupIntentId,
         );
       } catch (stripeError) {
-        // Before any subscription could exist (a declined card, say), free the
+        // Before any subscription could exist (a declined card, or a card whose
+        // 3-D Secure step goes to the browser with `details`), free the
         // lock so the operator can retry at once. After the create call an
         // error is ambiguous (a timeout can follow a subscription Stripe made),
         // so the lock stays until it expires, and the Stripe search above
@@ -539,8 +546,10 @@ export const createOperatorSubscription = onCall(
       }
       // In parallel, so the welcome adds no wait beyond the admin notice's
       // (its own is capped). Best effort, first plan only, to the sign-in
-      // email: welcomeNewOperator never throws.
+      // email: welcomeNewOperator never throws. Beside them, the customers
+      // abandoned 3-D Secure steps left are deleted (never throws).
       await Promise.all([
+        discardOtherCheckoutCustomers(data.user.id, data.user.email, tierMetadata.customerId),
         sendEmail({
           to: "admin@regroup-app.com",
           from: regroupEmail,
@@ -560,6 +569,12 @@ export const createOperatorSubscription = onCall(
       return finishCheckout(data.user, writtenTierMetadata);
     }
 
+    // Unreachable (refused above with the flag off). The legacy path has no
+    // 3-D Secure round trip: never let it ignore a SetupIntent it was handed.
+    if (data.setupIntentId) {
+      await releaseCheckout(claim);
+      throw new HttpsError("failed-precondition", BILLING_OFF_MESSAGE);
+    }
     const firestoreUser = await getUser(data.user.id);
     const oxfordEnabled =
       firestoreUser?.subscriptionMetadata?.oxfordEnabled ?? false;
@@ -658,9 +673,12 @@ export const reactivateOperatorSubscription = onCall(
       // status Stripe has (a resumed trial is still trialing).
       const resumed = await uncancelSubscription(storedMetadata.subscriptionId);
       subscriptionMetadata = { ...storedMetadata, status: operatorStatusFromStripe(resumed) };
-    } else if (status === "canceled") {
-      // Terminal in Stripe: a canceled subscription cannot be resumed, so a
-      // replacement is the only route back. The sole branch allowed to create.
+    } else if (REACTIVATABLE_STATUSES.has(status)) {
+      // Terminal in Stripe: a canceled subscription cannot be resumed, nor an
+      // incomplete_expired one (a restart whose first payment was never made,
+      // typically a 3-D Secure step left unpaid for 23 hours; checkout refuses
+      // it, owner decision on #352), so a replacement is the only route back.
+      // The sole branch allowed to create.
       // The stored email, which the Stripe customer was created with; the
       // lookup below lists that customer's subscriptions.
       const email = firestoreUser.email || request.auth.token.email;
@@ -739,7 +757,12 @@ export const reactivateOperatorSubscription = onCall(
           storedMetadata.subscriptionId,
           subscriptionMetadata.status,
         );
-    return { ...data.user, subscriptionMetadata };
+    // A first payment the bank wants authenticated: the browser's step.
+    const paymentAction =
+      replacement && subscriptionMetadata.status === "incomplete"
+        ? await pendingPaymentAction(subscriptionMetadata.subscriptionId)
+        : null;
+    return { ...data.user, subscriptionMetadata, ...(paymentAction ? { paymentAction } : {}) };
   },
 );
 

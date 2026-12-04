@@ -313,8 +313,11 @@ export const updateOptionalInfo = async (user: User, guest: Guest, admin: Admin)
   // subscriptionMetadata is server-owned — firestore.rules denies client writes
   // to it, because the entitlement gate derives access from it. Strip it so a
   // profile save is never rejected for echoing a field this function does not
-  // mean to change.
-  const { subscriptionMetadata: _serverOwned, ...userWritableFields } = user;
+  // mean to change. messagingTokenAddedAt likewise: the app's copy is the one
+  // read at login, and only a token add should change it (M8).
+  const userWritableFields: Record<string, unknown> = { ...user };
+  delete userWritableFields.subscriptionMetadata;
+  delete userWritableFields.messagingTokenAddedAt;
   batch.update(doc(userCollection, user.uid), userWritableFields as DocumentData);
   if (guest) {
     guest.avatar = user.avatar || guest.avatar;

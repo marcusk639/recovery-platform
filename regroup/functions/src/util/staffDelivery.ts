@@ -9,10 +9,8 @@
 import admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { sendFailure } from './fcmLog';
+import { pushMessage } from './pushMessage';
 import { pushData, type PushScreen } from './pushTarget';
-
-/** The channel the app creates at startup (regroup/mobile notifications/service.ts). */
-export const DEFAULT_CHANNEL_ID = 'default-channel-id';
 
 /**
  * What a push achieved. `noRecipients`: nobody can be reached (no staff, no
@@ -92,9 +90,11 @@ export async function deliverToStaff(
     tokens.map((token) =>
       messaging.send({
         token,
-        notification: { title, body },
-        android: { notification: { channelId: DEFAULT_CHANNEL_ID } },
-        ...(screen ? { data: pushData({ screen, houseId }) } : {}),
+        ...pushMessage({
+          title,
+          body,
+          ...(screen ? { data: pushData({ screen, houseId }) } : {}),
+        }),
       }),
     ),
   );

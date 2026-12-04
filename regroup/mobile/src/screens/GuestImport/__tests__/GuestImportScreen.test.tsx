@@ -154,6 +154,8 @@ it('reports a failed local copy', async () => {
 
   expect(RNFS.readFile).not.toHaveBeenCalled();
   expect(logException).toHaveBeenCalledWith(expect.any(Error), 'GuestImportScreen: keepLocalCopy');
+  // A fixed message, never the picker's copyError (it can quote the file name).
+  expect((logException as jest.Mock).mock.calls[0][0].message).toBe('keepLocalCopy failed');
 });
 
 // ─── P5 Task 17 ──────────────────────────────────────────────────────────────

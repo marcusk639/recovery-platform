@@ -400,8 +400,18 @@ describe('SignupComponent', () => {
       expect(component.signUpStarted).toBe(true);
     });
 
-    it('with an incomplete_expired plan (never started), goes to the card step', async () => {
-      await signInAs(account({ status: 'incomplete_expired', subscriptionId: 's', tier: 'starter' }));
+    // Owner decision on #352: an unpaid 3-D Secure restart ends incomplete_expired;
+    // checkout refuses it (no second trial), and Reactivate takes payment again.
+    it('with an incomplete_expired tier plan (an unpaid restart), points to Reactivate', async () => {
+      await signInAs(
+        account({ status: 'incomplete_expired', subscriptionId: 's', tier: 'starter', houseType: 'traditional' }),
+      );
+      expect(component.accountNotice).toBe('plan-ended');
+      expect(el().querySelector('[data-testid="account-notice"]').textContent).toContain('Reactivate');
+    });
+
+    it("with an incomplete_expired plan Reactivate can't restart, goes to the card step", async () => {
+      await signInAs(account({ status: 'incomplete_expired', subscriptionId: 's', tier: 'network', houseType: 'oxford' }));
       expect(component.accountNotice).toBeNull();
       expect(component.signUpStarted).toBe(true);
     });

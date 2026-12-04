@@ -3,6 +3,7 @@ import { logger } from "firebase-functions";
 import { onSchedule } from "../util/sentry/scheduler";
 import { app, userCollection } from "../api/firestore";
 import { sendFailure } from "../util/fcmLog";
+import { pushMessage } from "../util/pushMessage";
 
 /**
  * Exported for testing — the core logic without the scheduler wrapper.
@@ -83,11 +84,13 @@ export async function sendOfficerTermReminders(): Promise<void> {
     try {
       const result = await admin.messaging(app).sendEachForMulticast({
         tokens: messagingTokens,
-        notification: {
+        // notifee payload and channel too, or Android shows nothing with the
+        // app open (util/pushMessage.ts).
+        ...pushMessage({
           title: "Officer Term Expiring",
           body: `Your term as ${roleLabel} expires in ${daysLeft} days.`,
-        },
-        data: { houseId, role, type: "officer_term_reminder" },
+          data: { houseId, role, type: "officer_term_reminder" },
+        }),
       });
       logger.info(
         `Sent term reminder to officer ${userId} (${role}) — ${daysLeft} days left`

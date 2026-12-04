@@ -56,9 +56,11 @@ ALL_FUNCTIONS=(
   reportBug submitFeedback
   onGuestWrite onHouseDeleted setHouseSubscriptionStatusOnCreate
   onActivityWritten onGuestLinkedRestamp onHouseRentSettingsWrite onHouseListingSync
-  onUserAdminProfileSync
+  onUserAdminProfileSync onUserPushTokenClaim
   updateDisputes warmWebsite officerTermReminder weeklyTransfers restoreDemoAccount
   overdueRentNotification scheduledRentCollection rentCharges houseListingGraceSweep
+  abandonedCheckoutSweep
+  submitPaymentDisputeEvidence
   refundPaybackRetry
 )
 

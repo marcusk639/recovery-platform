@@ -269,7 +269,7 @@
   - each environment's domain appears in that variant's associated domains and its Android host;
   - the Android path filters equal `paths`;
   - the E2EStaging config uses the staging entitlements;
-  - `applinks:cleanhouse.page.link` and the `example` scheme are still present. Their removal is the release after launch (spec §4.2), so the test pins today's state and the follow-up flips it.
+  - the `example` scheme is still present. Its removal is the release after launch (spec §4.2), so the test pins today's state and the follow-up flips it. (`applinks:cleanhouse.page.link` was pinned here too; it was removed early, owner decision 2026-11-30, and the test now checks that no build claims it.)
 - [ ] **Step 2: Run it.** `npx jest scripts/__tests__/app-link-registrations.test.js`. Expected: FAIL.
 - [ ] **Step 3: Implement** the registrations above.
 - [ ] **Step 4: Verify.**

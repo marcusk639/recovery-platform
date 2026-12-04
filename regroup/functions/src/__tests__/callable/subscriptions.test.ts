@@ -53,6 +53,7 @@ const mockApplyBundleDiscountToSubscription = jest
 jest.mock("../../api/stripe", () => ({
   initializeCustomer: mockInitializeCustomer,
   initializeTierCustomer: mockInitializeTierCustomer,
+  discardOtherCheckoutCustomers: jest.fn(async () => 0),
   // Checkout's Stripe-side checks: no unrecorded subscription here
   // (covered in subscriptionCheckoutStripe.test.ts).
   findLiveSubscriptionForUser: async () => null,
@@ -323,6 +324,7 @@ describe("createOperatorSubscription", () => {
       fakeUser.id,
       "month",
       expect.objectContaining({ key: expect.any(String) }),
+      undefined, // no 3-D Secure SetupIntent: a first call
     );
   });
 
@@ -377,6 +379,7 @@ describe("createOperatorSubscription", () => {
       fakeUser.id,
       "month",
       expect.objectContaining({ key: expect.any(String) }),
+      undefined, // no 3-D Secure SetupIntent: a first call
     );
   });
 
@@ -1415,6 +1418,7 @@ describe("createOperatorSubscription — tier-billing flag branch", () => {
       fakeUser.id,
       "month",
       expect.objectContaining({ key: expect.any(String) }),
+      undefined, // no 3-D Secure SetupIntent: a first call
     );
     expect(mockInitializeCustomer).not.toHaveBeenCalled();
     // Tier caps from SUBSCRIPTION_TIERS.traditional.starter are persisted.
@@ -1499,6 +1503,7 @@ describe("createOperatorSubscription — tier-billing flag branch", () => {
       fakeUser.id,
       "year",
       expect.objectContaining({ key: expect.any(String) }),
+      undefined, // no 3-D Secure SetupIntent: a first call
     );
     // The subscriptions doc names the price the plan is on, not the monthly one.
     expect(mockUpsertSubscriptionDoc).toHaveBeenCalledWith(

@@ -1,4 +1,4 @@
-// RENT-063: house money staff refund rent from the app (refundRentPayment, disputes
+// RENT-064: house money staff refund rent from the app (refundRentPayment, disputes
 // design PR 4), against real Stripe test-mode money movement. The callable refunds
 // without reverse_transfer, and the charge.refunded webhook reverses the house's share
 // by the same policy as a Dashboard refund (RENT-060): the rent less only the margin.
@@ -42,7 +42,7 @@ const reversals = async (transferId: string) =>
 const refundAs = (uid: string, paid: PaidRent, amountCents: number, requestId: string) =>
   callAs(uid, 'refundRentPayment', { paymentId: paid.pi, amountCents, requestId });
 
-test('RENT-063: the owner refunds $1,000 card rent in full; the webhook reverses 99250 and the rent is owed again', async () => {
+test('RENT-064: the owner refunds $1,000 card rent in full; the webhook reverses 99250 and the rent is owed again', async () => {
   const paid = await payRent(stripe, house, RENT);
 
   const preview = await callAs(house.ownerUid, 'refundRentPayment', {
@@ -97,7 +97,7 @@ test('RENT-063: the owner refunds $1,000 card rent in full; the webhook reverses
   expect(more.errorCode).toBe('failed-precondition');
 });
 
-test('RENT-063: a manager refunds part of it; a peer leader and the resident are refused', async () => {
+test('RENT-064: a manager refunds part of it; a peer leader and the resident are refused', async () => {
   const paid = await payRent(stripe, house, RENT);
   const manager = await seedStaff(house, 'manager');
   const peer = await seedStaff(house, 'peerLeader');

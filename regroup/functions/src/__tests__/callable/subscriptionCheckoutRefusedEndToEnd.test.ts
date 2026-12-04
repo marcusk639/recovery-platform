@@ -91,7 +91,7 @@ jest.mock('../../util/superAdminClaim', () => ({
 }));
 
 import { createOperatorSubscription } from '../../callable/subscriptions';
-import { STRIPE_REFUSAL_MESSAGES } from '../../util/stripe';
+import { stripeRefusalMessages } from '../../util/stripe';
 
 const checkout = () =>
   (createOperatorSubscription as unknown as Function)({
@@ -134,7 +134,7 @@ describe('checkout when Stripe refuses the subscription create, through the real
     );
     await expect(checkout()).rejects.toMatchObject({
       code: 'failed-precondition',
-      message: STRIPE_REFUSAL_MESSAGES.checkout.request,
+      message: stripeRefusalMessages().checkout.request,
     });
     expect(lockOf()).toBe(0);
     expect(mockCustomersDel).toHaveBeenCalledWith('cus_new');
@@ -147,7 +147,7 @@ describe('checkout when Stripe refuses the subscription create, through the real
     );
     await expect(checkout()).rejects.toMatchObject({
       code: 'failed-precondition',
-      message: STRIPE_REFUSAL_MESSAGES.checkout.plan,
+      message: stripeRefusalMessages().checkout.plan,
     });
     expect(lockOf()).toBe(0);
   });
@@ -175,7 +175,7 @@ describe('checkout when Stripe refuses the subscription create, through the real
     );
     await expect(checkout()).rejects.toMatchObject({
       code: 'failed-precondition',
-      message: STRIPE_REFUSAL_MESSAGES.checkout.card,
+      message: stripeRefusalMessages().checkout.card,
     });
     expect(lockOf()).toBe(0);
     expect(mockSubscriptionsCreate).not.toHaveBeenCalled();

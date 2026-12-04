@@ -185,7 +185,12 @@ describe('AuthServiceService', () => {
       spyOn(service, 'getUser').and.resolveTo(stored);
       const account = await service.signedInAccount();
       expect(account).toEqual(
-        jasmine.objectContaining({ id: 'uid-9', uid: 'uid-9', email: 'op@example.com', firstName: 'Ann' }),
+        jasmine.objectContaining({
+          id: 'uid-9',
+          uid: 'uid-9',
+          email: 'op@example.com',
+          firstName: 'Ann',
+        }),
       );
     });
 
@@ -196,7 +201,13 @@ describe('AuthServiceService', () => {
 
       await service.subscribeExistingOperator(user, 'pm_1', 'traditional', 'starter', 'year');
 
-      expect(initializeSubscription).toHaveBeenCalledWith(user, 'pm_1', 'traditional', 'starter', 'year');
+      expect(initializeSubscription).toHaveBeenCalledWith(
+        user,
+        'pm_1',
+        'traditional',
+        'starter',
+        'year',
+      );
       expect(createUser).not.toHaveBeenCalled();
     });
 
@@ -211,6 +222,149 @@ describe('AuthServiceService', () => {
 
       expect(deleteAccount).not.toHaveBeenCalled();
       expect(signOut).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('3-D Secure at checkout (S4)', () => {
+    const step = {
+      code: 'functions/failed-precondition',
+      message: 'Your bank needs you to confirm this card before your plan can start.',
+      details: {
+        reason: 'card-authentication-required',
+        setupIntentId: 'seti_1',
+        clientSecret: 'seti_1_secret_x',
+      },
+    };
+    const user = { ...new User(), id: 'uid-9', email: 'op@example.com' } as User;
+
+    it('shows the bank step, then checks out again with the authenticated SetupIntent', async () => {
+      initializeSubscription.and.returnValues(
+        Promise.reject(step),
+        Promise.resolve({ id: 'uid-9' }),
+      );
+      const authenticate = jasmine.createSpy('authenticate').and.resolveTo(undefined);
+
+      await service.subscribeExistingOperator(
+        user,
+        'pm_1',
+        'traditional',
+        'starter',
+        'month',
+        authenticate,
+      );
+
+      expect(authenticate).toHaveBeenCalledWith('seti_1_secret_x');
+      expect(initializeSubscription.calls.allArgs()).toEqual([
+        [user, 'pm_1', 'traditional', 'starter', 'month'],
+        [user, 'pm_1', 'traditional', 'starter', 'month', 'seti_1'],
+      ]);
+    });
+
+    it('does not check out again when the bank step fails, and keeps the existing account', async () => {
+      initializeSubscription.and.rejectWith(step);
+      const failed = { message: 'We are unable to authenticate your payment method.' };
+      const authenticate = jasmine.createSpy('authenticate').and.rejectWith(failed);
+
+      await expectAsync(
+        service.subscribeExistingOperator(
+          user,
+          'pm_1',
+          'traditional',
+          'starter',
+          'month',
+          authenticate,
+        ),
+      ).toBeRejectedWith({ ...failed, cardAuthenticationFailed: true });
+
+      expect(initializeSubscription).toHaveBeenCalledTimes(1);
+      expect(deleteAccount).not.toHaveBeenCalled();
+    });
+
+    it('keeps a new signup, signed in, when the bank step fails: no subscription can exist', async () => {
+      const signup = new User();
+      signup.email = 'new@example.com';
+      spyOn(service as any, 'createUser').and.resolveTo({ ...signup, id: 'uid-new' } as User);
+      initializeSubscription.and.rejectWith(step);
+      const authenticate = jasmine.createSpy('authenticate').and.rejectWith({ message: 'no' });
+
+      await expectAsync(
+        service.subscribeOperator(signup, 'pm_1', 'traditional', 'starter', 'month', authenticate),
+      ).toBeRejectedWith(jasmine.objectContaining({ message: 'no', accountKept: true }));
+
+      expect(initializeSubscription).toHaveBeenCalledTimes(1);
+      expect(deleteAccount).not.toHaveBeenCalled();
+      expect(signOut).not.toHaveBeenCalled();
+    });
+
+    it('S4 review: keeps a new signup when the second call fails too: a subscription may exist unrecorded', async () => {
+      // deleteAccount would refuse a sign-in older than 300 s after a long bank
+      // step, and wouldn't cancel a subscription a dropped response left unrecorded.
+      const signup = new User();
+      signup.email = 'new2@example.com';
+      spyOn(service as any, 'createUser').and.resolveTo({ ...signup, id: 'uid-new2' } as User);
+      const dropped = { code: 'functions/deadline-exceeded', message: 'deadline-exceeded', details: { x: 1 } };
+      initializeSubscription.and.returnValues(Promise.reject(step), Promise.reject(dropped));
+      const authenticate = jasmine.createSpy('authenticate').and.resolveTo(undefined);
+
+      await expectAsync(
+        service.subscribeOperator(signup, 'pm_1', 'traditional', 'starter', 'month', authenticate),
+      ).toBeRejectedWith({ ...dropped, secondCallFailed: true, accountKept: true });
+
+      expect(initializeSubscription).toHaveBeenCalledTimes(2);
+      expect(deleteAccount).not.toHaveBeenCalled();
+      expect(signOut).not.toHaveBeenCalled();
+    });
+
+    it('passes a failed second call on with its code, message and details, tagged', async () => {
+      const refused = {
+        code: 'functions/failed-precondition',
+        message: 'You already have a plan. Manage it from your account page.',
+        details: { reason: 'plan-exists' },
+      };
+      initializeSubscription.and.returnValues(Promise.reject(step), Promise.reject(refused));
+      const authenticate = jasmine.createSpy('authenticate').and.resolveTo(undefined);
+
+      await expectAsync(
+        service.subscribeExistingOperator(user, 'pm_1', 'traditional', 'starter', 'month', authenticate),
+      ).toBeRejectedWith({ ...refused, secondCallFailed: true });
+      expect(deleteAccount).not.toHaveBeenCalled();
+    });
+
+    it('still removes a new signup when a checkout with no bank step fails', async () => {
+      const signup = new User();
+      signup.email = 'new3@example.com';
+      spyOn(service as any, 'createUser').and.resolveTo({ ...signup, id: 'uid-new3' } as User);
+      initializeSubscription.and.rejectWith({ message: 'Your card was declined.' });
+
+      await expectAsync(
+        service.subscribeOperator(signup, 'pm_1', 'traditional', 'starter', 'month', jasmine.createSpy()),
+      ).toBeRejectedWith({ message: 'Your card was declined.' });
+      expect(deleteAccount).toHaveBeenCalled();
+    });
+
+    it("keeps the message of an Error the bank step throws", async () => {
+      initializeSubscription.and.rejectWith(step);
+      const authenticate = jasmine
+        .createSpy('authenticate')
+        .and.rejectWith(new Error('Stripe.js failed to load the challenge.'));
+
+      await expectAsync(
+        service.subscribeExistingOperator(user, 'pm_1', 'traditional', 'starter', 'month', authenticate),
+      ).toBeRejectedWith(
+        jasmine.objectContaining({
+          message: 'Stripe.js failed to load the challenge.',
+          cardAuthenticationFailed: true,
+        }),
+      );
+    });
+
+    it('passes the refusal through when no authenticator is given', async () => {
+      initializeSubscription.and.rejectWith(step);
+
+      await expectAsync(
+        service.subscribeExistingOperator(user, 'pm_1', 'traditional', 'starter'),
+      ).toBeRejectedWith(step);
+      expect(initializeSubscription).toHaveBeenCalledTimes(1);
     });
   });
 });

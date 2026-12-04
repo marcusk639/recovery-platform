@@ -3,27 +3,16 @@ import { HttpsError } from "../../util/sentry/https";
 import { logger } from "firebase-functions";
 import { contactCollection } from "../../api/firestore";
 import { SENDGRID_API_KEY } from "../../config";
-import { regroupEmail, sendEmail } from "../../util/email";
+import { sendEmail } from "../../util/email";
 import { eventAgeMinutes, isStaleEvent } from "../../util/eventAge";
 import { enforceAccountRateLimit } from "../../util/rateLimit";
+import { supportAddress } from "../../util/supportAddress";
 import {
   buildContactEmail,
-  isPlausibleEmail,
   parseContactSubmission,
 } from "../../util/contactSubmission";
 
-/**
- * Where contact-form submissions go. Defaults to admin@regroup-app.com, the
- * address the site's contact page, privacy policy and terms publish. To
- * route the form elsewhere, add SUPPORT_EMAIL to scripts/stripe-prices.env:
- * env:write copies every key into functions/.env.<project>, which is never
- * hand-edited.
- *
- * A plain env var, like the rest of this codebase's config, not a
- * `defineString` param: the CLI resolves a param only from a .env file and
- * otherwise prompts, so a non-interactive deploy (no TTY, --non-interactive,
- * or an agent) would fail for every function in the codebase.
- */
+// Where submissions go: SUPPORT_EMAIL, read per call (util/supportAddress).
 
 /**
  * One limit for the whole form: it is unauthenticated, so there is no account
@@ -44,14 +33,6 @@ const RATE_LIMIT_KEY = "contact-form";
 
 /** Statuses after which the doc is never emailed again. */
 const FINAL = new Set(["sent", "rejected", "failed"]);
-
-function supportAddress(): string {
-  const configured = (process.env.SUPPORT_EMAIL ?? "").trim();
-  if (configured === "") return regroupEmail;
-  if (isPlausibleEmail(configured)) return configured;
-  logger.error("contact_email.bad_support_address");
-  return regroupEmail;
-}
 
 /**
  * Emails each website contact-form submission (`contact/{contactId}`, written

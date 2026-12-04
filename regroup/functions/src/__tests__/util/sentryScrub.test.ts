@@ -12,6 +12,7 @@ const COPIES: Array<[string, string]> = [
   ['functions', path.join(REGROUP, 'functions/src/util/sentry/scrub.ts')],
   ['web/functions (SSR)', path.join(REGROUP, 'web/functions/src/sentryScrub.ts')],
   ['web (browser)', path.join(REGROUP, 'web/src/app/sentry/scrub.ts')],
+  ['mobile', path.join(REGROUP, 'mobile/src/config/sentryScrub.ts')],
 ];
 
 const TAGS = { allowedTagKeys: ['kind', 'function'] };

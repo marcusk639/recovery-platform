@@ -89,6 +89,7 @@ Root-level supplementary docs (not canonical):
 | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- | ------- |
 | [`GAP_ANALYSIS_PRODUCTION_READINESS.md`](./GAP_ANALYSIS_PRODUCTION_READINESS.md)                                   | Gaps to launch: auth, payments, App Store | CURRENT |
 | [`manual-tasks/2026-05-21-app-store-launch-checklist.md`](./manual-tasks/2026-05-21-app-store-launch-checklist.md) | App Store / Play Store submission steps   | CURRENT |
+| [`launch-readiness/rent-refunds-and-disputes-design-2026-11-29.md`](./launch-readiness/rent-refunds-and-disputes-design-2026-11-29.md) | Who answers disputes and refunds rent, and what the house and platform each carry (approved 2026-11-29) | CURRENT |
 
 ---
 
