@@ -27,6 +27,7 @@ import {
   SummaryTarget,
   recomputeWeekSummary,
 } from '../activities/syncWeekSummary';
+import { claimsHouseAdminCheck } from '../activities/activityTrust';
 import { resolveTimeZone, weekStartFor } from '../activities/weekSummaryMath';
 
 type Firestore = FirebaseFirestore.Firestore;
@@ -56,7 +57,11 @@ export async function runWeeklyTransfers(
   { db = admin.firestore(), isHouseAdmin }: WeeklyRunDeps = {},
 ): Promise<WeeklyRunResult> {
   const at = Number.isNaN(now.getTime()) ? new Date() : now;
-  const options: RecomputeOptions = isHouseAdmin ? { isHouseAdmin } : {};
+  // One checker for the whole run: it caches each uid's Auth claims, so a staff
+  // member who logged for many residents costs one getUser, not one per resident.
+  // A failed lookup is evicted from its cache, so sharing it is safe. The claims
+  // may be up to one run (540 s) old, as in the backfill script.
+  const options: RecomputeOptions = { isHouseAdmin: isHouseAdmin ?? claimsHouseAdminCheck() };
 
   // Each house's zone is read once, from the house doc named by the resident's
   // houseId; null when that house doc is gone (nothing to keep a week for).

@@ -28,6 +28,7 @@ jest.mock('../../api/firestore', () => ({
 
 import { FakeFirestore, asFirestore } from '../activities/fakeFirestore';
 import * as syncWeekSummary from '../../activities/syncWeekSummary';
+import * as activityTrust from '../../activities/activityTrust';
 import * as weeklyModule from '../../scheduled/weeklyTransfers';
 import { runWeeklyTransfers } from '../../scheduled/weeklyTransfers';
 import { weeklyTransfers } from '../../scheduled';
@@ -179,6 +180,20 @@ describe('runWeeklyTransfers', () => {
 
     expect(nonSummaryWrites()).toEqual([]);
     expect(db.read('houses', 'h1')).toEqual({ timezone: 'America/Chicago' });
+  });
+
+  it('shares one admin-claims checker across every resident in a run', async () => {
+    db.seed('guests', 'g2', { houseId: 'h1', status: 'active', userId: 'u2' });
+    db.seed('guests', 'g3', { houseId: 'h1', status: 'active', userId: 'u3' });
+    const checker = jest.fn(async () => false);
+    const factory = jest.spyOn(activityTrust, 'claimsHouseAdminCheck').mockReturnValue(checker);
+    const recompute = jest.spyOn(syncWeekSummary, 'recomputeWeekSummary');
+
+    await runWeeklyTransfers(SUNDAY_RUN, { db: asFirestore(db) });
+
+    expect(factory).toHaveBeenCalledTimes(1);
+    expect(recompute).toHaveBeenCalledTimes(3);
+    for (const call of recompute.mock.calls) expect(call[2]?.isHouseAdmin).toBe(checker);
   });
 
   it('keeps going when one resident fails, then rejects naming how many failed', async () => {
