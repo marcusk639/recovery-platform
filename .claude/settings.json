@@ -57,10 +57,38 @@
       "Bash(sh)",
       "Bash(bash)",
       "Bash(zsh)",
-      "Bash(npm publish*)"
+      "Bash(npm publish*)",
+      "mcp__plugin_stripe_stripe__send_money",
+      "mcp__plugin_stripe_stripe__transfer_money",
+      "mcp__plugin_stripe_stripe__stripe_api_write",
+      "mcp__plugin_stripe_stripe__manage_stripe_accounts",
+      "mcp__plugin_stripe_stripe__setup_recipient",
+      "mcp__plugin_stripe_stripe__atlas_company_formation"
     ]
   },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-/Users/marcusklein/dev/recovery-platform}/.claude/hooks/regroup-script-target-guard.sh\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-/Users/marcusklein/dev/recovery-platform}/.claude/hooks/regroup-ratchet-guard.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write",
