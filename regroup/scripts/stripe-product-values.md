@@ -154,6 +154,7 @@ in the live `regroup-app.com` account (`acct_1GfryQKsstp3aqoP`), were created
 - `charge.dispute.closed` — returns that share to the house if the dispute is won; puts the rent back on the resident's balance if it is lost
 - `charge.refunded` — also reverses the house's net share of each settled refund
 - `charge.refund.updated` — reverses a refund that was still pending when `charge.refunded` fired
+- `refund.failed` — a refund that fails after it was made (an ACH credit the bank returns, a card the issuer can't credit): pays the house back what was reversed for it, takes the restored rent off the resident's balance again, marks the app's `rentRefunds` record `refund_failed` and tells the owners
 - `invoice.payment_succeeded`
 - `invoice.payment_failed`
 - `customer.subscription.deleted`

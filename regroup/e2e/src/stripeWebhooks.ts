@@ -10,6 +10,9 @@ export const PLATFORM_EVENTS = [
   'charge.dispute.closed',
   'charge.refunded',
   'charge.refund.updated',
+  // A refund that fails after it was made (refundFailure.ts); charge.refund.updated
+  // is deprecated and documented only for some payment methods.
+  'refund.failed',
   'invoice.payment_succeeded',
   'invoice.payment_failed',
   'invoice.payment_action_required',

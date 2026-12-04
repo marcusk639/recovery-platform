@@ -35,6 +35,9 @@ import {
 } from "../util/stripeWebhookSecrets";
 import { verifyStripeWebhook } from "../util/verifyStripeWebhook";
 import { type EventContext, reverseTransfersForRefunds } from "./transferReversals";
+import { handleRefundFailed } from "./refundFailure";
+import { owedLedgerIn, refundDidFail } from "./refundPayback";
+import { refundEventSupersededFor } from "./refundFailureRent";
 import { handlePaymentDisputeEvent } from "./paymentDisputeEvents";
 import { sendFcmToHouseAdmins } from "../util/notifications";
 import { pushData, SUBSCRIPTION_PUSH_TARGET, type PushTarget } from "../util/pushTarget";
@@ -857,6 +860,17 @@ async function handleChargeRefunded(
     return;
   }
 
+  // A late delivery from before a failed refund was reconciled may still
+  // count that refund (refundFailureRent.ts): reverse only, from live data.
+  if (await refundEventSupersededFor(admin.firestore(), paymentIntentId, ctx.eventCreated)) {
+    logger.info("charge.refunded: payload predates a failed-refund reconcile; rent left alone", {
+      paymentIntentId,
+      eventId: ctx.eventId,
+    });
+    await reverseTransfersForRefunds(stripeClient, charge.id, ctx, owedLedgerIn(admin.firestore()));
+    return;
+  }
+
   // charge.amount_refunded is the cumulative refunded total in cents.
   const refundedAmountCents = charge.amount_refunded ?? 0;
 
@@ -872,12 +886,12 @@ async function handleChargeRefunded(
 
   // A refund is paid from the platform balance; reverse the house's share of
   // the transfer so the house doesn't keep refunded rent.
-  await reverseTransfersForRefunds(stripeClient, charge.id, ctx);
+  await reverseTransfersForRefunds(stripeClient, charge.id, ctx, owedLedgerIn(admin.firestore()));
 
   // Then put a refunded rent payment back on the resident's balance (#198).
   // After the reversal, so a failure here can't hold it up; both are
   // idempotent, so a retry of this event repeats neither.
-  await restoreRefundedRent(admin.firestore(), paymentIntentId, refundedAmountCents);
+  await restoreRefundedRent(admin.firestore(), paymentIntentId, refundedAmountCents, ctx.eventCreated);
 }
 
 // ---------------------------------------------------------------------------
@@ -1714,6 +1728,7 @@ export const stripeWebhook = onRequest(
       account: event.account,
       livemode: event.livemode,
       deployedLivemode: deployedStripeMode() === "live",
+      eventCreated: event.created,
     };
 
     try {
@@ -1740,6 +1755,7 @@ export const stripeWebhook = onRequest(
             stripe: getStripe(),
             db: admin.firestore(),
             ctx: reversalCtx,
+            ledger: owedLedgerIn(admin.firestore()),
           });
           break;
 
@@ -1748,6 +1764,7 @@ export const stripeWebhook = onRequest(
             stripe: getStripe(),
             db: admin.firestore(),
             ctx: reversalCtx,
+            ledger: owedLedgerIn(admin.firestore()),
           });
           break;
 
@@ -1759,23 +1776,65 @@ export const stripeWebhook = onRequest(
           );
           break;
 
-        // A refund that was pending when charge.refunded fired settles here.
+        // A refund that was pending when charge.refunded fired settles here,
+        // and one that fails later arrives here too (refundFailure.ts).
         case "charge.refund.updated": {
           const refund = event.data.object;
           const chargeId =
             typeof refund.charge === "string"
               ? refund.charge
               : refund.charge?.id;
-          if (chargeId)
-            await reverseTransfersForRefunds(getStripe(), chargeId, reversalCtx);
+          // Both steps run whatever the other does (a failed push must not
+          // hold up a reversal, nor a held-up reversal this refund's failure);
+          // then the first error fails the event for a retry.
+          const steps: Array<() => Promise<unknown>> = [];
+          if (refundDidFail(refund.status)) {
+            steps.push(() =>
+              handleRefundFailed(refund, {
+                stripe: getStripe(),
+                db: admin.firestore(),
+                ctx: reversalCtx,
+              }),
+            );
+          }
+          if (chargeId) {
+            steps.push(() =>
+              reverseTransfersForRefunds(
+                getStripe(),
+                chargeId,
+                reversalCtx,
+                owedLedgerIn(admin.firestore()),
+              ),
+            );
+          }
+          let firstError: Error | null = null;
+          for (const step of steps) {
+            try {
+              await step();
+            } catch (err) {
+              firstError ??= err instanceof Error ? err : new Error(String(err));
+            }
+          }
+          if (firstError) throw firstError;
           break;
         }
+
+        // A refund that failed after it was made: pay the house back, take
+        // the restored rent off again, tell the owners (refundFailure.ts).
+        case "refund.failed":
+          await handleRefundFailed(event.data.object, {
+            stripe: getStripe(),
+            db: admin.firestore(),
+            ctx: reversalCtx,
+          });
+          break;
 
         case "charge.dispute.closed":
           await handlePaymentDisputeEvent("closed", event.data.object, {
             stripe: getStripe(),
             db: admin.firestore(),
             ctx: reversalCtx,
+            ledger: owedLedgerIn(admin.firestore()),
           });
           break;
 

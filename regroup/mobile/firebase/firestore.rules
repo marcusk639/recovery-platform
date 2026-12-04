@@ -789,6 +789,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // The audit record of each rent refund made from the app
+    // (functions refunds/refundRecord.ts, refundRentPayment). Server-only: it
+    // is also what keeps a repeated request from refunding twice, so a client
+    // that could write or delete one could refund again.
+    match /rentRefunds/{refundId} {
+      allow read, write: if false;
+    }
+
     // Each resident's chargedThrough / chargeFrom. Server-only: a client that
     // wrote an older chargedThrough back would be charged those days again.
     match /rentAccounts/{guestId} {

@@ -27,6 +27,8 @@ import {
 import FailedPaymentBanner from "../Payments/FailedPaymentBanner";
 import StalePendingBanner from "../Payments/StalePendingBanner";
 import RentRoiCard from "./RentRoiCard";
+import RefundPaymentModal from "./RefundPaymentModal";
+import { canRefundPayment } from "../../services/rentRefunds";
 import { logException } from "../../util/logging";
 import { toDateSafe } from "../../util/firestore";
 import {
@@ -57,6 +59,7 @@ import {
   recordManualPayment,
   createPaymentId,
   MAX_PAYMENT_CENTS,
+  type RentPayment,
 } from "../../services/payments";
 import { parseDollarsField, netPaidCents } from "../../util/money";
 import {
@@ -96,6 +99,8 @@ const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
 
   const [dateFilter, setDateFilter] = useState<DateFilter>("month");
   const [showManualModal, setShowManualModal] = useState(false);
+  // The payment whose Refund was tapped (owners and managers; refundRentPayment).
+  const [refunding, setRefunding] = useState<RentPayment | null>(null);
 
   const queryClient = useQueryClient();
 
@@ -535,6 +540,19 @@ const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
                         style={styles.statusText}
                       />
                     </View>
+                    {canRecordPayments && canRefundPayment(item) && (
+                      <TouchableOpacity
+                        testID={`refund-button-${item.id}`}
+                        onPress={() => setRefunding(item)}
+                        style={styles.refundButton}
+                      >
+                        <RatsText
+                          translate={false}
+                          text="Refund"
+                          style={styles.refundButtonText}
+                        />
+                      </TouchableOpacity>
+                    )}
                   </View>
                 </View>
               </View>
@@ -564,6 +582,16 @@ const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
         guests={guestList}
         houseId={house?.id ?? ""}
       />
+
+      {refunding && canRecordPayments && (
+        <RefundPaymentModal
+          key={refunding.id}
+          payment={refunding}
+          residentName={guestName(refunding.guestId)}
+          houseId={house?.id ?? ""}
+          onClose={() => setRefunding(null)}
+        />
+      )}
     </View>
   );
 };
@@ -948,6 +976,15 @@ const styles = StyleSheet.create({
     backgroundColor: color.baby_blue,
     borderColor: color.baby_blue,
   },
+  refundButton: {
+    marginTop: normalize(6),
+    paddingHorizontal: normalize(10),
+    paddingVertical: normalize(4),
+    borderRadius: normalize(12),
+    borderWidth: 1,
+    borderColor: color.baby_blue,
+  },
+  refundButtonText: { color: color.baby_blue, fontSize: fontSize.small },
   inputLabel: {
     fontSize: fontSize.small,
     color: color.dark_grey,

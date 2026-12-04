@@ -41,6 +41,7 @@ import {
   reverseTransferForDispute,
   type EventContext,
 } from './transferReversals';
+import { NO_OWED, type OwedLedger } from './refundPayback';
 import { rentRestoredFor, restoreDisputedRent, undoDisputedRent } from './disputeRentRestore';
 import {
   CLOSED_STATUSES,
@@ -75,6 +76,8 @@ export interface DisputeDeps {
   db: admin.firestore.Firestore;
   ctx: EventContext;
   notify?: typeof deliverToHouseAdmins;
+  /** Paybacks still owed for failed refunds on the charge (refundPaybackOwed.ts). */
+  ledger?: OwedLedger;
   /** Stages the dispute's evidence (disputes/evidenceSubmit.ts); best effort. */
   stageEvidence?: (disputeId: string) => Promise<unknown>;
 }
@@ -155,6 +158,7 @@ export async function handlePaymentDisputeEvent(
     db,
     ctx,
     notify = deliverToHouseAdmins,
+    ledger = NO_OWED,
     stageEvidence = (id) => stageDisputeEvidence({ db, stripe, storage: bucketStorage() }, id),
   }: DisputeDeps,
 ): Promise<void> {
@@ -168,9 +172,9 @@ export async function handlePaymentDisputeEvent(
   // unless our record is already closed.
   let returnedCents = 0;
   if (dispute.status === 'won') {
-    returnedCents = await restoreTransferAfterWonDispute(stripe, dispute, ctx);
+    returnedCents = await restoreTransferAfterWonDispute(stripe, dispute, ctx, ledger);
   } else if (!recordClosed) {
-    await reverseTransferForDispute(stripe, dispute, ctx);
+    await reverseTransferForDispute(stripe, dispute, ctx, ledger);
   }
 
   const payment = await disputedPayment(stripe, dispute, ctx);

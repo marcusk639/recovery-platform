@@ -26,3 +26,16 @@ export async function houseStaffRecipients(
   const uids = [...(await staffUids(houseId, { peerLeaders })), owner];
   return [...new Set(uids.filter((uid) => uid !== ''))];
 }
+
+/**
+ * The house's owners: the owner role records (primary and co-owners) plus
+ * `superAdminId`. For what managers do and owners are told of (a refund).
+ */
+export async function houseOwnerRecipients(
+  houseId: string,
+  house: { superAdminId?: unknown } | undefined,
+): Promise<string[]> {
+  const owner = typeof house?.superAdminId === 'string' ? house.superAdminId : '';
+  const uids = [...(await staffUids(houseId, { peerLeaders: false, managers: false })), owner];
+  return [...new Set(uids.filter((uid) => uid !== ''))];
+}

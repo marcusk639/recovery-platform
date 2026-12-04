@@ -53,6 +53,20 @@ describe('staffUids', () => {
     await expect(staffUids('h1', { peerLeaders: false })).resolves.toEqual(['owner', 'mgr']);
   });
 
+  it("leaves managers out too when asked (a manager's refund is told to the owners)", async () => {
+    docs = [
+      record('owner', 'owner'),
+      record('coowner', 'owner'),
+      record('mgr', 'manager'),
+      record('peer', 'peerLeader'),
+      record('res', 'resident'),
+    ];
+    await expect(staffUids('h1', { peerLeaders: false, managers: false })).resolves.toEqual([
+      'owner',
+      'coowner',
+    ]);
+  });
+
   it('returns an empty list for a house with no records', async () => {
     docs = [];
     await expect(staffUids('h1')).resolves.toEqual([]);

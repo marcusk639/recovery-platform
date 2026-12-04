@@ -1170,11 +1170,13 @@ describe("stripeWebhook — charge.refunded", () => {
       expect.objectContaining({ refundedAmountCents: 15000 }),
       { merge: true },
     );
-    // ...and puts the refund back on the resident's balance (#198).
+    // ...and puts the refund back on the resident's balance (#198), with the
+    // event's time for the failed-refund guard (absent in this payload).
     expect(mockRestoreRefundedRent).toHaveBeenCalledWith(
       expect.anything(),
       "pi_test_1",
       15000,
+      undefined,
     );
   });
 
@@ -1305,6 +1307,8 @@ describe("stripeWebhook — transfer reversals", () => {
         limit: jest.fn().mockReturnValue({
           get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
         }),
+        // refundPaybacks for the charge (refundPaybackOwed.ts): none owed.
+        get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
       }),
     }));
 

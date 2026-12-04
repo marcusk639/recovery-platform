@@ -11,15 +11,27 @@
 const mockConstructEvent = jest.fn();
 const mockChargesRetrieve = jest.fn();
 const mockRefundsList = jest.fn();
+const mockRefundsRetrieve = jest.fn();
 const mockCreateReversal = jest.fn();
 const mockListReversals = jest.fn();
 const mockTransfersRetrieve = jest.fn();
 const mockTransfersCreate = jest.fn();
 const mockTransfersList = jest.fn();
 
+// Docs a transaction writes (a failed refund's owed payback) are kept for the test.
+const mockStore: Record<string, Record<string, unknown>> = {};
+
 jest.mock('firebase-admin', () => {
-  const missingDoc = (id: string) =>
-    Promise.resolve({ exists: false, id, data: () => undefined, get: () => undefined });
+  const snap = (id: string, path: string) => {
+    const data = mockStore[path];
+    return Promise.resolve({
+      exists: data !== undefined,
+      id,
+      data: () => data,
+      get: (f: string) => data?.[f],
+    });
+  };
+  const missingDoc = (id: string, path = '') => snap(id, path);
   const collection = (col: string) => {
     const query: any = {
       where: jest.fn(() => query),
@@ -30,9 +42,13 @@ jest.mock('firebase-admin', () => {
       ...query,
       doc: jest.fn((id: string) => ({
         path: `${col}/${id}`,
-        get: jest.fn(() => missingDoc(id)),
+        get: jest.fn(() => missingDoc(id, `${col}/${id}`)),
         set: jest.fn(() => Promise.resolve()),
-        update: jest.fn(() => Promise.resolve()),
+        update: jest.fn((data: Record<string, unknown>) => {
+          const path = `${col}/${id}`;
+          if (mockStore[path]) mockStore[path] = { ...mockStore[path], ...data };
+          return Promise.resolve();
+        }),
       })),
     };
   };
@@ -40,9 +56,13 @@ jest.mock('firebase-admin', () => {
     collection,
     runTransaction: jest.fn(async (fn: (txn: any) => Promise<unknown>) =>
       fn({
-        get: jest.fn(() => Promise.resolve({ exists: false, get: () => undefined })),
-        set: jest.fn(),
-        update: jest.fn(),
+        get: jest.fn((ref: { path: string }) => snap('', ref.path)),
+        set: jest.fn((ref: { path: string }, data: Record<string, unknown>) => {
+          mockStore[ref.path] = { ...data };
+        }),
+        update: jest.fn((ref: { path: string }, data: Record<string, unknown>) => {
+          if (mockStore[ref.path]) mockStore[ref.path] = { ...mockStore[ref.path], ...data };
+        }),
       }),
     ),
     batch: jest.fn(() => ({ update: jest.fn(), commit: jest.fn(() => Promise.resolve()) })),
@@ -87,7 +107,7 @@ jest.mock('stripe', () =>
         Promise.resolve(mockConstructEvent.mock.results.at(-1)?.value?.data?.object),
     },
     charges: { retrieve: mockChargesRetrieve },
-    refunds: { list: mockRefundsList },
+    refunds: { list: mockRefundsList, retrieve: mockRefundsRetrieve },
     transfers: {
       retrieve: mockTransfersRetrieve,
       createReversal: mockCreateReversal,
@@ -125,6 +145,8 @@ const entryPoints: Array<{
   event: Record<string, unknown>;
   moneyCall: jest.Mock;
   priorReversals?: unknown[];
+  /** A failed refund's payback is recorded as owed and retried later, so the event is acked. */
+  owesInstead?: boolean;
 }> = [
   {
     name: 'charge.refunded',
@@ -149,6 +171,22 @@ const entryPoints: Array<{
     priorReversals: [
       { id: 'trr_1', amount: 5000, currency: 'usd', metadata: { disputeId: 'dp_1' } },
     ],
+  },
+  {
+    // A refund that failed after its reversal: the house is paid back.
+    name: 'refund.failed',
+    owesInstead: true,
+    event: evt('refund.failed', { id: 're_1', charge: 'ch_house', status: 'failed' }),
+    moneyCall: mockTransfersCreate,
+    priorReversals: [{ id: 'trr_1', amount: 500, currency: 'usd', metadata: { refundId: 're_1' } }],
+  },
+  {
+    // The same failure, as charge.refund.updated (Stripe sends both).
+    name: 'charge.refund.updated (failed)',
+    owesInstead: true,
+    event: evt('charge.refund.updated', { id: 're_1', charge: 'ch_house', status: 'failed' }),
+    moneyCall: mockTransfersCreate,
+    priorReversals: [{ id: 'trr_1', amount: 500, currency: 'usd', metadata: { refundId: 're_1' } }],
   },
 ];
 
@@ -187,9 +225,11 @@ const run = async (event: Record<string, unknown>) => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  for (const k of Object.keys(mockStore)) delete mockStore[k];
   for (const m of [
     mockChargesRetrieve,
     mockRefundsList,
+    mockRefundsRetrieve,
     mockCreateReversal,
     mockListReversals,
     mockTransfersRetrieve,
@@ -197,6 +237,13 @@ beforeEach(() => {
     mockTransfersList,
   ])
     m.mockReset();
+  // refund.failed reads the refund first; it failed after its reversal.
+  mockRefundsRetrieve.mockResolvedValue({
+    id: 're_1',
+    charge: 'ch_house',
+    status: 'failed',
+    amount: 500,
+  });
   process.env.STRIPE_SECRET_KEY = 'sk_test_fake';
   process.env.STRIPE_WEBHOOK_SECRET = 'whsec_fake';
   process.env.STRIPE_TEST_WEBHOOK_SECRET = 'whsec_test_fake';
@@ -215,14 +262,16 @@ describe('reversal entry points retry (500) when the reversal step fails', () =>
 
   it.each(entryPoints)(
     '$name: the money-moving Stripe call rejects',
-    async ({ event, moneyCall, priorReversals }) => {
+    async ({ event, moneyCall, priorReversals, owesInstead }) => {
       arrangeReversibleCharge(priorReversals);
       moneyCall.mockRejectedValue(
         Object.assign(new Error('api'), { type: 'StripeAPIError', code: 'api_error' }),
       );
       const res = await run(event);
       expect(moneyCall).toHaveBeenCalled();
-      expect(res.status).toHaveBeenCalledWith(500);
+      // A payback left owed is retried by refundPaybackRetry, not by Stripe
+      // (owner decision 2026-12-02).
+      expect(res.status).toHaveBeenCalledWith(owesInstead ? 200 : 500);
     },
   );
 
@@ -242,4 +291,54 @@ describe('reversal entry points retry (500) when the reversal step fails', () =>
       expect(moneyCall).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('charge.refund.updated for a refund that failed', () => {
+  it('handles the failure (the payback first) before a reversal step that fails', async () => {
+    arrangeReversibleCharge([
+      { id: 'trr_1', amount: 500, currency: 'usd', metadata: { refundId: 're_1' } },
+    ]);
+    // Another refund on the charge still needs its reversal, and that call fails.
+    mockRefundsList.mockResolvedValue({
+      data: [
+        { id: 're_1', status: 'failed', amount: 500 },
+        { id: 're_2', status: 'succeeded', amount: 500 },
+      ],
+    });
+    mockTransfersCreate.mockResolvedValue({ id: 'tr_pb', amount: 500 });
+    mockCreateReversal.mockRejectedValue(
+      Object.assign(new Error('api'), { type: 'StripeAPIError', code: 'api_error' }),
+    );
+
+    const res = await run(
+      evt('charge.refund.updated', { id: 're_1', charge: 'ch_house', status: 'failed' }),
+    );
+
+    expect(mockTransfersCreate).toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(500);
+  });
+});
+
+describe('charge.refund.updated for a refund that failed, when its own step fails', () => {
+  it('still runs the reversal step, then fails the event', async () => {
+    arrangeReversibleCharge([
+      { id: 'trr_1', amount: 500, currency: 'usd', metadata: { refundId: 're_1' } },
+    ]);
+    mockRefundsList.mockResolvedValue({
+      data: [
+        { id: 're_1', status: 'failed', amount: 500 },
+        { id: 're_2', status: 'succeeded', amount: 500 },
+      ],
+    });
+    // The failure step breaks (not a Stripe answer), the reversal step works.
+    mockTransfersCreate.mockRejectedValue(new Error('firestore down'));
+    mockCreateReversal.mockResolvedValue({ id: 'trr_2', amount: 496 });
+
+    const res = await run(
+      evt('charge.refund.updated', { id: 're_1', charge: 'ch_house', status: 'failed' }),
+    );
+
+    expect(mockCreateReversal).toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(500);
+  });
 });
