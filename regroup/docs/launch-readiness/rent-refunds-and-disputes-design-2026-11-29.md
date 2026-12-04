@@ -18,7 +18,7 @@ Owner rule: "Whichever method allows for full automation and also makes sense fo
 | 1. Test-mode check of the premise | #354 (RENT-060)                                                                                  | `3c98dd6d`       | Merged: the transfer is the full charge, and a full card refund reverses $992.50 of $1,000 |
 | 2. Dispute lifecycle              | #347, landed on `main` as #349 (#347 was squash-merged into its stacked base branch, not `main`) | `cbda2401`       | Merged                                                                                     |
 | 3. Automated evidence             | #360 | `bb731581` | Merged |
-| 3b. Staff evidence upload         | this PR | — | In review: Payment Dashboard "Add evidence", Storage rules, `listPaymentDisputeEvidence` / `attachPaymentDisputeEvidence` |
+| 3b. Staff evidence upload         | #366 | — | In review: Payment Dashboard "Add evidence", Storage rules, `listPaymentDisputeEvidence` / `attachPaymentDisputeEvidence` |
 | 4. House refunds (owner, manager) | #358 | `4531c3c1` | Merged, with refunds that fail later (owed paybacks, retried) |
 | 5. Runbook for the human items    | this PR | — | `regroup/docs/operations/rent-refunds-and-disputes-runbook.md` |
 
