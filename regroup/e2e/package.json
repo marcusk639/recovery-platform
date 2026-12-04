@@ -9,6 +9,7 @@
     "test": "jest",
     "e2e:gen-env": "ts-node scripts/gen-env.ts",
     "e2e:stripe-setup": "ts-node scripts/stripe-sandbox-setup.ts",
+    "webhooks:drift": "ts-node scripts/check-webhook-drift.ts",
     "e2e:preflight": "ts-node src/preflight/run.ts",
     "payments:setup": "ts-node scripts/stripe-local-setup.ts",
     "test:payments": "bash scripts/run-payment-suite.sh",
