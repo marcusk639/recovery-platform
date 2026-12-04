@@ -130,7 +130,8 @@ rollback (Cloud Run revision for a function, rules history, Hosting release hist
     `drug-tests` indexes. Without the dispute index the hourly evidence job fails every run.
 - [x] **B1 step 1. Functions.** Status: done 2026-12-04: `stripe:verify-live` OK (account `acct_1GfryQKsstp3aqoP`,
       12 prices); all 77 functions deployed and ACTIVE, with `--only functions:<ALL_FUNCTIONS>` and `--force`; 23 hit
-      Cloud Build/Run 429 quotas and succeeded on the CLI's retry.
+      Cloud Build/Run 429 quotas and succeeded on the CLI's retry. `gcloud functions describe
+    createOperatorSubscription` binds `STRIPE_SECRET_KEY` version 7 (the latest enabled) and `SENDGRID_API_KEY` 1.
   - Non-interactive deploys need `--force` (for the retried triggers). After a run with 429s, check each function's
     state, not just the CLI's exit.
   - Where: `npm --prefix functions ci && npm --prefix functions run env:write -- --project phoenix-cleanhouse && npm
