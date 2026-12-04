@@ -1,3 +1,7 @@
+// NO LONGER CALLED (2026-12): weeklyTransfers now recomputes week summaries
+// (scheduled/weeklyTransfers.ts). Nothing reads what this module wrote (guest
+// currentWeekId/currentWeekStartDate, house `health`). Delete it, with
+// util/house.ts's health helpers and their tests, in an owner-made commit.
 import { logger } from 'firebase-functions';
 import {
   guestCollection,

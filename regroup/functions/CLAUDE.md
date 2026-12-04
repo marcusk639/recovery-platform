@@ -38,6 +38,7 @@ npm run demo:mark-account [-- --uid U] [-- --apply]   # Owner, once per project:
 npm run backfill:week-summaries:dry-run -- --from YYYY-MM-DD --to YYYY-MM-DD [--house <id>]   # / :apply
 npm run backfill:dispute-identity:dry-run [-- --house <id>]   # then :apply — stamp/re-stamp residentUid, log older decisions (reopen needs them), seed house-disputes. Combined #141/#145 deploy order (regroup/CLAUDE.md): #145 step 0 and backfills → functions (build first) → the MERGED ruleset immediately after → this, at least 10 minutes later, with `-- --verify-stamps` (cutoff = run start; re-derives pre-rules stamps; flags differing ones on disputed activities, exit 3) → #145's remaining steps → app
 npm run report:ghost-guests     # Read-only: guest docs with no house claim (ids only); needs both emulator hosts to rehearse
+npm run weekly:summaries -- --at <ISO time in the week>   # dry run, then add --apply: fill a week the weeklyTransfers run missed (idle weeks' all-zero summaries)
 npm run backfill:house-listings:dry-run   # then :apply — write house-listings for existing houses (after the functions deploy; it also drops past-due houses whose guest grace ended)
 ```
 
@@ -153,7 +154,9 @@ src/
     disputeUpdates.ts, weeklyTransfers.ts, warmWebsite.ts  bodies of the index.ts wrappers
     demoAccountRestore.ts restoreDemoAccount (every 10 min; util/demoAccountState.ts)
     index.ts        Also defines updateDisputes (daily 2am UTC), weeklyTransfers
-                     (Sundays 8am UTC; week-stat rollover, no Stripe calls), warmWebsite
+                     (Sundays 8am UTC: recomputes every active resident's week summary in the
+                     house's zone, so an idle week exists as all zeros, which phase advancement
+                     and the history chart rely on; writes nothing else), warmWebsite
                      (every 5 min; logs only, no outbound call: a no-op)
   api/              Internal API helpers (stripe, recoveryApi, stripeDeletion, firestore, cardValidation,
                     checkoutCardSetup, abandonedCheckoutCustomers, paymentAction: 3-D Secure)

@@ -31,30 +31,20 @@ export const updateDisputes = onSchedule(
 );
 
 // ============================================================================
-// SCHEDULED WEEKLY TRANSFERS (consolidated)
+// weeklyTransfers: every active resident's week summary, idle weeks included
 // ============================================================================
-// Runs every Sunday at 08:00 UTC (guarantees that every North American local
-// midnight has already passed, including PST standard time). A single
-// function iterates all supported
-// timezones and calls transferStats() for each. Houses are filtered by their
-// `timezone` column inside transferStats, so each pass only processes the
-// houses belonging to that timezone. The final pass (FALLBACK_TIMEZONE = null)
-// processes houses that have no timezone set at all.
-//
-// Why one function instead of five:
-//   - Each v2 function consumes Cloud Run CPU quota as maxInstances * cpu.
-//     Collapsing 5 → 1 reclaims quota headroom.
-//   - There is no public API contract for scheduler function names.
-//   - transferStats is idempotent per-house, so sequential per-timezone
-//     execution is safe.
-//
-// Trade-off: the week-boundary now moves to 08:00 UTC Sunday (the schedule
-// below) for all timezones, instead of local midnight. This is acceptable because the
-// currentWeek/previousWeek data model is not tied to the exact clock moment.
+// Runs every Sunday at 08:00 UTC: Saturday 20:00 to Sunday 22:00 in every zone
+// from UTC-12 to UTC+14, so always inside the same Monday-to-Sunday week. See
+// runWeeklyTransfers: it recomputes each active resident's summary for that
+// week in the house's own zone, so a resident who logged nothing gets an
+// all-zero week. Nothing retries a failed run; `npm run weekly:summaries --
+// --at <time in the missed week>` fills it later. The name predates this
+// (it used to "transfer" week stats); keeping it keeps the deployed function
+// and its scheduler job.
 // ============================================================================
 
 export const weeklyTransfers = onSchedule(
-  { schedule: "0 8 * * 0", timeZone: "UTC" },
+  { schedule: "0 8 * * 0", timeZone: "UTC", timeoutSeconds: 540 },
   async (event) => {
     await runWeeklyTransfers(
       event.scheduleTime ? new Date(event.scheduleTime) : undefined
