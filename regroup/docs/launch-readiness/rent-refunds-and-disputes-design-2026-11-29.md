@@ -10,16 +10,16 @@ test-mode Stripe calls; #354 later checked its central assumption in test mode (
 
 Owner rule: "Whichever method allows for full automation and also makes sense for the product and monetization policy."
 
-## Implementation status (2026-11-30)
+## Implementation status (2026-12-03)
 
 | Step (§6)                         | PR                                                                                               | Commit on `main` | State                                                                                      |
 | --------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------ |
 | 1. Platform-neutral reversals     | #346                                                                                             | `e8e06a95`       | Merged                                                                                     |
 | 1. Test-mode check of the premise | #354 (RENT-060)                                                                                  | `3c98dd6d`       | Merged: the transfer is the full charge, and a full card refund reverses $992.50 of $1,000 |
 | 2. Dispute lifecycle              | #347, landed on `main` as #349 (#347 was squash-merged into its stacked base branch, not `main`) | `cbda2401`       | Merged                                                                                     |
-| 3. Automated evidence             | —                                                                                                | —                | In progress                                                                                |
-| 4. House refunds (owner, manager) | —                                                                                                | —                | Not started                                                                                |
-| 5. Runbook for the human items    | —                                                                                                | —                | Not started                                                                                |
+| 3. Automated evidence             | #360 | `bb731581` | Merged; staff upload screen (PR 3b) not started |
+| 4. House refunds (owner, manager) | #358 | `4531c3c1` | Merged, with refunds that fail later (owed paybacks, retried) |
+| 5. Runbook for the human items    | this PR | — | `regroup/docs/operations/rent-refunds-and-disputes-runbook.md` |
 
 None of it is live until the production functions deploy (plan B1). The live platform webhook endpoint also needs
 `charge.dispute.funds_withdrawn` added (plan M2; `billing-go-live-runbook.md` already lists it).
