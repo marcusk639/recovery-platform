@@ -57,6 +57,10 @@ export const placeIsNotLocale = (place: Place) => {
   return false;
 };
 
+// The weekly house `health` helpers below (getWeekStats through
+// calculateWeeklyHealth) are NO LONGER CALLED (2026-12): only util/guest.ts
+// used them, and nothing reads `house.health` (the app and the portal score
+// houses live from week summaries). Delete them with their tests.
 const EMPTY_WEEK_STATS: WeekStats = {
   choresCompleted: 0,
   meetingsAttended: 0,

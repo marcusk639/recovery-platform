@@ -30,6 +30,7 @@
     "migrate:balance-cents:apply": "npm run build && node lib/scripts/migrateBalanceToCents.js --apply",
     "backfill:week-summaries:dry-run": "npm run build && node lib/scripts/backfillWeekSummaries.js",
     "backfill:week-summaries:apply": "npm run build && node lib/scripts/backfillWeekSummaries.js --apply",
+    "weekly:summaries": "npm run build && node lib/scripts/recomputeWeekSummaries.js",
     "backfill:dispute-identity:dry-run": "npm run build && node lib/scripts/backfillDisputeIdentity.js",
     "backfill:dispute-identity:apply": "npm run build && node lib/scripts/backfillDisputeIdentity.js --apply",
     "backfill:payment-guest-uid:dry-run": "npm run build && node lib/scripts/backfillPaymentGuestUserId.js",

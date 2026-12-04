@@ -1,85 +1,102 @@
 /**
- * Tests for the consolidated `weeklyTransfers` scheduled function.
+ * Tests for the `weeklyTransfers` scheduled function, through its export.
  *
  * The v2 `onSchedule` API wraps a handler and registers Cloud Scheduler
  * metadata. We mock `onSchedule` to return the raw handler function so we
  * can invoke it directly in tests, exactly matching the pattern used by
- * `src/__tests__/scheduled/index.test.ts`.
+ * `src/__tests__/scheduled/index.test.ts`. `admin.firestore()` is the
+ * in-memory FakeFirestore, and the week-summary recompute is the real one.
  */
-
-import { WEEKLY_TRANSFER_TIMEZONES } from '../../util/timezones';
+import { FakeFirestore, asFirestore } from '../activities/fakeFirestore';
 
 // Mock firebase-functions/v2/scheduler BEFORE importing the module under test.
 jest.mock('firebase-functions/v2/scheduler', () => ({
   onSchedule: jest.fn((_opts: unknown, handler: unknown) => handler),
 }));
 
-// Mock transferStats so we can assert invocation counts.
-jest.mock('../../util/guest', () => ({
-  transferStats: jest.fn(async () => ({})),
-  getFailedTransfers: jest.fn(() => []),
-  getFailedHouses: jest.fn(() => []),
-}));
+const mockDb: { current: FakeFirestore | null } = { current: null };
 
-// Mock firebase-admin (imported transitively via api/firestore).
+// Mock firebase-admin (imported transitively via api/firestore); firestore() is
+// the fake the test seeds.
 jest.mock('firebase-admin', () => ({
   apps: [{}],
   initializeApp: jest.fn(),
   app: jest.fn(() => ({})),
-  firestore: jest.fn(() => ({
-    collection: jest.fn(() => ({ doc: jest.fn(() => ({ id: 'mock' })) })),
-  })),
+  firestore: jest.fn(() =>
+    mockDb.current ? mockDb.current : { collection: jest.fn(() => ({ doc: jest.fn() })) },
+  ),
 }));
 
 import { weeklyTransfers } from '../../scheduled';
-import { transferStats } from '../../util/guest';
 
-describe('weeklyTransfers (consolidated scheduled handler)', () => {
-  beforeEach(() => {
-    (transferStats as jest.Mock).mockClear();
+const handler = weeklyTransfers as unknown as (e: unknown) => Promise<void>;
+let db: FakeFirestore;
+
+beforeEach(() => {
+  db = new FakeFirestore();
+  mockDb.current = db;
+  db.seed('houses', 'h1', { timezone: 'America/Chicago' });
+  db.seed('houses', 'h2', { timezone: 'America/Los_Angeles' });
+  db.seed('guests', 'g1', { houseId: 'h1', status: 'active', userId: 'u1' });
+  db.seed('guests', 'g2', { houseId: 'h2', status: 'active', userId: 'u2' });
+  jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  mockDb.current = null;
+  jest.restoreAllMocks();
+});
+
+describe('weeklyTransfers (scheduled handler)', () => {
+  it('gives every active resident a summary for the week that is ending', async () => {
+    await handler({ scheduleTime: '2026-01-18T08:00:00Z' });
+
+    expect(db.read('week-summaries', 'g1_2026-01-12')).toMatchObject({
+      houseId: 'h1',
+      activityCount: 0,
+    });
+    expect(db.read('week-summaries', 'g2_2026-01-12')).toMatchObject({
+      houseId: 'h2',
+      activityCount: 0,
+    });
   });
 
-  it('calls transferStats once per supported timezone', async () => {
-    await (weeklyTransfers as unknown as (e: unknown) => Promise<void>)({
-      scheduleTime: '2026-04-19T05:00:00Z',
-    });
+  it("picks the week from the event's scheduleTime", async () => {
+    await handler({ scheduleTime: '2026-01-25T08:00:00Z' });
 
-    expect(transferStats).toHaveBeenCalledTimes(
-      WEEKLY_TRANSFER_TIMEZONES.length + 1, // 4 timezones + 1 fallback
-    );
+    expect(db.read('week-summaries', 'g1_2026-01-19')).toBeDefined();
+    expect(db.read('week-summaries', 'g1_2026-01-12')).toBeUndefined();
   });
 
-  it('passes each supported timezone to transferStats', async () => {
-    await (weeklyTransfers as unknown as (e: unknown) => Promise<void>)({
-      scheduleTime: '2026-04-19T05:00:00Z',
-    });
-
-    for (const tz of WEEKLY_TRANSFER_TIMEZONES) {
-      expect(transferStats).toHaveBeenCalledWith(null, tz);
+  it('uses the current week when the event has no scheduleTime', async () => {
+    jest.useFakeTimers({ now: new Date('2026-01-18T08:00:00Z'), advanceTimers: true });
+    try {
+      await handler({});
+    } finally {
+      jest.useRealTimers();
     }
+
+    expect(db.read('week-summaries', 'g1_2026-01-12')).toBeDefined();
   });
 
-  it('calls transferStats with null timezone for the fallback pass', async () => {
-    await (weeklyTransfers as unknown as (e: unknown) => Promise<void>)({
-      scheduleTime: '2026-04-19T05:00:00Z',
-    });
+  it('fails the run when a resident fails, after covering the others', async () => {
+    db.failTransactions = 1;
 
-    expect(transferStats).toHaveBeenCalledWith(null, null);
+    // The scheduled function rejects, so Cloud Scheduler and the alert record it.
+    await expect(handler({ scheduleTime: '2026-01-18T08:00:00Z' })).rejects.toThrow(
+      'weeklyTransfers: 1 of 2 residents failed',
+    );
+    expect(db.read('week-summaries', 'g2_2026-01-12')).toBeDefined();
   });
 
-  it('continues processing remaining timezones if one fails, then fails the run', async () => {
-    (transferStats as jest.Mock)
-      .mockRejectedValueOnce(new Error('NY failed'))
-      .mockResolvedValue({});
+  it('never rewrites a house or resident document', async () => {
+    await handler({ scheduleTime: '2026-01-18T08:00:00Z' });
 
-    // The scheduled function rejects, so Cloud Scheduler records the missed payouts.
-    await expect(
-      (weeklyTransfers as unknown as (e: unknown) => Promise<void>)({
-        scheduleTime: '2026-04-19T05:00:00Z',
-      }),
-    ).rejects.toThrow('passes failed: America/New_York');
-
-    // All 5 calls attempted despite the first one throwing.
-    expect(transferStats).toHaveBeenCalledTimes(WEEKLY_TRANSFER_TIMEZONES.length + 1);
+    expect(db.writes.every((w) => w.collection === 'week-summaries')).toBe(true);
+    expect(db.read('houses', 'h1')).toEqual({ timezone: 'America/Chicago' });
+    expect(db.read('guests', 'g1')).toEqual({ houseId: 'h1', status: 'active', userId: 'u1' });
   });
 });

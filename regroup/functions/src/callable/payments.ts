@@ -9,7 +9,6 @@ import {
   connectAccountsApi,
 } from "../config";
 import { computeRentFee } from "../util/rentFee";
-import { transferStats } from "../util/guest";
 import { getUser } from "../api/firestore";
 import {
   createStripeClient,
