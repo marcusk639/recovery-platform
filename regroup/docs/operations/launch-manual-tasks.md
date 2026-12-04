@@ -171,7 +171,9 @@ Same sitting as Phase 2, so no Stripe event or setting goes live before the code
   - Where: Stripe Dashboard (live) → Developers → Webhooks.
     - `stripeEvents` endpoint: add `customer.subscription.created`, `customer.subscription.trial_will_end`,
       `invoice.payment_action_required`, `charge.dispute.funds_withdrawn` and `refund.failed`.
-    - Connect endpoint `handleStripeConnectWebhook`: add `payout.failed`.
+    - Connect endpoint `handleStripeConnectWebhook`: add `payout.failed`. A house's payout fails on its connected
+      account, and Stripe sends a connected account's events only to a Connect endpoint (handled at
+      `functions/src/webhooks/stripeWebhook.ts:2109`). Being added live on 2026-12-04.
   - Steps: plan M2 and Update 2026-12-03; billing runbook RG-P0-1 step 5a (the full event list); go-live
     [A3](manual-tasks/2026-11-22-launch-go-live.md#a3-stripe-dashboard-settings-m3-m4) steps 1 and 2 (the clicks).
   - Done when: `stripeEvents` subscribes to every event in the 5a table except `payout.failed` (see "Where the
@@ -329,12 +331,17 @@ Start now; it has no deploy dependency and blocks the store submission.
     [RG-P0-3](../launch-readiness/billing-go-live-runbook.md#rg-p0-3--app-store-submission-ops-only-no-code-change).
   - Done when: the App ID, the app record, the distribution certificate and profile exist, and the production APNs key
     is uploaded to Firebase.
-- [ ] **B5. Play app-signing fingerprint into the app links.** Status: open. A one-line config commit.
-  - Where: Play Console → Setup → App signing (`com.regroup.app`); `regroup/app-links.json`; then a web deploy.
-  - Steps: go-live [B1](manual-tasks/2026-11-22-launch-go-live.md#b1-app-links-the-play-fingerprint-b5).
-  - Done when: `node scripts/check-app-links.mjs https://regroup-app.com --project phoenix-cleanhouse` passes and
-    assetlinks names `com.regroup.app` with the SHA-256. Until then Android invite links open the web page.
-  - Needs: an approved Play account; B1 step 4.
+- [ ] **B5. Play app-signing fingerprint into the app links.** Status: open; owner input still needed (2026-12-04:
+      `regroup/app-links.json` still holds `<OWNER: Play app-signing SHA-256>`, and the production web build warns
+      that Android App Links won't verify). A one-line config commit.
+  - Where: Play Console → Setup → App signing (`com.regroup.app`); replace the placeholder in `regroup/app-links.json`;
+    then rebuild and redeploy the web (`cd web && npm run build`, `firebase deploy --only hosting,functions:web:ssr`).
+  - Steps: go-live [B1](manual-tasks/2026-11-22-launch-go-live.md#b1-app-links-the-play-fingerprint-b5);
+    `regroup/web/CLAUDE.md` (app links).
+  - Done when: the web build no longer prints the placeholder warning, and `node scripts/check-app-links.mjs
+https://regroup-app.com --project phoenix-cleanhouse` passes with assetlinks naming `com.regroup.app` and the
+    SHA-256. Until then Android invite links open the web page.
+  - Needs: an approved Play account; B1 step 4. Must be live before the Android store release.
 - [ ] **B5. Device pass.** Status: open (0 of 25 DEVS rows recorded).
   - Where: physical iPhone and Android phone.
   - Steps: go-live [Part E](manual-tasks/2026-11-22-launch-go-live.md#part-e--store-builds-b7) step 1;
@@ -440,7 +447,9 @@ where it speaks; the rest are open for the owner.
    Regroup tier prices". Followed: the plan.
 4. **Which endpoint gets `payout.failed`.** Plan M2 (a) and go-live A3: the Connect endpoint. Billing runbook 5a's table
    lists it on the platform `stripeEvents` endpoint and gives the Connect endpoint only two events (plan §6 already
-   flags this). Followed: the plan.
+   flags this). The code settles it: a house's payout is a connected account's event, which reaches only the Connect
+   endpoint, where `handleStripeConnectWebhook` handles it (`stripeWebhook.ts:2109`). Confirmed during the 2026-12-04
+   deploy. Followed: the plan. The 5a table needs correcting.
 5. **Event lists.** Go-live A3 expects `stripeEvents` to end with 14 events; billing runbook 5a now lists 16 (15 without `payout.failed`), including
    `charge.dispute.funds_withdrawn` and `refund.failed`, which A3 doesn't add.
 6. **Web deploy command.** Plan B1 step 4: `firebase deploy --only hosting,functions:ssr`. Billing runbook 5b and
