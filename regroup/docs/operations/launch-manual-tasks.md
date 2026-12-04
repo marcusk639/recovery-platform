@@ -8,7 +8,7 @@
 > and can't be undone.
 
 **Status as of 2026-12-04: see each item.** The B1 deploy ran on 2026-12-04 from `origin/main` `07778ca9`, with S7,
-the webhook events of M2 and part of M4. What it finished reads "done 2026-12-04" with its evidence. The Stripe
+the webhook events of M2 and the M4 alerts. What it finished reads "done 2026-12-04" with its evidence. The Stripe
 Dashboard settings, Sentry, C7b/C7c and everything after Phase 4 are still open.
 
 ## Context
@@ -253,9 +253,22 @@ phoenix-cleanhouse`.
 
 ## Phase 4. Monitoring and alerts
 
-- [ ] **M4. Alerts on the money paths.** Status: partly done 2026-12-04: three policies on the channel "Regroup ops
-      email" (refund payback overdue, `abandonedCheckoutSweep` failed, `refundPaybackRetry` failed). The money-path
-      error alert and the `rentCharges` absence alert are being added.
+- [x] **M4. Alerts on the money paths.** Status: done 2026-12-04: 7 policies on
+      `notificationChannels/5730783103993915573` ("Regroup ops email").
+  - Policies (ids):
+    - refund payback overdue `4570296912032030969`;
+    - `abandonedCheckoutSweep` failed `9794883212951122601`;
+    - `refundPaybackRetry` failed `11644051181834212489`;
+    - money-path errors `8432691689473442550`: `rentcharges`, `scheduledrentcollection`, `stripeevents`,
+      `handlestripeconnectwebhook`, `createpaymentintent`, `refundrentpayment`, `submitpaymentdisputeevidence`,
+      `createoperatorsubscription`, `weeklytransfers`, and their scheduler jobs;
+    - email send failed `8432691689473442435` (the `util/email.ts:61` message, "email delivery failed", "invitation
+      email not sent");
+    - `rentCharges` not running `7517917921654081803`: metric absence for 3 hours on the log-based metric
+      `regroup_rentcharges_scheduler_attempts` (see "Where the runbooks disagree", item 16);
+    - the existing account-deletion policy.
+  - Every log filter excludes the callable framework's `Invalid request, unable to process` (scanner GETs that started
+    right after the deploy).
   - Where: Google Cloud console → Monitoring → Alerting and Logging → Logs Explorer, project `phoenix-cleanhouse`.
   - Steps: go-live [C9](manual-tasks/2026-11-22-launch-go-live.md#c9-alerts-on-the-money-paths-m10-the-ops-half) (a
     notification channel, a log alert, a job-absence alert); [rent-collection-alerts.md](rent-collection-alerts.md)
@@ -266,6 +279,7 @@ phoenix-cleanhouse`.
       the platform balance);
     - failed runs of `abandonedCheckoutSweep` and `refundPaybackRetry` (Update 2026-12-03).
   - Done when: each signal above has a policy on a channel someone reads, and Monitoring → Alerting lists them.
+
 - [ ] **C10. Sentry: projects, scrubbers and DSNs (S11, S15).** Status: open (owner; the 2026-12-04 run had no
       Sentry access). The mobile project's three toggles come first.
   - Where: Sentry, the organization that holds the mobile project (DSN id `4306202`).
@@ -516,3 +530,10 @@ where it speaks; the rest are open for the owner.
 15. **The Storage grant prompt (runbook 5d)** (found 2026-12-04). The billing runbook and #366 say `npm run
 deploy:rules` asks to grant the "Firebase Rules Firestore Service Agent" role. A non-interactive deploy didn't ask;
     the role had to be granted with `gcloud`.
+16. **The `rentCharges` absence alert's metric** (found 2026-12-04). Go-live C9 step 4 names
+    `scheduler.googleapis.com/job/attempt_count`, which doesn't exist in `phoenix-cleanhouse` (404; the project has no
+    Cloud Scheduler metric descriptors). The live alert uses the log-based metric
+    `regroup_rentcharges_scheduler_attempts`, filter `resource.type="cloud_scheduler_job" AND
+job_id="firebase-schedule-rentCharges-us-central1" AND
+jsonPayload."@type"="type.googleapis.com/google.cloud.scheduler.logging.AttemptFinished"`. C9 also has no
+    email-send alert, which plan M4 names (see item 9).
