@@ -7,8 +7,9 @@
 > **Risk level:** High. This is the first deploy that can take real money, and several steps write to production
 > and can't be undone.
 
-**Status as of 2026-12-04: see each item.** On 2026-12-04 the main session is running the B1 deploy, M2, the Sentry
-scrubbing, the alerts and S7. Their status is filled in once that run reports back; until then they read "open".
+**Status as of 2026-12-04: see each item.** The B1 deploy ran on 2026-12-04 from `origin/main` `07778ca9`, with S7,
+the webhook events of M2 and part of M4. What it finished reads "done 2026-12-04" with its evidence. The Stripe
+Dashboard settings, Sentry, C7b/C7c and everything after Phase 4 are still open.
 
 ## Context
 
@@ -92,36 +93,46 @@ rollback (Cloud Run revision for a function, rules history, Hosting release hist
 > **Warning:** steps 0, 6 and 7 write to production and can't be undone. Only S7's backup or PITR (7 days) recovers
 > data. Do step −1 first.
 
-- [ ] **B1 −2. Sign in for the scripts.** Status: open.
+- [x] **B1 −2. Sign in for the scripts.** Status: done 2026-12-04: the demo mark, the predeploy hooks and the backfill
+      ran with it.
   - Where: `gcloud auth application-default login`, as an owner of `phoenix-cleanhouse`.
   - Steps: go-live
     [A7](manual-tasks/2026-11-22-launch-go-live.md#a7-sign-in-for-the-scripts-and-record-the-rollback-points) step 1.
   - Done when: the login succeeds. The demo mark, `switch:set`, the backfill and the predeploy hooks read Firestore with
     it.
-- [ ] **B1 −1 (S7). Delete protection and a daily backup schedule.** Status: open (in progress 2026-12-04).
+- [x] **B1 −1 (S7). Delete protection and a daily backup schedule.** Status: done 2026-12-04: delete protection
+      ENABLED; daily backup schedule with 14-day retention
+      (`backupSchedules/11ddc1c2-aec3-471e-bf8f-d98330f584b6`; go-live A6 says 7 days); PITR was already on.
   - Where: `gcloud firestore databases update --delete-protection …` and `gcloud firestore backups schedules create …`.
   - Steps: go-live [A6](manual-tasks/2026-11-22-launch-go-live.md#a6-backups-and-delete-protection-s7);
     [data-recovery.md](data-recovery.md#current-settings).
   - Done when: `databases describe` shows `DELETE_PROTECTION_ENABLED`, and `backups schedules list` shows the daily
     schedule.
-- [ ] **B1. Record the rollback points.** Status: open.
+- [x] **B1. Record the rollback points.** Status: done 2026-12-04: functions list recorded; the Firestore ruleset
+      was `b7698cc3`'s and Storage `78cbbf85`'s, both matching the committed files (no console drift).
   - Where: `gcloud functions list … > deployed-before.txt` (outside the repository); the Firestore, Storage and
     Hosting release names from the console.
   - Steps: go-live
     [A7](manual-tasks/2026-11-22-launch-go-live.md#a7-sign-in-for-the-scripts-and-record-the-rollback-points) step 2.
   - Done when: the file lists every deployed function and the three release names are written down.
-- [ ] **B1 step 0. Mark the App Review demo account.** Status: open.
+- [x] **B1 step 0. Mark the App Review demo account.** Status: done 2026-12-04: applied to uid
+      `v9xIDoqSXxR2eH5VQTzmsfN6H2p1` (found by the demo email); re-run after step 1, claim already present.
   - Where: `cd functions && npm run demo:mark-account` (dry run), then `-- --uid <uid> --apply`.
   - Steps: go-live
     [C2b](manual-tasks/2026-11-22-launch-go-live.md#c2b-mark-the-app-review-demo-account-s5-before-c3-and-c4).
   - Done when: the output is `{"outcome":"marked",…}` for the uid you checked against the App Review account. The
     functions and rules deploys refuse to run until this is done. Re-run it after step 1.
-- [ ] **B1 step 0b. Deploy the Firestore indexes first, and wait.** Status: open.
+- [x] **B1 step 0b. Deploy the Firestore indexes first, and wait.** Status: done 2026-12-04: all 32 indexes READY.
+      Two live-only typo indexes, `na-meetings (day, gehoash)`, were left in place (see Phase 9).
   - Where: `cd mobile && npm run deploy:indexes`.
   - Steps: plan B1 step 0b; billing runbook RG-P0-1 step 5.
   - Done when: every index reports READY, including `paymentDisputes (evidenceState, dueBy)` and the two `chat` and two
     `drug-tests` indexes. Without the dispute index the hourly evidence job fails every run.
-- [ ] **B1 step 1. Functions.** Status: open.
+- [x] **B1 step 1. Functions.** Status: done 2026-12-04: `stripe:verify-live` OK (account `acct_1GfryQKsstp3aqoP`,
+      12 prices); all 77 functions deployed and ACTIVE, with `--only functions:<ALL_FUNCTIONS>` and `--force`; 23 hit
+      Cloud Build/Run 429 quotas and succeeded on the CLI's retry.
+  - Non-interactive deploys need `--force` (for the retried triggers). After a run with 429s, check each function's
+    state, not just the CLI's exit.
   - Where: `npm --prefix functions ci && npm --prefix functions run env:write -- --project phoenix-cleanhouse && npm
 --prefix functions run stripe:verify-live -- --project phoenix-cleanhouse && npm --prefix functions run build &&
 firebase deploy --only functions` (the command in `regroup/functions/CLAUDE.md`, "Deploy").
@@ -132,89 +143,107 @@ firebase deploy --only functions` (the command in `regroup/functions/CLAUDE.md`,
 describe createOperatorSubscription` shows `STRIPE_SECRET_KEY` at version 7, and `connectStripeAccount` has
     `CONNECT_BASE_URL=https://regroup-app.com/connect`.
   - Needs: steps 0 and 0b.
-- [ ] **B1 step 2. Rules, and the Storage cross-service grant (runbook 5d).** Status: open.
+- [x] **B1 step 2. Rules, and the Storage cross-service grant (runbook 5d).** Status: done 2026-12-04: Firestore
+      and Storage rules released; the deploy did not prompt, so `roles/firebaserules.firestoreServiceAgent` was
+      granted to `service-155667333239@gcp-sa-firebasestorage.iam.gserviceaccount.com` with `gcloud` (verified).
   - Where: `cd mobile && npm run deploy:rules:dry && npm run deploy:rules`. When it asks to grant the Storage service
-    agent the "Firebase Rules Firestore Service Agent" role, answer **yes**.
+    agent the "Firebase Rules Firestore Service Agent" role, answer **yes**. A non-interactive deploy skips that
+    prompt: grant the role with `gcloud projects add-iam-policy-binding` instead.
   - Steps: go-live [C4](manual-tasks/2026-11-22-launch-go-live.md#c4-rules); billing runbook RG-P0-1 step 5d.
   - Done when: both rulesets release, and Google Cloud console → IAM ("Include Google-provided role grants") lists that
     role on the account ending `@gcp-sa-firebasestorage.iam.gserviceaccount.com`. Without it every dispute-evidence
     upload is refused.
-- [ ] **B1 step 4. Web hosting and the `ssr` function.** Status: open.
+- [x] **B1 step 4. Web hosting and the `ssr` function.** Status: done 2026-12-04: `hosting,functions:web:ssr`
+      deployed; `/`, `/pricing`, `/signup`, `/login`, `/invite` and `/checkout-return` answer 200, server-rendered; the
+      AASA is served; `assetlinks.json` is `[]` until the Play SHA-256 is in (Phase 7).
   - Where: `cd web && npm run build`, then the global CLI: `firebase deploy --only hosting,functions:web:ssr`
     (`regroup/web/CLAUDE.md`; the local firebase-tools 8.2.0 behind `npm run deploy` is unverified for this package).
   - Steps: go-live [C6](manual-tasks/2026-11-22-launch-go-live.md#c6-web-hosting-the-connect-rewrites); billing runbook
     RG-P0-1 step 5b.
   - Done when: `https://regroup-app.com/connect/stripe-refresh` reaches the function, not the Angular page, and
     `/invite` and `/checkout-return` no longer show the 404 page.
-- [ ] **B1 step 5. Backfill the house search listings.** Status: open. Can't be undone.
+- [x] **B1 step 5. Backfill the house search listings.** Status: done 2026-12-04: applied to 180 houses, 20 written,
+      160 unchanged.
   - Where: `cd functions && npm run backfill:house-listings:dry-run`, then `:apply`.
   - Steps: go-live
     [C5a](manual-tasks/2026-11-22-launch-go-live.md#c5a-backfill-the-house-search-listings-after-c3-c4-and-c5).
   - Done when: `apply` writes the same set the dry run listed, and signed-out house search returns houses.
-- [ ] **B1 step 6. Clear the stored auto-pay flags.** Status: open. Can't be undone.
+- [x] **B1 step 6. Clear the stored auto-pay flags.** Status: done 2026-12-04: 0 guests with
+      `autoPayEnabled == true`; nothing to clear.
   - Where: Firestore console → `guests`, filter `autoPayEnabled == true`.
   - Steps: go-live [C4b](manual-tasks/2026-11-22-launch-go-live.md#c4b-clear-the-stored-auto-pay-flags-m7-287).
   - Done when: the filter returns nothing.
-- [ ] **B1 step 7 (S8). TTL policies for `rateLimits` and `connectRefreshTokens`.** Status: open.
+- [x] **B1 step 7 (S8). TTL policies for `rateLimits` and `connectRefreshTokens`.** Status: done 2026-12-04: both
+      `expireAt` policies enabled, `CREATING` at the time; check later that they read `ACTIVE`.
   - Where: two `gcloud firestore fields ttls update expireAt …` commands.
   - Steps: go-live
     [C5b](manual-tasks/2026-11-22-launch-go-live.md#c5b-ttl-policies-on-the-server-only-expiring-docs-after-c3).
   - Done when: `gcloud firestore fields ttls list` shows both policies `ACTIVE`.
-- [ ] **Document links IAM grant.** Status: **done** (plan §3: the token-creator grant is present, MS-11). Go-live
+- [x] **Document links IAM grant.** Status: **done** (plan §3: the token-creator grant is present, MS-11). Go-live
       [C7](manual-tasks/2026-11-22-launch-go-live.md#c7-let-the-functions-account-sign-document-links) needs no rerun.
 
 ## Phase 3. Right after the deploy
 
 Same sitting as Phase 2, so no Stripe event or setting goes live before the code that handles it.
 
-- [ ] **M2 (a, d). Webhook events on the live endpoints.** Status: open (in progress 2026-12-04).
+- [x] **M2 (a, d). Webhook events on the live endpoints.** Status: done 2026-12-04, by the Stripe API:
+      `stripeEvents` (`we_1UNgxzKsstp3aqoPyxhYJkuY`) has all 16 runbook events, the Connect endpoint
+      (`we_1UNgzIKsstp3aqoPeAGheDy3`) has `account.updated`, `account.application.deauthorized` and `payout.failed`,
+      both on `2026-01-28.clover`; the last 30 live events have no pending webhooks, and no webhook errors since the
+      deploy.
   - Where: Stripe Dashboard (live) → Developers → Webhooks.
     - `stripeEvents` endpoint: add `customer.subscription.created`, `customer.subscription.trial_will_end`,
       `invoice.payment_action_required`, `charge.dispute.funds_withdrawn` and `refund.failed`.
     - Connect endpoint `handleStripeConnectWebhook`: add `payout.failed`. A house's payout fails on its connected
       account, and Stripe sends a connected account's events only to a Connect endpoint (handled at
-      `functions/src/webhooks/stripeWebhook.ts:2109`). Being added live on 2026-12-04.
+      `functions/src/webhooks/stripeWebhook.ts:2109`).
   - Steps: plan M2 and Update 2026-12-03; billing runbook RG-P0-1 step 5a (the full event list); go-live
     [A3](manual-tasks/2026-11-22-launch-go-live.md#a3-stripe-dashboard-settings-m3-m4) steps 1 and 2 (the clicks).
   - Done when: `stripeEvents` subscribes to every event in the 5a table except `payout.failed` (see "Where the
     runbooks disagree", item 4), the Connect endpoint has `account.updated`,
     `account.application.deauthorized` and `payout.failed`, and both are on API version `2026-01-28.clover`.
-- [ ] **M2 (b). Customer Portal configuration, Switch plans OFF.** Status: open.
+- [ ] **M2 (b). Customer Portal configuration, Switch plans OFF.** Status: open (owner; Dashboard only, not done
+      in the 2026-12-04 run).
   - Where: Stripe Dashboard (live) → Settings → Billing → Customer portal.
   - Steps: go-live [A3](manual-tasks/2026-11-22-launch-go-live.md#a3-stripe-dashboard-settings-m3-m4) step 3, except
     **Switch plans: off** (plan M2b overrides A3's "either off, or on").
   - Done when: payment method, invoices and cancel are on, Switch plans is off, and `stripe billing_portal
 configurations list --live` returns one default configuration.
-- [ ] **M2 (c). End dunning within one billing period.** Status: open.
+- [ ] **M2 (c). End dunning within one billing period.** Status: open (owner; Dashboard only).
   - Where: Stripe Dashboard (live) → Billing settings, what happens after the final failed retry.
   - Steps: plan M2 (c).
   - Done when: a subscription whose last retry fails stops within one billing period.
-- [ ] **M2 (e), runbook 6b. Stripe-hosted confirmation link for 3-D Secure renewals.** Status: open.
+- [ ] **M2 (e), runbook 6b. Stripe-hosted confirmation link for 3-D Secure renewals.** Status: open (owner;
+      Dashboard only).
   - Where: Stripe Dashboard (live) → Billing settings → payments that require confirmation: turn on "Send a
     Stripe-hosted link for customers to confirm their payments when required" and "Send reminders if payment
     confirmation isn't completed".
   - Steps: billing runbook RG-P0-1 step 6b.
   - Done when: both settings are on.
-- [ ] **M2 (f), runbook 5c. Smart Disputes auto-respond OFF.** Status: open.
+- [ ] **M2 (f), runbook 5c. Smart Disputes auto-respond OFF.** Status: open (owner; Dashboard only, both pages).
   - Where: Stripe Dashboard (live) → Settings → Payments → Disputes (auto-respond off), and Settings → Connect →
     Disputes (auto-respond default off; connected accounts may not turn it on).
   - Steps: billing runbook RG-P0-1 step 5c.
   - Done when: both pages show auto-respond off, and connected accounts can't change it. Stripe takes one answer per
     dispute; ours is the neutral ledger.
-- [ ] **Runtime config and scheduler check (runbook 6, 6b).** Status: open.
+- [ ] **Runtime config and scheduler check (runbook 6, 6b).** Status: scheduler part done 2026-12-04:
+      `abandonedCheckoutSweep` (`30 4 * * *`), `refundPaybackRetry` (`25 * * * *`) and `submitPaymentDisputeEvidence`
+      (`40 * * * *`) are ENABLED. The runtime-environment check isn't recorded yet.
   - Where: Firebase console → Functions → a function's environment; `gcloud scheduler jobs list --project
 phoenix-cleanhouse`.
   - Steps: billing runbook RG-P0-1 steps 6 and 6b.
   - Done when: the runtime shows `TIER_BILLING_ENABLED=true`, `CONNECT_BASE_URL` and the price IDs, and the scheduler
     lists the `abandonedCheckoutSweep` job.
-- [ ] **M7, runbook C7b. Cancel the 7 legacy subscriptions.** Status: open. Can't be undone.
+- [ ] **M7, runbook C7b. Cancel the 7 legacy subscriptions.** Status: open (owner). Can't be undone. `legacy:cancel`
+      refuses the full secret key by design; it needs the owner's restricted `rk_live_` key.
   - Where: a restricted live key (Subscriptions: Write), then `npm run legacy:cancel` (dry run) and `-- --apply
 --ids=… --record=$HOME/.config/regroup-launch/legacy-cancel.json` from `regroup/functions`. Revoke the key after.
   - Steps: go-live [C7b](manual-tasks/2026-11-22-launch-go-live.md#c7b-cancel-the-legacy-subscriptions-m7);
     [data-recovery.md](data-recovery.md#canceling-the-legacy-subscriptions-launch).
   - Done when: `--apply` prints `Canceled (7)`, and listing subscriptions on either legacy price returns nothing.
   - Needs: B1 step 1 (the new webhook code handles the cancellations).
-- [ ] **M7, runbook C7c. Refund every invoice of the legacy subscription that billed.** Status: open.
+- [ ] **M7, runbook C7c. Refund every invoice of the legacy subscription that billed.** Status: open (owner; the
+      total needs the owner's approval).
   - Where: Stripe Dashboard (live) → Customers → the customer → Payments → Refund, one by one; the record file.
   - Steps: go-live
     [C7c](manual-tasks/2026-11-22-launch-go-live.md#c7c-refund-the-legacy-subscription-that-billed-m7). It stops after
@@ -224,7 +253,9 @@ phoenix-cleanhouse`.
 
 ## Phase 4. Monitoring and alerts
 
-- [ ] **M4. Alerts on the money paths.** Status: open (in progress 2026-12-04).
+- [ ] **M4. Alerts on the money paths.** Status: partly done 2026-12-04: three policies on the channel "Regroup ops
+      email" (refund payback overdue, `abandonedCheckoutSweep` failed, `refundPaybackRetry` failed). The money-path
+      error alert and the `rentCharges` absence alert are being added.
   - Where: Google Cloud console → Monitoring → Alerting and Logging → Logs Explorer, project `phoenix-cleanhouse`.
   - Steps: go-live [C9](manual-tasks/2026-11-22-launch-go-live.md#c9-alerts-on-the-money-paths-m10-the-ops-half) (a
     notification channel, a log alert, a job-absence alert); [rent-collection-alerts.md](rent-collection-alerts.md)
@@ -235,7 +266,8 @@ phoenix-cleanhouse`.
       the platform balance);
     - failed runs of `abandonedCheckoutSweep` and `refundPaybackRetry` (Update 2026-12-03).
   - Done when: each signal above has a policy on a channel someone reads, and Monitoring → Alerting lists them.
-- [ ] **C10. Sentry: projects, scrubbers and DSNs (S11, S15).** Status: open (scrubbing in progress 2026-12-04).
+- [ ] **C10. Sentry: projects, scrubbers and DSNs (S11, S15).** Status: open (owner; the 2026-12-04 run had no
+      Sentry access). The mobile project's three toggles come first.
   - Where: Sentry, the organization that holds the mobile project (DSN id `4306202`).
   - Steps: go-live
     [C10](manual-tasks/2026-11-22-launch-go-live.md#c10-sentry-for-the-website-and-the-functions-s11);
@@ -261,7 +293,8 @@ phoenix-cleanhouse`.
   - Done when: the key in `regroup/web/src/environments/environment.prod.ts` and the mobile release key exported for the
     store build are both listed there. If not: swap the key and redeploy the web.
   - Needs: nothing; read-only, can run any time. At the latest before the store build.
-- [ ] **B2 (b). The webhook signing secrets match (runbook C8).** Status: open.
+- [ ] **B2 (b). The webhook signing secrets match (runbook C8).** Status: open; run after C7b and C7c. (2026-12-04:
+      the last 30 live events had no pending webhooks, and no webhook errors since the deploy.)
   - Where: `stripe get /v1/events --live -d type=customer.subscription.deleted -d limit=10`, and the same for
     `charge.refunded`.
   - Steps: plan B2 (b); go-live [C8](manual-tasks/2026-11-22-launch-go-live.md#c8-the-webhook-secret-check).
@@ -301,7 +334,7 @@ phoenix-cleanhouse`.
     warm and cold; [#340](https://github.com/marcusk639/recovery-platform/pull/340) "Device test incomplete" (the
     warm staff tap and the signed-out tap).
   - Done when: each tap opens the expected screen for the expected house, or nothing for the wrong account.
-- [ ] **#366. Evidence upload as a manager, on a deployed project.** Status: open.
+- [ ] **#366. Evidence upload as a manager, on a deployed project.** Status: open (owner; not run 2026-12-04).
   - Where: a deployed non-production project (staging, `regroup-e2e`), after its rules deploy and the Storage IAM
     grant there; a manager account of a house with a pending rent dispute.
   - Steps: [#366](https://github.com/marcusk639/recovery-platform/pull/366) test plan ("Owed");
@@ -401,6 +434,9 @@ https://regroup-app.com --project phoenix-cleanhouse` passes with assetlinks nam
   - Done when: n/a; daily.
 - [ ] **S14. Resident-cap races.** Status: open, after launch (owner, 2026-12-02). Engineering, not a manual task;
       listed so it isn't lost.
+- [ ] **Remove the two live-only `na-meetings (day, gehoash)` indexes.** Status: open (found 2026-12-04). A typo
+      (`gehoash`), not in the committed index file and unused. `deploy:indexes` leaves them, since it deletes only with
+      `--force`; delete them in the console or with `gcloud firestore indexes composite delete`.
 - [ ] **Dispute evidence files: a Storage lifecycle rule.** Status: open (#366 "L2": files are never deleted; "a
       lifecycle rule is a follow-up for the owner").
 - [ ] **Open owner questions not needed for launch** (§5): whether operators must be told card rent nets about 3.65% + 30¢ less; whether subscription pushes should carry the recipient's uid; how to repay a legacy refund that
@@ -473,3 +509,10 @@ where it speaks; the rest are open for the owner.
     `privacy-policy/terms.ts`.
 13. **Go-live runbook framing.** Its header still points at the 2026-11-21 plan, and it lists C7 (document-link IAM) as
     a step although plan §3 records the grant as present.
+14. **`--force` on a non-interactive functions deploy** (found 2026-12-04). The plan's B1 step 1 and
+    `functions/CLAUDE.md` give `firebase deploy --only functions` without it, and `regroup/CLAUDE.md` "Deploy order" step 2
+    says not to pass `--force` blindly. A non-interactive deploy needed it for the retried triggers. With Cloud Build/Run 429
+    quotas, check each function's state afterwards.
+15. **The Storage grant prompt (runbook 5d)** (found 2026-12-04). The billing runbook and #366 say `npm run
+deploy:rules` asks to grant the "Firebase Rules Firestore Service Agent" role. A non-interactive deploy didn't ask;
+    the role had to be granted with `gcloud`.
