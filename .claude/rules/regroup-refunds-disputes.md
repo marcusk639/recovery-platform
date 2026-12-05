@@ -9,6 +9,10 @@ paths:
   - "regroup/mobile/src/services/rentRefunds.ts"
   - "regroup/mobile/firebase/storage.rules"
   - "regroup/e2e/src/payments/**"
+  - "regroup/mobile/src/services/{rentRefunds,disputeEvidence,reopenDispute}.ts"
+  - "regroup/functions/src/__tests__/{webhooks,refunds,disputes}/**"
+  - "regroup/functions/src/__tests__/stripeWebhook.test.ts"
+  - "regroup/mobile/src/screens/HouseSettings/{RefundPaymentModal,DisputeEvidenceModal}.tsx"
 ---
 
 # Regroup functions: rent refunds and disputes

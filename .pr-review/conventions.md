@@ -3,13 +3,13 @@
 These are what the code actually does, so a PR that departs from them needs a reason. The package
 `CLAUDE.md` files are the source of truth and hold the detail. Read the relevant one rather than relying on this summary. In a review, their base-branch copies are under `<OUT>/reference/` (with a `.ref` suffix; `.claude/` paths appear as `dot-claude/`).
 
-| Package        | Instructions                                                                                                                                                           |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Repo root      | `CLAUDE.md`                                                                                                                                                            |
-| homegroups     | `homegroups/CLAUDE.md`, `homegroups/functions/CLAUDE.md`, `homegroups/mobile/CLAUDE.md`, `homegroups/web/CLAUDE.md`                                                    |
-| regroup        | `regroup/CLAUDE.md`, `regroup/functions/CLAUDE.md`, `regroup/mobile/CLAUDE.md`, `regroup/web/CLAUDE.md`; mobile rules in `regroup/mobile/.claude/rules/conventions.md` |
-| recovery-api   | `recovery-api/CLAUDE.md`                                                                                                                                               |
-| detox-recovery | `detox-recovery/CLAUDE.md`                                                                                                                                             |
+| Package        | Instructions                                                                                                                                                                                                            |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repo root      | `CLAUDE.md`                                                                                                                                                                                                             |
+| homegroups     | `homegroups/CLAUDE.md`, `homegroups/functions/CLAUDE.md`, `homegroups/mobile/CLAUDE.md`, `homegroups/web/CLAUDE.md`                                                                                                     |
+| regroup        | `regroup/CLAUDE.md`, `regroup/functions/CLAUDE.md`, `regroup/mobile/CLAUDE.md`, `regroup/web/CLAUDE.md`; mobile rules in `regroup/mobile/.claude/rules/conventions.md`; functions rules in `.claude/rules/regroup-*.md` |
+| recovery-api   | `recovery-api/CLAUDE.md`                                                                                                                                                                                                |
+| detox-recovery | `detox-recovery/CLAUDE.md`                                                                                                                                                                                              |
 
 ## Callable auth and input validation
 

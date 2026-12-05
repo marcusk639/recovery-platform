@@ -8,6 +8,17 @@ paths:
   - "regroup/mobile/firebase/firestore.rules"
   - "regroup/mobile/src/services/claimsUpdates.ts"
   - "regroup/mobile/src/hooks/useClaimsUpdateRefresh.ts"
+  - "regroup/functions/src/util/invite*.ts"
+  - "regroup/functions/src/scripts/backfillHouse*.ts"
+  - "regroup/functions/src/util/{admission,invitationChecks,claims,staffRecipients}.ts"
+  - "regroup/functions/src/houses/createHousesTx.ts"
+  - "regroup/mobile/src/services/{guestBatch.ts,house.tsx}"
+  - "regroup/functions/src/__tests__/callable/{invitations,invitationEmailSecret,auth}.test.ts"
+  - "regroup/functions/src/__tests__/util/{claims,userClaims,superAdminClaim,houseRoleStaff,houseMoneyStaff,invite,inviteEmails,staffRecipients,removeStaffFromHouses}.test.ts"
+  - "regroup/functions/src/__tests__/triggers/{guestWrite,guestWriteDeparture}.test.ts"
+  - "regroup/functions/src/__tests__/houses/{createHousesTx.houseType,createHousesTx.refusals,createHousesTx.tombstone}.test.ts"
+  - "regroup/functions/src/__tests__/scripts/{backfillHouseListings,backfillHouseOwners,backfillHouseRoles,promoteManager}.test.ts"
+  - "regroup/mobile/firebase/__tests__/{houseRoles,admissionTicket,claimsUpdates}.rules.test.ts"
 ---
 
 # Regroup functions: invitations, admission tickets and house tiers

@@ -5,11 +5,7 @@ This directory contains the Firebase Cloud Functions backend for Regroup. Loaded
 ## Commands
 
 ```bash
-npm run build                   # TypeScript compile
 npm run lint                    # ESLint + typescript-eslint, type-aware (eslint.config.mjs; replaced tslint, #113). Errors fail it; warnings don't
-npm test                        # Jest unit tests (run in band)
-npm run test:watch              # Jest watch mode
-npm run test:coverage           # Jest with coverage
 npm run serve                   # Build + legacy `firebase serve --only functions`
 npm run preflight:billing       # Billing preflight (also the firebase.json predeploy hook); refuses a deploy only when neither functions/.env nor functions/.env.<project> exists
 npm run env:write -- --project phoenix-cleanhouse    # Writes the gitignored functions/.env.phoenix-cleanhouse from ../scripts/stripe-prices.env

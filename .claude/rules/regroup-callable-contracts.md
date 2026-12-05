@@ -11,6 +11,11 @@ paths:
   - "regroup/web/src/app/services/**"
   - "regroup/web/src/app/components/accounts/**"
   - "regroup/portal/src/adapter/**"
+  - "regroup/functions/src/http/**"
+  - "regroup/functions/src/__tests__/{callable,http,api}/**"
+  - "regroup/functions/src/util/{contactSubmission,connectRefreshTokens,connectReauth,connectUrls}.ts"
+  - "regroup/functions/src/__tests__/triggers/contactEmail.test.ts"
+  - "regroup/functions/src/__tests__/util/contactSubmission.test.ts"
 ---
 
 # Regroup functions: callable contracts
