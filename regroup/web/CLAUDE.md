@@ -99,25 +99,6 @@ npm run deploy                    # Deploy functions only
 
 ## Architecture
 
-### Repository Layout
-
-```
-src/app/
-  components/    # UI components (accounts, billing, blogs, pricing, etc.)
-  entities/      # Data models (House, Room, Guest, User, Meeting, Phase, etc.)
-  guards/        # Route guards (AuthGuard)
-  services/      # Angular services (app, auth, contact, functions, house, subscriptions)
-  themes/        # 6 landing page theme components (theme-one through theme-six; theme-one is unrouted)
-  util/          # Shared utilities
-
-functions/
-  src/index.ts   # One Cloud Function: `ssr` (Angular Universal SSR). Deployed under
-                 # the `web` codebase, NOT `default` — see firebase.json.
-  src/csp.ts     # The CSP header `ssr` sets (see Cloud Functions)
-
-e2e/             # Protractor scaffold only: no protractor.conf.js, placeholder spec
-```
-
 ### Rendering & Deployment
 
 The app runs in two modes:
@@ -178,10 +159,6 @@ health-check catch-all (`/health`, `/healthz`) with no SSR logic, despite the na
 All **callable** functions consumed by `CloudFunctionService` (`src/app/services/functions/cloud-function.service.ts`) are implemented in the sibling `../functions/` directory within the monorepo (deployed to the same `phoenix-cleanhouse` Firebase project). Modifications to callable logic belong in `../functions/` (see `../functions/CLAUDE.md`), not here.
 
 `CloudFunctionService` wraps ten callables, five of them reachable from the UI: `createOperatorSubscription` (`BillingInfoComponent.buy()`), `getTierCatalog` (`TierCatalogService`), `createBillingPortalSession` (`MyAccountComponent.openBillingPortal`), `reactivateOperatorSubscription` (`PlanReactivateComponent`), and `deleteAccount` (`AccountDeletionService`, and `AuthService`'s failed-signup cleanup). The other five (`updatePaymentInfo`, `cancelUserSubscription`, `getPaymentMethod`, `verifyUserEmail`, `sendConfirmationEmail`) have no UI caller; billing self-service is delegated to the Stripe portal, so confirm that before wiring one up. The former standalone `regroup-functions` repo has been merged into the monorepo and archived at `regroup/_legacy/regroup-functions` — do not edit the archived copy.
-
-### Data Layer
-
-All Firestore services extend `BaseFirestoreService<T>` (`src/app/services/base-service.ts`), which wraps a named Firestore collection with typed CRUD operations (`get`, `getByAttribute`, `create`, `update`, `delete`, `add`).
 
 ### Authentication & Authorization
 
