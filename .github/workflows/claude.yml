@@ -100,3 +100,20 @@ jobs:
             --allowedTools "Bash(gh pr view:*),Bash(gh pr diff:*),Bash(bash .github/scripts/claude-verify.sh:*),Bash(bash ./.github/scripts/claude-verify.sh:*),Bash(.github/scripts/claude-verify.sh:*),Bash(./.github/scripts/claude-verify.sh:*),Bash(bash ${{ github.workspace }}/.github/scripts/claude-verify.sh:*),Bash(${{ github.workspace }}/.github/scripts/claude-verify.sh:*)"
             --append-system-prompt "Before every commit to a pull request: (1) run gh pr view and gh pr diff on the PR to see its current state and changes; (2) for every package your change touches, run bash .github/scripts/claude-verify.sh followed by the package path (run it without arguments to list the packages). Run it from the repository root as one command, exactly 'bash .github/scripts/claude-verify.sh <package>', with no cd, && or ; before it (piping its output to tail is fine). It installs dependencies itself and runs typecheck and tests the way CI does; npm, npx and jest cannot be run directly here, by design, so do not try them. It can take several minutes: let it finish. If that exact command is refused, say so in your reply and quote the command; do not commit unverified changes. If verification fails, do not commit; fix the cause and run it again, or reply explaining the failure. Never weaken, skip or delete a test to make it pass. Say in your reply which packages you verified."
 
+      # Only on a re-run with "Enable debug logging" started by the repo owner:
+      # an SSH session into this runner after Claude ran, failed or not.
+      # skip == 'false' (not != 'true') so a failed e2e-fix lookup never gets
+      # here: !cancelled() would otherwise let an empty output through.
+      # Setup and use: docs/ci/debug-ssh.md.
+      - name: Debug SSH session
+        if: >-
+          !cancelled()
+          && steps.pr-head.outputs.skip == 'false'
+          && runner.debug == '1'
+          && github.triggering_actor == github.repository_owner
+        timeout-minutes: 40
+        env:
+          DEBUG_SSH_AUTHORIZED_KEYS: ${{ secrets.DEBUG_SSH_AUTHORIZED_KEYS }}
+          DEBUG_SSH_MINUTES: "30"
+        run: bash .github/scripts/debug-ssh.sh
+
