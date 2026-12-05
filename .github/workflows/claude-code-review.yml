@@ -51,6 +51,18 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           serena: ${{ vars.PR_REVIEW_SERENA }}
 
+      # Debug re-runs only (see "Debug SSH session"): Publish deletes the
+      # review's working files, so keep a copy for the session to inspect.
+      - name: Keep review files for debugging
+        if: >-
+          !cancelled()
+          && runner.debug == '1'
+          && github.triggering_actor == github.repository_owner
+        run: |
+          if [ -d "$RUNNER_TEMP/pr-review" ]; then
+            sudo cp -a "$RUNNER_TEMP/pr-review" "$RUNNER_TEMP/debug-pr-review"
+          fi
+
       # Model-free; the only step with the ledger id key and the advisory token
       # (fine-grained PAT, "Repository security advisories: Read and write" on
       # this repository). It refuses to run if a Serena process survived.
@@ -63,3 +75,23 @@ jobs:
           execution_file: ${{ steps.review.outputs.execution_file }}
           id_key: ${{ secrets.PR_REVIEW_ID_KEY }}
           advisory_token: ${{ secrets.SECURITY_ADVISORY_TOKEN }}
+
+      # Only on a re-run with "Enable debug logging" started by the repo owner:
+      # an SSH session into this runner. After Publish on purpose, so no session
+      # is open while Publish holds its keys. The script comes from the base
+      # commit, so PR branches older than it still get a session. The job's
+      # 30-minute timeout includes the review, hence the shorter session.
+      # Setup and use: docs/ci/debug-ssh.md.
+      - name: Debug SSH session
+        if: >-
+          !cancelled()
+          && runner.debug == '1'
+          && github.triggering_actor == github.repository_owner
+        timeout-minutes: 25
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          DEBUG_SSH_AUTHORIZED_KEYS: ${{ vars.DEBUG_SSH_AUTHORIZED_KEYS }}
+          DEBUG_SSH_MINUTES: "20"
+        run: |
+          git show "$BASE_SHA:.github/scripts/debug-ssh.sh" >"$RUNNER_TEMP/debug-ssh.sh"
+          bash "$RUNNER_TEMP/debug-ssh.sh"

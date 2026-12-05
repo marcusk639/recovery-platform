@@ -34,6 +34,10 @@ const mutations = [
   ["claude: removed step gate", "claude.yml", `        if: ${GATE}\n        id: claude`, "        id: claude"],
   ["claude: removed persist-credentials", "claude.yml", "          persist-credentials: false\n", ""],
   ["claude: removed pull-requests: read", "claude.yml", "      pull-requests: read\n", ""],
+  ["claude: debug step strict gate loosened to !=", "claude.yml", "&& steps.pr-head.outputs.skip == 'false'", "&& steps.pr-head.outputs.skip != 'true'"],
+  ["claude: debug step strict gate removed", "claude.yml", "\n          && steps.pr-head.outputs.skip == 'false'", ""],
+  ["claude: debug step && -> ||", "claude.yml", "&& steps.pr-head.outputs.skip == 'false'", "|| steps.pr-head.outputs.skip == 'false'"],
+  ["claude: debug step strict gate inside negated group", "claude.yml", "!cancelled()\n          && steps.pr-head.outputs.skip == 'false'", "!(!cancelled()\n          && steps.pr-head.outputs.skip == 'false')"],
 ];
 
 let bad = 0;

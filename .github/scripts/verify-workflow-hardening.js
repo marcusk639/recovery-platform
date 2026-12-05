@@ -12,6 +12,7 @@ const check = (ok, msg) => {
 
 const NOT_E2E_FIX = "!startsWith(github.head_ref, 'e2e-fix/')";
 const GATE = "steps.pr-head.outputs.skip != 'true'";
+const STRICT_GATE = "steps.pr-head.outputs.skip == 'false'";
 const norm = (s) => String(s).replace(/\s+/g, " ").trim();
 
 const checkouts = (jobs) =>
@@ -111,10 +112,15 @@ for (const [id, job] of Object.entries(claude.jobs)) {
     `claude.yml: ${id}: lookup step must use GH_TOKEN`,
   );
   check(job.permissions && job.permissions["pull-requests"] === "read", `claude.yml: ${id}: needs pull-requests: read`);
+  // A step that must also run after a failure (the debug SSH session) can't use
+  // GATE: !cancelled() && GATE passes when the lookup itself failed and left skip
+  // empty. It may instead be an && chain (no ||) with STRICT_GATE as a top-level
+  // conjunct, which holds only when the lookup succeeded and found no e2e-fix head.
+  const gated = (cond) => cond === GATE || (!cond.includes("||") && topLevelConjuncts(cond).includes(STRICT_GATE));
   steps.slice(1).forEach((s, i) =>
     check(
-      typeof s.if === "string" && norm(s.if) === GATE,
-      `claude.yml: ${id}: step ${i + 2} (${s.name || s.uses}): if must be exactly ${GATE}`,
+      typeof s.if === "string" && gated(norm(s.if)),
+      `claude.yml: ${id}: step ${i + 2} (${s.name || s.uses}): if must be exactly ${GATE}, or an && chain (no ||) with ${STRICT_GATE}`,
     ),
   );
   noPersist("claude.yml", { [id]: job });
