@@ -1,11 +1,18 @@
 ---
 paths:
   - "regroup/functions/src/callable/**"
-  - "regroup/functions/src/http/**"
   - "regroup/functions/src/api/**"
-  - "regroup/functions/src/util/checkoutGuard.ts"
-  - "regroup/functions/src/__tests__/{callable,http,api}/**"
+  - "regroup/functions/src/index.ts"
+  - "regroup/functions/src/accountDeletion/**"
+  - "regroup/functions/src/util/{checkoutGuard,rateLimit,supportAddress,emulatorFaults,demoAccount,contactSubmission,rentFee,stripe}.ts"
   - "regroup/functions/src/triggers/firestore/contactEmail.ts"
+  - "regroup/functions/src/scheduled/abandonedCheckoutSweep.ts"
+  - "regroup/mobile/src/services/**"
+  - "regroup/web/src/app/services/**"
+  - "regroup/web/src/app/components/accounts/**"
+  - "regroup/portal/src/adapter/**"
+  - "regroup/functions/src/http/**"
+  - "regroup/functions/src/__tests__/{callable,http,api}/**"
   - "regroup/functions/src/util/{contactSubmission,connectRefreshTokens,connectReauth,connectUrls}.ts"
   - "regroup/functions/src/__tests__/triggers/contactEmail.test.ts"
   - "regroup/functions/src/__tests__/util/contactSubmission.test.ts"
@@ -13,7 +20,7 @@ paths:
 
 # Regroup functions: callable contracts
 
-Extracted verbatim from `regroup/functions/CLAUDE.md`, which keeps a summary.
+Extracted verbatim from `regroup/functions/CLAUDE.md`, which keeps a summary. Where the text below says "above" or "below", the section may now be in that file or in one of the other `regroup-*.md` rules here: "Rent refunds and disputes" is `regroup-refunds-disputes.md`; "Operator welcome email" is in `regroup-house-roles-invitations.md`.
 
 ### Callable contracts
 

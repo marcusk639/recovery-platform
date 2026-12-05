@@ -1,24 +1,23 @@
 ---
 paths:
-  - "regroup/functions/src/webhooks/**"
   - "regroup/functions/src/refunds/**"
   - "regroup/functions/src/disputes/**"
-  - "regroup/functions/src/callable/refundRentPayment.ts"
-  - "regroup/functions/src/callable/paymentDisputeEvidence.ts"
-  - "regroup/functions/src/scheduled/refundPaybackRetry.ts"
-  - "regroup/functions/src/scheduled/disputeEvidence.ts"
+  - "regroup/functions/src/webhooks/**"
+  - "regroup/functions/src/callable/{refundRentPayment,paymentDisputeEvidence}.ts"
+  - "regroup/functions/src/scheduled/{refundPaybackRetry,disputeEvidence}.ts"
+  - "regroup/functions/src/**/*{refund,Refund,dispute,Dispute}*"
+  - "regroup/mobile/src/services/rentRefunds.ts"
+  - "regroup/mobile/firebase/storage.rules"
+  - "regroup/e2e/src/payments/**"
   - "regroup/mobile/src/services/{rentRefunds,disputeEvidence,reopenDispute}.ts"
   - "regroup/functions/src/__tests__/{webhooks,refunds,disputes}/**"
   - "regroup/functions/src/__tests__/stripeWebhook.test.ts"
-  - "regroup/functions/src/__tests__/callable/{refundRentPayment,refundRentPaymentChecks,attachPaymentDisputeEvidence,listPaymentDisputeEvidence,compliance.disputes}.test.ts"
-  - "regroup/functions/src/__tests__/scheduled/disputeUpdates.test.ts"
   - "regroup/mobile/src/screens/HouseSettings/{RefundPaymentModal,DisputeEvidenceModal}.tsx"
-  - "regroup/e2e/src/payments/**"
 ---
 
 # Regroup functions: rent refunds and disputes
 
-Extracted verbatim from `regroup/functions/CLAUDE.md`, which keeps a summary.
+Extracted verbatim from `regroup/functions/CLAUDE.md`, which keeps a summary. Where the text below says "above" or "below", the section may now be in that file or in one of the other `regroup-*.md` rules here: callable contracts are in `regroup-callable-contracts.md`.
 
 ### Rent refunds and disputes
 

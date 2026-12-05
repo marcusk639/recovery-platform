@@ -120,8 +120,6 @@ recovery-platform/regroup contains the entire server-side implementation missing
 | `util/create-demo.ts`  | Demo environment seeder                                                             |
 | `util/phase.ts`        | Phase advancement logic (server-side)                                               |
 | `util/week.ts`         | Weekly summary computation                                                          |
-| `util/guest.ts`        | Guest record utilities                                                              |
-| `util/timezones.ts`    | Timezone handling                                                                   |
 | `util/claims.ts`       | Firebase custom claims management                                                   |
 
 **32 function test files** covering all callable, scheduled, webhook, utility, and trigger code.

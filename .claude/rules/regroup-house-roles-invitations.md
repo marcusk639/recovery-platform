@@ -1,21 +1,17 @@
 ---
 paths:
-  - "regroup/functions/src/callable/invitations.ts"
-  - "regroup/functions/src/callable/auth.ts"
-  - "regroup/functions/src/util/houseRole*.ts"
-  - "regroup/functions/src/util/houseAuth.ts"
-  - "regroup/functions/src/util/userClaims.ts"
-  - "regroup/functions/src/util/authGuard.ts"
-  - "regroup/functions/src/util/invite*.ts"
-  - "regroup/functions/src/util/operatorWelcomeEmail.ts"
-  - "regroup/functions/src/scripts/backfillHouse*.ts"
+  - "regroup/functions/src/callable/{invitations,auth,finishOperatorSetup}.ts"
+  - "regroup/functions/src/util/{houseRoles,houseRoleStore,houseAuth,authGuard,userClaims,user,inviteEmails,invitationChecks,inviteCapacity,residentCapacity,admission,guestMembership,operatorWelcomeEmail}.ts"
+  - "regroup/functions/src/entities/Invitation.ts"
+  - "regroup/functions/src/triggers/firestore/{index,guestWrite}.ts"
+  - "regroup/functions/src/scripts/{backfillHouseRoles,backfillHouseOwners,promoteManager,findGhostGuests}.ts"
   - "regroup/mobile/firebase/firestore.rules"
   - "regroup/mobile/src/services/claimsUpdates.ts"
   - "regroup/mobile/src/hooks/useClaimsUpdateRefresh.ts"
+  - "regroup/functions/src/util/invite*.ts"
+  - "regroup/functions/src/scripts/backfillHouse*.ts"
   - "regroup/functions/src/util/{admission,invitationChecks,claims,staffRecipients}.ts"
-  - "regroup/functions/src/triggers/firestore/guestWrite.ts"
   - "regroup/functions/src/houses/createHousesTx.ts"
-  - "regroup/functions/src/scripts/promoteManager.ts"
   - "regroup/mobile/src/services/{guestBatch.ts,house.tsx}"
   - "regroup/functions/src/__tests__/callable/{invitations,invitationEmailSecret,auth}.test.ts"
   - "regroup/functions/src/__tests__/util/{claims,userClaims,superAdminClaim,houseRoleStaff,houseMoneyStaff,invite,inviteEmails,staffRecipients,removeStaffFromHouses}.test.ts"
@@ -27,7 +23,7 @@ paths:
 
 # Regroup functions: invitations, admission tickets and house tiers
 
-Extracted verbatim from `regroup/functions/CLAUDE.md`, which keeps a summary.
+Extracted verbatim from `regroup/functions/CLAUDE.md`, which keeps a summary. Where the text below says "above" or "below", the section may now be in that file or in one of the other `regroup-*.md` rules here: "Tier capabilities" and "Demo account (S5)" stay in `regroup/functions/CLAUDE.md`.
 
 ### Invitations, admission tickets and house tiers
 
