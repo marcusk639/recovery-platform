@@ -34,16 +34,9 @@ jest.mock('../../api/firestore', () => ({
 // Mock utility dependencies
 // ---------------------------------------------------------------------------
 const mockRunDisputeTransaction = jest.fn();
-const mockTransferStats = jest.fn();
 
 jest.mock('../../util/disputes', () => ({
   runDisputeTransaction: mockRunDisputeTransaction,
-}));
-
-jest.mock('../../util/guest', () => ({
-  transferStats: mockTransferStats,
-  getFailedTransfers: jest.fn(() => []),
-  getFailedHouses: jest.fn(() => []),
 }));
 
 // ---------------------------------------------------------------------------
@@ -179,10 +172,9 @@ describe('warmWebsite', () => {
     await expect((warmWebsite as Function)(makeEvent())).resolves.not.toThrow();
   });
 
-  it('does not call transferStats or runDisputeTransaction', async () => {
+  it('does not call runDisputeTransaction', async () => {
     await (warmWebsite as Function)(makeEvent());
 
-    expect(mockTransferStats).not.toHaveBeenCalled();
     expect(mockRunDisputeTransaction).not.toHaveBeenCalled();
   });
 });

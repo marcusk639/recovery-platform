@@ -18,7 +18,7 @@
  *       3. Creates week-summaries/{guestId}_{weekStart} with the tallied stats.
  *          Uses { merge: true } so it never overwrites a doc that already exists.
  *   - Guests with stale currentWeekStartDate (past week) are handled by the
- *     scheduled transferStats Cloud Function on the next scheduled run.
+ *     weekly job on its next run (since 2026-12 that job no longer moves it).
  *
  * Usage:
  *   npm run build

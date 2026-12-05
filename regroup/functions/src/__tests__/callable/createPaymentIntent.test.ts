@@ -33,8 +33,6 @@ jest.mock("../../api/firestore", () => ({
   meetingCollection: {},
 }));
 
-jest.mock("../../util/guest", () => ({ transferStats: jest.fn() }));
-
 jest.mock("../../util/stripe", () => ({
   createStripeClient: jest.fn(() => ({
     paymentIntents: {

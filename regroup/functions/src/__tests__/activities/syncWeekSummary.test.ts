@@ -163,7 +163,7 @@ describe('idempotency and ordering', () => {
     expect(summary()!.activityCount).toBe(1);
   });
 
-  it('fills a summary pre-created by advanceGuestWeek and keeps fields it does not own', async () => {
+  it('fills a summary pre-created all-zero (the weekly job) and keeps fields it does not own', async () => {
     db.seed('week-summaries', SUMMARY, {
       id: SUMMARY,
       guestId: 'g1',
