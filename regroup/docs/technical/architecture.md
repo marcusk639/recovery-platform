@@ -346,7 +346,7 @@ There is no RTDB trigger: `dmNotification` (and the older `addDeleteGuestAuthori
 | Function                  | Schedule          | Timezone | Purpose                                                                                                                   |
 | ------------------------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `updateDisputes`          | `0 2 * * *`       | UTC      | Old dispute model: resolves `house.disputes` entries via `runDisputeTransaction` (`util/disputes.ts`)                     |
-| `weeklyTransfers`         | `0 8 * * 0`       | UTC      | Weekly week-stat rollover, one pass per supported timezone plus a fallback pass; no Stripe calls                          |
+| `weeklyTransfers`         | `0 8 * * 0`       | UTC      | Recomputes each active resident's week summary in the house's zone, so an idle week gets an all-zero one                  |
 | `warmWebsite`             | `every 5 minutes` | —        | Logs a line and makes no outbound call, so it warms nothing but itself: a no-op and a deletion candidate                  |
 | `officerTermReminder`     | `0 8 * * *`       | UTC      | Notifies officers with terms expiring within 30 days                                                                      |
 | `overdueRentNotification` | `0 9 * * *`       | UTC      | Notifies each house's admins of residents with rent overdue                                                               |
@@ -380,7 +380,6 @@ The five per-timezone `scheduledWeeklyTransfer*` jobs were consolidated into `we
 | `geohash.ts`       | Geo queries     | `getGeohashRange()`, `getQueriesForDocumentsAround()`                                                                                   |
 | `meetings.ts`      | Meetings        | `getCustomMeetings()` (regroup's own meetings), `geocodeNAMeeting()`; directory search goes through recovery-api (`api/recoveryApi.ts`) |
 | `disputes.ts`      | Dispute logic   | `disputeResult()`, `runDisputeTransaction()`                                                                                            |
-| `guest.ts`         | Weekly transfer | `transferStats()` — moves current week -> previous, initializes new week                                                                |
 | `date.ts`          | Date math       | Timezone-aware date calculations                                                                                                        |
 
 ### 3.6 Error Handling Patterns

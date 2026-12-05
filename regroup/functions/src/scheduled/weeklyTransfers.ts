@@ -16,7 +16,7 @@
  * It writes week-summaries only. Until 2026-12 it also rewrote every house
  * document to append a `health` score nothing reads and moved each resident's
  * currentWeekId, and it found residents by the house's `id` field, which two
- * production houses lacked (util/guest.ts, no longer called). Logs ids and
+ * production houses lacked (util/guest.ts, deleted in #373). Logs ids and
  * counts only.
  */
 import * as admin from 'firebase-admin';

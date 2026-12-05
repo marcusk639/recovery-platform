@@ -42,11 +42,6 @@ jest.mock("../../api/firestore", () => ({
   meetingCollection: {},
 }));
 
-// Stub util/guest to avoid the deep firestore import chain
-jest.mock("../../util/guest", () => ({
-  transferStats: jest.fn(),
-}));
-
 jest.mock("../../util/houseAuth", () => ({
   ...jest.requireActual("../../util/houseAuth"),
   assertHouseMemberFromClaims: jest.fn(),

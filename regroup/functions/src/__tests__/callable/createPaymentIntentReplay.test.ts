@@ -43,8 +43,6 @@ jest.mock('../../api/firestore', () => ({
   meetingCollection: {},
 }));
 
-jest.mock('../../util/guest', () => ({ transferStats: jest.fn() }));
-
 const mockCreate = jest.fn();
 const mockRetrieve = jest.fn();
 const mockConfirm = jest.fn();
