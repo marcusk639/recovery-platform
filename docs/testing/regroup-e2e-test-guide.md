@@ -498,12 +498,12 @@ against a staging project, or extract the handler and call it.
   `guest.rentOwed`, rendered at
   `regroup/mobile/src/screens/HouseSettings/PaymentDashboard.tsx:345` and
   filtered/sorted at `:133-134`.
-- `weeklyTransfers` (`regroup/functions/src/scheduled/index.ts:82-84`) calls
-  `transferStats` (`:97` → `regroup/functions/src/util/guest.ts:182`), which
-  recomputes and writes the house doc at `regroup/functions/src/util/guest.ts:236`.
-  The user-visible field is `house.health`, rendered at
-  `regroup/mobile/src/screens/IntroHouseSummary/IntroHouseSummary.tsx:198` and
-  `:289-292` via `calculateHouseHealth`. It sends no push or email.
+- `weeklyTransfers` (`regroup/functions/src/scheduled/index.ts:46`, body in
+  `regroup/functions/src/scheduled/weeklyTransfers.ts`) recomputes every active
+  resident's summary for the week that is ending, in the house's time zone. Verify
+  that each active resident has a `week-summaries/{guestId}_{weekStart}` doc for
+  that week, all-zero for one who logged nothing. It writes nothing else (since
+  2026-12 it no longer touches `house.health`) and sends no push or email.
 
 **Known failure modes:** all 52 functions run in `us-central1` (none sets `region:`)
 and `regroup/functions/src/init.ts` pins `cpu: 0.167, maxInstances: 2` via
