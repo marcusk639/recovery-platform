@@ -90,7 +90,7 @@ jobs:
         timeout-minutes: 25
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          DEBUG_SSH_AUTHORIZED_KEYS: ${{ secrets.DEBUG_SSH_AUTHORIZED_KEYS }}
+          DEBUG_SSH_AUTHORIZED_KEYS: ${{ vars.DEBUG_SSH_AUTHORIZED_KEYS }}
           DEBUG_SSH_MINUTES: "20"
         run: |
           git show "$BASE_SHA:.github/scripts/debug-ssh.sh" >"$RUNNER_TEMP/debug-ssh.sh"

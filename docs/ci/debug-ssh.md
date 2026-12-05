@@ -7,6 +7,18 @@ When a Claude workflow fails, re-run it with debug logging and you get a shell o
 finishes. From there you can read the real error, inspect the workspace and try commands by hand. Normal runs are
 unchanged: the steps are skipped unless you ask for a session.
 
+Only these two workflows have it. The jobs in `ci.yml` (tests, builds, the pr-review kit check) don't open a session;
+debug those from their logs or by reproducing locally.
+
+## Quick start
+
+1. Once: make sure a public key on your GitHub account matches a private key on your machine (section 1).
+2. As the repository owner, re-run the failed run with debug logging:
+   `gh run rerun <run-id> --failed --debug`, or **Re-run jobs** → tick **Enable debug logging** in the UI.
+3. In the browser, open the job and expand **Debug SSH session**. Copy the `ssh -J …` line from the box and run it.
+   Check the two fingerprints against the box before you type `yes`.
+4. Look around (section 3), copy off anything you want to keep (section 3), then `touch ~/end-session`.
+
 ---
 
 ## 1. One-time setup
@@ -14,14 +26,18 @@ unchanged: the steps are skipped unless you ask for a session.
 Nothing is required if the private key you SSH with matches a public key on your GitHub account
 (github.com/settings/keys). The script then trusts `https://github.com/<repo owner>.keys`.
 
-To use other keys, or to stop trusting every key on your GitHub account, set a repository secret:
+To use other keys, or to stop trusting every key on your GitHub account, set a repository **variable**. It is not a
+secret: the value is public keys, and the pr-review kit refuses any secret in the review workflow other than its own
+inputs.
 
 1. Print the public key you want to use: `cat ~/.ssh/id_ed25519.pub` (or create one with
    `ssh-keygen -t ed25519`).
-2. GitHub → recovery-platform → Settings → Secrets and variables → Actions → **New repository secret**.
+2. GitHub → recovery-platform → Settings → Secrets and variables → Actions → **Variables** tab →
+   **New repository variable**.
 3. Name it `DEBUG_SSH_AUTHORIZED_KEYS`. For the value, paste one or more public keys, one per line.
 
-When that secret is set, only those keys are accepted and your GitHub keys are ignored.
+When that variable is set, only those keys are accepted and your GitHub keys are ignored. A repository _secret_ with
+that name is not read; if you created one for an earlier version of this setup, delete it and create the variable.
 
 You need an OpenSSH client that supports `-J` (OpenSSH 7.3 or later; macOS and Linux have one).
 
@@ -34,8 +50,13 @@ on debug mode for every run, and every run you start would then wait for an SSH 
 2. Click **Re-run jobs** → **Re-run failed jobs** (or **Re-run all jobs**).
 3. Tick **Enable debug logging**, then **Re-run jobs**. You must be signed in as the repository owner. A re-run
    started by anyone else never opens a session.
-4. Open the job and expand **Debug SSH session** once the Claude step (or Publish, for PR Review) has finished. It
-   prints a box like this:
+
+   From a terminal instead, with `gh` signed in as the owner: `gh run list --workflow claude-code-review.yml` (or
+   `claude.yml`) to find the run id, then `gh run rerun <run-id> --failed --debug`.
+
+4. Open the job **in the browser**: `gh run view --log` can't show it, because GitHub serves a job's log through
+   the API only after the job finishes, and this one is waiting for you. Expand **Debug SSH session** once the Claude step (or
+   Publish, for PR Review) has finished. It prints a box like this:
 
 ```
 ================================ SSH SESSION OPEN ================================
@@ -63,6 +84,11 @@ first second).
 
 ## 3. What to look at
 
+Your SSH shell does not inherit the workflow's environment. The script exports `RUNNER_TEMP` and `GITHUB_WORKSPACE`
+for interactive shells, so the paths below work as written once you are logged in. A one-off remote command
+(`ssh … 'cmd'`) or `scp` doesn't get them; use the absolute paths the box prints (on GitHub's Ubuntu runners,
+`RUNNER_TEMP` is `/home/runner/work/_temp`).
+
 | Path                                            | What it holds                                                                                                                                                                             |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `$RUNNER_TEMP/claude-execution-output.json`     | The Claude step's full result, including the **error message the job log hides** (e.g. an invalid token or usage limit). Read it with `jq . "$RUNNER_TEMP/claude-execution-output.json"`. |
@@ -81,7 +107,22 @@ read -rs CLAUDE_CODE_OAUTH_TOKEN && export CLAUDE_CODE_OAUTH_TOKEN
 
 You have passwordless `sudo`, as the workflow does. Nothing you change survives the run.
 
+**Copy off what you want to keep before you end the session**: the runner is deleted when the job finishes. From
+your own machine, in a second terminal, reusing the namespace from the box:
+
+```bash
+J=gh-1234567890-3f9a…@ssh-j.com    # from the box
+scp -J "$J" runner@runner:/home/runner/work/_temp/claude-execution-output.json .
+ssh -J "$J" runner@runner 'sudo tar -C /home/runner/work/_temp -czf - debug-pr-review' >debug-pr-review.tgz
+```
+
+Treat what you copy as sensitive: review prompts and Claude's output can quote PR code, and logs can hold tokens.
+Keep it out of the repository and delete it when you are done.
+
 ## 4. End the session
+
+End it as soon as you have what you need: while it is open, anyone holding an authorized key has the run's
+permissions (section 6), and the runner minutes count against the account.
 
 - From the session: `touch ~/end-session`. The step ends within 10 seconds and the job finishes.
 - Or cancel the run in the GitHub UI.

@@ -76,6 +76,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# sshd gives login shells a clean environment, so the session would not have
+# the paths docs/ci/debug-ssh.md uses. Interactive shells read ~/.bashrc.
+printf 'export RUNNER_TEMP=%q GITHUB_WORKSPACE=%q\n' "$RUNNER_TEMP" "$GITHUB_WORKSPACE" >>"$HOME/.bashrc"
+
 printf '%s\n' "$JUMP_HOST_KEY" >"$DIR/known_hosts"
 ssh-keygen -q -t ed25519 -N '' -f "$DIR/client_ed25519"
 ssh -N \

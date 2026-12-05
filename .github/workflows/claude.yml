@@ -113,7 +113,7 @@ jobs:
           && github.triggering_actor == github.repository_owner
         timeout-minutes: 40
         env:
-          DEBUG_SSH_AUTHORIZED_KEYS: ${{ secrets.DEBUG_SSH_AUTHORIZED_KEYS }}
+          DEBUG_SSH_AUTHORIZED_KEYS: ${{ vars.DEBUG_SSH_AUTHORIZED_KEYS }}
           DEBUG_SSH_MINUTES: "30"
         run: bash .github/scripts/debug-ssh.sh
 
