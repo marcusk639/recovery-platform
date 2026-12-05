@@ -1,15 +1,51 @@
 # Regroup launch: the manual tasks
 
-> **Date:** 2026-12-04
+> **Date:** 2026-12-04 (status updated 2026-12-05)
 > **Author:** Claude Code, from the launch plan and the runbooks it links (review before following)
 > **Estimated time:** 1 to 2 weeks end to end, mostly legal review and App Review. Hands-on: the deploy is one
 > sitting of a few hours, the Stripe Dashboard under an hour, alerts about a day, the live smoke test half a day.
 > **Risk level:** High. This is the first deploy that can take real money, and several steps write to production
 > and can't be undone.
 
-**Status as of 2026-12-04: see each item.** The B1 deploy ran on 2026-12-04 from `origin/main` `07778ca9`, with S7,
-the webhook events of M2 and the M4 alerts. What it finished reads "done 2026-12-04" with its evidence. The Stripe
-Dashboard settings, Sentry, C7b/C7c and everything after Phase 4 are still open.
+**Status as of 2026-12-05: see each item.** The B1 deploy ran on 2026-12-04 from `origin/main` `07778ca9`, with S7,
+the webhook events of M2 and the M4 alerts. What it finished reads "done 2026-12-04" with its evidence. On 2026-12-05
+the TTL policies were confirmed `ACTIVE` and the two typo indexes were deleted. The Stripe Dashboard settings, Sentry,
+C7b/C7c and most of Phases 5 to 8 are still open.
+
+## What's left (2026-12-05)
+
+Every open task, in the order to do it. Each links to its entry below, which has the steps, **Done when** and
+**Needs**. None of it needs new code.
+
+**Next: owner only, no dependency on anything else (about a day of hands-on work):**
+
+1. **Stripe Dashboard, live, four settings** ([Phase 3](#phase-3-right-after-the-deploy)):
+   - a Customer Portal configuration with Switch plans off (M2 b);
+   - dunning ends within one billing period (M2 c);
+   - the Stripe-hosted confirmation link and its reminders (M2 e, runbook 6b);
+   - Smart Disputes auto-respond off, on both the Payments and the Connect disputes pages (M2 f, runbook 5c).
+2. **Sentry** ([C10](#phase-4-monitoring-and-alerts)): the mobile project's (`4306202`) three scrubber settings first,
+   before any store build; then the `regroup-web` and `regroup-server` projects and the DSN commit.
+3. **Legacy subscriptions** ([Phase 3](#phase-3-right-after-the-deploy) C7b and C7c, then
+   [Phase 5](#phase-5-verification) B2 b): decide the refund-receipt email (Phase 1); create a restricted `rk_live_`
+   key; cancel the 7 subscriptions; approve the refund count and total, then refund; then the webhook secret check (C8).
+   The cancellations and refunds can't be undone.
+4. **Android app links** ([Phase 7](#phase-7-store-builds-and-submission-b5-rg-p0-3) B5): the Play app-signing SHA-256
+   into `regroup/app-links.json` (a one-line commit), then rebuild and redeploy the web.
+5. **#366** ([Phase 5](#phase-5-verification)): the dispute-evidence upload as a manager, on staging.
+
+**Also open (not recorded as done here; if one is already done, tick it with its evidence):**
+
+- Phase 1: rotate the key in `e0d94a63` (M6); decide on the contact data in git history; phone sign-in off; the
+  secrets and the SendGrid sender.
+- Phase 3: the runtime-environment half of the config check.
+- Phase 5: the publishable keys (B2 a, before the store build); an invitation reaching an outside inbox (B2 c); the
+  RG-P0-2 test-mode rows, 3-D Secure first; DEVS-027 and DEVS-028; the push taps.
+- Phase 6: the privacy policy (B3). Start now: it blocks the store submission.
+- Phase 7: Apple accounts (RG-P0-3), the device pass, the builds, the store answers, review.
+- Phase 8, in order, once everything above is done: the live smoke test (B6), open sales (B7), the minimum app version.
+- Phase 9: check the first run of the rewritten `weeklyTransfers` (Sunday 2026-12-06 08:00 UTC); the dispute-evidence
+  lifecycle rule; S14.
 
 ## Context
 
@@ -123,7 +159,8 @@ rollback (Cloud Run revision for a function, rules history, Hosting release hist
   - Done when: the output is `{"outcome":"marked",…}` for the uid you checked against the App Review account. The
     functions and rules deploys refuse to run until this is done. Re-run it after step 1.
 - [x] **B1 step 0b. Deploy the Firestore indexes first, and wait.** Status: done 2026-12-04: all 32 indexes READY.
-      Two live-only typo indexes, `na-meetings (day, gehoash)`, were left in place (see Phase 9).
+      Two live-only typo indexes, `na-meetings (day, gehoash)`, were left in place and deleted on 2026-12-05 (see
+      Phase 9).
   - Where: `cd mobile && npm run deploy:indexes`.
   - Steps: plan B1 step 0b; billing runbook RG-P0-1 step 5.
   - Done when: every index reports READY, including `paymentDisputes (evidenceState, dueBy)` and the two `chat` and two
@@ -175,7 +212,7 @@ describe createOperatorSubscription` shows `STRIPE_SECRET_KEY` at version 7, and
   - Steps: go-live [C4b](manual-tasks/2026-11-22-launch-go-live.md#c4b-clear-the-stored-auto-pay-flags-m7-287).
   - Done when: the filter returns nothing.
 - [x] **B1 step 7 (S8). TTL policies for `rateLimits` and `connectRefreshTokens`.** Status: done 2026-12-04: both
-      `expireAt` policies enabled, `CREATING` at the time; check later that they read `ACTIVE`.
+      `expireAt` policies enabled; `gcloud firestore fields ttls list` showed both `ACTIVE` on 2026-12-05.
   - Where: two `gcloud firestore fields ttls update expireAt …` commands.
   - Steps: go-live
     [C5b](manual-tasks/2026-11-22-launch-go-live.md#c5b-ttl-policies-on-the-server-only-expiring-docs-after-c3).
@@ -449,9 +486,16 @@ https://regroup-app.com --project phoenix-cleanhouse` passes with assetlinks nam
   - Done when: n/a; daily.
 - [ ] **S14. Resident-cap races.** Status: open, after launch (owner, 2026-12-02). Engineering, not a manual task;
       listed so it isn't lost.
-- [ ] **Remove the two live-only `na-meetings (day, gehoash)` indexes.** Status: open (found 2026-12-04). A typo
-      (`gehoash`), not in the committed index file and unused. `deploy:indexes` leaves them, since it deletes only with
-      `--force`; delete them in the console or with `gcloud firestore indexes composite delete`.
+- [x] **Remove the two live-only `na-meetings (day, gehoash)` indexes.** Status: done 2026-12-05: `CICAgJim14AK`
+      (`day, gehoash`) and `CICAgJjmiJEK` (`gehoash, day`) deleted with `gcloud firestore indexes composite delete`; no
+      code references `gehoash`, and 30 composite indexes remain.
+- [ ] **Check the first run of the rewritten `weeklyTransfers` (#371).** Status: open; the first run on the new code
+      is Sunday 2026-12-06 08:00 UTC.
+  - Where: Logs Explorer, project `phoenix-cleanhouse`, function `weeklytransfers`; Firestore → `week-summaries`.
+  - Done when: the run logs `weekly_summaries.done` with `failed: 0` and no `weekly_summaries.resident_failed`, and
+    every active resident with a house has a summary for the week that ended (all zero if they logged nothing). If any
+    resident failed, the run fails and the money-path alert fires; nothing reruns it, so fill that week with `npm run
+weekly:summaries -- --at <ISO time inside that week>` from `regroup/functions`.
 - [ ] **Dispute evidence files: a Storage lifecycle rule.** Status: open (#366 "L2": files are never deleted; "a
       lifecycle rule is a follow-up for the owner").
 - [ ] **Open owner questions not needed for launch** (§5): whether operators must be told card rent nets about 3.65% + 30¢ less; whether subscription pushes should carry the recipient's uid; how to repay a legacy refund that
