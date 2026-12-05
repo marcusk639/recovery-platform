@@ -2,7 +2,6 @@
 import {
   daysOfWeek,
   camelCaseToDisplayForm,
-  getYesterdaysDate,
   getStartOfWeek,
   getEndOfWeek,
   getTodaysDate,
@@ -10,7 +9,6 @@ import {
   getDayOfWeek,
   getWeekdayDate,
   getMilitaryTime,
-  dateIsAfter,
   dayIsAfter,
   dayIsBefore,
   getWeekdayRange,
@@ -33,13 +31,6 @@ describe('camelCaseToDisplayForm', () => {
   });
   it('handles already-capitalized first letter', () => {
     expect(camelCaseToDisplayForm('AdminName')).toBe(' Admin Name');
-  });
-});
-
-describe('getYesterdaysDate', () => {
-  it('returns a date one day before today in YYYY-MM-DD format', () => {
-    const yesterday = moment().subtract(1, 'day').format('YYYY-MM-DD');
-    expect(getYesterdaysDate()).toBe(yesterday);
   });
 });
 
@@ -76,15 +67,6 @@ describe('getDayOfWeek', () => {
 describe('getMilitaryTime', () => {
   it('formats 9:05 AM correctly', () => expect(getMilitaryTime(9, 5)).toBe('09:05'));
   it('formats 14:30 correctly', () => expect(getMilitaryTime(14, 30)).toBe('14:30'));
-});
-
-describe('dateIsAfter', () => {
-  it('returns true when first date is after second', () => {
-    expect(dateIsAfter('2024-01-20', '2024-01-15')).toBe(true);
-  });
-  it('returns false when first date is before second', () => {
-    expect(dateIsAfter('2024-01-10', '2024-01-15')).toBe(false);
-  });
 });
 
 describe('dayDiff', () => {

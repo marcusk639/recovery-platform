@@ -13,13 +13,6 @@ export function camelCaseToDisplayForm(field: string) {
   );
 }
 
-/** Returns yesterday's date in YYYY-MM-DD format. */
-export function getYesterdaysDate() {
-  const date = new Date();
-  date.setDate(date.getDate() - 1);
-  return moment(date).format('YYYY-MM-DD');
-}
-
 /** Returns the start (Sunday) of the week containing the given date, in YYYY-MM-DD format. */
 export function getStartOfWeek(date?: string) {
   return moment(date)
@@ -68,13 +61,6 @@ export function getMilitaryTime(hour: number, minute: number) {
     .hour(hour)
     .minute(minute)
     .format('HH:mm');
-}
-
-/**
- * Returns true if dateToCheck is strictly after dateToCheckAgainst (any time granularity).
- */
-export function dateIsAfter(dateToCheck: string, dateToCheckAgainst: string) {
-  return moment(dateToCheck).isAfter(moment(dateToCheckAgainst));
 }
 
 /**
