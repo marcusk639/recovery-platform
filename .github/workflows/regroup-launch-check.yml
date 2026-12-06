@@ -1,0 +1,62 @@
+name: Regroup launch check
+
+# Runs the web and Stripe groups of `npm run launch:check` (regroup/e2e)
+# against production, daily. Read-only. The Google Cloud group needs a
+# viewer identity that CI doesn't have, so it runs by hand only
+# (regroup/docs/operations/launch-manual-tasks.md, "What's left").
+#
+# It fails while any checked launch task is open (the Play fingerprint, the
+# privacy policy draft, DMARC, the Customer Portal, the legacy
+# subscriptions), so it stays red until those are done; the job summary lists
+# each result. Webhook drift has its own job (stripe-webhook-drift.yml).
+#
+# Needs one repository secret, a restricted key on acct_1GfryQKsstp3aqoP with
+# Read on Customer portal, Subscriptions, Prices and the account itself
+# (regroup/docs/operations/environment-and-secrets.md):
+#   STRIPE_LAUNCHCHECK_KEY  rk_live_
+# An unset secret fails the run rather than skipping the Stripe group.
+
+on:
+  schedule:
+    - cron: "47 13 * * *" # daily, after the webhook drift job
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regroup-launch-check
+  cancel-in-progress: false
+
+jobs:
+  launch-check:
+    name: Production launch tasks (web and Stripe)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: regroup/e2e/package-lock.json
+      - name: Install dependencies
+        run: cd regroup/e2e && npm ci
+      - name: Run the web and Stripe checks
+        env:
+          STRIPE_LAUNCHCHECK_KEY: ${{ secrets.STRIPE_LAUNCHCHECK_KEY }}
+        run: |
+          if [ -z "$STRIPE_LAUNCHCHECK_KEY" ]; then
+            echo "::error::STRIPE_LAUNCHCHECK_KEY is not set (see the comment at the top of this workflow)"
+            exit 1
+          fi
+          cd regroup/e2e
+          set +e
+          npm run -s launch:check -- --project phoenix-cleanhouse --only http,stripe > report.txt 2>&1
+          status=$?
+          set -e
+          cat report.txt
+          { echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
