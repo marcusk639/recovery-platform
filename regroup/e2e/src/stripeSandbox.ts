@@ -206,17 +206,55 @@ export async function assertSandboxAccount(stripe: Stripe, key: string): Promise
   return account.id;
 }
 
+/** Names the nightly CI run's own sandbox (.github/workflows/regroup-payment-suite.yml). */
+export const CI_SANDBOX_ENV = 'E2E_CI_SANDBOX_ACCOUNT_ID';
+
+/** Accounts that are never the CI sandbox, so a run can't collide with them. */
+const NOT_THE_CI_SANDBOX: Record<string, string> = {
+  [E2E_LOCAL_SANDBOX_ACCOUNT_ID]: 'the local sandbox, which local runs (and their clock sweeps) use',
+  [E2E_SANDBOX_ACCOUNT_ID]: 'the e2e sandbox, whose webhooks write to staging',
+  [PRODUCTION_SANDBOX_ACCOUNT_ID]: 'the sandbox with production-pointing webhooks',
+  [LIVE_PRODUCTION_ACCOUNT_ID]: 'the live production account',
+};
+
+/**
+ * The accounts the payment suite may use. Locally, only regroup-local. In GitHub Actions
+ * with E2E_CI_SANDBOX_ACCOUNT_ID set, only that account, so a CI run never shares
+ * regroup-local with a local run. Needs no Stripe call. A malformed id isn't printed:
+ * it may be a key pasted into the wrong variable.
+ */
+export function localSandboxAccountIds(env: NodeJS.ProcessEnv = process.env): readonly string[] {
+  const ci = env[CI_SANDBOX_ENV];
+  if (env.GITHUB_ACTIONS !== 'true' || !ci) return [E2E_LOCAL_SANDBOX_ACCOUNT_ID];
+  if (!/^acct_[A-Za-z0-9]+$/.test(ci)) {
+    throw new Error(`Refusing to run: ${CI_SANDBOX_ENV} is not a Stripe account id.`);
+  }
+  if (NOT_THE_CI_SANDBOX[ci]) {
+    throw new Error(
+      `Refusing to run: ${CI_SANDBOX_ENV} is ${ci}, ${NOT_THE_CI_SANDBOX[ci]}; CI needs its own sandbox.`,
+    );
+  }
+  return [ci];
+}
+
 /**
  * The payment suite's gate. The e2e sandbox's webhook endpoints point at staging,
  * so its test events would write quarantined records there; this sandbox has none,
- * and the suite delivers events itself.
+ * and the suite delivers events itself. In CI the allowed sandbox is the CI one
+ * (localSandboxAccountIds); every other check is the same.
  */
-export async function assertLocalSandbox(stripe: Stripe, key: string): Promise<string> {
+export async function assertLocalSandbox(
+  stripe: Stripe,
+  key: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string> {
   assertTestKey(key);
+  const [allowed] = localSandboxAccountIds(env);
   const account = await stripe.accounts.retrieve();
-  if (account.id !== E2E_LOCAL_SANDBOX_ACCOUNT_ID) {
+  if (account.id !== allowed) {
+    const which = allowed === E2E_LOCAL_SANDBOX_ACCOUNT_ID ? 'local' : 'CI';
     throw new Error(
-      `Refusing to run against ${account.id}: only the local sandbox ${E2E_LOCAL_SANDBOX_ACCOUNT_ID} is allowed.`,
+      `Refusing to run against ${account.id}: only the ${which} sandbox ${allowed} is allowed.`,
     );
   }
   const endpoints = await stripe.webhookEndpoints.list({ limit: 1 });

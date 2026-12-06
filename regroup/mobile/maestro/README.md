@@ -136,6 +136,8 @@ The first run provisions prices and a test Connect account in the sandbox (`scri
 
 **Its own emulators:** project `demo-regroup-payments`, ports in `regroup/firebase.payments.json`, and env file `functions/.env.demo-regroup-payments`, written on every run. A run never touches the manual-testing emulators' `.env.demo-regroup-e2e`, so the emulators from `test-prep.sh` can stay up and `e2e:preflight` stays clean. They do share the checkout's `functions/lib`, which the run rebuilds, and `functions/.secret.local` (see Credentials).
 
+**Nightly in CI:** `.github/workflows/regroup-payment-suite.yml` runs the whole suite every night against a separate Stripe sandbox of its own, so it never shares `regroup-local` (or its clock sweep) with a local run. `assertLocalSandbox` accepts that sandbox, named by `E2E_CI_SANDBOX_ACCOUNT_ID`, only when `GITHUB_ACTIONS` is `true`, and refuses `regroup-local` there; the test-key and no-webhook-endpoint checks still apply. The secret and variable it needs are in `regroup/docs/operations/environment-and-secrets.md`. Each run uploads the Jest output and emulator logs as an artifact.
+
 **Expected failures:** rows the product doesn't satisfy yet stay red. They're `fail` in the coverage matrix, with the issue each waits on in PR #214.
 
 **Leftovers:** test clocks are deleted after each suite, and the setup sweeps any older than an hour. Customers, subscriptions and payments stay in the `regroup-local` sandbox; delete its test data in the Stripe Dashboard when it gets large.
