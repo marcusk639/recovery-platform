@@ -229,6 +229,25 @@ with **Read** on Customer portal, Subscriptions, Prices and the account itself:
 
 An unset secret fails the run rather than skipping the Stripe group.
 
+## Regroup payment suite (GitHub Actions)
+
+`.github/workflows/regroup-payment-suite.yml` runs the payment suite (`npm run test:payments` in `regroup/e2e`) nightly
+and on demand, against its own emulators and a Stripe sandbox used only by CI. It never uses `regroup-local`, so it
+can't collide with a local run or its clock sweep. It stays red while a `fail` row in the coverage matrix is open; the
+job summary lists the failed tests.
+
+Create the sandbox once: Stripe Dashboard → Sandboxes → Create (e.g. `regroup-ci`), Connect on, **no webhook
+endpoints**, default API version = `shared.STRIPE_API_VERSION` in `regroup/e2e/launch-config.json`. Then add, under
+GitHub → Settings → Secrets and variables → Actions:
+
+| Name                        | Kind     | Value                                                            |
+| --------------------------- | -------- | ---------------------------------------------------------------- |
+| `STRIPE_PAYMENTS_CI_KEY`    | secret   | The CI sandbox's `sk_test_` secret key                           |
+| `E2E_CI_SANDBOX_ACCOUNT_ID` | variable | The CI sandbox's `acct_` id. Must not be any other known account |
+
+An unset secret or variable fails the run rather than skipping it. The run writes the key and a random per-run
+`whsec_` value to `~/.config/regroup-e2e` and `functions/.secret.local` on the runner, and deletes them at the end.
+
 ## Before a production functions deploy
 
 - [ ] `functions/.env` doesn't exist (or holds nothing a production key could fall back to).

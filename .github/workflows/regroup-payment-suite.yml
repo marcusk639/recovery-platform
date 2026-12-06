@@ -1,0 +1,214 @@
+name: Regroup payment suite
+
+# Runs Regroup's payment suite (`npm run test:payments` in regroup/e2e) nightly:
+# the server tests against their own emulators (regroup/firebase.payments.json)
+# and real Stripe test-mode objects. See the payment suite section of
+# regroup/mobile/maestro/README.md.
+#
+# It uses a Stripe sandbox of its own, never regroup-local, so it can't collide
+# with a local run or with the clock sweep (`--sweep-clocks`) each run does.
+# assertLocalSandbox (regroup/e2e/src/stripeSandbox.ts) accepts that sandbox only
+# inside GitHub Actions, and there only it: not regroup-local, not the staging
+# sandbox, not production. It still needs a test key and no webhook endpoints.
+#
+# Needs, under GitHub -> Settings -> Secrets and variables -> Actions
+# (regroup/docs/operations/environment-and-secrets.md):
+#   secret    STRIPE_PAYMENTS_CI_KEY      the CI sandbox's sk_test_ secret key
+#   variable  E2E_CI_SANDBOX_ACCOUNT_ID   the CI sandbox's acct_ id
+# An unset secret or variable fails the run rather than skipping it.
+#
+# Making the sandbox: Stripe Dashboard -> account menu -> Sandboxes -> Create
+# (e.g. "regroup-ci"), with Connect on and NO webhook endpoints; set its default
+# API version to shared.STRIPE_API_VERSION in regroup/e2e/launch-config.json.
+# Copy its sk_test_ key (Developers -> API keys) and its acct_ id (Settings ->
+# Business -> Account details).
+#
+# The suite's first run in the sandbox makes a test Connect account; its id is
+# cached (key below) so later runs reuse it. To start over with a new one, bump
+# the cache key's -v suffix. Red rows in regroup/mobile/docs/e2e/coverage-matrix.md
+# are deliberate, so the run is red while any `fail` row is still open; the job
+# summary lists the failed tests.
+
+on:
+  schedule:
+    - cron: "23 9 * * *" # nightly, off-hours in the US
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regroup-payment-suite
+  cancel-in-progress: false
+
+env:
+  # Read by assertLocalSandbox in setup and in every Stripe suite.
+  E2E_CI_SANDBOX_ACCOUNT_ID: ${{ vars.E2E_CI_SANDBOX_ACCOUNT_ID || secrets.E2E_CI_SANDBOX_ACCOUNT_ID }}
+
+jobs:
+  payment-suite:
+    name: Payment suite (emulators + CI Stripe sandbox)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require the secret and the variable
+        env:
+          STRIPE_PAYMENTS_CI_KEY: ${{ secrets.STRIPE_PAYMENTS_CI_KEY }}
+        run: |
+          # Jest output and emulator logs collect here, outside the checkout.
+          echo "OUT_DIR=$RUNNER_TEMP/payment-suite" >> "$GITHUB_ENV"
+          ok=1
+          if [ -z "$STRIPE_PAYMENTS_CI_KEY" ]; then
+            echo "::error::STRIPE_PAYMENTS_CI_KEY is not set (see the comment at the top of this workflow)"
+            ok=0
+          else
+            case "$STRIPE_PAYMENTS_CI_KEY" in
+              sk_test_*) ;;
+              *) echo "::error::STRIPE_PAYMENTS_CI_KEY is not an sk_test_ key"; ok=0 ;;
+            esac
+          fi
+          if [ -z "$E2E_CI_SANDBOX_ACCOUNT_ID" ]; then
+            echo "::error::E2E_CI_SANDBOX_ACCOUNT_ID is not set (see the comment at the top of this workflow)"
+            ok=0
+          fi
+          [ "$ok" = 1 ]
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            regroup/e2e/package-lock.json
+            regroup/functions/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+      - name: Install firebase-tools
+        run: npm install -g firebase-tools
+      - name: Install dependencies
+        run: |
+          (cd regroup/functions && npm ci)
+          (cd regroup/e2e && npm ci)
+      # The harness reads ~/.config/regroup-e2e (guards.ts CONFIG_DIR); the
+      # functions emulator reads regroup/functions/.secret.local. Values go
+      # through env and printf, never onto a command line or into the log.
+      - name: Write the config files
+        env:
+          STRIPE_PAYMENTS_CI_KEY: ${{ secrets.STRIPE_PAYMENTS_CI_KEY }}
+        run: |
+          umask 077
+          dir="$HOME/.config/regroup-e2e"
+          mkdir -p "$dir"
+          chmod 700 "$dir"
+          # The sandbox has no webhook endpoints: the suite signs the events it
+          # delivers, so any whsec_ value works as long as both sides agree.
+          whsec="whsec_$(openssl rand -hex 32)"
+          echo "::add-mask::$whsec"
+          printf '%s\n' "$STRIPE_PAYMENTS_CI_KEY" > "$dir/stripe-local-secret-key.txt"
+          printf '%s\n' "$whsec" > "$dir/stripe-local-webhook-secret.txt"
+          printf 'STRIPE_SECRET_KEY=%s\nSTRIPE_TEST_WEBHOOK_SECRET=%s\nSTRIPE_CONNECT_TEST_WEBHOOK_SECRET=%s\n' \
+            "$STRIPE_PAYMENTS_CI_KEY" "$whsec" "$whsec" > regroup/functions/.secret.local
+          chmod 600 "$dir"/*.txt regroup/functions/.secret.local
+      - name: Restore the cached Connect account id
+        id: connect-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.config/regroup-e2e/stripe-local-connect-account.txt
+          key: regroup-payment-suite-connect-account-v1
+      # Makes prices and, on the first run, the Connect account. A new account
+      # usually verifies at once; when it doesn't, setup stops and says to wait.
+      # Only that case is retried (the account id is written before the check,
+      # so a retry reuses it); any other failure stops the run.
+      - name: Prepare the sandbox
+        working-directory: regroup/e2e
+        run: |
+          for attempt in 1 2 3 4 5; do
+            status=0
+            out="$(npx ts-node scripts/stripe-local-setup.ts 2>&1)" || status=$?
+            printf '%s\n' "$out"
+            [ "$status" = 0 ] && exit 0
+            if ! grep -q "can't take payments yet" <<< "$out"; then exit "$status"; fi
+            [ "$attempt" = 5 ] && break
+            echo "the Connect account isn't enabled yet (attempt $attempt); waiting 2 minutes"
+            sleep 120
+          done
+          echo "::error::the Connect account still can't take payments after 5 tries; run the workflow again later"
+          exit 1
+      - name: Check for a new Connect account id
+        id: connect-file
+        if: always() && steps.connect-cache.outputs.cache-hit != 'true'
+        run: |
+          if [ -s "$HOME/.config/regroup-e2e/stripe-local-connect-account.txt" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      # Saved now, not at the end, so a red suite still keeps the account.
+      - name: Cache the Connect account id
+        if: always() && steps.connect-file.outputs.present == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.config/regroup-e2e/stripe-local-connect-account.txt
+          key: regroup-payment-suite-connect-account-v1
+      - name: Run the payment suite
+        working-directory: regroup/e2e
+        run: |
+          mkdir -p "$OUT_DIR"
+          npm run test:payments -- --ci --json --outputFile="$OUT_DIR/jest-results.json" \
+            2>&1 | tee "$OUT_DIR/payment-suite.log"
+      - name: Summarise failed tests
+        if: always()
+        run: |
+          # shellcheck disable=SC2016 # the ${...} are JavaScript template literals
+          node -e '
+            const fs = require("fs");
+            const file = process.env.OUT_DIR + "/jest-results.json";
+            if (!fs.existsSync(file)) { console.log("No Jest results: the suite did not finish (see the log)."); process.exit(0); }
+            const r = JSON.parse(fs.readFileSync(file, "utf8"));
+            const failed = r.testResults.flatMap((f) => f.assertionResults.filter((a) => a.status === "failed").map((a) => a.fullName));
+            const broken = r.testResults.filter((f) => f.status === "failed" && !f.assertionResults.some((a) => a.status === "failed"));
+            console.log(`${r.numPassedTests} passed, ${r.numFailedTests} failed, ${r.numPendingTests} skipped`);
+            for (const name of failed) console.log(`- ${name}`);
+            for (const f of broken) console.log(`- suite failed to run: ${f.name.split("/regroup/").pop()}`);
+          ' | tee -a "$GITHUB_STEP_SUMMARY"
+      # Emulator logs and Jest output only, never ~/.config or .secret.local.
+      # Each value is also redacted from the copies, should any log quote one.
+      - name: Collect logs
+        if: always()
+        run: |
+          mkdir -p "$OUT_DIR"
+          cp regroup/*-debug.log "$OUT_DIR"/ 2>/dev/null || true
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const dir = path.join(process.env.HOME, ".config", "regroup-e2e");
+            const secrets = ["stripe-local-secret-key.txt", "stripe-local-webhook-secret.txt"]
+              .map((f) => path.join(dir, f))
+              .filter((f) => fs.existsSync(f))
+              .map((f) => fs.readFileSync(f, "utf8").trim())
+              .filter(Boolean);
+            for (const f of fs.readdirSync(process.env.OUT_DIR)) {
+              const file = path.join(process.env.OUT_DIR, f);
+              let text = fs.readFileSync(file, "utf8");
+              for (const s of secrets) text = text.split(s).join("[redacted]");
+              fs.writeFileSync(file, text);
+            }
+          '
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: payment-suite-logs
+          path: ${{ env.OUT_DIR }}
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Delete the secret files
+        if: always()
+        run: |
+          rm -f "$HOME/.config/regroup-e2e/stripe-local-secret-key.txt" \
+            "$HOME/.config/regroup-e2e/stripe-local-webhook-secret.txt" \
+            regroup/functions/.secret.local
