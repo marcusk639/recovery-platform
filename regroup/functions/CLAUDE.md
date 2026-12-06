@@ -49,9 +49,8 @@ Read `src/` for the layout. What the tree doesn't tell you:
 - `init.ts` (Admin SDK initialization) must be imported first. `index.ts` re-exports every function;
   `webhooks/stripeWebhook.ts` exports `stripeWebhook`, deployed as `stripeEvents`, and
   `handleStripeConnectWebhook`.
-- `rent/chargeResident` is the only writer of `rentOwed`.
-- Every callable that changes state or costs money starts with `util/demoAccount.ts` `refuseDemoAccount`
-  (see "Demo account" below).
+- `rent/chargeResident` is the only writer that adds rent to `rentOwed`. Payments, refunds and disputes adjust it in `webhooks/`, and `rent/linkIntakeRecord.ts` and `scripts/reverseRentCharges.ts` write it too.
+- Every callable is classified as refusing or allowing a demo account in `__tests__/callable/demoAccountGuard.test.ts`; most that change state or cost money start with `refuseDemoAccount` (`util/demoAccount.ts`). See "Demo account (S5)".
 - The Angular SSR function `ssr` is not here: it's in the separate `web` functions codebase
   (`regroup/web/functions/src/index.ts`). `http/universal.ts` is only a health check (`/health`, `/healthz`).
 - `http/stripeConnect.ts`: `stripeConnectReauth` issues a fresh AccountLink only for an opaque single-use
@@ -137,7 +136,7 @@ Each callable's input, its refusal codes and `details.reason` values, the locks 
 
 ### Invitations, admission tickets and house tiers
 
-Authority comes from the server-only `house-roles/{houseId}_{uid}` records plus the account's LIVE claims, never from `houses.ownerId` or the caller's token. The tiers are owner > manager > peer leader > resident, and each grants only below itself. The owner is the record with `primary: true`; a house without one fails closed, and only the primary owner may grant owner. Every custom-claims write goes through `setUserClaims` (`util/userClaims.ts`), which stamps `claims-updates/{uid}`; grants write the record before the claims, and revokes re-derive the record. Invitation tokens travel in the link's fragment and are never logged.
+Authority comes from the server-only `house-roles/{houseId}_{uid}` records plus the account's LIVE claims, never from `houses.ownerId` or the caller's token; the exception is payments authority (`util/houseAuth.ts`, `callable/payments.ts`), which still reads `ownerId`, `adminId`, `adminIds` and `superAdminIds`. The tiers are owner > manager > peer leader > resident, and each grants only below itself. The owner is the record with `primary: true`; a house without one fails closed, and only the primary owner may grant owner. Every custom-claims write goes through `setUserClaims` (`util/userClaims.ts`), which stamps `claims-updates/{uid}`; grants write the record before the claims, and revokes re-derive the record. Invitation tokens travel in the link's fragment and are never logged.
 
 **The full rules are moved word for word to `.claude/rules/regroup-house-roles-invitations.md`.** They cover records, tier sources, grants, ranks, invitations, `peekInvitation`, the invitation link format, the operator welcome email, admission tickets, departures, the rules' read limit on guest batches, stale tokens (S5), "Not moved to records", the #141 + #145 **Deploy order** (steps 0 to 5b, and "Between step 3 and step 5b") and the open `email_verified` question ("Future consideration"). The file loads automatically for the role, invitation, guest-trigger and Firestore rules files.
 
