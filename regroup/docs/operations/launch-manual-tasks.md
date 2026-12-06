@@ -20,8 +20,9 @@ Every open task, in the order to do it. Each links to its entry below, which has
 **Check progress with `npm run launch:check`** (from `regroup/e2e`). It reads production without writing to it and
 prints PASS, FAIL, SKIP or INFO per task id: the deployed rules, indexes, TTL, backups, scheduler jobs, functions,
 runtime env, secret versions, IAM, alerts, phone sign-in, the web routes, app links, the privacy policy and DMARC with
-`gcloud` signed in; the Customer Portal, legacy subscriptions, live prices and webhooks with `STRIPE_LAUNCHCHECK_KEY`
-(a restricted `rk_live_` key with read access); the Sentry scrubbers with `SENTRY_READ_TOKEN`. A group whose
+`gcloud` signed in; the Customer Portal, legacy subscriptions and live prices with `STRIPE_LAUNCHCHECK_KEY` (a
+restricted `rk_live_` key with read access); webhook drift with `STRIPE_WEBHOOK_READ_KEY_PRODUCTION` (the drift job's
+key); the Sentry scrubbers with `SENTRY_READ_TOKEN`. A group whose
 credential is missing is skipped. On 2026-12-06 the `gcloud` and web groups gave 16 PASS, 2 INFO and 3 FAIL: B5, B3
 and the DMARC record, all below.
 
@@ -516,8 +517,8 @@ weekly:summaries -- --at <ISO time inside that week>` from `regroup/functions`.
 
 Launch is ready when:
 
-- [ ] `npm run launch:check` (from `regroup/e2e`, with `gcloud` signed in, `STRIPE_LAUNCHCHECK_KEY` and
-      `SENTRY_READ_TOKEN` set) reports no FAIL and no SKIP. The sales-switch INFO line reads open only after B7.
+- [ ] `npm run launch:check` (from `regroup/e2e`, with `gcloud` signed in, `STRIPE_LAUNCHCHECK_KEY`,
+      `STRIPE_WEBHOOK_READ_KEY_PRODUCTION` and `SENTRY_READ_TOKEN` set) reports no FAIL and no SKIP. The sales-switch INFO line reads open only after B7.
 - [ ] Every task in Phases 1 to 8 reads done, or the owner has recorded why it is skipped.
 - [ ] B6 passed, with its date recorded in the billing runbook's RG-P0-2 line.
 - [ ] `getTierCatalog` returns `salesOpen: true`, and the new builds are live in both stores.
