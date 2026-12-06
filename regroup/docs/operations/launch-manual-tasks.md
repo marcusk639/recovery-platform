@@ -494,8 +494,9 @@ https://regroup-app.com --project phoenix-cleanhouse` passes with assetlinks nam
   - Where: Logs Explorer, project `phoenix-cleanhouse`, function `weeklytransfers`; Firestore → `week-summaries`.
   - Done when: the run logs `weekly_summaries.done` with `failed: 0` and no `weekly_summaries.resident_failed`, and
     every active resident with a house has a summary for the week that ended (all zero if they logged nothing). If any
-    resident failed, the run fails and the money-path alert fires; nothing reruns it, so fill that week with `npm run
-weekly:summaries -- --at <ISO time inside that week>` from `regroup/functions`.
+    resident failed, the run fails and the money-path alert fires; nothing reruns it, so fill that week from `regroup/functions`
+    with `npm run weekly:summaries -- --at <ISO time inside that week>` (a dry run that counts the residents), then
+    the same command with `--apply`.
 - [ ] **Dispute evidence files: a Storage lifecycle rule.** Status: open (#366 "L2": files are never deleted; "a
       lifecycle rule is a follow-up for the owner").
 - [ ] **Open owner questions not needed for launch** (§5): whether operators must be told card rent nets about 3.65% + 30¢ less; whether subscription pushes should carry the recipient's uid; how to repay a legacy refund that
