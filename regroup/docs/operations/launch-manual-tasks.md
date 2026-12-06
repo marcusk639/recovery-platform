@@ -17,6 +17,15 @@ C7b/C7c and most of Phases 5 to 8 are still open.
 Every open task, in the order to do it. Each links to its entry below, which has the steps, **Done when** and
 **Needs**. None of it needs new code.
 
+**Check progress with `npm run launch:check`** (from `regroup/e2e`). It reads production without writing to it and
+prints PASS, FAIL, SKIP or INFO per task id: the deployed rules, indexes, TTL, backups, scheduler jobs, functions,
+runtime env, secret versions, IAM, alerts, phone sign-in, the web routes, app links, the privacy policy and DMARC with
+`gcloud` signed in; the Customer Portal, legacy subscriptions and live prices with `STRIPE_LAUNCHCHECK_KEY` (a
+restricted `rk_live_` key with read access); webhook drift with `STRIPE_WEBHOOK_READ_KEY_PRODUCTION` (the drift job's
+key); the Sentry scrubbers with `SENTRY_READ_TOKEN`. A group whose
+credential is missing is skipped. On 2026-12-06 the `gcloud` and web groups gave 16 PASS, 2 INFO and 3 FAIL: B5, B3
+and the DMARC record, all below.
+
 **Next: owner only, no dependency on anything else (about a day of hands-on work):**
 
 1. **Stripe Dashboard, live, four settings** ([Phase 3](#phase-3-right-after-the-deploy)):
@@ -35,10 +44,11 @@ Every open task, in the order to do it. Each links to its entry below, which has
 
 **Also open (not recorded as done here; if one is already done, tick it with its evidence):**
 
-- Phase 1: rotate the key in `e0d94a63` (M6); decide on the contact data in git history; phone sign-in off; the
-  secrets and the SendGrid sender.
+- Phase 1: rotate the key in `e0d94a63` (M6); decide on the contact data in git history; the secrets and the SendGrid
+  sender.
 - Phase 3: the runtime-environment half of the config check.
-- Phase 5: the publishable keys (B2 a, before the store build); an invitation reaching an outside inbox (B2 c); the
+- Phase 5: the publishable keys (B2 a, before the store build); a DMARC record for `regroup-app.com`, then an
+  invitation reaching an outside inbox (B2 c); the
   RG-P0-2 test-mode rows, 3-D Secure first; DEVS-027 and DEVS-028; the push taps.
 - Phase 6: the privacy policy (B3). Start now: it blocks the store submission.
 - Phase 7: Apple accounts (RG-P0-3), the device pass, the builds, the store answers, review.
@@ -98,8 +108,8 @@ Start these now. None of them needs the freeze lifted.
     [A1](manual-tasks/2026-11-22-launch-go-live.md#a1-remove-the-contact-data-from-the-public-repository-m1)
     ("Then decide").
   - Done when: the owner has decided on a history rewrite and on notifying the people listed.
-- [ ] **Phone sign-in off (old M11, #288).** Status: open. Carried from the go-live runbook; the 2026-11-27 plan
-      doesn't track it.
+- [x] **Phone sign-in off (old M11, #288).** Status: done: `launch:check` read the Phone provider as disabled on
+      2026-12-06. Carried from the go-live runbook; the 2026-11-27 plan doesn't track it.
   - Where: Firebase console → `phoenix-cleanhouse` → Authentication → Sign-in method → Phone.
   - Steps: go-live [A5](manual-tasks/2026-11-22-launch-go-live.md#a5-turn-off-phone-sign-in-m11-288).
   - Done when: the Phone provider shows **Disabled**.
@@ -357,6 +367,8 @@ phoenix-cleanhouse`.
   - Steps: plan B2 (c).
   - Done when: the email arrives (not in spam) and opens the invite on the phone. SendGrid delivery and the missing
     DMARC record are unverified until this passes.
+  - First: `_dmarc.regroup-app.com` has no TXT record (`launch:check`, 2026-12-06). Add one at the DNS host, e.g.
+    `v=DMARC1; p=none; rua=mailto:<a mailbox you read>` to start, so the invitation is less likely to land in spam.
 - [ ] **RG-P0-2. 3-D Secure at checkout and on Reactivate (test mode).** Status: open.
   - Where: the deployed web in test mode, cards `4000 0025 0000 3155` (checkout) and `4000 0027 6000 3184`
     (Reactivate).
@@ -511,6 +523,8 @@ https://regroup-app.com --project phoenix-cleanhouse` passes with assetlinks nam
 
 Launch is ready when:
 
+- [ ] `npm run launch:check` (from `regroup/e2e`, with `gcloud` signed in, `STRIPE_LAUNCHCHECK_KEY`,
+      `STRIPE_WEBHOOK_READ_KEY_PRODUCTION` and `SENTRY_READ_TOKEN` set) reports no FAIL and no SKIP. The sales-switch INFO line reads open only after B7.
 - [ ] Every task in Phases 1 to 8 reads done, or the owner has recorded why it is skipped.
 - [ ] B6 passed, with its date recorded in the billing runbook's RG-P0-2 line.
 - [ ] `getTierCatalog` returns `salesOpen: true`, and the new builds are live in both stores.

@@ -214,6 +214,21 @@ whose only permission is **Webhook Endpoints: Read** (Dashboard â†’ Developers â
 An unset secret fails the run rather than skipping it. Stripe error messages are reduced to their type in the output,
 because they can quote part of the key.
 
+## Regroup launch check (GitHub Actions)
+
+`.github/workflows/regroup-launch-check.yml` runs the web and Stripe groups of `npm run launch:check` (`regroup/e2e`)
+against production daily and on demand. It stays red while a checked launch task is open; the job summary lists each
+result. The Google Cloud group runs only by hand, because CI has no Google Cloud identity.
+
+It needs one repository secret, a **restricted key** on `acct_1GfryQKsstp3aqoP` (`rk_live_`; a secret key is refused)
+with **Read** on Customer portal, Subscriptions, Prices and the account itself:
+
+| Secret                   | Key                                                                         |
+| ------------------------ | --------------------------------------------------------------------------- |
+| `STRIPE_LAUNCHCHECK_KEY` | `rk_live_` on `acct_1GfryQKsstp3aqoP`. The same key works for a local run |
+
+An unset secret fails the run rather than skipping the Stripe group.
+
 ## Before a production functions deploy
 
 - [ ] `functions/.env` doesn't exist (or holds nothing a production key could fall back to).

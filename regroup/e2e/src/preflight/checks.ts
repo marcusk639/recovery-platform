@@ -1,7 +1,9 @@
 import * as path from 'path';
 
 /** Design §6 phase 1. Each check probes one prerequisite and never changes the machine. */
-export type CheckResult = { ok: boolean; detail: string };
+// `skipped` (ok stays true) means the check could not run, e.g. a missing credential; `info`
+// is a reading to report, not a verdict. Neither fails a report.
+export type CheckResult = { ok: boolean; detail: string; skipped?: true; info?: true };
 export type Check = { name: string; run(): Promise<CheckResult> };
 export type NamedResult = CheckResult & { name: string };
 export type Report = { ok: boolean; results: NamedResult[] };
@@ -12,10 +14,14 @@ export type Exec = (cmd: string, args: readonly string[]) => Promise<ExecResult>
 
 export const pass = (detail: string): CheckResult => ({ ok: true, detail });
 export const fail = (detail: string): CheckResult => ({ ok: false, detail });
+export const skip = (detail: string): CheckResult => ({ ok: true, skipped: true, detail });
+export const info = (detail: string): CheckResult => ({ ok: true, info: true, detail });
 
-// Stripe secret and restricted keys and webhook signing secrets. A check that handles a
-// specific secret also redacts that value itself; this is the net under every check.
-const SECRET_SHAPES = /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]+|\bwhsec_[A-Za-z0-9]+/g;
+// Stripe secret and restricted keys, webhook signing secrets, Google OAuth access tokens and
+// Sentry tokens. A check that handles a specific secret also redacts that value itself; this
+// is the net under every check.
+const SECRET_SHAPES =
+  /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]+|\bwhsec_[A-Za-z0-9]+|\bya29\.[A-Za-z0-9._-]+|\bsntry[su]_[A-Za-z0-9_=+/-]+/g;
 
 export function redact(text: string, secrets: readonly string[] = []): string {
   let out = text;
@@ -32,7 +38,10 @@ export const firstLine = (text: string): string =>
     .find(Boolean) ?? '';
 
 /** Runs every check in order; a throwing check counts as failed and the rest still run. */
-export async function runChecks(checks: readonly Check[]): Promise<Report> {
+export async function runChecks(
+  checks: readonly Check[],
+  secrets: readonly string[] = [],
+): Promise<Report> {
   const results: NamedResult[] = [];
   for (const check of checks) {
     let result: CheckResult;
@@ -44,21 +53,27 @@ export async function runChecks(checks: readonly Check[]): Promise<Report> {
     results.push({
       name: check.name,
       ok: result.ok === true,
-      detail: redact(result.detail || '(no detail)'),
+      detail: redact(result.detail || '(no detail)', secrets),
+      ...(result.skipped && { skipped: true as const }),
+      ...(result.info && { info: true as const }),
     });
   }
   return { ok: results.length > 0 && results.every((r) => r.ok), results };
 }
 
-export function formatReport(report: Report): string {
+const label = (r: NamedResult) => (r.skipped ? 'SKIP' : r.info ? 'INFO' : r.ok ? 'PASS' : 'FAIL');
+
+export function formatReport(report: Report, title = 'preflight'): string {
   const failed = report.results.filter((r) => !r.ok).length;
+  const skipped = report.results.filter((r) => r.skipped).length;
   const width = Math.max(...report.results.map((r) => r.name.length), 0);
+  const skippedNote = skipped ? ` (${skipped} skipped)` : '';
   const verdict = report.ok
-    ? `preflight OK: all ${report.results.length} checks passed`
-    : `preflight FAILED: ${failed} of ${report.results.length} checks failed`;
-  const lines = report.results.map(
-    (r) => `${r.ok ? 'PASS' : 'FAIL'}  ${r.name.padEnd(width)}  ${r.detail}`,
-  );
+    ? skipped
+      ? `${title} OK: ${report.results.length - skipped} checks passed, ${skipped} skipped`
+      : `${title} OK: all ${report.results.length} checks passed`
+    : `${title} FAILED: ${failed} of ${report.results.length} checks failed${skippedNote}`;
+  const lines = report.results.map((r) => `${label(r)}  ${r.name.padEnd(width)}  ${r.detail}`);
   return [verdict, ...lines].join('\n');
 }
 
