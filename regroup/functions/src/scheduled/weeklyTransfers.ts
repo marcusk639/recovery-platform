@@ -132,7 +132,8 @@ export async function runWeeklyTransfers(
   // Every resident had a turn; failing the run makes Cloud Scheduler and the
   // "Regroup: money-path errors" log alert (Cloud Monitoring) show it. Nothing
   // reruns it: fill the missed week with `npm run weekly:summaries -- --at
-  // <ISO time inside that week>` (scripts/recomputeWeekSummaries.ts).
+  // <ISO time inside that week> --apply` (scripts/recomputeWeekSummaries.ts;
+  // without --apply it is a dry run).
   if (failed.length > 0) {
     throw new Error(`weeklyTransfers: ${failed.length} of ${result.residents} residents failed`);
   }
