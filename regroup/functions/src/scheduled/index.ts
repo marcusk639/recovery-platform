@@ -38,7 +38,7 @@ export const updateDisputes = onSchedule(
 // runWeeklyTransfers: it recomputes each active resident's summary for that
 // week in the house's own zone, so a resident who logged nothing gets an
 // all-zero week. Nothing retries a failed run; `npm run weekly:summaries --
-// --at <time in the missed week>` fills it later. The name predates this
+// --at <time in the missed week> --apply` fills it later. The name predates this
 // (it used to "transfer" week stats); keeping it keeps the deployed function
 // and its scheduler job.
 // ============================================================================
