@@ -32,7 +32,6 @@ Every open task, in the order to do it. Each links to its entry below, which has
    The cancellations and refunds can't be undone.
 4. **Android app links** ([Phase 7](#phase-7-store-builds-and-submission-b5-rg-p0-3) B5): the Play app-signing SHA-256
    into `regroup/app-links.json` (a one-line commit), then rebuild and redeploy the web.
-5. **#366** ([Phase 5](#phase-5-verification)): the dispute-evidence upload as a manager, on staging.
 
 **Also open (not recorded as done here; if one is already done, tick it with its evidence):**
 
@@ -386,7 +385,13 @@ phoenix-cleanhouse`.
     warm and cold; [#340](https://github.com/marcusk639/recovery-platform/pull/340) "Device test incomplete" (the
     warm staff tap and the signed-out tap).
   - Done when: each tap opens the expected screen for the expected house, or nothing for the wrong account.
-- [ ] **#366. Evidence upload as a manager, on a deployed project.** Status: open (owner; not run 2026-12-04).
+- [x] **#366. Evidence upload as a manager, on a deployed project.** Status: done 2026-12-06 on `regroup-e2e`, by
+      `npm run e2e:staging-dispute-evidence` (`regroup/e2e`), 13 of 13 checks passed, twice: the manager's upload is
+      accepted (200) through the deployed rules' two cross-service reads, attach succeeds, and the list shows it as
+      will be sent; a peer leader, an outsider, an overwrite, a wrong type, an oversize file and a submitted dispute are
+      refused; the script deleted everything it created. Staging's rules already matched `main` and its Storage IAM
+      grant was in place. Rerun it after any change to the evidence rules (not between :32 and :50 UTC, the hourly
+      evidence job's window).
   - Where: a deployed non-production project (staging, `regroup-e2e`), after its rules deploy and the Storage IAM
     grant there; a manager account of a house with a pending rent dispute.
   - Steps: [#366](https://github.com/marcusk639/recovery-platform/pull/366) test plan ("Owed");
