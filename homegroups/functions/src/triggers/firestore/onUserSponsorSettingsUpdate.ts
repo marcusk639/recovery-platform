@@ -1,6 +1,7 @@
 import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import { db } from "../../utils/firebase";
+import { logFailure } from "../../utils/logFailure";
 
 interface SponsorSettings {
   isAvailable: boolean;
@@ -68,7 +69,7 @@ export const onUserSponsorSettingsUpdate = functionsV1.firestore
         `Successfully synced sponsorSettings to ${updateCount} member documents for user ${userId}`
       );
     } catch (error) {
-      functions.logger.error(
+      logFailure(
         `Error syncing sponsorSettings for user ${userId}:`,
         error
       );

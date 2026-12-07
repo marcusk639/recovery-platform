@@ -1,6 +1,7 @@
 import { logger } from "firebase-functions";
 import { Location } from "../entities/GeocodeResponse";
 import { DirectoryMeeting } from "../entities/DirectoryMeeting";
+import { logFailure } from "../utils/logFailure";
 
 /**
  * Client for recovery-api's shared meeting directory (`findMeetings` callable).
@@ -92,7 +93,7 @@ export async function fetchDirectoryMeetings(
     };
     return json.result?.meetings ?? [];
   } catch (error) {
-    logger.error("recovery-api findMeetings call failed", error);
+    logFailure("recovery-api findMeetings call failed", error);
     return [];
   }
 }

@@ -16,6 +16,7 @@ import {
 import { requireAuth, validateData } from "../utils/callableWrapper";
 import { HomeGroup } from "../entities/Group";
 import { MeetingDocument as Meeting } from "../entities/Meeting";
+import { logFailure } from "../utils/logFailure";
 
 interface CreateGroupWithSubscriptionData {
   groupData: Partial<HomeGroup>;
@@ -158,7 +159,7 @@ export const createGroupWithSubscription = onCall(
           `Stripe customer ${stripeCustomerId} created for user ${userId}`,
         );
       } catch (customerError: any) {
-        logger.error(`Failed to create Stripe customer:`, customerError);
+        logFailure(`Failed to create Stripe customer:`, customerError);
         if (
           customerError.code === "resource_missing" &&
           customerError.message.includes("PaymentMethod")
@@ -336,7 +337,7 @@ export const createGroupWithSubscription = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error(
+      logFailure(
         `Error creating group with subscription for user ${userId}:`,
         error,
       );
@@ -349,7 +350,7 @@ export const createGroupWithSubscription = onCall(
             `Compensating: Canceled Stripe subscription ${stripeSubscriptionId} due to Firestore error.`,
           );
         } catch (stripeDelError) {
-          logger.error(
+          logFailure(
             `Error canceling Stripe subscription ${stripeSubscriptionId} in compensation:`,
             stripeDelError,
           );

@@ -1,6 +1,7 @@
 import * as functionsV1 from "firebase-functions/v1";
 import * as functions from "firebase-functions";
 import { db, messaging } from "../../utils/firebase";
+import { logFailure } from "../../utils/logFailure";
 
 /**
  * Internal handler — exported for testing.
@@ -121,7 +122,7 @@ export async function scheduledMilestoneRemindersHandler(): Promise<void> {
           apns: { payload: { aps: { sound: "default" } } },
         });
       } catch (err) {
-        functions.logger.error(
+        logFailure(
           `scheduledMilestoneReminders: FCM error for group ${groupId}:`,
           err,
         );

@@ -8,6 +8,7 @@ import { db } from "../utils/firebase";
 import { stripe } from "../utils/stripe";
 import { APP_BASE_URL } from "../utils/appConfig";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface CreatePortalSessionData {
   groupId: string;
@@ -78,7 +79,7 @@ export const createCustomerPortalSession = onCall(
         throw error;
       }
 
-      logger.error(
+      logFailure(
         `Error creating Customer Portal session for group ${groupId}:`,
         error,
       );

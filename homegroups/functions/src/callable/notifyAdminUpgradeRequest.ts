@@ -9,6 +9,7 @@ import { getMessaging } from "firebase-admin/messaging";
 import * as admin from "firebase-admin";
 import { z } from "zod";
 import { requireAuth, validateData } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface NotifyAdminUpgradeRequestData {
   groupId: string;
@@ -170,7 +171,7 @@ export const notifyAdminUpgradeRequest = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error("Error in notifyAdminUpgradeRequest:", error);
+      logFailure("Error in notifyAdminUpgradeRequest:", error);
       throw new HttpsError("internal", "Failed to send upgrade request.");
     }
   },

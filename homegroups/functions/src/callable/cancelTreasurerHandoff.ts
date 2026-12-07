@@ -7,6 +7,7 @@ import * as logger from "firebase-functions/logger";
 import { db, messaging } from "../utils/firebase";
 import * as admin from "firebase-admin";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface CancelTreasurerHandoffData {
   groupId: string;
@@ -139,7 +140,7 @@ export const cancelTreasurerHandoff = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error("Error cancelling treasurer handoff:", error);
+      logFailure("Error cancelling treasurer handoff:", error);
       throw new HttpsError("internal", "Failed to cancel treasurer handoff.");
     }
   },

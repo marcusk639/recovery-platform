@@ -13,6 +13,7 @@ import {
   TRIAL_PERIOD_DAYS,
 } from "../utils/stripe";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface RequestAdminAccessWithSubscriptionData {
   groupId: string;
@@ -217,7 +218,7 @@ export const requestAdminAccessWithSubscription = onCall(
             );
           }
         } catch (err: any) {
-          logger.error(
+          logFailure(
             `Error verifying subscription for group ${groupId}:`,
             err,
           );
@@ -414,7 +415,7 @@ export const requestAdminAccessWithSubscription = onCall(
           postTxData = (await groupRef.get()).data();
         } catch (postTxReadError) {
           postTxReadFailed = true;
-          logger.error(
+          logFailure(
             `Error re-reading group ${groupId} after transaction failure:`,
             postTxReadError,
           );
@@ -453,7 +454,7 @@ export const requestAdminAccessWithSubscription = onCall(
             // JWT-claims sync failed" — a distinct, narrower problem than a
             // failed claim. A client retry will hit the already-exists
             // guard above and get stuck without this being surfaced.
-            logger.error(
+            logFailure(
               `Claim transaction for group ${groupId} by user ${userId} committed successfully (confirmed via ack-ambiguity recovery), but syncing the member doc/JWT claims failed — user is in group.admins but may not have admin claims yet:`,
               memberSyncError,
             );
@@ -505,7 +506,7 @@ export const requestAdminAccessWithSubscription = onCall(
           try {
             await stripe.subscriptions.cancel(stripeSubscriptionId);
           } catch (stripeCancelError) {
-            logger.error(
+            logFailure(
               `Error canceling Stripe subscription ${stripeSubscriptionId} in compensation:`,
               stripeCancelError,
             );
@@ -515,7 +516,7 @@ export const requestAdminAccessWithSubscription = onCall(
               await stripe.subscriptions.retrieve(stripeSubscriptionId);
             cancelConfirmed = currentState.status === "canceled";
           } catch (retrieveError) {
-            logger.error(
+            logFailure(
               `Error verifying cancellation state for ${stripeSubscriptionId}:`,
               retrieveError,
             );
@@ -535,7 +536,7 @@ export const requestAdminAccessWithSubscription = onCall(
                 updatedAt: admin.firestore.FieldValue.serverTimestamp(),
               });
             } catch (counterUpdateError) {
-              logger.error(
+              logFailure(
                 `Error advancing stripeSubscriptionAttempt for group ${groupId} after confirming Stripe subscription ${stripeSubscriptionId} canceled — next retry will reuse the same idempotency key against this dead subscription:`,
                 counterUpdateError,
               );
@@ -560,7 +561,7 @@ export const requestAdminAccessWithSubscription = onCall(
         if (isRaceLoss) {
           throw txError;
         }
-        logger.error(
+        logFailure(
           `Unexpected error in claim transaction for group ${groupId} by user ${userId}:`,
           txError,
         );
@@ -578,7 +579,7 @@ export const requestAdminAccessWithSubscription = onCall(
         subscriptionStatus,
       );
     } catch (error: any) {
-      logger.error(
+      logFailure(
         `Error requesting admin access with subscription for group ${groupId} by user ${userId}:`,
         error,
       );

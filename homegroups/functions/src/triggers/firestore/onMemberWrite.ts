@@ -1,6 +1,7 @@
 import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import { db, auth } from "../../utils/firebase";
+import { logFailure } from "../../utils/logFailure";
 
 interface MemberData {
   userId: string;
@@ -103,7 +104,7 @@ async function rebuildUserClaims(userId: string): Promise<void> {
       `Successfully set claims for user ${userId}: memberGroups=${claims.memberGroups.length}, adminGroups=${claims.adminGroups.length}, treasurerGroups=${claims.treasurerGroups.length}`
     );
   } catch (error) {
-    functions.logger.error(`Error rebuilding claims for user ${userId}:`, error);
+    logFailure(`Error rebuilding claims for user ${userId}:`, error);
     throw error;
   }
 }

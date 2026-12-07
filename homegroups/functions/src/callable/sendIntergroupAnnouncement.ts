@@ -7,6 +7,7 @@ import { db, messaging } from "../utils/firebase";
 import * as admin from "firebase-admin";
 import { z } from "zod";
 import { requireAuth, validateData } from "../utils/callableWrapper";
+import * as logger from "firebase-functions/logger";
 
 interface SendIntergroupAnnouncementData {
   intergroupId: string;
@@ -148,7 +149,7 @@ export const sendIntergroupAnnouncement = onCall(
           });
           notificationsSent += result.successCount;
         } catch (err) {
-          console.warn(`FCM failed for group ${groupId}:`, err);
+          logger.warn(`FCM failed for group ${groupId}:`, err);
         }
       }
     }

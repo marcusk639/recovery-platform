@@ -6,6 +6,7 @@ import {
 import * as logger from "firebase-functions/logger";
 import { db } from "../utils/firebase";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface ExportUserDataRequest {
   // No additional parameters needed - uses auth context
@@ -212,7 +213,7 @@ export const exportUserData = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error("Error exporting user data:", error);
+      logFailure("Error exporting user data:", error);
       throw new HttpsError(
         "internal",
         "An error occurred while exporting your data. Please try again.",

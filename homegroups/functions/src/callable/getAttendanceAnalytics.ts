@@ -7,6 +7,7 @@ import * as logger from "firebase-functions/logger";
 import { db } from "../utils/firebase";
 import { assertGroupActive } from "../utils/subscriptionGuard";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface GetAttendanceAnalyticsData {
   groupId: string;
@@ -243,7 +244,7 @@ export const getAttendanceAnalytics = onCall(
       return result;
     } catch (error: any) {
       if (error instanceof HttpsError) throw error;
-      logger.error(
+      logFailure(
         `Error computing attendance analytics for group ${groupId}:`,
         error,
       );

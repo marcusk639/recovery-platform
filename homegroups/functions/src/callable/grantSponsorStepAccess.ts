@@ -8,6 +8,7 @@ import { db } from "../utils/firebase";
 import * as admin from "firebase-admin";
 import { z } from "zod";
 import { requireAuth, validateData } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface GrantSponsorStepAccessData {
   sponsorId: string;
@@ -123,7 +124,7 @@ export async function grantSponsorStepAccessHandler(
       }
     } catch (notifError) {
       // Notification failure should not surface to caller
-      logger.error(
+      logFailure(
         "Error sending sponsor step-share notification:",
         notifError,
       );

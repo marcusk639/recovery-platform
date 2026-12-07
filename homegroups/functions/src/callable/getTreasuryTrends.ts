@@ -7,6 +7,7 @@ import * as logger from "firebase-functions/logger";
 import { db } from "../utils/firebase";
 import { assertGroupActive } from "../utils/subscriptionGuard";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface GetTreasuryTrendsData {
   groupId: string;
@@ -274,7 +275,7 @@ export const getTreasuryTrends = onCall(
 
       return result;
     } catch (error: any) {
-      logger.error(
+      logFailure(
         `Error computing treasury trends for group ${groupId}:`,
         error,
       );
