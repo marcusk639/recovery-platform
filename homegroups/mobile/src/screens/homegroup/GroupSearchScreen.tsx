@@ -14,7 +14,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {HomeGroup, MeetingType} from '../../types';
 import Geolocation from '@react-native-community/geolocation';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -282,7 +282,7 @@ const GroupSearchScreen: React.FC = () => {
   const handleJoinGroup = async (group: HomeGroup) => {
     if (!group.id) return;
 
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       // Store the group and show auth modal
       setPendingJoinGroup(group);
@@ -298,7 +298,7 @@ const GroupSearchScreen: React.FC = () => {
     try {
       setJoining(group.id);
 
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         return;
       }

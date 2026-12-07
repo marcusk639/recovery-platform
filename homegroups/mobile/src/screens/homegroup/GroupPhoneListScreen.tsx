@@ -14,7 +14,13 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  getDocs,
+  getFirestore,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
 import {generatePDF} from 'react-native-html-to-pdf';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {GroupStackParamList} from '../../types/navigation';
@@ -44,11 +50,13 @@ const GroupPhoneListScreen: React.FC = () => {
   const loadMembers = useCallback(async () => {
     setLoading(true);
     try {
-      const snapshot = await firestore()
-        .collection('group_members')
-        .where('groupId', '==', groupId)
-        .where('showPhoneNumber', '==', true)
-        .get();
+      const snapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'group_members'),
+          where('groupId', '==', groupId),
+          where('showPhoneNumber', '==', true),
+        ),
+      );
 
       const loaded: PhoneMember[] = snapshot.docs
         .map(doc => {

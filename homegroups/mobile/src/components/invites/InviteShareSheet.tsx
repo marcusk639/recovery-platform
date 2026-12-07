@@ -26,8 +26,18 @@ import {
   Platform,
   ScrollView,
 } from 'react-native';
-import functions from '@react-native-firebase/functions';
-import firestore from '@react-native-firebase/firestore';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {
+  collection,
+  doc,
+  getDocs,
+  getFirestore,
+  increment,
+  limit,
+  query,
+  updateDoc,
+  where,
+} from '@react-native-firebase/firestore';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {theme} from '../../theme/theme';
 
@@ -75,7 +85,8 @@ const InviteShareSheet: React.FC<InviteShareSheetProps> = ({
   const generateInvite = async () => {
     setLoading(true);
     try {
-      const generateGroupInvite = functions().httpsCallable(
+      const generateGroupInvite = httpsCallable(
+        getFunctions(),
         'generateGroupInvite',
       );
       const result = await generateGroupInvite({groupId});
@@ -86,11 +97,13 @@ const InviteShareSheet: React.FC<InviteShareSheetProps> = ({
       setDeepLink(`${JOIN_BASE_URL}/${code}`);
 
       // Find the invite doc ID so we can update analytics
-      const snap = await firestore()
-        .collection('groupInvites')
-        .where('code', '==', code)
-        .limit(1)
-        .get();
+      const snap = await getDocs(
+        query(
+          collection(getFirestore(), 'groupInvites'),
+          where('code', '==', code),
+          limit(1),
+        ),
+      );
       if (!snap.empty) {
         setInviteDocId(snap.docs[0].id);
       }
@@ -109,13 +122,13 @@ const InviteShareSheet: React.FC<InviteShareSheetProps> = ({
     async (method: ShareMethod) => {
       if (!inviteDocId) return;
       try {
-        await firestore()
-          .collection('groupInvites')
-          .doc(inviteDocId)
-          .update({
-            shareCount: firestore.FieldValue.increment(1),
-            [`shareMethods.${method}`]: firestore.FieldValue.increment(1),
-          });
+        await updateDoc(
+          doc(collection(getFirestore(), 'groupInvites'), inviteDocId),
+          {
+            shareCount: increment(1),
+            [`shareMethods.${method}`]: increment(1),
+          },
+        );
       } catch (err) {
         // Analytics failure should not interrupt UX
         console.warn('Failed to track share analytics:', err);

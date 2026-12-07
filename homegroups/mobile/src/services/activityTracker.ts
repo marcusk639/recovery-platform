@@ -5,8 +5,15 @@
  * Activity is used to determine if admins are active, inactive, or dormant.
  */
 
-import firestore from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getFirestore,
+  Timestamp,
+  updateDoc,
+} from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
 import {AdminActivityStatus} from '../types';
 
 // Inactivity thresholds in days
@@ -40,8 +47,8 @@ export async function trackActivity(
   groupId?: string,
 ): Promise<void> {
   try {
-    const now = firestore.Timestamp.now();
-    const userRef = firestore().collection('users').doc(userId);
+    const now = Timestamp.now();
+    const userRef = doc(collection(getFirestore(), 'users'), userId);
 
     // Build update object based on activity type
     const updateData: any = {
@@ -68,7 +75,7 @@ export async function trackActivity(
     }
 
     // Update user document
-    await userRef.update(updateData);
+    await updateDoc(userRef, updateData);
 
     // If this is a group-specific action and user is admin, update group's adminDetails
     if (
@@ -94,8 +101,8 @@ async function updateAdminActivityInGroup(
   timestamp: FirebaseFirestoreTypes.Timestamp,
 ): Promise<void> {
   try {
-    const groupRef = firestore().collection('groups').doc(groupId);
-    const groupDoc = await groupRef.get();
+    const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
+    const groupDoc = await getDoc(groupRef);
 
     if (!groupDoc.exists()) return;
 
@@ -125,7 +132,7 @@ async function updateAdminActivityInGroup(
       });
     }
 
-    await groupRef.update({
+    await updateDoc(groupRef, {
       adminDetails: updatedAdminDetails,
       updatedAt: timestamp,
     });
@@ -181,8 +188,8 @@ export async function getAdminActivityStatus(
   inactivityDays: number;
 }> {
   try {
-    const groupRef = firestore().collection('groups').doc(groupId);
-    const groupDoc = await groupRef.get();
+    const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
+    const groupDoc = await getDoc(groupRef);
 
     if (!groupDoc.exists()) {
       return {status: 'dormant', lastActiveAt: null, inactivityDays: Infinity};
@@ -203,7 +210,9 @@ export async function getAdminActivityStatus(
     }
 
     // If no adminDetails, fall back to user's general activity
-    const userDoc = await firestore().collection('users').doc(adminId).get();
+    const userDoc = await getDoc(
+      doc(collection(getFirestore(), 'users'), adminId),
+    );
     if (userDoc.exists()) {
       const userData = userDoc.data();
       const lastActivityAt = userData?.lastActivityAt?.toDate() || null;
@@ -230,8 +239,8 @@ export async function getMostActiveAdminStatus(groupId: string): Promise<{
   inactivityDays: number;
 }> {
   try {
-    const groupRef = firestore().collection('groups').doc(groupId);
-    const groupDoc = await groupRef.get();
+    const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
+    const groupDoc = await getDoc(groupRef);
 
     if (!groupDoc.exists()) {
       return {
@@ -313,7 +322,7 @@ export function formatInactivityDisplay(inactivityDays: number): string {
  * Call this when app is opened or user authenticates
  */
 export async function trackLogin(): Promise<void> {
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
   if (currentUser) {
     await trackActivity(currentUser.uid, 'login');
   }

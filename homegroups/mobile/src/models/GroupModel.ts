@@ -9,8 +9,32 @@ import {
   GroupDocument,
   SubscriptionStatus,
 } from '../types/schema';
-import firestore from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import {
+  addDoc,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  endAt,
+  getDoc,
+  getDocs,
+  getFirestore,
+  increment,
+  limit as queryLimit,
+  orderBy,
+  query as firestoreQuery,
+  runTransaction,
+  serverTimestamp,
+  startAt,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
+  arrayRemove,
+} from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
+import {getApp} from '@react-native-firebase/app';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {MemberModel} from './MemberModel';
 import {MeetingModel} from './MeetingModel';
 import {cloneDeep, zip} from 'lodash';
@@ -111,7 +135,7 @@ export class GroupModel {
       firestoreData.description = group.description;
     if (group.foundedDate !== undefined) {
       firestoreData.foundedDate = group.foundedDate
-        ? firestore.Timestamp.fromDate(new Date(group.foundedDate))
+        ? Timestamp.fromDate(new Date(group.foundedDate))
         : undefined;
     }
     // meetings is a client-side field, not stored in Firestore — skip it
@@ -125,11 +149,11 @@ export class GroupModel {
       firestoreData.pendingAdminRequests = group.pendingAdminRequests.map(
         request => ({
           uid: request.uid,
-          requestedAt: firestore.Timestamp.fromDate(request.requestedAt),
+          requestedAt: Timestamp.fromDate(request.requestedAt),
           message: request.message,
           requesterName: request.requesterName,
           autoApproveAt: request.autoApproveAt
-            ? firestore.Timestamp.fromDate(request.autoApproveAt)
+            ? Timestamp.fromDate(request.autoApproveAt)
             : undefined,
           escalationLevel: request.escalationLevel || 'normal',
           notificationsSent: request.notificationsSent || 0,
@@ -138,10 +162,10 @@ export class GroupModel {
     }
 
     if (group.createdAt !== undefined) {
-      firestoreData.createdAt = firestore.Timestamp.fromDate(group.createdAt);
+      firestoreData.createdAt = Timestamp.fromDate(group.createdAt);
     }
     if (group.updatedAt !== undefined) {
-      firestoreData.updatedAt = firestore.Timestamp.fromDate(group.updatedAt);
+      firestoreData.updatedAt = Timestamp.fromDate(group.updatedAt);
     }
 
     if (group.treasurers !== undefined) {
@@ -202,13 +226,15 @@ export class GroupModel {
    */
   static async getById(id: string): Promise<HomeGroup | null> {
     try {
-      const doc = await firestore().collection('groups').doc(id).get();
-      if (!doc.exists()) {
+      const snapshot = await getDoc(
+        doc(collection(getFirestore(), 'groups'), id),
+      );
+      if (!snapshot.exists()) {
         return null;
       }
       return GroupModel.fromFirestore({
-        id: doc.id,
-        data: () => doc.data() as any,
+        id: snapshot.id,
+        data: () => snapshot.data() as any,
       });
     } catch (error) {
       console.error('Error getting group by ID:', error);
@@ -221,7 +247,7 @@ export class GroupModel {
    */
   static async create(groupData: Partial<HomeGroup>): Promise<HomeGroup> {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
 
       if (!currentUser) {
         throw new Error('No authenticated user');
@@ -273,9 +299,10 @@ export class GroupModel {
         delete (newGroupForFirestore as {meetings?: Meeting[]}).meetings;
       }
 
-      const docRef = await firestore()
-        .collection('groups')
-        .add(GroupModel.toFirestore(newGroupForFirestore));
+      const docRef = await addDoc(
+        collection(getFirestore(), 'groups'),
+        GroupModel.toFirestore(newGroupForFirestore),
+      );
 
       // Add groupId to each meeting
       meetings = meetings?.map(meeting => ({
@@ -294,7 +321,7 @@ export class GroupModel {
       // Add current user as a member using the MemberModel
       await MemberModel.addMember(docRef.id, currentUser.uid, user, true);
 
-      const createdGroup = await docRef.get();
+      const createdGroup = await getDoc(docRef);
       return {
         ...GroupModel.fromFirestore({
           id: createdGroup.id,
@@ -317,8 +344,8 @@ export class GroupModel {
     groupData: Partial<HomeGroup>,
   ): Promise<HomeGroup> {
     try {
-      const groupRef = firestore().collection('groups').doc(groupId);
-      const groupDoc = await groupRef.get();
+      const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
+      const groupDoc = await getDoc(groupRef);
 
       if (!groupDoc.exists()) {
         throw new Error('Group not found');
@@ -329,9 +356,9 @@ export class GroupModel {
         updatedAt: new Date(),
       };
 
-      await groupRef.update(GroupModel.toFirestore(updatedFields));
+      await updateDoc(groupRef, GroupModel.toFirestore(updatedFields));
 
-      const updatedDoc = await groupRef.get();
+      const updatedDoc = await getDoc(groupRef);
       return GroupModel.fromFirestore({
         id: updatedDoc.id,
         data: () => updatedDoc.data() as GroupDocument,
@@ -410,29 +437,28 @@ export class GroupModel {
     donationId: string,
   ): Promise<HomeGroup | null> {
     try {
-      const groupRef = firestore().collection('groups').doc(groupId);
-      const donationRef = groupRef.collection('donations').doc(donationId);
+      const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
+      const donationRef = doc(collection(groupRef, 'donations'), donationId);
 
       // First check if the donation document exists
-      const donationDoc = await donationRef.get();
+      const donationDoc = await getDoc(donationRef);
       if (!donationDoc.exists()) {
         console.error('Donation document not found:', donationId);
         throw new Error('Donation record not found');
       }
 
       // Update the group's treasury balance
-      await groupRef.update({
-        'treasury.balance': firestore.FieldValue.increment(amount),
-        'treasury.monthlyIncome': firestore.FieldValue.increment(amount),
-        'treasury.summary.monthlyIncome':
-          firestore.FieldValue.increment(amount),
-        'treasury.summary.lastUpdated': firestore.FieldValue.serverTimestamp(),
+      await updateDoc(groupRef, {
+        'treasury.balance': increment(amount),
+        'treasury.monthlyIncome': increment(amount),
+        'treasury.summary.monthlyIncome': increment(amount),
+        'treasury.summary.lastUpdated': serverTimestamp(),
       });
 
       // Update the donation document
-      await donationRef.update({
+      await updateDoc(donationRef, {
         status: 'completed',
-        completedAt: firestore.FieldValue.serverTimestamp(),
+        completedAt: serverTimestamp(),
       });
 
       return GroupModel.getById(groupId);
@@ -472,19 +498,19 @@ export class GroupModel {
     },
   ): Promise<void> {
     try {
-      const groupRef = firestore().collection('groups').doc(groupId);
+      const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
 
       // Check if group exists
-      const groupDoc = await groupRef.get();
+      const groupDoc = await getDoc(groupRef);
 
       if (!groupDoc.exists()) {
         throw new Error('Group not found');
       }
 
       // Update group information
-      await groupRef.update({
+      await updateDoc(groupRef, {
         ...groupInfo,
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
     } catch (error) {
       console.error('Error updating group info:', error);
@@ -497,10 +523,10 @@ export class GroupModel {
    */
   static async deleteGroup(groupId: string): Promise<void> {
     try {
-      const groupRef = firestore().collection('groups').doc(groupId);
+      const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
 
       // Check if group exists
-      const groupDoc = await groupRef.get();
+      const groupDoc = await getDoc(groupRef);
 
       if (!groupDoc.exists()) {
         throw new Error('Group not found');
@@ -509,10 +535,12 @@ export class GroupModel {
       const groupData = groupDoc.data();
 
       // Get all members
-      const membersSnapshot = await firestore()
-        .collection('members')
-        .where('groupId', '==', groupId)
-        .get();
+      const membersSnapshot = await getDocs(
+        firestoreQuery(
+          collection(getFirestore(), 'members'),
+          where('groupId', '==', groupId),
+        ),
+      );
 
       const userIds = membersSnapshot.docs.map(doc => {
         const memberData = doc.data() as GroupMember;
@@ -520,13 +548,13 @@ export class GroupModel {
       });
 
       // Batch write to remove group from all members' homeGroups
-      const batch = firestore().batch();
+      const batch = writeBatch(getFirestore());
 
       for (const userId of userIds) {
-        const userRef = firestore().collection('users').doc(userId);
+        const userRef = doc(collection(getFirestore(), 'users'), userId);
         batch.update(userRef, {
-          homeGroups: firestore.FieldValue.arrayRemove(groupId),
-          updatedAt: firestore.FieldValue.serverTimestamp(),
+          homeGroups: arrayRemove(groupId),
+          updatedAt: serverTimestamp(),
         });
       }
 
@@ -534,7 +562,7 @@ export class GroupModel {
       await batch.commit();
 
       // Delete the group document
-      await groupRef.delete();
+      await deleteDoc(groupRef);
     } catch (error) {
       console.error('Error deleting group:', error);
       throw error;
@@ -553,10 +581,10 @@ export class GroupModel {
    */
   static async getGroupAdmins(groupId: string): Promise<GroupMember[]> {
     try {
-      const groupRef = firestore().collection('groups').doc(groupId);
+      const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
 
       // Check if group exists
-      const groupDoc = await groupRef.get();
+      const groupDoc = await getDoc(groupRef);
 
       if (!groupDoc.exists()) {
         throw new Error('Group not found');
@@ -650,8 +678,8 @@ export class GroupModel {
    */
   static async isGroupAdmin(groupId: string, userId: string): Promise<boolean> {
     try {
-      const groupRef = firestore().collection('groups').doc(groupId);
-      const groupDoc = await groupRef.get();
+      const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
+      const groupDoc = await getDoc(groupRef);
 
       if (!groupDoc.exists()) {
         return false;
@@ -666,10 +694,11 @@ export class GroupModel {
       // Also check member document for consistency (but don't rely on it alone)
       // This helps identify cases where the member document is out of sync
       try {
-        const memberRef = firestore()
-          .collection('members')
-          .doc(`${groupId}_${userId}`);
-        const memberDoc = await memberRef.get();
+        const memberRef = doc(
+          collection(getFirestore(), 'members'),
+          `${groupId}_${userId}`,
+        );
+        const memberDoc = await getDoc(memberRef);
 
         if (memberDoc.exists()) {
           const memberData = memberDoc.data();
@@ -710,11 +739,13 @@ export class GroupModel {
    */
   static async getRecentGroups(limit: number = 10): Promise<HomeGroup[]> {
     try {
-      const groupsSnapshot = await firestore()
-        .collection('groups')
-        .orderBy('createdAt', 'desc')
-        .limit(limit)
-        .get();
+      const groupsSnapshot = await getDocs(
+        firestoreQuery(
+          collection(getFirestore(), 'groups'),
+          orderBy('createdAt', 'desc'),
+          queryLimit(limit),
+        ),
+      );
 
       return groupsSnapshot.docs.map(doc =>
         this.fromFirestore({
@@ -759,13 +790,15 @@ export class GroupModel {
 
         const endQuery = variant + '\uf8ff'; // Unicode character for end of string
 
-        const groupsSnapshot = await firestore()
-          .collection('groups')
-          .orderBy('name')
-          .startAt(variant)
-          .endAt(endQuery)
-          .limit(limit - results.size)
-          .get();
+        const groupsSnapshot = await getDocs(
+          firestoreQuery(
+            collection(getFirestore(), 'groups'),
+            orderBy('name'),
+            startAt(variant),
+            endAt(endQuery),
+            queryLimit(limit - results.size),
+          ),
+        );
 
         groupsSnapshot.docs.forEach(doc => {
           if (!results.has(doc.id)) {
@@ -793,10 +826,12 @@ export class GroupModel {
   static async getUserGroups(userId: string): Promise<HomeGroup[]> {
     try {
       // Step 1: Get the user's memberships to find which groups they belong to
-      const membersSnapshot = await firestore()
-        .collection('members')
-        .where('userId', '==', userId)
-        .get();
+      const membersSnapshot = await getDocs(
+        firestoreQuery(
+          collection(getFirestore(), 'members'),
+          where('userId', '==', userId),
+        ),
+      );
 
       if (membersSnapshot.empty) {
         return []; // User isn't a member of any groups
@@ -811,7 +846,7 @@ export class GroupModel {
 
       // Step 3: Fetch the actual group documents using these IDs
       const groupPromises = groupIds.map(groupId =>
-        firestore().collection('groups').doc(groupId).get(),
+        getDoc(doc(collection(getFirestore(), 'groups'), groupId)),
       );
 
       const groupDocs = await Promise.all(groupPromises);
@@ -831,16 +866,18 @@ export class GroupModel {
       const allMeetings: Meeting[] = [];
       for (let i = 0; i < groupIds.length; i += BATCH_SIZE) {
         const chunk = groupIds.slice(i, i + BATCH_SIZE);
-        const meetingsSnap = await firestore()
-          .collection('meetings')
-          .where('groupId', 'in', chunk)
-          .get();
+        const meetingsSnap = await getDocs(
+          firestoreQuery(
+            collection(getFirestore(), 'meetings'),
+            where('groupId', 'in', chunk),
+          ),
+        );
         allMeetings.push(
           ...meetingsSnap.docs.map(
-            doc =>
+            meetingDoc =>
               ({
-                id: doc.id,
-                ...doc.data(),
+                id: meetingDoc.id,
+                ...meetingDoc.data(),
               } as Meeting),
           ),
         );
@@ -883,11 +920,13 @@ export class GroupModel {
       const membersWithDates: {id: string; name: string; sobrietyDate: Date}[] =
         [];
 
-      const membersSnapshot = await firestore()
-        .collection('members')
-        .where('groupId', '==', groupId)
-        .where('sobrietyDate', '!=', null)
-        .get();
+      const membersSnapshot = await getDocs(
+        firestoreQuery(
+          collection(getFirestore(), 'members'),
+          where('groupId', '==', groupId),
+          where('sobrietyDate', '!=', null),
+        ),
+      );
 
       membersSnapshot.docs.forEach(doc => {
         const memberData = doc.data();
@@ -951,7 +990,7 @@ export class GroupModel {
    */
   static async createFromMeeting(meeting: Meeting): Promise<HomeGroup> {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
 
       if (!currentUser) {
         throw new Error('No authenticated user');
@@ -980,9 +1019,9 @@ export class GroupModel {
       const group = await GroupModel.create(groupData);
 
       // Update the meeting with the new group ID
-      await firestore().collection('meetings').doc(meeting.id).update({
+      await updateDoc(doc(collection(getFirestore(), 'meetings'), meeting.id), {
         groupId: group.id,
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
 
       return group;
@@ -997,8 +1036,8 @@ export class GroupModel {
     groupId: string,
   ): Promise<void> {
     try {
-      const meetingRef = firestore().collection('meetings').doc(meetingId);
-      await meetingRef.update({
+      const meetingRef = doc(collection(getFirestore(), 'meetings'), meetingId);
+      await updateDoc(meetingRef, {
         groupId: groupId,
       });
     } catch (error) {
@@ -1015,8 +1054,8 @@ export class GroupModel {
     meeting: Meeting,
   ): Promise<void> {
     try {
-      const groupRef = firestore().collection('groups').doc(groupId);
-      const groupDoc = await groupRef.get();
+      const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
+      const groupDoc = await getDoc(groupRef);
 
       if (!groupDoc.exists()) {
         throw new Error('Group not found');
@@ -1048,8 +1087,8 @@ export class GroupModel {
       );
 
       // Call the Cloud Function to search groups by location
-      const functions = firestore().app.functions('us-central1');
-      const searchFunction = functions.httpsCallable<unknown, HomeGroup[]>(
+      const searchFunction = httpsCallable<unknown, HomeGroup[]>(
+        getFunctions(getApp(), 'us-central1'),
         'searchGroupsByLocation',
       );
 
@@ -1078,7 +1117,7 @@ export class GroupModel {
    * @returns The current user's UID or null if not authenticated
    */
   static getCurrentUserId(): string | null {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     return currentUser ? currentUser.uid : null;
   }
 
@@ -1102,17 +1141,17 @@ export class GroupModel {
     autoApproveAt?: Date;
     adminActivityStatus?: string;
   }> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
 
     if (!currentUser) {
       throw new Error('You must be logged in to request admin access');
     }
 
     const userId = currentUser.uid;
-    const groupRef = firestore().collection('groups').doc(groupId);
+    const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
 
     // Get the current group data
-    const groupDoc = await groupRef.get();
+    const groupDoc = await getDoc(groupRef);
 
     if (!groupDoc.exists()) {
       throw new Error('Group not found');
@@ -1136,10 +1175,9 @@ export class GroupModel {
     }
 
     // Get requester's display name
-    const requesterDoc = await firestore()
-      .collection('users')
-      .doc(userId)
-      .get();
+    const requesterDoc = await getDoc(
+      doc(collection(getFirestore(), 'users'), userId),
+    );
     const requesterName = requesterDoc.data()?.displayName || 'Unknown';
 
     // Determine escalation level based on admin activity
@@ -1172,11 +1210,11 @@ export class GroupModel {
       // else: active admins - normal flow
     }
 
-    const now = firestore.Timestamp.now();
+    const now = Timestamp.now();
 
     if (escalationLevel === 'instant') {
       // Instant claim - use transaction to prevent race conditions
-      await firestore().runTransaction(async transaction => {
+      await runTransaction(getFirestore(), async transaction => {
         const groupSnapshot = await transaction.get(groupRef);
         const currentData = groupSnapshot.data();
 
@@ -1187,9 +1225,9 @@ export class GroupModel {
 
         // Update group document
         transaction.update(groupRef, {
-          admins: firestore.FieldValue.arrayUnion(userId),
-          adminUids: firestore.FieldValue.arrayUnion(userId),
-          adminDetails: firestore.FieldValue.arrayUnion({
+          admins: arrayUnion(userId),
+          adminUids: arrayUnion(userId),
+          adminDetails: arrayUnion({
             uid: userId,
             addedAt: now,
             lastActiveAt: now,
@@ -1200,9 +1238,9 @@ export class GroupModel {
         });
 
         // Update user's admin groups
-        const userRef = firestore().collection('users').doc(userId);
+        const userRef = doc(collection(getFirestore(), 'users'), userId);
         transaction.update(userRef, {
-          adminGroups: firestore.FieldValue.arrayUnion(groupId),
+          adminGroups: arrayUnion(groupId),
           updatedAt: now,
         });
       });
@@ -1220,14 +1258,12 @@ export class GroupModel {
       message: message || '',
       requesterName,
       escalationLevel,
-      autoApproveAt: autoApproveAt
-        ? firestore.Timestamp.fromDate(autoApproveAt)
-        : null,
+      autoApproveAt: autoApproveAt ? Timestamp.fromDate(autoApproveAt) : null,
       notificationsSent: 0,
     };
 
-    await groupRef.update({
-      pendingAdminRequests: firestore.FieldValue.arrayUnion(newRequest),
+    await updateDoc(groupRef, {
+      pendingAdminRequests: arrayUnion(newRequest),
       updatedAt: now,
     });
 
@@ -1250,15 +1286,17 @@ export class GroupModel {
       throw new Error('Only super admins can view pending requests');
     }
 
-    const snapshot = await firestore()
-      .collection('groups')
-      .where('pendingAdminRequests', '!=', [])
-      .get();
+    const snapshot = await getDocs(
+      firestoreQuery(
+        collection(getFirestore(), 'groups'),
+        where('pendingAdminRequests', '!=', []),
+      ),
+    );
 
-    return snapshot.docs.map(doc =>
+    return snapshot.docs.map(groupDoc =>
       this.fromFirestore({
-        id: doc.id,
-        data: () => doc.data() as GroupDocument,
+        id: groupDoc.id,
+        data: () => groupDoc.data() as GroupDocument,
       }),
     );
   }
@@ -1273,7 +1311,7 @@ export class GroupModel {
     groupId: string,
     requestUid: string,
   ): Promise<void> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('You must be logged in');
     }
@@ -1286,8 +1324,8 @@ export class GroupModel {
       throw new Error('Only group admins can approve requests');
     }
 
-    const groupRef = firestore().collection('groups').doc(groupId);
-    const groupDoc = await groupRef.get();
+    const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
+    const groupDoc = await getDoc(groupRef);
 
     if (!groupDoc.exists()) {
       throw new Error('Group not found');
@@ -1308,23 +1346,24 @@ export class GroupModel {
     updatedRequests.splice(requestIndex, 1);
 
     // Add the user as an admin
-    await firestore().runTransaction(async transaction => {
+    await runTransaction(getFirestore(), async transaction => {
       transaction.update(groupRef, {
         pendingAdminRequests: updatedRequests,
-        admins: firestore.FieldValue.arrayUnion(requestUid),
+        admins: arrayUnion(requestUid),
         isClaimed: true,
       });
     });
 
     // Update the member document to set isAdmin = true
     // This ensures consistency between group.admins and member.isAdmin
-    const memberRef = firestore()
-      .collection('members')
-      .doc(`${groupId}_${requestUid}`);
-    const memberDoc = await memberRef.get();
+    const memberRef = doc(
+      collection(getFirestore(), 'members'),
+      `${groupId}_${requestUid}`,
+    );
+    const memberDoc = await getDoc(memberRef);
 
     if (memberDoc.exists()) {
-      await memberRef.update({
+      await updateDoc(memberRef, {
         isAdmin: true,
       });
       console.log(
@@ -1339,8 +1378,10 @@ export class GroupModel {
 
     // Send notification to the requester
     try {
-      const functions = require('@react-native-firebase/functions').default;
-      await functions().httpsCallable('notifyAdminRequestResult')({
+      await httpsCallable(
+        getFunctions(),
+        'notifyAdminRequestResult',
+      )({
         groupId,
         requesterId: requestUid,
         approved: true,
@@ -1364,7 +1405,7 @@ export class GroupModel {
     groupId: string,
     requestUid: string,
   ): Promise<void> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('You must be logged in');
     }
@@ -1377,8 +1418,8 @@ export class GroupModel {
       throw new Error('Only group admins can deny requests');
     }
 
-    const groupRef = firestore().collection('groups').doc(groupId);
-    const groupDoc = await groupRef.get();
+    const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
+    const groupDoc = await getDoc(groupRef);
 
     if (!groupDoc.exists()) {
       throw new Error('Group not found');
@@ -1398,14 +1439,16 @@ export class GroupModel {
     const updatedRequests = [...pendingRequests];
     updatedRequests.splice(requestIndex, 1);
 
-    await groupRef.update({
+    await updateDoc(groupRef, {
       pendingAdminRequests: updatedRequests,
     });
 
     // Send notification to the requester
     try {
-      const functions = require('@react-native-firebase/functions').default;
-      await functions().httpsCallable('notifyAdminRequestResult')({
+      await httpsCallable(
+        getFunctions(),
+        'notifyAdminRequestResult',
+      )({
         groupId,
         requesterId: requestUid,
         approved: false,
@@ -1430,29 +1473,30 @@ export class GroupModel {
         throw new Error('Only super admins can directly assign admins');
       }
 
-      const groupRef = firestore().collection('groups').doc(groupId);
-      const groupDoc = await groupRef.get();
+      const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
+      const groupDoc = await getDoc(groupRef);
 
       if (!groupDoc.exists()) {
         throw new Error('Group not found');
       }
 
       // Update the group
-      await groupRef.update({
-        admins: firestore.FieldValue.arrayUnion(userId),
+      await updateDoc(groupRef, {
+        admins: arrayUnion(userId),
         isClaimed: true,
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
 
       // Update the member document to set isAdmin = true
       // This ensures consistency between group.admins and member.isAdmin
-      const memberRef = firestore()
-        .collection('members')
-        .doc(`${groupId}_${userId}`);
-      const memberDoc = await memberRef.get();
+      const memberRef = doc(
+        collection(getFirestore(), 'members'),
+        `${groupId}_${userId}`,
+      );
+      const memberDoc = await getDoc(memberRef);
 
       if (memberDoc.exists()) {
-        await memberRef.update({
+        await updateDoc(memberRef, {
           isAdmin: true,
         });
         console.log(
@@ -1477,10 +1521,9 @@ export class GroupModel {
    */
   static async isGroupClaimed(groupId: string): Promise<boolean> {
     try {
-      const groupDoc = await firestore()
-        .collection('groups')
-        .doc(groupId)
-        .get();
+      const groupDoc = await getDoc(
+        doc(collection(getFirestore(), 'groups'), groupId),
+      );
 
       if (!groupDoc.exists()) {
         throw new Error('Group not found');

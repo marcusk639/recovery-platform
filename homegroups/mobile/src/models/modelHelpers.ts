@@ -1,6 +1,10 @@
-import firestore, {
-  FirebaseFirestoreTypes,
+import {
+  collection,
+  doc,
+  getDoc,
+  getFirestore,
 } from '@react-native-firebase/firestore';
+import type {DocumentSnapshot} from '@react-native-firebase/firestore';
 import {refreshAuthToken} from '../services/firebase/auth';
 
 /**
@@ -12,8 +16,10 @@ export async function getRequiredDoc(
   collectionPath: string,
   docId: string,
   notFoundMessage: string,
-): Promise<FirebaseFirestoreTypes.DocumentSnapshot> {
-  const snap = await firestore().collection(collectionPath).doc(docId).get();
+): Promise<DocumentSnapshot> {
+  const snap = await getDoc(
+    doc(collection(getFirestore(), collectionPath), docId),
+  );
   if (!snap.exists()) {
     throw new Error(notFoundMessage);
   }

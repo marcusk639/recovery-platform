@@ -24,7 +24,7 @@ import {
 } from '../../store/slices/servicePositionsSlice';
 import {selectGroupById} from '../../store/slices/groupsSlice'; // To check admin status
 import {ServicePosition} from '../../types';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import AssignMemberModal from '../../components/service-positions/AssignMemberModal';
 import {FEATURE_FLAGS} from '../../config/featureFlags';
@@ -47,7 +47,7 @@ const GroupServicePositionsScreen: React.FC = () => {
   const status = useAppSelector(selectServicePositionsStatus);
   const error = useAppSelector(selectServicePositionsError);
   const group = useAppSelector(state => selectGroupById(state, groupId));
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [assignModalVisible, setAssignModalVisible] = useState(false);

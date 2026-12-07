@@ -15,7 +15,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 // Import types
@@ -117,7 +117,7 @@ const GroupMembersScreen: React.FC = () => {
       setGroupName(group.name);
 
       // Check if current user is admin
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (currentUser) {
         setIsAdmin(group.admins?.includes(currentUser.uid) || false);
       }
@@ -275,7 +275,7 @@ const GroupMembersScreen: React.FC = () => {
             </TouchableOpacity>
           </View>
         )}
-        {!isAdmin && item.isAdmin && item.userId !== auth().currentUser?.uid && (
+        {!isAdmin && item.isAdmin && item.userId !== getAuth().currentUser?.uid && (
           <TouchableOpacity
             style={styles.removalBtn}
             onPress={() =>

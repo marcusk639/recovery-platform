@@ -9,7 +9,12 @@ import {
 } from 'react-native';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getFirestore,
+} from '@react-native-firebase/firestore';
 import {GroupModel} from '../../models/GroupModel';
 import {HomeGroup, AdminRequestEscalationLevel} from '../../types';
 
@@ -54,10 +59,9 @@ const PendingAdminRequestsSection: React.FC<
       const requestsWithNames = await Promise.all(
         pendingRequests.map(async (req: any) => {
           try {
-            const userDoc = await firestore()
-              .collection('users')
-              .doc(req.uid)
-              .get();
+            const userDoc = await getDoc(
+              doc(collection(getFirestore(), 'users'), req.uid),
+            );
             const userData = userDoc.data();
             return {
               uid: req.uid,

@@ -15,7 +15,7 @@ import {RouteProp} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList} from '../../types/navigation';
 import {differenceInDays, format, parseISO} from 'date-fns';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {GroupModel} from '../../models/GroupModel';
 import {GroupMember} from '../../types';
 import {Button} from '../../components/common/Button';
@@ -96,7 +96,7 @@ const MemberDetailScreen: React.FC<Props> = ({route, navigation}) => {
   const [processingAction, setProcessingAction] = useState(false);
   const [reportModalVisible, setReportModalVisible] = useState(false);
 
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
   const isViewingOwnProfile = memberId === currentUser?.uid;
 
   useEffect(() => {
@@ -112,7 +112,7 @@ const MemberDetailScreen: React.FC<Props> = ({route, navigation}) => {
         }
 
         // Check if current user is admin of this group
-        const currentUser = auth().currentUser;
+        const currentUser = getAuth().currentUser;
         if (currentUser) {
           const isUserAdmin = await GroupModel.isGroupAdmin(
             groupId,
