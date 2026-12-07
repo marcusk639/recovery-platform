@@ -9,7 +9,7 @@ import {
   Alert,
   Linking,
 } from 'react-native';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {IntergroupStackParamList} from '../../types/navigation';
@@ -40,7 +40,7 @@ const IntergroupDashboardScreen: React.FC = () => {
 
   const handleUpgrade = async () => {
     try {
-      const callable = functions().httpsCallable('upgradeIntergroupTier');
+      const callable = httpsCallable(getFunctions(), 'upgradeIntergroupTier');
       const result = await callable({intergroupId});
       const {checkoutUrl} = result.data as {checkoutUrl?: string};
       if (!checkoutUrl) throw new Error('No checkout URL returned from server');

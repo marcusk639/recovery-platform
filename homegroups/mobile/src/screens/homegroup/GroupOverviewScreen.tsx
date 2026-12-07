@@ -15,8 +15,8 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import functions from '@react-native-firebase/functions';
+import {getAuth} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import Clipboard from '@react-native-clipboard/clipboard';
 import SubscriptionWebView from '../../components/payments/SubscriptionWebView';
 import AdminValuePropModal from '../../components/payments/AdminValuePropModal';
@@ -81,7 +81,12 @@ import {
   selectUnreadCount,
   fetchUnreadCount,
 } from '../../store/slices/chatSlice';
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  doc,
+  getFirestore,
+  onSnapshot,
+} from '@react-native-firebase/firestore';
 import {FEATURE_FLAGS} from '../../config/featureFlags';
 
 type GroupOverviewScreenRouteProp = RouteProp<
@@ -95,7 +100,7 @@ const GroupOverviewScreen: React.FC = () => {
   const route = useRoute<GroupOverviewScreenRouteProp>();
   const navigation = useNavigation<GroupOverviewScreenNavigationProp>();
   const {groupId, groupName, showClaimBanner} = route.params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   const dispatch = useAppDispatch();
 
@@ -237,15 +242,14 @@ const GroupOverviewScreen: React.FC = () => {
   // (which touch a different field, `typing`) don't trigger an unread-count
   // refetch on every keystroke of every typing member.
   useEffect(() => {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       return;
     }
     let lastKnownMessageAt: number | null = null;
-    const unsubscribe = firestore()
-      .collection('group_chats')
-      .doc(groupId)
-      .onSnapshot(snapshot => {
+    const unsubscribe = onSnapshot(
+      doc(collection(getFirestore(), 'group_chats'), groupId),
+      snapshot => {
         if (!snapshot.exists()) return;
         const data = snapshot.data();
         const lastMessageAt = data?.lastMessageAt?.toMillis?.() ?? null;
@@ -253,7 +257,8 @@ const GroupOverviewScreen: React.FC = () => {
           lastKnownMessageAt = lastMessageAt;
           dispatch(fetchUnreadCount(groupId));
         }
-      });
+      },
+    );
     return unsubscribe;
   }, [groupId, dispatch]);
 
@@ -589,10 +594,10 @@ const GroupOverviewScreen: React.FC = () => {
 
     setStripeSetupLoading(true);
     try {
-      const createAccountLink = functions().httpsCallable<
-        unknown,
-        {url?: string}
-      >('createStripeAccountLink');
+      const createAccountLink = httpsCallable<unknown, {url?: string}>(
+        getFunctions(),
+        'createStripeAccountLink',
+      );
       const response = await createAccountLink({
         groupId,
         refreshUrl: 'homegroups-app://group-overview',
@@ -836,7 +841,7 @@ const GroupOverviewScreen: React.FC = () => {
       </TouchableOpacity> */}
         {/* Admin Actions */}
         {group.admins &&
-          group.admins.includes(auth().currentUser?.uid || '') && (
+          group.admins.includes(getAuth().currentUser?.uid || '') && (
             <View style={styles.section} testID="group-admin-actions-section">
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>Admin Actions</Text>

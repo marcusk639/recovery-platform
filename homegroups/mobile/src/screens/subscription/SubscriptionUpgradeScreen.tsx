@@ -10,8 +10,8 @@ import {
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
-import functions from '@react-native-firebase/functions';
-import analytics from '@react-native-firebase/analytics';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {getAnalytics, logEvent} from '@react-native-firebase/analytics';
 import {GroupStackParamList} from '../../types/navigation';
 import SubscriptionWebView from '../../components/payments/SubscriptionWebView';
 import {useAppSelector} from '../../store';
@@ -62,7 +62,7 @@ const SubscriptionUpgradeScreen: React.FC = () => {
   ) as string[];
 
   useEffect(() => {
-    analytics().logEvent('subscription_view', {source: 'upgrade_screen'});
+    logEvent(getAnalytics(), 'subscription_view', {source: 'upgrade_screen'});
   }, []);
 
   useEffect(() => {
@@ -70,7 +70,7 @@ const SubscriptionUpgradeScreen: React.FC = () => {
     // (which suggests they may be adding a second group)
     if (adminGroups.length > 0) {
       setPricingLoading(true);
-      const callable = functions().httpsCallable('getMultiGroupPricing');
+      const callable = httpsCallable(getFunctions(), 'getMultiGroupPricing');
       callable({})
         .then(result => {
           setPricing(result.data as MultiGroupPricingResult);
@@ -89,7 +89,7 @@ const SubscriptionUpgradeScreen: React.FC = () => {
   const displayPrice = isMultiGroup ? pricing!.additionalPriceUsd : 12;
 
   const handleUpgrade = () => {
-    analytics().logEvent('subscription_attempt', {
+    logEvent(getAnalytics(), 'subscription_attempt', {
       price_usd: displayPrice,
       billing_period: 'annual',
     });
@@ -99,7 +99,7 @@ const SubscriptionUpgradeScreen: React.FC = () => {
   };
 
   const handleCheckoutSuccess = (_subscriptionId: string) => {
-    analytics().logEvent('subscription_complete', {
+    logEvent(getAnalytics(), 'subscription_complete', {
       price_usd: displayPrice,
       billing_period: 'annual',
       method: 'stripe',

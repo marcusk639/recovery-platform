@@ -37,10 +37,12 @@ jest.mock('../hooks/useTrialStatus', () => ({
 }));
 
 // --- Firebase auth: user1 is logged in ---
-jest.mock('@react-native-firebase/auth', () => () => ({
-  currentUser: {uid: 'user1', email: 'admin@test.com'},
-  onAuthStateChanged: jest.fn(() => jest.fn()),
-}));
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').authPackage(() => ({
+    currentUser: {uid: 'user1', email: 'admin@test.com'},
+    onAuthStateChanged: jest.fn(() => jest.fn()),
+  })),
+);
 
 // --- Redux store: call selector with empty state; each slice returns mock data ---
 const mockDispatch = jest.fn(() => ({unwrap: () => Promise.resolve([])}));

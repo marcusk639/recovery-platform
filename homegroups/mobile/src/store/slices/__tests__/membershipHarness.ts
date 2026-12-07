@@ -71,7 +71,7 @@ jest.mock('@react-native-firebase/firestore', () => {
   };
   fn.CACHE_SIZE_UNLIMITED = -1;
   fn.settings = jest.fn();
-  return fn;
+  return require('../../../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(fn);
 });
 
 jest.mock('@react-native-firebase/functions', () => {
@@ -79,7 +79,7 @@ jest.mock('@react-native-firebase/functions', () => {
     httpsCallable: jest.fn(() => jest.fn(() => Promise.resolve({data: []}))),
     useEmulator: jest.fn(),
   };
-  return () => instance;
+  return require('../../../../__mocks__/firebase-modular/namespaced-packages').functionsPackage(() => instance);
 });
 
 // The signed-in native user. `signInAs` keeps this in step with the auth slice.
@@ -93,7 +93,7 @@ jest.mock('@react-native-firebase/auth', () => {
     },
     onAuthStateChanged: jest.fn(() => jest.fn()),
   };
-  return () => instance;
+  return require('../../../../__mocks__/firebase-modular/namespaced-packages').authPackage(() => instance);
 });
 
 // ─── Fixtures & helpers ───────────────────────────────────────────────────────

@@ -11,7 +11,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRoute, RouteProp, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format, startOfMonth, endOfMonth, subMonths, addMonths} from 'date-fns';
 
@@ -74,7 +74,7 @@ const TreasuryReportScreen: React.FC = () => {
   const route = useRoute<TreasuryReportScreenRouteProp>();
   const navigation = useNavigation<TreasuryReportScreenNavigationProp>();
   const {groupId, groupName, savedReportId} = route.params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   // State
   const [selectedDate, setSelectedDate] = useState(new Date());

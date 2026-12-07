@@ -74,7 +74,9 @@ jest.mock('@react-navigation/native-stack', () => ({
   createNativeStackNavigator: mockNavigator,
 }));
 
-// Mock @react-native-firebase packages (native modules not available in Jest)
+// Mock @react-native-firebase packages (native modules not available in Jest).
+// auth, firestore and functions also carry the modular functions, delegating to
+// these namespaced mocks (__mocks__/firebase-modular/namespaced-packages.js).
 jest.mock('@react-native-firebase/app', () => ({
   default: {
     app: jest.fn(() => ({})),
@@ -98,7 +100,9 @@ jest.mock('@react-native-firebase/auth', () => {
       Promise.resolve({user: {uid: 'test-uid'}}),
     ),
   };
-  return () => mockAuth;
+  return require('./__mocks__/firebase-modular/namespaced-packages').authPackage(
+    () => mockAuth,
+  );
 });
 
 jest.mock('@react-native-firebase/firestore', () => {
@@ -154,7 +158,9 @@ jest.mock('@react-native-firebase/firestore', () => {
   const fn = () => mockFirestore;
   fn.Timestamp = mockFirestore.Timestamp;
   fn.FieldValue = mockFirestore.FieldValue;
-  return fn;
+  return require('./__mocks__/firebase-modular/namespaced-packages').firestorePackage(
+    fn,
+  );
 });
 
 jest.mock('@react-native-firebase/functions', () => {
@@ -162,7 +168,9 @@ jest.mock('@react-native-firebase/functions', () => {
     httpsCallable: jest.fn(() => jest.fn(() => Promise.resolve({data: {}}))),
     useEmulator: jest.fn(),
   };
-  return () => mockFunctions;
+  return require('./__mocks__/firebase-modular/namespaced-packages').functionsPackage(
+    () => mockFunctions,
+  );
 });
 
 jest.mock('@react-native-firebase/messaging', () => {

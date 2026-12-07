@@ -10,7 +10,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRoute, RouteProp, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 
@@ -35,7 +35,7 @@ const SavedTreasuryReportsScreen: React.FC = () => {
   const route = useRoute<SavedTreasuryReportsScreenRouteProp>();
   const navigation = useNavigation<SavedTreasuryReportsScreenNavigationProp>();
   const {groupId, groupName} = route.params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   // State
   const [savedReports, setSavedReports] = useState<FinancialReport[]>([]);

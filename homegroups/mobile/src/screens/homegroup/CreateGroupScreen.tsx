@@ -23,8 +23,8 @@ import MeetingTypeSelector from '../../components/groups/MeetingTypeSelector';
 import LocationPicker from '../../components/groups/LocationPicker';
 import DatePicker from '../../components/common/DatePicker';
 import {generateMeetingHash} from '../../utils/hashUtils';
-import auth from '@react-native-firebase/auth';
-import functions from '@react-native-firebase/functions';
+import {getAuth} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {GroupStackParamList} from '../../types/navigation';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {
@@ -369,7 +369,7 @@ const CreateGroupScreen: React.FC = () => {
       location: baseMeeting.location,
       online: baseMeeting.online,
       verified: true,
-      addedBy: auth().currentUser?.uid || '',
+      addedBy: getAuth().currentUser?.uid || '',
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -457,7 +457,7 @@ const CreateGroupScreen: React.FC = () => {
 
   // Create the group using Redux
   const handleCreateGroup = async (): Promise<void> => {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       Alert.alert('Error', 'You must be logged in to create a group');
       return;
@@ -550,8 +550,10 @@ const CreateGroupScreen: React.FC = () => {
           // If a referral code was provided, apply it after group creation
           if (referralCodeInput.trim()) {
             try {
-              const applyCodeFn =
-                functions().httpsCallable('applyReferralCode');
+              const applyCodeFn = httpsCallable(
+                getFunctions(),
+                'applyReferralCode',
+              );
               await applyCodeFn({
                 code: referralCodeInput.trim().toUpperCase(),
                 groupId: group.id!,

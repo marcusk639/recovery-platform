@@ -21,7 +21,7 @@ import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList} from '../../types/navigation';
 import {useStripe} from '@stripe/stripe-react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {useSelector} from 'react-redux';
 import {selectUser, selectUserData} from '../../store/slices/authSlice';
@@ -33,7 +33,7 @@ import {addExternalDonation} from '../../store/slices/treasurySlice';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {parseDeepLinkUrl} from '../../utils/url';
 import {PaymentLinks} from '../../types';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 
 type ScreenRouteProp = RouteProp<GroupStackParamList, 'GroupDonation'>;
 type ScreenNavigationProp = StackNavigationProp<
@@ -252,7 +252,7 @@ const GroupDonationScreen: React.FC = () => {
 
     setSavingDonation(true);
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       await dispatch(
         addExternalDonation({
           groupId,
@@ -306,10 +306,10 @@ const GroupDonationScreen: React.FC = () => {
         return null;
       }
 
-      const createPaymentIntent = functions().httpsCallable<
+      const createPaymentIntent = httpsCallable<
         unknown,
         {clientSecret?: string; donationId?: string}
-      >('createStripePaymentIntent');
+      >(getFunctions(), 'createStripePaymentIntent');
       const response = await createPaymentIntent({
         groupId,
         amount: amountInCents,
