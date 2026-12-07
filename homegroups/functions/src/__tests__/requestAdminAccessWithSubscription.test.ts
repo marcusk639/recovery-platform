@@ -384,6 +384,68 @@ describe("requestAdminAccessWithSubscription — payment method requirement", ()
   });
 });
 
+describe("requestAdminAccessWithSubscription — app's grant after the web page already claimed", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    docStore = {};
+    mockDb = buildMockDb();
+    setupDefaults();
+  });
+
+  function seedClaimedByUser(stripeSubscriptionId: string) {
+    seedUnclaimedGroup({
+      isClaimed: true,
+      admins: [USER_ID],
+      stripeSubscriptionId,
+      subscriptionStatus: "trialing",
+    });
+  }
+
+  it("returns success when the caller is already admin via the SAME subscription id (the page claimed first)", async () => {
+    seedClaimedByUser("sub_web");
+
+    const result = await (requestAdminAccessWithSubscription as any)( // eslint-disable-line @typescript-eslint/no-explicit-any
+      makeRequest(USER_ID, { groupId: GROUP_ID, subscriptionId: "sub_web" }),
+    );
+
+    expect(result).toMatchObject({
+      success: true,
+      groupId: GROUP_ID,
+      subscriptionId: "sub_web",
+    });
+    expect(mockStripeSubscriptionsCreate).not.toHaveBeenCalled();
+    expect(docStore[`members/${GROUP_ID}_${USER_ID}`]).toMatchObject({
+      isAdmin: true,
+    });
+  });
+
+  it("still rejects already-exists when the caller is admin via a DIFFERENT subscription id", async () => {
+    seedClaimedByUser("sub_web");
+
+    await expect(
+      (requestAdminAccessWithSubscription as any)( // eslint-disable-line @typescript-eslint/no-explicit-any
+        makeRequest(USER_ID, {
+          groupId: GROUP_ID,
+          subscriptionId: "sub_other",
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "already-exists" });
+  });
+
+  it("still rejects already-exists when no subscription id is supplied", async () => {
+    seedClaimedByUser("sub_web");
+
+    await expect(
+      (requestAdminAccessWithSubscription as any)( // eslint-disable-line @typescript-eslint/no-explicit-any
+        makeRequest(USER_ID, {
+          groupId: GROUP_ID,
+          paymentMethodId: PAYMENT_METHOD_ID,
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "already-exists" });
+  });
+});
+
 describe("requestAdminAccessWithSubscription — write-ordering (Stripe fields only land for the transaction winner)", () => {
   beforeEach(() => {
     jest.clearAllMocks();

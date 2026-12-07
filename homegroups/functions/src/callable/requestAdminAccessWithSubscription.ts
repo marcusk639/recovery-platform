@@ -123,6 +123,19 @@ export const requestAdminAccessWithSubscription = onCall(
 
       // Check if the user is already an admin or has a pending request
       if (groupData.admins?.includes(userId)) {
+        // The web payment page claims the group itself, then the app calls
+        // here with the same subscription id. Repeating the grant for the
+        // subscription that already granted this caller is a success, not an
+        // error. No Stripe work: nothing is created or charged.
+        if (
+          subscriptionId &&
+          groupData.stripeSubscriptionId === subscriptionId
+        ) {
+          return await grantMemberAdminAndBuildResponse(
+            subscriptionId,
+            groupData.subscriptionStatus,
+          );
+        }
         throw new HttpsError(
           "already-exists",
           "User is already an admin of this group.",
