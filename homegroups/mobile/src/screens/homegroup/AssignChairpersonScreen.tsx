@@ -20,6 +20,7 @@ import {
 import {GroupMember} from '../../types';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {MeetingModel} from '../../models/MeetingModel'; // Direct model call for now
+import {logger} from '../../utils/logger';
 
 type ScreenRouteProp = RouteProp<GroupStackParamList, 'AssignChairperson'>;
 type ScreenNavigationProp = StackNavigationProp<
@@ -85,7 +86,7 @@ const AssignChairpersonScreen: React.FC = () => {
       );
       navigation.goBack();
     } catch (error: any) {
-      console.error('Error assigning chairperson:', error);
+      logger.error('Error assigning chairperson', error);
       Alert.alert('Error', error.message || 'Failed to assign chairperson.');
     } finally {
       setIsSaving(false);

@@ -21,6 +21,7 @@ import {
   formatGroupLocation,
   filterGroupsByQuery,
 } from '../groups/search';
+import {logger} from '../../utils/logger';
 
 const {width} = Dimensions.get('window');
 
@@ -80,7 +81,7 @@ const GroupSearchOnboarding: React.FC<GroupSearchOnboardingProps> = ({
         );
         return granted === PermissionsAndroid.RESULTS.GRANTED;
       } catch (err) {
-        console.warn('Location permission error:', err);
+        logger.warn('Location permission error', err);
         return false;
       }
     }
@@ -95,7 +96,7 @@ const GroupSearchOnboarding: React.FC<GroupSearchOnboardingProps> = ({
         setFetchingLocation(false);
       },
       error => {
-        console.error('Geolocation error:', error);
+        logger.error('Geolocation error', error);
         setFetchingLocation(false);
         // If location fails, show the manual location picker prompt
         if (error.code === 1) {

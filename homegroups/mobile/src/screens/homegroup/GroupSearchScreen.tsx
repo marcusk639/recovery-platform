@@ -39,6 +39,7 @@ import {
   CustomLocation,
 } from '../../components/groups/search';
 import AuthModal from '../../components/onboarding/AuthModal';
+import {logger} from '../../utils/logger';
 
 // Define a more specific type for the Home tab navigation
 type HomeTabParams = {
@@ -219,7 +220,7 @@ const GroupSearchScreen: React.FC = () => {
           return false;
         }
       } catch (err) {
-        console.warn(err);
+        logger.warn('Error requesting location permission', err);
         setLocationError('Error requesting location permission');
         return false;
       }
@@ -246,7 +247,7 @@ const GroupSearchScreen: React.FC = () => {
           return false;
         }
       } catch (err) {
-        console.warn(err);
+        logger.warn('Error requesting location permission', err);
         setLocationError('Error requesting location permission');
         return false;
       }
@@ -263,7 +264,7 @@ const GroupSearchScreen: React.FC = () => {
         });
       },
       error => {
-        console.error('Geolocation Error:', error);
+        logger.error('Geolocation Error', error);
         if (error.code === 1) {
           setLocationError(
             'Location access denied. Please search for a location manually.',
@@ -324,7 +325,7 @@ const GroupSearchScreen: React.FC = () => {
         },
       ]);
     } catch (error: any) {
-      console.error('Error joining group:', error);
+      logger.error('Error joining group', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to join group. Please try again.',

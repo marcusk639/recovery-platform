@@ -16,6 +16,7 @@ import {
   formatInactivityDisplay,
 } from '../../services/activityTracker';
 import ActivityStatusBadge from '../common/ActivityStatusBadge';
+import {logger} from '../../utils/logger';
 
 interface AdminRequestCardProps {
   group: HomeGroup;
@@ -49,7 +50,7 @@ const AdminRequestCard: React.FC<AdminRequestCardProps> = ({
         setAdminActivityStatus(status.allAdminsStatus);
         setInactivityDays(status.inactivityDays);
       } catch (error) {
-        console.error('Error fetching admin activity:', error);
+        logger.error('Error fetching admin activity', error);
       } finally {
         setIsLoadingActivity(false);
       }

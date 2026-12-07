@@ -21,6 +21,7 @@ import {selectGroupById} from '../../store/slices/groupsSlice';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {format} from 'date-fns';
 import {MeetingMinutesReportService} from '../../services/reports/MeetingMinutesReportService';
+import {logger} from '../../utils/logger';
 
 type MeetingMinutesRouteProp = RouteProp<GroupStackParamList, 'MeetingMinutes'>;
 type MeetingMinutesNavigationProp = StackNavigationProp<GroupStackParamList>;
@@ -58,7 +59,7 @@ const MeetingMinutesScreen: React.FC = () => {
         setMinutes(null);
       }
     } catch (error) {
-      console.error('Error loading minutes:', error);
+      logger.error('Error loading minutes', error);
     } finally {
       setLoading(false);
       setRefreshing(false);

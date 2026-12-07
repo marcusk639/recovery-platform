@@ -18,6 +18,7 @@ import auth from '@react-native-firebase/auth';
 
 // Import types
 import {AuthStackParamList} from '../../types/navigation';
+import {logger} from '../../utils/logger';
 
 type ForgotPasswordScreenNavigationProp = StackNavigationProp<
   AuthStackParamList,
@@ -51,7 +52,7 @@ const ForgotPasswordScreen: React.FC = () => {
       await auth().sendPasswordResetEmail(email);
       setEmailSent(true);
     } catch (error: any) {
-      console.error('Password reset error:', error);
+      logger.error('Password reset error', error);
 
       // Handle different error codes
       if (error.code === 'auth/user-not-found') {

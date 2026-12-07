@@ -20,6 +20,7 @@ import {TreasuryModel} from '../../models/TreasuryModel';
 import {useAppSelector} from '../../store';
 import {selectGroupById} from '../../store/slices/groupsSlice';
 import {selectIsTreasurerForGroup} from '../../store/slices/servicePositionsSlice';
+import {logger} from '../../utils/logger';
 
 type SavedTreasuryReportsScreenRouteProp = RouteProp<
   GroupStackParamList,
@@ -61,7 +62,7 @@ const SavedTreasuryReportsScreen: React.FC = () => {
       const reports = await TreasuryModel.getSavedReports(groupId);
       setSavedReports(reports);
     } catch (error) {
-      console.error('Error loading saved reports:', error);
+      logger.error('Error loading saved reports', error);
     }
   };
 

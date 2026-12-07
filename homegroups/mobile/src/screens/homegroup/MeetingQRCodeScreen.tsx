@@ -28,6 +28,7 @@ import {GroupStackParamList} from '../../types/navigation';
 import {useAppSelector} from '../../store';
 import {selectGroupById} from '../../store/slices/groupsSlice';
 import {MeetingInstanceModel} from '../../models/MeetingInstanceModel';
+import {logger} from '../../utils/logger';
 
 type MeetingQRCodeRouteProp = RouteProp<GroupStackParamList, 'MeetingQRCode'>;
 type MeetingQRCodeNavigationProp = StackNavigationProp<
@@ -82,7 +83,7 @@ const MeetingQRCodeScreen: React.FC = () => {
         setAttendeeCount(instance?.attendeeCount ?? 0);
       },
       err => {
-        console.error('Error subscribing to meeting instance:', err);
+        logger.error('Error subscribing to meeting instance', err);
         setLoadingCount(false);
       },
     );

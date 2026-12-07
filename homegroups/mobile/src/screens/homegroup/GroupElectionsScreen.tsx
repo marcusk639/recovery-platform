@@ -19,6 +19,7 @@ import {useAppSelector} from '../../store';
 import {selectGroupById} from '../../store/slices/groupsSlice';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {format} from 'date-fns';
+import {logger} from '../../utils/logger';
 
 type GroupElectionsRouteProp = RouteProp<GroupStackParamList, 'GroupElections'>;
 type GroupElectionsNavigationProp = StackNavigationProp<GroupStackParamList>;
@@ -51,7 +52,7 @@ const GroupElectionsScreen: React.FC = () => {
       }));
       setElections(loaded);
     } catch (error) {
-      console.error('Error loading elections:', error);
+      logger.error('Error loading elections', error);
       Alert.alert('Error', 'Failed to load elections.');
     } finally {
       setLoading(false);

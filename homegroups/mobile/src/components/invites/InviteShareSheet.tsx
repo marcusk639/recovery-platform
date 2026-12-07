@@ -30,6 +30,7 @@ import functions from '@react-native-firebase/functions';
 import firestore from '@react-native-firebase/firestore';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {theme} from '../../theme/theme';
+import {logger} from '../../utils/logger';
 
 const JOIN_BASE_URL = 'https://recovery-connect-cad4b.web.app/join';
 
@@ -95,7 +96,7 @@ const InviteShareSheet: React.FC<InviteShareSheetProps> = ({
         setInviteDocId(snap.docs[0].id);
       }
     } catch (error: any) {
-      console.error('Error generating invite:', error);
+      logger.error('Error generating invite', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to generate invite. Please try again.',
@@ -118,7 +119,7 @@ const InviteShareSheet: React.FC<InviteShareSheetProps> = ({
           });
       } catch (err) {
         // Analytics failure should not interrupt UX
-        console.warn('Failed to track share analytics:', err);
+        logger.warn('Failed to track share analytics', err);
       }
     },
     [inviteDocId],

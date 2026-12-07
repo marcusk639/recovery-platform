@@ -17,6 +17,7 @@ import {GroupStackParamList} from '../../types/navigation';
 import {ServicePositionDocument} from '../../types/schema';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {format, differenceInDays} from 'date-fns';
+import {logger} from '../../utils/logger';
 
 type TermsDashboardRouteProp = RouteProp<GroupStackParamList, 'TermsDashboard'>;
 type TermsDashboardNavigationProp = StackNavigationProp<GroupStackParamList>;
@@ -67,7 +68,7 @@ const TermsDashboardScreen: React.FC = () => {
 
       setPositions(loaded);
     } catch (error) {
-      console.error('Error loading positions:', error);
+      logger.error('Error loading positions', error);
       Alert.alert('Error', 'Failed to load service positions.');
     } finally {
       setLoading(false);
