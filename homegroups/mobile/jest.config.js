@@ -1,12 +1,9 @@
 module.exports = {
-  preset: 'react-native',
+  preset: '@react-native/jest-preset',
   transformIgnorePatterns: [
     'node_modules/(?!((jest-)?react-native|@react-native|@react-navigation|react-redux|@reduxjs|@invertase|@stripe|immer))',
   ],
-  setupFiles: [
-    require.resolve('react-native/jest/setup.js'),
-    './jest.setup.js',
-  ],
+  setupFiles: ['./jest.setup.js'],
   testPathIgnorePatterns: [
     '<rootDir>/node_modules/',
     '<rootDir>/e2e/',

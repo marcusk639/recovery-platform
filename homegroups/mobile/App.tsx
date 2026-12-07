@@ -27,6 +27,12 @@ import {
   NotificationService,
   NotificationHandler,
 } from './src/services/notifications';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
+import {configureFastImage} from './src/config/fastImageDefaults';
+
+configureFastImage();
+
+const rootStyle = {flex: 1} as const;
 
 // Suppress all in-app LogBox toasts. They are dev-only, but in a debug build they stack up at
 // the bottom of the screen and overlap the bottom tab bar, intercepting taps meant for the tabs
@@ -365,7 +371,7 @@ const AppContent: React.FC = () => {
 
   // Initial URL Handling
   useEffect(() => {
-    Linking.getInitialURL().then(url => handleDeepLink(url));
+    Linking.getInitialURL().then(url => handleDeepLink(url ?? null));
   }, [handleDeepLink]);
 
   // Subsequent URL Handling
@@ -480,17 +486,19 @@ const App = () => {
     }
   }, [stripePublishableKey]);
   return (
-    <SafeAreaProvider>
-      <Provider store={store}>
-        <StripeProvider
-          publishableKey={stripePublishableKey}
-          // merchantIdentifier="merchant.com.your-app-identifier" // Required for Apple Pay
-          // urlScheme="your-url-scheme" // Required for some payment methods
-        >
-          <AppContent />
-        </StripeProvider>
-      </Provider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={rootStyle}>
+      <SafeAreaProvider>
+        <Provider store={store}>
+          <StripeProvider
+            publishableKey={stripePublishableKey}
+            // merchantIdentifier="merchant.com.your-app-identifier" // Required for Apple Pay
+            // urlScheme="your-url-scheme" // Required for some payment methods
+          >
+            <AppContent />
+          </StripeProvider>
+        </Provider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 };
 

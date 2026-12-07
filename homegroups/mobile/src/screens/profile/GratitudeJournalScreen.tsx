@@ -137,7 +137,7 @@ const GratitudeJournalScreen: React.FC = () => {
         ListEmptyComponent={
           status === 'loading' ? (
             <ActivityIndicator style={{marginTop: 20}} />
-          ) : null
+          ) : undefined
         }
         contentContainerStyle={{padding: 16}}
       />

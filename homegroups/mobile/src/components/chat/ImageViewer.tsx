@@ -43,7 +43,7 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
           <FastImage
             source={{uri: imageUri}}
             style={styles.imageViewerImage}
-            resizeMode={FastImage.resizeMode.contain}
+            objectFit="contain"
           />
         </TouchableOpacity>
 

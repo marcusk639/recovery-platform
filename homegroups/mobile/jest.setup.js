@@ -212,7 +212,7 @@ jest.mock('@react-native-firebase/crashlytics', () => {
 
 // Mock @react-native-async-storage/async-storage
 jest.mock('@react-native-async-storage/async-storage', () =>
-  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+  require('@react-native-async-storage/async-storage/jest'),
 );
 
 // Mock @react-native-community/netinfo
@@ -247,12 +247,8 @@ jest.mock('react-native-fast-image', () => {
   const FastImage = React.forwardRef((props, ref) =>
     React.createElement(Image, {...props, ref}),
   );
-  FastImage.resizeMode = {
-    contain: 'contain',
-    cover: 'cover',
-    stretch: 'stretch',
-    center: 'center',
-  };
+  // FastImage 10 removed resizeMode (objectFit replaces it) and added setDefaults.
+  FastImage.setDefaults = jest.fn();
   FastImage.priority = {low: 'low', normal: 'normal', high: 'high'};
   FastImage.cacheControl = {
     immutable: 'immutable',
@@ -304,23 +300,6 @@ jest.mock('@invertase/react-native-apple-authentication', () => ({
     AppleAuthRequestOperation: {LOGIN: 0},
     AppleAuthRequestScope: {FULL_NAME: 0, EMAIL: 1},
   },
-}));
-
-jest.mock('react-native-fbsdk-next', () => ({
-  LoginManager: {
-    logInWithPermissions: jest.fn(() => Promise.resolve({isCancelled: false})),
-    logOut: jest.fn(),
-  },
-  AccessToken: {
-    getCurrentAccessToken: jest.fn(() =>
-      Promise.resolve({accessToken: 'mock-fb-token'}),
-    ),
-  },
-  GraphRequest: jest.fn(),
-  GraphRequestManager: jest.fn(() => ({
-    addRequest: jest.fn().mockReturnThis(),
-    start: jest.fn(),
-  })),
 }));
 
 // Mock react-native-webview

@@ -448,11 +448,11 @@ export const signOut = createAsyncThunk<
 >('auth/signOut', async (userId, {rejectWithValue}) => {
   try {
     // Clear legacy onboarding data from AsyncStorage
-    await AsyncStorage.multiRemove(ONBOARDING_STORAGE_KEYS);
+    await AsyncStorage.removeMany(ONBOARDING_STORAGE_KEYS);
 
     // Clear user-specific onboarding cache if userId provided
     if (userId) {
-      await AsyncStorage.multiRemove([
+      await AsyncStorage.removeMany([
         `@onboarding_complete_${userId}`,
         `@onboarding_data_${userId}`,
       ]);

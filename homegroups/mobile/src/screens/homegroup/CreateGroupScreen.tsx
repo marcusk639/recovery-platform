@@ -36,6 +36,7 @@ import {selectUser} from '../../store/slices/authSlice';
 import {streetTypes} from '../../utils/locationUtils';
 import ErrorBoundary from '../../components/error/ErrorBoundary';
 import {CardForm, useStripe} from '@stripe/stripe-react-native';
+import type {CardFormView} from '@stripe/stripe-react-native';
 
 // Interface for meeting form data
 type MeetingFormData = Meeting;
@@ -1212,7 +1213,7 @@ const CreateGroupScreen: React.FC = () => {
       <CardForm
         onFormComplete={setCardDetails}
         style={styles.cardForm}
-        cardStyle={styles.cardFormStyle}
+        cardStyle={cardFormStyle}
         testID="create-group-card-form"
       />
     </View>
@@ -1387,7 +1388,7 @@ const styles = StyleSheet.create({
     borderTopColor: '#EEEEEE',
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(255, 255, 255, 0.7)',
     justifyContent: 'center',
     alignItems: 'center',
@@ -1658,11 +1659,13 @@ const styles = StyleSheet.create({
     height: 200, // Adjust height as needed
     marginBottom: 16,
   },
-  cardFormStyle: {
-    backgroundColor: '#F9F9F9',
-    borderRadius: 8,
-    textColor: '#212121',
-  },
 });
 
 export default CreateGroupScreen;
+
+// Stripe CardForm styling (CardFormView.Styles), not a React Native style.
+const cardFormStyle: CardFormView.Styles = {
+  backgroundColor: '#F9F9F9',
+  borderRadius: 8,
+  textColor: '#212121',
+};

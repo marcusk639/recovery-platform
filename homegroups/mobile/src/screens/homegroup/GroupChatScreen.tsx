@@ -19,6 +19,7 @@ import {
   Modal,
   Dimensions,
 } from 'react-native';
+import type {TextInputInstance} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {
   RouteProp,
@@ -81,7 +82,7 @@ const GroupChatScreen: React.FC = () => {
   const navigation = useNavigation<GroupChatScreenNavigationProp>();
   const {groupId, groupName} = route.params;
   const flatListRef = useRef<FlatList>(null);
-  const messageInputRef = useRef<TextInput>(null);
+  const messageInputRef = useRef<TextInputInstance>(null);
   const initializationAttempted = useRef(false);
   const membershipChecked = useRef(false);
 
@@ -106,7 +107,7 @@ const GroupChatScreen: React.FC = () => {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [isTyping, setIsTyping] = useState(false);
   const [otherTypers, setOtherTypers] = useState<string[]>([]); // names of others currently typing
-  const typingTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingWriteRef = useRef<number>(0);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [reportModalVisible, setReportModalVisible] = useState(false);
@@ -775,7 +776,7 @@ const GroupChatScreen: React.FC = () => {
                   <FastImage
                     source={{uri: attachment.url}}
                     style={styles.imageAttachment}
-                    resizeMode={FastImage.resizeMode.contain}
+                    objectFit="contain"
                   />
                   <View style={styles.imageOverlay}>
                     <Icon
@@ -1092,7 +1093,7 @@ const GroupChatScreen: React.FC = () => {
             <FastImage
               source={{uri: selectedImage}}
               style={styles.imageViewerImage}
-              resizeMode={FastImage.resizeMode.contain}
+              objectFit="contain"
             />
           </TouchableOpacity>
 
@@ -1112,7 +1113,7 @@ const GroupChatScreen: React.FC = () => {
       <SafeAreaView
         style={styles.safeArea}
         testID={`group-chat-screen-${groupId}`}>
-        <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+        <StatusBar barStyle="dark-content" />
         <View style={styles.loadingContainer}>
           <Icon name="lock" size={48} color="#9E9E9E" />
           <Text style={styles.loadingText}>Access Restricted</Text>
@@ -1129,7 +1130,7 @@ const GroupChatScreen: React.FC = () => {
     <SafeAreaView
       style={styles.safeArea}
       testID={`group-chat-screen-${groupId}`}>
-      <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+      <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -1174,7 +1175,7 @@ const GroupChatScreen: React.FC = () => {
                     Load earlier messages
                   </Text>
                 </TouchableOpacity>
-              ) : null
+              ) : undefined
             }
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
@@ -1574,7 +1575,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   reactionPickerContainer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-end',
     zIndex: 1000,

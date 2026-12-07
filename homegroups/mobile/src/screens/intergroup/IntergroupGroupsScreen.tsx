@@ -129,7 +129,7 @@ const IntergroupGroupsScreen: React.FC = () => {
             color="#2196F3"
             style={{marginVertical: 16}}
           />
-        ) : null
+        ) : undefined
       }
       renderItem={({item}) => (
         <View style={styles.groupCard}>

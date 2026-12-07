@@ -80,7 +80,7 @@ const ConversationsListScreen: React.FC = () => {
       COLLECTION_PATHS.DIRECT_MESSAGE_THREADS,
     );
 
-    let debounceTimer: NodeJS.Timeout | null = null;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     let isFirstSnapshot = true;
 
     const unsubscribe = threadsRef
@@ -263,7 +263,7 @@ const ConversationsListScreen: React.FC = () => {
                 <Text style={styles.loadMoreText}>Load More</Text>
               )}
             </TouchableOpacity>
-          ) : null
+          ) : undefined
         }
         onEndReached={loadMoreConversations}
         onEndReachedThreshold={0.5}

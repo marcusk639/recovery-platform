@@ -470,7 +470,7 @@ const styles = StyleSheet.create({
     borderColor: '#E0E0E0',
   },
   map: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   locationDetailsContainer: {
     backgroundColor: '#F5F5F5',

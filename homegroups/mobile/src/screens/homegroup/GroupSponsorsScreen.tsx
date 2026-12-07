@@ -344,7 +344,7 @@ const GroupSponsorsScreen = () => {
                   sponsorships from your Profile.
                 </Text>
               </View>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             <View style={styles.emptyContainer} testID="sponsors-empty-state">

@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   ImageBackground,
 } from 'react-native';
+import type {ScrollViewInstance} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
@@ -138,7 +139,7 @@ const MILESTONES: MilestoneConfig[] = [
 const SobrietyTrackerScreen: React.FC = () => {
   const navigation = useNavigation<StackNavigationProp<any>>();
   const userData = useAppSelector(selectUserData);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
 
   const [sobrietyDays, setSobrietyDays] = useState(0);
   const [sobrietyHours, setSobrietyHours] = useState(0);

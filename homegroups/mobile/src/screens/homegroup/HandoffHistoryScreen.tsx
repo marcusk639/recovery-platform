@@ -249,7 +249,7 @@ const HandoffHistoryScreen: React.FC = () => {
                 {handoffs.length} handoff{handoffs.length !== 1 ? 's' : ''} recorded
               </Text>
             </View>
-          ) : null
+          ) : undefined
         }
       />
     </SafeAreaView>

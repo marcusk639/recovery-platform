@@ -48,7 +48,9 @@ const AppNavigator: React.FC = () => {
 
   // Track last token refresh time to avoid excessive refreshes
   const lastTokenRefresh = useRef<number>(0);
-  const appState = useRef<AppStateStatus>(AppState.currentState);
+  const appState = useRef<AppStateStatus>(
+    (AppState.currentState ?? 'unknown') as AppStateStatus,
+  );
 
   // Handle app foreground/background state changes
   useEffect(() => {

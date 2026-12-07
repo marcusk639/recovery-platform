@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Animated,
 } from 'react-native';
+import type {TextInputInstance} from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {DirectMessage} from '../../types';
 import {ChatMessage} from '../../models/ChatModel';
@@ -22,7 +23,7 @@ export interface MessageInputProps {
   onCancelReply?: () => void;
   placeholder?: string;
   showAttachButton?: boolean;
-  inputRef?: React.RefObject<TextInput>;
+  inputRef?: React.RefObject<TextInputInstance | null>;
 }
 
 const MessageInput: React.FC<MessageInputProps> = ({
@@ -36,7 +37,7 @@ const MessageInput: React.FC<MessageInputProps> = ({
   showAttachButton = true,
   inputRef,
 }) => {
-  const internalInputRef = useRef<TextInput>(null);
+  const internalInputRef = useRef<TextInputInstance>(null);
   const inputHeight = useRef(new Animated.Value(50)).current;
   const actualInputRef = inputRef || internalInputRef;
 

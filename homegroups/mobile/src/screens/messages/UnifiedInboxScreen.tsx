@@ -462,7 +462,7 @@ const UnifiedInboxScreen: React.FC = () => {
                 No messages or announcements yet.
               </Text>
             </View>
-          ) : null
+          ) : undefined
         }
         testID="unified-inbox-list"
       />

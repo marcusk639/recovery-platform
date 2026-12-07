@@ -84,7 +84,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
                   <FastImage
                     source={{uri: attachment.url}}
                     style={styles.imageAttachment}
-                    resizeMode={FastImage.resizeMode.contain}
+                    objectFit="contain"
                   />
                   <View style={styles.imageOverlay}>
                     <Icon

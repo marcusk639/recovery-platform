@@ -145,7 +145,7 @@ const GroupChatInfoScreen: React.FC = () => {
     <SafeAreaView
       style={styles.safeArea}
       testID={`group-chat-info-screen-${groupId}`}>
-      <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+      <StatusBar barStyle="dark-content" />
 
       <View style={styles.container}>
         {isLoading ? (

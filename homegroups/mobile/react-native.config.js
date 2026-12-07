@@ -21,14 +21,6 @@ module.exports = {
         android: null,
       },
     },
-    '@flyskywhy/react-native-gcanvas': {
-      platforms: {
-        android: {
-          packageImportPath:
-            'import com.taobao.gcanvas.bridges.rn.GReactPackage;',
-        },
-      },
-    },
   },
   assets: ['./node_modules/react-native-vector-icons/Fonts'],
 };

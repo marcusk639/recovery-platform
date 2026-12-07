@@ -154,7 +154,7 @@ const GroupDonationScreen: React.FC = () => {
       'change',
       (nextAppState: AppStateStatus) => {
         if (
-          appState.current.match(/inactive|background/) &&
+          appState.current?.match(/inactive|background/) &&
           nextAppState === 'active' &&
           openedExternalApp.current
         ) {

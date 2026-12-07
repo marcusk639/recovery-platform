@@ -477,7 +477,7 @@ const DirectMessageScreen: React.FC = () => {
   if (status === 'loading' && messages.length === 0) {
     return (
       <SafeAreaView style={{flex: 1, backgroundColor: '#FFFFFF'}}>
-        <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+        <StatusBar barStyle="dark-content" />
         <View
           style={{
             flex: 1,
@@ -492,7 +492,7 @@ const DirectMessageScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={{flex: 1, backgroundColor: '#FFFFFF'}} testID="direct-message-screen">
-      <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+      <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView
         style={{flex: 1}}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -516,7 +516,7 @@ const DirectMessageScreen: React.FC = () => {
               <View style={{padding: 12, alignItems: 'center'}}>
                 <ActivityIndicator size="small" color="#2196F3" />
               </View>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>

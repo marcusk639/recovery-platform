@@ -2,7 +2,6 @@ import {auth, firestore} from './config';
 import FirebaseAuth, {FirebaseAuthTypes} from '@react-native-firebase/auth';
 import {GoogleSignin} from '@react-native-google-signin/google-signin';
 import {appleAuth} from '@invertase/react-native-apple-authentication';
-import {LoginManager, AccessToken} from 'react-native-fbsdk-next';
 import {Platform} from 'react-native';
 import UserModel from '../../models/UserModel';
 import {User} from '../../types';
@@ -375,61 +374,3 @@ export const signInWithApple =
     }
   };
 
-/**
- * Sign in with Facebook
- */
-export const signInWithFacebook =
-  async (): Promise<FirebaseAuthTypes.UserCredential> => {
-    try {
-      // Log in with Facebook SDK
-      const result = await LoginManager.logInWithPermissions([
-        'public_profile',
-        'email',
-      ]);
-
-      if (result.isCancelled) {
-        throw new Error('User cancelled the login process');
-      }
-
-      // Get the access token
-      const data = await AccessToken.getCurrentAccessToken();
-
-      if (!data) {
-        throw new Error('Failed to get access token from Facebook');
-      }
-
-      // Create a Facebook credential
-      const facebookCredential = FirebaseAuth.FacebookAuthProvider.credential(
-        data.accessToken,
-      );
-
-      // Sign in with the credential
-      const userCredential =
-        await auth.signInWithCredential(facebookCredential);
-
-      // Check if this is a new user
-      if (userCredential.additionalUserInfo?.isNewUser) {
-        // Create user profile using UserModel
-        await UserModel.create({
-          email: userCredential.user.email || '',
-          displayName: userCredential.user.displayName || '',
-          photoUrl: userCredential.user.photoURL || null,
-        });
-      } else {
-        // Update last login time using UserModel
-        await UserModel.update(userCredential.user.uid, {
-          lastLogin: new Date(),
-        });
-
-        // Sync claims on login to ensure they're fresh
-        syncUserClaims().catch(err =>
-          console.warn('Failed to sync claims on Facebook login:', err),
-        );
-      }
-
-      return userCredential;
-    } catch (error) {
-      console.error('Facebook sign in error:', error);
-      throw error;
-    }
-  };
