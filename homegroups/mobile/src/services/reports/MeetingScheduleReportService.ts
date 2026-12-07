@@ -1,6 +1,7 @@
 import RNHTMLtoPDF from 'react-native-html-to-pdf';
 import {Share, Platform} from 'react-native';
 import {format} from 'date-fns';
+import {logger} from '../../utils/logger';
 
 export interface ScheduleMeeting {
   day: string; // e.g., "Monday", "Tuesday"
@@ -183,7 +184,9 @@ export class MeetingScheduleReportService {
         </div>
 
         <div class="section">
-          <div class="section-title">Meeting Schedule (${meetings.length} meetings)</div>
+          <div class="section-title">Meeting Schedule (${
+            meetings.length
+          } meetings)</div>
           ${
             dayRows
               ? `
@@ -249,7 +252,7 @@ export class MeetingScheduleReportService {
 
       return file.filePath;
     } catch (error) {
-      console.error('Error generating meeting schedule PDF:', error);
+      logger.error('Error generating meeting schedule PDF', error);
       throw error;
     }
   }
@@ -272,7 +275,7 @@ export class MeetingScheduleReportService {
         title: `${groupName} Meeting Schedule`,
       });
     } catch (error) {
-      console.error('Error sharing meeting schedule PDF:', error);
+      logger.error('Error sharing meeting schedule PDF', error);
       throw error;
     }
   }
