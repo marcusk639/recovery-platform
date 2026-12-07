@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {Alert} from 'react-native';
 import type {FirebaseAuthTypes} from '@react-native-firebase/auth';
 import {useAppDispatch} from '../../../store';
@@ -9,6 +9,17 @@ import {
 import {logger} from '../../../utils/logger';
 
 type Step = 'closed' | 'claim' | 'valueProp' | 'payment';
+
+/** What the payment page has reported for the current payment attempt. */
+type PaymentProgress = {sawSuccess: boolean; gotId: boolean; granting: boolean};
+const freshPayment = (): PaymentProgress => ({
+  sawSuccess: false,
+  gotId: false,
+  granting: false,
+});
+
+const SUPPORT_MESSAGE =
+  'Payment was successful but we could not complete the admin request. Please contact support.';
 
 /**
  * Claim an unclaimed group: explain the connection, see the value prop, pay,
@@ -23,6 +34,7 @@ export function useAdminClaimFlow(
   const [step, setStep] = useState<Step>('closed');
   const [message, setMessage] = useState('');
   const [bannerVisible, setBannerVisible] = useState(showClaimBanner);
+  const payment = useRef(freshPayment());
 
   const openClaim = () => setStep('claim');
 
@@ -54,8 +66,12 @@ export function useAdminClaimFlow(
     setStep('valueProp');
   };
 
-  const completeSubscription = async (subscriptionId: string) => {
-    setStep('closed');
+  const startPayment = () => {
+    payment.current = freshPayment();
+    setStep('payment');
+  };
+
+  const grantAdmin = async (subscriptionId: string): Promise<boolean> => {
     try {
       await dispatch(
         requestGroupAdminAccess({
@@ -71,16 +87,57 @@ export function useAdminClaimFlow(
         'Your subscription is active and you have been added as an admin.',
       );
       setMessage('');
+      return true;
     } catch (error) {
       logger.error('Completing admin request after payment', error);
-      Alert.alert(
-        'Error',
-        'Payment was successful but we could not complete the admin request. Please contact support.',
-      );
+      Alert.alert('Error', SUPPORT_MESSAGE);
+      return false;
+    }
+  };
+
+  const completeSubscription = async (subscriptionId: string) => {
+    const progress = payment.current;
+    progress.sawSuccess = true;
+    // The success URL can arrive without an id before the page's message
+    // brings it. Keep the page open and wait for the id.
+    if (!subscriptionId) {
+      logger.warn('Payment success reported without a subscription id');
+      return;
+    }
+    progress.gotId = true;
+    // The page can report success more than once (URL and page message);
+    // grant once, or the server's "already an admin" check shows a false error.
+    if (progress.granting) {
+      return;
+    }
+    // Once per payment: after a failed grant the page is gone, so the
+    // support alert in grantAdmin is the user's path forward.
+    progress.granting = true;
+    setStep('closed');
+    await grantAdmin(subscriptionId);
+  };
+
+  // A user who has paid is never sent back into the claim flow to pay again.
+  const closePayment = () => {
+    const progress = payment.current;
+    if (!progress.sawSuccess) {
+      setStep('claim');
+      return;
+    }
+    setStep('closed');
+    if (!progress.gotId) {
+      logger.error('Payment page closed after success without an id');
+      Alert.alert('Error', SUPPORT_MESSAGE);
     }
   };
 
   const failSubscription = (error: string) => {
+    // After a success report, a page error (e.g. a failed sub-resource load)
+    // is not a payment failure; closing would lose the id still to come.
+    if (payment.current.sawSuccess) {
+      logger.warn('Payment page error after success was reported');
+      return;
+    }
     setStep('closed');
     Alert.alert('Payment Failed', error);
   };
@@ -99,9 +156,10 @@ export function useAdminClaimFlow(
     closeClaim: () => setStep('closed'),
     cancelClaim,
     continueToPayment,
-    // Closing the value prop or the payment page returns to the claim modal.
+    // Closing the value prop returns to the claim modal.
     backToClaim: openClaim,
-    startPayment: () => setStep('payment'),
+    startPayment,
+    closePayment,
     completeSubscription,
     failSubscription,
   };

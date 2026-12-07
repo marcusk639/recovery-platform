@@ -7,6 +7,8 @@
  */
 import React from 'react';
 import renderer, {act, ReactTestInstance} from 'react-test-renderer';
+// Mocked in jest.setup.js; the harness only re-points httpsCallable.
+import functions from '@react-native-firebase/functions';
 
 export const mockNavigate = jest.fn();
 export const mockGoBack = jest.fn();
@@ -180,10 +182,49 @@ export const texts = (root: ReactTestInstance) =>
     .findAll(n => n.type === 'Text')
     .map(n => [n.props.children].flat(Infinity).join(''));
 
+export const press = (root: ReactTestInstance, id: string) =>
+  act(() => byTestID(root, id)[0].props.onPress());
+
+export const visible = (root: ReactTestInstance, id: string) =>
+  byTestID(root, id)[0].props.visible;
+
+/** Renders an unclaimed group and opens the claim modal with a message. */
+export async function openClaimWithMessage(message: string) {
+  resetState({group: {id: 'g1', admins: []}});
+  const root = await render();
+  await act(async () => {
+    byTestID(root, 'group-overview-claim-button')[0].props.onPress();
+    await flush();
+  });
+  act(() =>
+    byTestID(root, 'group-claim-message-input')[0].props.onChangeText(message),
+  );
+  return root;
+}
+
+/** The payment page is only reachable through the claim and value prop steps. */
+export async function reachPayment(message: string) {
+  const root = await openClaimWithMessage(message);
+  press(root, 'group-claim-submit-button');
+  act(() => mockChildProps.AdminValuePropModal.onContinue());
+  expect(mockChildProps.SubscriptionWebView.visible).toBe(true);
+  return root;
+}
+
+type CallableStub = (data: unknown) => Promise<{data: unknown}>;
+
+/** Routes httpsCallable(name) to a stub; unknown names resolve to {data: {}}. */
+export function stubCallables(stubs: Record<string, CallableStub>) {
+  (functions().httpsCallable as jest.Mock).mockImplementation(
+    (name: string) => stubs[name] ?? (() => Promise.resolve({data: {}})),
+  );
+}
+
 export function setUp() {
   beforeEach(() => {
     jest.clearAllMocks();
     mockDispatch.mockReturnValue(ok);
+    stubCallables({});
     resetState();
   });
   afterEach(() => {

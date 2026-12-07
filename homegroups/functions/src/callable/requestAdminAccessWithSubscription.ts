@@ -10,6 +10,7 @@ import {
   stripe,
   productIdGroup,
   getDefaultPriceForProduct,
+  assertGroupPriceIsAnnual,
   TRIAL_PERIOD_DAYS,
 } from "../utils/stripe";
 import { requireAuth } from "../utils/callableWrapper";
@@ -299,6 +300,9 @@ export const requestAdminAccessWithSubscription = onCall(
           logger.info(
             `Using group price ${groupPriceId} from product ${productIdGroup}`,
           );
+          // Same guard as checkout: never subscribe at a non-annual price,
+          // which getGroupSubscriptionPrice would also refuse to show.
+          assertGroupPriceIsAnnual(await stripe.prices.retrieve(groupPriceId));
 
           const subscription = await stripe.subscriptions.create(
             {

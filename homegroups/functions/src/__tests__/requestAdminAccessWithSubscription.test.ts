@@ -90,6 +90,7 @@ const mockStripePaymentMethodsAttach = jest.fn();
 const mockGetDefaultPriceForProduct = jest
   .fn()
   .mockResolvedValue("price_group_test");
+const mockStripePricesRetrieve = jest.fn();
 
 jest.mock("../utils/stripe", () => ({
   stripe: {
@@ -105,9 +106,18 @@ jest.mock("../utils/stripe", () => ({
     paymentMethods: {
       attach: mockStripePaymentMethodsAttach,
     },
+    prices: {
+      retrieve: mockStripePricesRetrieve,
+    },
   },
   productIdGroup: "prod_test_group",
   getDefaultPriceForProduct: mockGetDefaultPriceForProduct,
+  // Mirrors utils/stripe's guard without loading the real module.
+  assertGroupPriceIsAnnual: (price: { recurring?: { interval?: string } }) => {
+    if (price.recurring?.interval !== "year") {
+      throw new Error("Stripe price must be annual");
+    }
+  },
   TRIAL_PERIOD_DAYS: 7,
 }));
 
@@ -258,6 +268,10 @@ function setupDefaults() {
   mockStripeCustomersUpdate.mockResolvedValue({});
   mockStripePaymentMethodsAttach.mockResolvedValue({});
   mockGetDefaultPriceForProduct.mockResolvedValue("price_group_test");
+  mockStripePricesRetrieve.mockResolvedValue({
+    id: "price_group_test",
+    recurring: { interval: "year" },
+  });
 
   // Default: a "successful" trialing subscription WITH a card attached.
   // (Individual tests override this where the scenario requires it.)
@@ -306,6 +320,25 @@ describe("requestAdminAccessWithSubscription — payment method requirement", ()
 
     // The vulnerability this guards against: no subscription should ever
     // be created for a caller who supplied no payment method.
+    expect(mockStripeSubscriptionsCreate).not.toHaveBeenCalled();
+  });
+
+  it("refuses to subscribe a group at a non-annual default price", async () => {
+    mockStripePricesRetrieve.mockResolvedValue({
+      id: "price_group_monthly",
+      recurring: { interval: "month" },
+    });
+    const request = makeRequest(USER_ID, {
+      groupId: GROUP_ID,
+      paymentMethodId: PAYMENT_METHOD_ID,
+    });
+
+    await expect(
+      (requestAdminAccessWithSubscription as any)(request), // eslint-disable-line @typescript-eslint/no-explicit-any
+    ).rejects.toBeDefined();
+
+    // Same guard as checkout: the claim path must never charge what the
+    // claim modal refuses to show.
     expect(mockStripeSubscriptionsCreate).not.toHaveBeenCalled();
   });
 
