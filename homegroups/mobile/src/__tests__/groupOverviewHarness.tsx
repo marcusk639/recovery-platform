@@ -154,6 +154,10 @@ export function resetState(overrides: Partial<MockState> = {}) {
   });
 }
 
+// A suite's first full-screen render runs ~1s locally but went past Jest's
+// 5s default on a loaded CI runner.
+jest.setTimeout(20000);
+
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const mounted: renderer.ReactTestRenderer[] = [];
 
