@@ -28,6 +28,21 @@ const print = (
 // Firebase-style codes ("functions/not-found", "permission-denied").
 const MACHINE_CODE = /^[a-z0-9]+(?:[-_/][a-z0-9]+)*$/i;
 
+// Frame-shaped lines only: V8/Hermes `    at fn (file:1:2)`, JSC `fn@file:1:2`
+// or `fn@[native code]`. Anything else could be message text.
+const FRAME = /^(?:\s+at\s+\S|[^@\n]*@(?:\S+:\d+(?::\d+)?|\[native code\])$)/;
+
+function stackFrames(error: Error): string[] {
+  let stack = error.stack ?? '';
+  // Hermes/V8 print `${name}: ${message}` first; the message may span lines.
+  // JSC prints no header, so there is nothing to strip.
+  const header = error.message ? `${error.name}: ${error.message}` : error.name;
+  if (stack.startsWith(header)) {
+    stack = stack.slice(header.length);
+  }
+  return stack.split('\n').filter(line => FRAME.test(line));
+}
+
 function reportable(context: string, error: unknown): Error {
   if (!(error instanceof Error)) {
     return new Error(context);
@@ -39,8 +54,8 @@ function reportable(context: string, error: unknown): Error {
       : context;
   const sanitized = new Error(message);
   sanitized.name = error.name;
-  const frames = error.stack?.split('\n').slice(1);
-  if (frames?.length) {
+  const frames = stackFrames(error);
+  if (frames.length) {
     sanitized.stack = [`${error.name}: ${message}`, ...frames].join('\n');
   }
   return sanitized;

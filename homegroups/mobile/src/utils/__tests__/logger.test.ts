@@ -75,6 +75,51 @@ describe('logger', () => {
       );
     });
 
+    it('drops later lines of a multi-line message (Hermes/V8 header)', () => {
+      const err = new Error('Group not found\nowner: jane@x.com\n  at Jane home');
+      err.stack = `Error: ${err.message}\n    at load (GroupModel.ts:10:5)`;
+      logger.error('Loading group', err);
+      const recorded = crash.recordError.mock.calls[0][0] as Error;
+      expect(recorded.stack).toBe(
+        'Error: Loading group\n    at load (GroupModel.ts:10:5)',
+      );
+      expect(JSON.stringify(recorded.stack)).not.toContain('jane@x.com');
+      expect(JSON.stringify(recorded.stack)).not.toContain('Jane home');
+    });
+
+    it('drops message lines even when the header does not match the message', () => {
+      const err = new Error('changed later');
+      err.stack = [
+        'Error: original line',
+        'jane@x.com was not found',
+        '    at load (GroupModel.ts:10:5)',
+      ].join('\n');
+      logger.error('Loading group', err);
+      const recorded = crash.recordError.mock.calls[0][0] as Error;
+      expect(recorded.stack).toBe(
+        'Error: Loading group\n    at load (GroupModel.ts:10:5)',
+      );
+    });
+
+    it('keeps every frame of a JSC stack, which has no message header', () => {
+      const err = new Error('secret detail');
+      err.stack = [
+        'load@/app/GroupModel.js:10:5',
+        'run@[native code]',
+        '@/app/index.js:1:1',
+      ].join('\n');
+      logger.error('Loading group', err);
+      const recorded = crash.recordError.mock.calls[0][0] as Error;
+      expect(recorded.stack).toBe(
+        [
+          'Error: Loading group',
+          'load@/app/GroupModel.js:10:5',
+          'run@[native code]',
+          '@/app/index.js:1:1',
+        ].join('\n'),
+      );
+    });
+
     it('ignores a code that is not a short machine code', () => {
       const err = Object.assign(new Error('x'), {code: 'Jane Doe not allowed'});
       logger.error('Joining group', err);
