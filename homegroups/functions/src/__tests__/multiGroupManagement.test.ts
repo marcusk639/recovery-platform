@@ -142,6 +142,7 @@ jest.mock("../utils/stripe", () => ({
     prices: {
       retrieve: jest.fn().mockResolvedValue({
         type: "recurring",
+        unit_amount: 1200,
         recurring: { interval: "year", interval_count: 1 },
       }),
     },
@@ -337,6 +338,49 @@ describe("getMultiGroupPricing", () => {
     expect(result.recommendedPriceId).toBe("price_full_12");
     expect(result.fullPriceUsd).toBe(12);
     expect(result.recommendedPriceUsd).toBe(12);
+  });
+
+  it("reports the live Stripe amount as the full price, not a constant", async () => {
+    setQueryResults("members", []);
+
+    jest.resetModules();
+    jest
+      .requireMock("../utils/stripe")
+      .stripe.prices.retrieve.mockResolvedValueOnce({
+        id: "price_full_24",
+        unit_amount: 2400,
+        recurring: { interval: "year", interval_count: 1 },
+      });
+    const { getMultiGroupPricing } =
+      await import("../callable/getMultiGroupPricing");
+
+    const result = (await (getMultiGroupPricing as any)(
+      makeRequest("user-1"),
+    )) as any;
+
+    expect(result.fullPriceUsd).toBe(24);
+    expect(result.recommendedPriceUsd).toBe(24);
+  });
+
+  it("fails with a sanitized error when the Stripe price has no fixed amount", async () => {
+    setQueryResults("members", []);
+
+    jest.resetModules();
+    jest
+      .requireMock("../utils/stripe")
+      .stripe.prices.retrieve.mockResolvedValueOnce({
+        id: "price_metered",
+        unit_amount: null,
+      });
+    const { getMultiGroupPricing } =
+      await import("../callable/getMultiGroupPricing");
+
+    await expect(
+      (getMultiGroupPricing as any)(makeRequest("user-1")),
+    ).rejects.toMatchObject({
+      code: "internal",
+      message: "Failed to fetch multi-group pricing.",
+    });
   });
 
   it("user with 1 existing active admin group → returns discounted price, isFirstGroup=false", async () => {

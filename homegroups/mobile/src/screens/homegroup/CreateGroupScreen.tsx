@@ -1193,9 +1193,9 @@ const CreateGroupScreen: React.FC = () => {
         <>
           <Text style={styles.paymentDescription}>
             Multi-group discount applied! As an existing group admin, your
-            additional group is just{' '}
-            <Text style={styles.discountPriceText}>$8/year</Text> instead of
-            $12/year.
+            additional group is{' '}
+            <Text style={styles.discountPriceText}>discounted</Text>. You'll
+            see the exact price on the secure payment page.
           </Text>
           <Text style={styles.paymentDescription}>
             Your first 90 days are free. A payment method is needed to activate

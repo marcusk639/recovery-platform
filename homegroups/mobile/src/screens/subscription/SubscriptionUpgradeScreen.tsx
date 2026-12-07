@@ -16,6 +16,12 @@ import {GroupStackParamList} from '../../types/navigation';
 import SubscriptionWebView from '../../components/payments/SubscriptionWebView';
 import {useAppSelector} from '../../store';
 import {selectUser} from '../../store/slices/authSlice';
+import {
+  MultiGroupPricingResult,
+  PRICE_ON_PAYMENT_PAGE,
+  formatUsd,
+  upgradePriceView,
+} from './upgradePricing';
 
 type ScreenRouteProp = RouteProp<GroupStackParamList, 'SubscriptionUpgrade'>;
 type ScreenNavigationProp = StackNavigationProp<
@@ -32,15 +38,6 @@ const FEATURES = [
   {icon: 'chart-line', text: 'Admin Dashboard'},
 ];
 
-interface MultiGroupPricingResult {
-  fullPriceUsd: number;
-  additionalPriceUsd: number;
-  existingActiveGroupCount: number;
-  isFirstGroup: boolean;
-  recommendedPriceUsd: number;
-  additionalPriceId: string | null;
-}
-
 const SubscriptionUpgradeScreen: React.FC = () => {
   const route = useRoute<ScreenRouteProp>();
   const navigation = useNavigation<ScreenNavigationProp>();
@@ -49,48 +46,43 @@ const SubscriptionUpgradeScreen: React.FC = () => {
 
   const [loading, setLoading] = useState(false);
   const [checkoutVisible, setCheckoutVisible] = useState(false);
-  const [pricingLoading, setPricingLoading] = useState(false);
+  const [pricingLoading, setPricingLoading] = useState(true);
   const [pricing, setPricing] = useState<MultiGroupPricingResult | null>(null);
-
-  // Determine if user already admins other groups
-  const adminGroups: string[] = (
-    currentUser &&
-    'adminGroups' in currentUser &&
-    Array.isArray(currentUser.adminGroups)
-      ? currentUser.adminGroups
-      : []
-  ) as string[];
 
   useEffect(() => {
     analytics().logEvent('subscription_view', {source: 'upgrade_screen'});
   }, []);
 
+  // The live price comes from the server for every user, so the screen never
+  // shows a price Stripe will not charge.
   useEffect(() => {
-    // Only fetch multi-group pricing when user already admins at least one group
-    // (which suggests they may be adding a second group)
-    if (adminGroups.length > 0) {
-      setPricingLoading(true);
-      const callable = functions().httpsCallable('getMultiGroupPricing');
-      callable({})
-        .then(result => {
+    let active = true;
+    functions()
+      .httpsCallable('getMultiGroupPricing')({})
+      .then(result => {
+        if (active) {
           setPricing(result.data as MultiGroupPricingResult);
-        })
-        .catch(err => {
-          console.warn('Failed to fetch multi-group pricing:', err);
-          // Fall back to default $12 pricing — don't block the upgrade screen
-        })
-        .finally(() => {
+        }
+      })
+      .catch(err => {
+        // Expected when offline: show no amount, the payment page shows it.
+        console.warn('Failed to fetch multi-group pricing:', err);
+      })
+      .finally(() => {
+        if (active) {
           setPricingLoading(false);
-        });
-    }
-  }, [adminGroups.length]);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const isMultiGroup = pricing !== null && !pricing.isFirstGroup;
-  const displayPrice = isMultiGroup ? pricing!.additionalPriceUsd : 12;
+  const {amountUsd: displayPrice, isMultiGroup} = upgradePriceView(pricing);
 
   const handleUpgrade = () => {
     analytics().logEvent('subscription_attempt', {
-      price_usd: displayPrice,
+      ...(displayPrice !== null && {price_usd: displayPrice}),
       billing_period: 'annual',
     });
     setLoading(true);
@@ -100,7 +92,7 @@ const SubscriptionUpgradeScreen: React.FC = () => {
 
   const handleCheckoutSuccess = (_subscriptionId: string) => {
     analytics().logEvent('subscription_complete', {
-      price_usd: displayPrice,
+      ...(displayPrice !== null && {price_usd: displayPrice}),
       billing_period: 'annual',
       method: 'stripe',
     });
@@ -149,22 +141,29 @@ const SubscriptionUpgradeScreen: React.FC = () => {
             <>
               {isMultiGroup && (
                 <View style={styles.originalPriceRow}>
-                  <Text style={styles.originalPrice}>$12</Text>
+                  <Text style={styles.originalPrice}>
+                    {formatUsd(pricing!.fullPriceUsd)}
+                  </Text>
                   <Text style={styles.originalPriceUnit}>/year</Text>
                 </View>
               )}
-              <View style={styles.priceRow}>
-                <Text style={styles.price}>${displayPrice}</Text>
-                <Text style={styles.priceUnit}>/year</Text>
-              </View>
+              {displayPrice !== null && (
+                <View style={styles.priceRow}>
+                  <Text style={styles.price}>{formatUsd(displayPrice)}</Text>
+                  <Text style={styles.priceUnit}>/year</Text>
+                </View>
+              )}
               {isMultiGroup ? (
                 <Text style={styles.priceBreakdown}>
-                  Additional group discount — save $
-                  {pricing!.fullPriceUsd - pricing!.additionalPriceUsd}/year
+                  Additional group discount — save{' '}
+                  {formatUsd(pricing!.fullPriceUsd - pricing!.additionalPriceUsd)}
+                  /year
                 </Text>
               ) : (
                 <Text style={styles.priceBreakdown}>
-                  Billed once annually for your entire group
+                  {displayPrice !== null
+                    ? 'Billed once annually for your entire group'
+                    : PRICE_ON_PAYMENT_PAGE}
                 </Text>
               )}
             </>
@@ -178,7 +177,7 @@ const SubscriptionUpgradeScreen: React.FC = () => {
             <View style={styles.comparisonRow}>
               <Text style={styles.comparisonLabel}>First group</Text>
               <Text style={styles.comparisonValue}>
-                ${pricing!.fullPriceUsd}/year
+                {formatUsd(pricing!.fullPriceUsd)}/year
               </Text>
             </View>
             <View style={styles.comparisonRow}>
@@ -186,7 +185,7 @@ const SubscriptionUpgradeScreen: React.FC = () => {
                 Additional groups (each)
               </Text>
               <Text style={[styles.comparisonValue, styles.comparisonDiscount]}>
-                ${pricing!.additionalPriceUsd}/year
+                {formatUsd(pricing!.additionalPriceUsd)}/year
               </Text>
             </View>
           </View>
@@ -213,7 +212,9 @@ const SubscriptionUpgradeScreen: React.FC = () => {
             ) : (
               <>
                 <Text style={styles.ctaText}>
-                  Upgrade Now — ${displayPrice}/year
+                  {displayPrice !== null
+                    ? `Upgrade Now — ${formatUsd(displayPrice)}/year`
+                    : 'Upgrade Now'}
                 </Text>
                 <Icon name="arrow-right" size={20} color="#FFFFFF" />
               </>
