@@ -13,6 +13,7 @@ import {
 } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
 import { auth, functions } from "../lib/firebase";
+import { logger } from "../lib/logger";
 
 const PageContainer = styled.div`
   padding-top: 70px;
@@ -427,7 +428,7 @@ const TreatmentCentersPage = () => {
         try {
           await sendEmailVerification(cred.user);
         } catch (e) {
-          console.warn("sendEmailVerification failed:", e);
+          logger.warn("sendEmailVerification failed", e);
         }
         await signOut(auth);
         setCheckoutState((s) => ({

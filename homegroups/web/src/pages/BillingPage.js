@@ -11,6 +11,7 @@ import {
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { app, auth, db } from "../lib/firebase";
 import styled from "styled-components";
+import { logger } from "../lib/logger";
 
 // Initialize Firebase Functions
 const functions = getFunctions(app);
@@ -372,7 +373,7 @@ function BillingPage() {
   const completeEmailSignIn = async (emailForSignIn) => {
     try {
       setConfirmingEmail(true);
-      console.log("Completing email link sign-in...");
+      logger.debug("Completing email link sign-in");
       await signInWithEmailLink(auth, emailForSignIn, window.location.href);
       // Clear the email from storage
       window.localStorage.removeItem(EMAIL_FOR_SIGN_IN_KEY);
@@ -385,9 +386,9 @@ function BillingPage() {
         groupId ? `${cleanUrl}?groupId=${groupId}` : cleanUrl
       );
       setNeedsEmailConfirmation(false);
-      console.log("Email link sign-in successful");
+      logger.debug("Email link sign-in successful");
     } catch (err) {
-      console.error("Email link sign-in failed:", err);
+      logger.error("Email link sign-in failed", err);
       setNeedsEmailConfirmation(false);
       if (err.code === "auth/invalid-action-code") {
         setError(
@@ -419,11 +420,11 @@ function BillingPage() {
     }
 
     try {
-      console.log("Authenticating with custom token...");
+      logger.debug("Authenticating with custom token");
       await signInWithCustomToken(auth, authToken);
-      console.log("Custom token auth successful");
+      logger.debug("Custom token auth successful");
     } catch (err) {
-      console.error("Custom token auth failed:", err);
+      logger.error("Custom token auth failed", err);
       setError(
         "Authentication failed. Please return to the app and try again."
       );
@@ -462,9 +463,9 @@ function BillingPage() {
       // Save email to localStorage for sign-in completion
       window.localStorage.setItem(EMAIL_FOR_SIGN_IN_KEY, email);
       setEmailSent(true);
-      console.log("Sign-in link sent to:", email);
+      logger.debug("Sign-in link sent");
     } catch (err) {
-      console.error("Error sending sign-in link:", err);
+      logger.error("Error sending sign-in link", err);
       if (err.code === "auth/invalid-email") {
         setError("Please enter a valid email address.");
       } else {
@@ -499,7 +500,7 @@ function BillingPage() {
 
         setLoading(false);
       } catch (err) {
-        console.error("Error fetching groups:", err);
+        logger.error("Error fetching groups", err);
         setError("Failed to load your groups.");
         setLoading(false);
       }
@@ -521,7 +522,7 @@ function BillingPage() {
         const result = await getSubscriptionInfo({ groupId: selectedGroupId });
         setSubscriptionInfo(result.data);
       } catch (err) {
-        console.error("Error fetching subscription info:", err);
+        logger.error("Error fetching subscription info", err);
         // Don't show error - might be a group without subscription
         setSubscriptionInfo(null);
       }
@@ -549,7 +550,7 @@ function BillingPage() {
         throw new Error("Failed to create billing portal session");
       }
     } catch (err) {
-      console.error("Error creating portal session:", err);
+      logger.error("Error creating portal session", err);
       setError(
         err.message || "Failed to open billing portal. Please try again."
       );
@@ -586,7 +587,7 @@ function BillingPage() {
         throw new Error("Failed to reactivate subscription");
       }
     } catch (err) {
-      console.error("Error reactivating subscription:", err);
+      logger.error("Error reactivating subscription", err);
       // If reactivation fails because no payment method, redirect to portal
       if (err.message?.includes("payment method")) {
         setError(
