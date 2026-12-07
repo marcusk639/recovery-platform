@@ -16,7 +16,7 @@ import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList} from '../../types/navigation';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {launchCamera, launchImageLibrary} from 'react-native-image-picker';
-import DocumentPicker from 'react-native-document-picker';
+import {pickLocalFile} from '../../utils/pickLocalFile';
 import storage from '@react-native-firebase/storage';
 import {ChatModel} from '../../models/ChatModel';
 import {DirectMessageModel} from '../../models/DirectMessageModel';
@@ -175,28 +175,20 @@ const ChatMediaPickerScreen: React.FC = () => {
 
   const pickDocument = async () => {
     try {
-      const result = await DocumentPicker.pick({
-        type: [DocumentPicker.types.allFiles],
-        copyTo: 'cachesDirectory',
-      });
-
-      // DocumentPicker returns an array in newer versions
-      const file = Array.isArray(result) ? result[0] : result;
-
-      if (file.uri) {
-        // Show preview instead of immediately uploading
-        setSelectedMedia({
-          type: 'file',
-          uri: file.fileCopyUri || file.uri,
-          name: file.name || 'file',
-          fileType: file.type || '',
-        });
-      }
-    } catch (error) {
-      if (DocumentPicker.isCancel(error)) {
+      const file = await pickLocalFile();
+      if (!file) {
         // User cancelled the picker
         return;
       }
+
+      // Show preview instead of immediately uploading
+      setSelectedMedia({
+        type: 'file',
+        uri: file.uri,
+        name: file.name,
+        fileType: file.type || '',
+      });
+    } catch (error) {
       console.error('Error picking document:', error);
       Alert.alert('Error', 'Failed to select document. Please try again.');
     }

@@ -546,6 +546,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # The build below executes homegroups/mobile/android's Gradle wrapper. Validate the
+      # wrapper jars against Gradle's published checksums first, as regroup-android-build does.
+      - name: Validate Gradle wrapper jars
+        uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
       - name: Set up Node 22
         uses: actions/setup-node@v4
         with:

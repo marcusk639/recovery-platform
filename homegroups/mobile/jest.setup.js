@@ -212,7 +212,7 @@ jest.mock('@react-native-firebase/crashlytics', () => {
 
 // Mock @react-native-async-storage/async-storage
 jest.mock('@react-native-async-storage/async-storage', () =>
-  require('@react-native-async-storage/async-storage/jest'),
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 
 // Mock @react-native-community/netinfo
@@ -373,23 +373,38 @@ jest.mock('react-native-image-picker', () => ({
   CameraOptions: {},
 }));
 
-// Mock react-native-document-picker
-jest.mock('react-native-document-picker', () => ({
-  default: {
+// Mock @react-native-documents/picker (replaced react-native-document-picker in the RN 0.88
+// upgrade). errorCodes/isErrorWithCode are the library's real ones, as in regroup/mobile.
+jest.mock('@react-native-documents/picker', () => {
+  const path = require('path');
+  const errors = jest.requireActual(
+    path.join(
+      path.dirname(
+        require.resolve('@react-native-documents/picker/package.json'),
+      ),
+      'lib/module/errors.js',
+    ),
+  );
+  return {
     pick: jest.fn(() =>
       Promise.resolve([
         {uri: 'mock://file.pdf', name: 'file.pdf', type: 'application/pdf'},
       ]),
     ),
-  },
-  pick: jest.fn(() =>
-    Promise.resolve([
-      {uri: 'mock://file.pdf', name: 'file.pdf', type: 'application/pdf'},
-    ]),
-  ),
-  isCancel: jest.fn(() => false),
-  types: {pdf: 'application/pdf', images: 'image/*', allFiles: '*/*'},
-}));
+    keepLocalCopy: jest.fn(({files}) =>
+      Promise.resolve(
+        files.map(f => ({
+          status: 'success',
+          sourceUri: f.uri,
+          localUri: `file:///mock/caches/${f.fileName}`,
+        })),
+      ),
+    ),
+    types: {pdf: 'application/pdf', images: 'image/*', allFiles: '*/*'},
+    errorCodes: errors.errorCodes,
+    isErrorWithCode: errors.isErrorWithCode,
+  };
+});
 
 // Mock react-native-maps
 jest.mock('react-native-maps', () => {

@@ -23,7 +23,7 @@ import {
   selectUploadProgress,
 } from '../../store/slices/groupResourcesSlice';
 import {GroupResourceDocument} from '../../types/schema';
-import DocumentPicker from 'react-native-document-picker';
+import {pickLocalFile} from '../../utils/pickLocalFile';
 import Icon from 'react-native-vector-icons/Ionicons';
 
 type AddGroupResourceRouteProp = RouteProp<GroupStackParamList, 'AddGroupResource'>;
@@ -73,10 +73,11 @@ const AddGroupResourceScreen: React.FC = () => {
 
   const handlePickFile = async () => {
     try {
-      const result = await DocumentPicker.pickSingle({
-        type: [DocumentPicker.types.allFiles],
-        copyTo: 'cachesDirectory',
-      });
+      const result = await pickLocalFile();
+      if (!result) {
+        // User cancelled the picker
+        return;
+      }
 
       if (!result.uri) {
         Alert.alert('Error', 'Could not read the selected file.');
@@ -90,8 +91,8 @@ const AddGroupResourceScreen: React.FC = () => {
       }
 
       setSelectedFile({
-        uri: result.fileCopyUri || result.uri,
-        name: result.name || 'file',
+        uri: result.uri,
+        name: result.name,
         size: result.size || undefined,
         type: result.type || undefined,
       });
@@ -109,9 +110,7 @@ const AddGroupResourceScreen: React.FC = () => {
         setUploadTitle(result.name.replace(/\.[^.]+$/, ''));
       }
     } catch (err: any) {
-      if (!DocumentPicker.isCancel(err)) {
-        Alert.alert('Error', 'Failed to pick file.');
-      }
+      Alert.alert('Error', 'Failed to pick file.');
     }
   };
 
