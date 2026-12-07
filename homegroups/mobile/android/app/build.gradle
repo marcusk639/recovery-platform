@@ -82,6 +82,3 @@ dependencies {
         implementation jscFlavor
     }
 }
-
-// Vector-icons v10 fonts, until plan Task 4 moves to @react-native-vector-icons 14.
-apply from: file("../../node_modules/react-native-vector-icons/fonts.gradle")

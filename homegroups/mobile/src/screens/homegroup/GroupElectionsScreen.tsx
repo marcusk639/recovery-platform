@@ -17,7 +17,7 @@ import {GroupStackParamList} from '../../types/navigation';
 import {ElectionDocument} from '../../types/schema';
 import {useAppSelector} from '../../store';
 import {selectGroupById} from '../../store/slices/groupsSlice';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 
 type GroupElectionsRouteProp = RouteProp<GroupStackParamList, 'GroupElections'>;

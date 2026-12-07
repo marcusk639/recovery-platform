@@ -20,7 +20,7 @@ import {useAppSelector} from '../../store';
 import {selectUserData} from '../../store/slices/authSlice';
 import {selectMembersByGroupId} from '../../store/slices/membersSlice';
 import {MeetingTopicDocument} from '../../types/schema';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 type MeetingTopicsRouteProp = RouteProp<GroupStackParamList, 'MeetingTopics'>;
 type MeetingTopicsNavProp = StackNavigationProp<GroupStackParamList>;

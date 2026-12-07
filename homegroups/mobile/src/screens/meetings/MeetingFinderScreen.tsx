@@ -33,7 +33,7 @@ import Geolocation from '@react-native-community/geolocation';
 import MapView, {Marker, Region} from 'react-native-maps';
 import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import moment from 'moment';
 
 import {useAppDispatch, useAppSelector} from '../../store';

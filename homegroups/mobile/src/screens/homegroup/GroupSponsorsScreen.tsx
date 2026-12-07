@@ -20,7 +20,7 @@ import {GroupStackParamList} from '../../types/navigation';
 import {RootState} from '../../store/types';
 import {SponsorSettings} from '../../types/sponsorship';
 import UserImage from '../../components/UserImage';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {
   requestSponsorship,
   selectAllSponsorships,

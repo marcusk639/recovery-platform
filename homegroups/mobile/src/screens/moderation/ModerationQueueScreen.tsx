@@ -11,7 +11,8 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import {formatDistanceToNow} from 'date-fns';
 import {GroupStackParamList} from '../../types/navigation';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -175,7 +176,7 @@ const ModerationQueueScreen: React.FC = () => {
       <View style={styles.reportHeader}>
         <View style={styles.reportIconContainer}>
           <Icon
-            name={getContentTypeIcon(item.contentType)}
+            name={getContentTypeIcon(item.contentType) as MaterialDesignIconsIconName}
             size={24}
             color="#666"
           />

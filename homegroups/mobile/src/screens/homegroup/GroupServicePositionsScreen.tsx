@@ -25,7 +25,7 @@ import {
 import {selectGroupById} from '../../store/slices/groupsSlice'; // To check admin status
 import {ServicePosition} from '../../types';
 import auth from '@react-native-firebase/auth';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import AssignMemberModal from '../../components/service-positions/AssignMemberModal';
 import {FEATURE_FLAGS} from '../../config/featureFlags';
 

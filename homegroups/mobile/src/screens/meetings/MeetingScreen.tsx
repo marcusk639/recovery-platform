@@ -34,7 +34,7 @@ import {
   selectFavoriteMeetingsCount,
 } from '../../store/slices/meetingsSlice';
 import {fetchGroupById, selectGroupById} from '../../store/slices/groupsSlice';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import LocationPicker from '../../components/groups/LocationPicker';
 import moment from 'moment';
 import OfflineBanner from '../../components/common/OfflineBanner';

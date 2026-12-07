@@ -31,7 +31,7 @@ import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList} from '../../types/navigation';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import FastImage from 'react-native-fast-image';
 import {ChatModel, ChatMessage, ChatAttachment} from '../../models/ChatModel';
 import {GroupModel} from '../../models/GroupModel';

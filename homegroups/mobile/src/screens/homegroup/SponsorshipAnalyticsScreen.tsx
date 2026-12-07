@@ -11,7 +11,7 @@ import {useRoute, RouteProp} from '@react-navigation/native';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {fetchSponsorshipAnalytics} from '../../store/slices/sponsorshipSlice';
 import {GroupStackParamList} from '../../types/navigation';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Icon from '@react-native-vector-icons/ionicons/static';
 
 type SponsorshipAnalyticsScreenRouteProp = RouteProp<
   GroupStackParamList,
@@ -43,7 +43,7 @@ const SponsorshipAnalyticsScreen: React.FC = () => {
       <View style={styles.container}>
         <View style={styles.emptyContainer}>
           <Icon
-            name="chart-line"
+            name="trending-up"
             size={64}
             color="#BBDEFB"
             style={styles.emptyIcon}

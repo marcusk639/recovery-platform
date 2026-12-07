@@ -16,7 +16,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {GroupStackParamList} from '../../types/navigation';
 import functions from '@react-native-firebase/functions';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Icon from '@react-native-vector-icons/ionicons/static';
 
 type PostGroupDailyThoughtRouteProp = RouteProp<
   GroupStackParamList,

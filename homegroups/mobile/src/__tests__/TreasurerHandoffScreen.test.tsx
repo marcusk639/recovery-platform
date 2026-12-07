@@ -80,7 +80,7 @@ jest.mock('../store/slices/groupsSlice', () => ({
 }));
 
 // --- Native deps ---
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock('@react-native-vector-icons/material-design-icons/static', () => 'Icon');
 
 import TreasurerHandoffScreen from '../screens/homegroup/TreasurerHandoffScreen';
 

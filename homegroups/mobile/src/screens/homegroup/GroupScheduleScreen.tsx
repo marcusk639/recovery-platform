@@ -18,7 +18,7 @@ import functions from '@react-native-firebase/functions';
 import {useNavigation, useRoute, RouteProp} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import auth from '@react-native-firebase/auth';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import LoadingOverlay from '../../components/common/LoadingOverlay';
 import moment from 'moment';
 

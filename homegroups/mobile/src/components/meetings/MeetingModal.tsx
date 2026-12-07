@@ -13,7 +13,7 @@ import {
   StyleProp,
   ViewStyle,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {Meeting} from '../../types';
 import MeetingForm from './MeetingForm';
 import LoadingOverlay from '../common/LoadingOverlay';

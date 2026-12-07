@@ -6,7 +6,8 @@ import {
   TouchableOpacity,
   Dimensions,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 
 const {width} = Dimensions.get('window');
 
@@ -81,7 +82,7 @@ const IntentSelectionSlide: React.FC<IntentSelectionSlideProps> = ({
                   styles.iconContainer,
                   {backgroundColor: option.color + '15'},
                 ]}>
-                <Icon name={option.icon} size={36} color={option.color} />
+                <Icon name={option.icon as MaterialDesignIconsIconName} size={36} color={option.color} />
               </View>
               <View style={styles.cardContent}>
                 <Text style={styles.cardTitle}>{option.title}</Text>

@@ -15,7 +15,7 @@ import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 import {GroupStackParamList} from '../../types/navigation';
 import {ServicePositionDocument} from '../../types/schema';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format, differenceInDays} from 'date-fns';
 
 type TermsDashboardRouteProp = RouteProp<GroupStackParamList, 'TermsDashboard'>;

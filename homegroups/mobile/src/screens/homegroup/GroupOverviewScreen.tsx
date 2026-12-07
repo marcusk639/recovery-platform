@@ -68,7 +68,7 @@ import {
   fetchServicePositionsForGroup,
   selectMemberServicePositionsForGroup,
 } from '../../store/slices/servicePositionsSlice';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import moment from 'moment';
 import OfflineBanner from '../../components/common/OfflineBanner';
 import AdminRequestCard from '../../components/groups/AdminRequestCard';

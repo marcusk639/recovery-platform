@@ -1,5 +1,3 @@
-const path = require('path');
-
 module.exports = {
   project: {
     ios: {
@@ -7,20 +5,7 @@ module.exports = {
     },
     android: {},
   },
-  dependencies: {
-    // Android links only v10 (the one the JS imports and fonts.gradle uses), iOS
-    // only v11's common. Both packages' Android sides define a VectorIconsPackage,
-    // and autolinking both makes the generated PackageList.java ambiguous.
-    'react-native-vector-icons': {
-      platforms: {
-        ios: null,
-      },
-    },
-    '@react-native-vector-icons/common': {
-      platforms: {
-        android: null,
-      },
-    },
-  },
-  assets: ['./node_modules/react-native-vector-icons/Fonts'],
+  // The @react-native-vector-icons 14 family packages autolink their own fonts (Android
+  // assets, iOS pod resources); the v10-era dependency split and react-native-asset font
+  // linking are gone (RN 0.88 upgrade, Task 4).
 };

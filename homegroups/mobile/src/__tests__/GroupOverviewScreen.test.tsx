@@ -129,7 +129,7 @@ jest.mock('@react-native-firebase/firestore', () => {
 });
 
 // --- Native deps not covered by jest.setup.js ---
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock('@react-native-vector-icons/material-design-icons/static', () => 'Icon');
 
 // --- Child components with their own complex dependency trees ---
 jest.mock('../components/payments/SubscriptionWebView', () => () => null);

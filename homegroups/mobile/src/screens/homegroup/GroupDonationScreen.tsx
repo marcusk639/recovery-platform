@@ -22,7 +22,7 @@ import {GroupStackParamList} from '../../types/navigation';
 import {useStripe} from '@stripe/stripe-react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import functions from '@react-native-firebase/functions';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {useSelector} from 'react-redux';
 import {selectUser, selectUserData} from '../../store/slices/authSlice';
 import {

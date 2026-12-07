@@ -24,7 +24,7 @@ import {
 } from '../../store/slices/groupResourcesSlice';
 import {GroupResourceDocument} from '../../types/schema';
 import {pickLocalFile} from '../../utils/pickLocalFile';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Icon from '@react-native-vector-icons/ionicons/static';
 
 type AddGroupResourceRouteProp = RouteProp<GroupStackParamList, 'AddGroupResource'>;
 

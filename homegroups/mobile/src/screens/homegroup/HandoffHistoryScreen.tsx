@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRoute, RouteProp} from '@react-navigation/native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 
 import {GroupStackParamList} from '../../types/navigation';
@@ -123,7 +124,7 @@ const HandoffHistoryScreen: React.FC = () => {
               styles.statusBadge,
               {backgroundColor: statusConfig.bgColor},
             ]}>
-            <Icon name={statusConfig.icon} size={14} color={statusConfig.color} />
+            <Icon name={statusConfig.icon as MaterialDesignIconsIconName} size={14} color={statusConfig.color} />
             <Text style={[styles.statusText, {color: statusConfig.color}]}>
               {statusConfig.label}
             </Text>

@@ -36,7 +36,7 @@ jest.mock('../store/slices/groupsSlice', () => ({
   selectGroupById: () => ({id: 'g1', admins: ['user1']}),
 }));
 
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock('@react-native-vector-icons/material-design-icons/static', () => 'Icon');
 
 import ReferralDashboardScreen from '../screens/homegroup/ReferralDashboardScreen';
 

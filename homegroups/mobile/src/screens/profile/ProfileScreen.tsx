@@ -39,7 +39,7 @@ import {
   updateSponsorSettings,
 } from '../../store/slices/authSlice';
 import DateTimePickerModal from 'react-native-modal-datetime-picker';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Icon from '@react-native-vector-icons/ionicons/static';
 import {Sponsorship, SponsorSettings} from '../../types/sponsorship';
 import UserImage from '../../components/UserImage';
 import {FEATURE_FLAGS} from '../../config/featureFlags';
@@ -872,7 +872,7 @@ const ProfileScreen: React.FC = () => {
             testID="profile-gratitude-journal-button">
             <View style={{flexDirection: 'row', alignItems: 'center'}}>
               <Icon
-                name="book-heart-outline"
+                name="book-outline"
                 size={24}
                 color="#2196F3"
                 style={{marginRight: 12}}
@@ -883,7 +883,7 @@ const ProfileScreen: React.FC = () => {
                   Record daily gratitudes
                 </Text>
               </View>
-              <Icon name="chevron-right" size={20} color="#9E9E9E" />
+              <Icon name="chevron-forward" size={20} color="#9E9E9E" />
             </View>
           </TouchableOpacity>
 

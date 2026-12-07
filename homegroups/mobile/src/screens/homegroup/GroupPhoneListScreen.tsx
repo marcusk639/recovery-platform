@@ -16,7 +16,7 @@ import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import firestore from '@react-native-firebase/firestore';
 import RNHTMLtoPDF from 'react-native-html-to-pdf';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {GroupStackParamList} from '../../types/navigation';
 
 type GroupPhoneListRouteProp = RouteProp<GroupStackParamList, 'GroupPhoneList'>;
@@ -244,7 +244,7 @@ const GroupPhoneListScreen: React.FC = () => {
     <View style={styles.container} testID="phone-list-screen">
       {/* Summary header */}
       <View style={styles.summaryHeader}>
-        <Icon name="phone-multiple" size={20} color="#2196F3" />
+        <Icon name="phone" size={20} color="#2196F3" />
         <Text style={styles.summaryText}>
           {members.length} member{members.length !== 1 ? 's' : ''} sharing phone
           number

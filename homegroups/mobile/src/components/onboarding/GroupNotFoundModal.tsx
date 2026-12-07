@@ -7,7 +7,8 @@ import {
   Modal,
   Dimensions,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 
 const {width} = Dimensions.get('window');
 
@@ -114,7 +115,7 @@ const GroupNotFoundModal: React.FC<GroupNotFoundModalProps> = ({
                     styles.optionIcon,
                     {backgroundColor: option.color + '15'},
                   ]}>
-                  <Icon name={option.icon} size={24} color={option.color} />
+                  <Icon name={option.icon as MaterialDesignIconsIconName} size={24} color={option.color} />
                 </View>
                 <View style={styles.optionContent}>
                   <Text style={styles.optionTitle}>{option.title}</Text>

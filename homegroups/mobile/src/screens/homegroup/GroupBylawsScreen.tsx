@@ -17,7 +17,7 @@ import {GroupStackParamList} from '../../types/navigation';
 import {BylawDocument, BylawVersion} from '../../types/schema';
 import {useAppSelector} from '../../store';
 import {selectGroupById} from '../../store/slices/groupsSlice';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 import {BylawsReportService} from '../../services/reports/BylawsReportService';
 

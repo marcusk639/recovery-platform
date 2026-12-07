@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import functions from '@react-native-firebase/functions';
 import analytics from '@react-native-firebase/analytics';
 import {GroupStackParamList} from '../../types/navigation';

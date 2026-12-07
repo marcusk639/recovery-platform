@@ -11,7 +11,8 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import {showMessage} from 'react-native-flash-message';
 import {useAppDispatch} from '../../store';
 import {submitReport} from '../../store/slices/reportsSlice';
@@ -207,7 +208,7 @@ const ReportContentModal: React.FC<ReportContentModalProps> = ({
                 activeOpacity={0.7}>
                 <View style={styles.reasonIconContainer}>
                   <Icon
-                    name={reason.icon}
+                    name={reason.icon as MaterialDesignIconsIconName}
                     size={24}
                     color={selectedReason === reason.value ? '#007AFF' : '#666'}
                   />

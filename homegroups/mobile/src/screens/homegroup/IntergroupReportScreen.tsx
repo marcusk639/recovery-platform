@@ -17,7 +17,7 @@ import firestore from '@react-native-firebase/firestore';
 import functions from '@react-native-firebase/functions';
 import {GroupStackParamList} from '../../types/navigation';
 import {IntergroupReportDocument} from '../../types/schema';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 import {IntergroupReportService} from '../../services/reports/IntergroupReportService';
 

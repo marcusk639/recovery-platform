@@ -7,7 +7,8 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import firestore from '@react-native-firebase/firestore';
 import {GroupModel} from '../../models/GroupModel';
 import {HomeGroup, AdminRequestEscalationLevel} from '../../types';
@@ -264,7 +265,7 @@ const PendingAdminRequestsSection: React.FC<
                       {backgroundColor: escalationBadge.color},
                     ]}>
                     <Icon
-                      name={escalationBadge.icon}
+                      name={escalationBadge.icon as MaterialDesignIconsIconName}
                       size={10}
                       color="#FFFFFF"
                     />

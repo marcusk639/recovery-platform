@@ -19,7 +19,7 @@ import {
   BusinessMeetingDocument,
   MeetingMinutesDocument,
 } from '../../types/schema';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 
 type MinutesArchiveRouteProp = RouteProp<GroupStackParamList, 'MinutesArchive'>;

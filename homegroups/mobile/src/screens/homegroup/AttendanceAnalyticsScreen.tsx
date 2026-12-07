@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute} from '@react-navigation/native';
 import functions from '@react-native-firebase/functions';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {
   VictoryChart,
   VictoryLine,

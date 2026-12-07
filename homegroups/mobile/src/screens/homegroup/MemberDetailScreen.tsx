@@ -19,7 +19,7 @@ import auth from '@react-native-firebase/auth';
 import {GroupModel} from '../../models/GroupModel';
 import {GroupMember} from '../../types';
 import {Button} from '../../components/common/Button';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {
   selectMemberById,

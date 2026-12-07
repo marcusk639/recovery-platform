@@ -22,8 +22,8 @@ import {
   selectAllSponsorships,
 } from '../../store/slices/sponsorshipSlice';
 import auth from '@react-native-firebase/auth';
-import Icon from 'react-native-vector-icons/Ionicons';
-import IconMaterial from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/ionicons/static';
+import IconMaterial from '@react-native-vector-icons/material-design-icons/static';
 import {SponsorChatMessage} from '../../types/sponsorship';
 import {GroupStackParamList} from '../../types/navigation';
 

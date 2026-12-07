@@ -34,7 +34,7 @@ import {GroupDocument, UserDocument} from '../../types/schema';
 import {GroupModel} from '../../models/GroupModel';
 import {HomeGroup} from '../../types';
 import {UserModel} from '../../models/UserModel';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import EnterInviteCodeModal from '../../components/groups/EnterInviteCodeModal';
 
 type GroupsListScreenNavigationProp = CompositeNavigationProp<

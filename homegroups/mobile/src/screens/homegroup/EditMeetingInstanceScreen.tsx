@@ -23,7 +23,7 @@ import {
   fetchUpcomingMeetingInstances,
 } from '../../store/slices/meetingsSlice';
 import {MeetingInstance} from '../../types';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import moment from 'moment';
 

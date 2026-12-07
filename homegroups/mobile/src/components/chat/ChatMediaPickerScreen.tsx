@@ -14,7 +14,8 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList} from '../../types/navigation';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import {launchCamera, launchImageLibrary} from 'react-native-image-picker';
 import {pickLocalFile} from '../../utils/pickLocalFile';
 import storage from '@react-native-firebase/storage';
@@ -411,7 +412,7 @@ const ChatMediaPickerScreen: React.FC = () => {
                       styles.optionIcon,
                       {backgroundColor: option.color},
                     ]}>
-                    <Icon name={option.icon} size={24} color="#FFFFFF" />
+                    <Icon name={option.icon as MaterialDesignIconsIconName} size={24} color="#FFFFFF" />
                   </View>
                   <Text style={styles.optionLabel}>{option.label}</Text>
                 </TouchableOpacity>

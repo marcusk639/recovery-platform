@@ -24,7 +24,8 @@ import {
 import {selectUserData} from '../../store/slices/authSlice';
 import {selectMembersByGroupId} from '../../store/slices/membersSlice';
 import {GroupResourceDocument} from '../../types/schema';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Icon from '@react-native-vector-icons/ionicons/static';
+import type {IoniconsIconName} from '@react-native-vector-icons/ionicons/static';
 
 type GroupResourceLibraryRouteProp = RouteProp<
   GroupStackParamList,
@@ -106,7 +107,7 @@ const GroupResourceLibraryScreen: React.FC = () => {
     return (
       <View style={styles.row}>
         <View style={styles.rowIcon}>
-          <Icon name={iconName} size={24} color="#7B1FA2" />
+          <Icon name={iconName as IoniconsIconName} size={24} color="#7B1FA2" />
         </View>
         <View style={styles.rowContent}>
           <Text style={styles.rowTitle}>{item.title}</Text>

@@ -16,7 +16,7 @@ import functions from '@react-native-firebase/functions';
 import firestore from '@react-native-firebase/firestore';
 import {GroupStackParamList} from '../../types/navigation';
 import {BylawDocument} from '../../types/schema';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 type EditBylawsRouteProp = RouteProp<GroupStackParamList, 'EditBylaws'>;
 type EditBylawsNavigationProp = StackNavigationProp<GroupStackParamList>;

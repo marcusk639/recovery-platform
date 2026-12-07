@@ -27,7 +27,7 @@ import {Input} from '../../components/common/Input';
 import SocialSignInButton from '../../components/common/SocialSignInButton';
 import DatePicker from '../../components/common/DatePicker';
 import {validateEmail, validatePassword} from '../../utils/validation';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 // Define RegisterScreen props
 type RegisterScreenProps = {

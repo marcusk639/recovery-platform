@@ -20,7 +20,7 @@ import {
   selectLiteratureStatus,
 } from '../../store/slices/literatureSlice';
 import {GroupLiteratureBookmarkDocument, LiteratureIndexDocument} from '../../types/schema';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Icon from '@react-native-vector-icons/ionicons/static';
 import {RootState} from '../../store/types';
 import {useAppSelector as useSelector} from '../../store';
 

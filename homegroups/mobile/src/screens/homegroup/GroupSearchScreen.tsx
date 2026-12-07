@@ -20,7 +20,7 @@ import Geolocation from '@react-native-community/geolocation';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {selectUserData, fetchUserData} from '../../store/slices/authSlice';
 import {selectGroupsError, joinGroup} from '../../store/slices/groupsSlice';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {
   PERMISSIONS,
   request,

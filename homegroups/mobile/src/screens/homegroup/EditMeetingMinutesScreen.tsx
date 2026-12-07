@@ -21,7 +21,7 @@ import {
   MinutesAgendaEntry,
   MinutesDecisionEntry,
 } from '../../types/schema';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 
 type EditMeetingMinutesRouteProp = RouteProp<

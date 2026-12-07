@@ -24,7 +24,7 @@ import {
 type DirectMessageParamList = GroupStackParamList | MessagesStackParamList;
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {showMessage} from 'react-native-flash-message';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {

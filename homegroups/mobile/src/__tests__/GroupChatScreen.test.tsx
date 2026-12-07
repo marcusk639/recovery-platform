@@ -125,7 +125,7 @@ jest.mock('../models/DirectMessageModel', () => ({
 }));
 
 // --- Native deps not covered by jest.setup.js ---
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock('@react-native-vector-icons/material-design-icons/static', () => 'Icon');
 
 // --- Child components with their own complex dependency trees ---
 jest.mock('../components/moderation/ReportContentModal', () => () => null);

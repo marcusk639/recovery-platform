@@ -8,7 +8,7 @@ import {
   Linking,
 } from 'react-native';
 import FastImage from 'react-native-fast-image';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {DirectMessage, ChatAttachment, GroupMember} from '../../types';
 import {ChatMessage} from '../../models/ChatModel';
 import {
