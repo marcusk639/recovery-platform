@@ -43,15 +43,66 @@ function stackFrames(error: Error): string[] {
   return stack.split('\n').filter(line => FRAME.test(line));
 }
 
+/** The error's code when it is a short machine code, else undefined. */
+function machineCode(error: unknown): string | undefined {
+  const code = (error as {code?: unknown} | null | undefined)?.code;
+  return typeof code === 'string' &&
+    code.length <= 64 &&
+    MACHINE_CODE.test(code)
+    ? code
+    : undefined;
+}
+
+const withCode = (context: string, error: unknown) => {
+  const code = machineCode(error);
+  return code ? `${context} (${code})` : context;
+};
+
+// Failures the app expects and handles: offline, bad input, stale
+// permissions. Bare codes match with or without a "functions/" or
+// "firestore/" prefix; auth codes match exactly.
+const EXPECTED_CODES = new Set([
+  'unavailable',
+  'deadline-exceeded',
+  'cancelled',
+  'resource-exhausted',
+  'invalid-argument',
+  'not-found',
+  'already-exists',
+  'permission-denied',
+  'unauthenticated',
+]);
+const EXPECTED_AUTH_CODES = new Set([
+  'auth/network-request-failed',
+  'auth/too-many-requests',
+  'auth/wrong-password',
+  'auth/invalid-credential',
+  'auth/invalid-email',
+  'auth/user-not-found',
+  'auth/email-already-in-use',
+  'auth/weak-password',
+]);
+
+export function isExpectedFailure(error: unknown): boolean {
+  const code = machineCode(error);
+  if (!code) {
+    return false;
+  }
+  return (
+    EXPECTED_AUTH_CODES.has(code) ||
+    EXPECTED_CODES.has(code.replace(/^(functions|firestore)\//, ''))
+  );
+}
+
+// Redux Toolkit rejects a thunk whose condition() skipped it (data cached).
+const isSkippedThunk = (error: unknown) =>
+  (error as {name?: unknown} | null | undefined)?.name === 'ConditionError';
+
 function reportable(context: string, error: unknown): Error {
   if (!(error instanceof Error)) {
     return new Error(context);
   }
-  const code = (error as {code?: unknown}).code;
-  const message =
-    typeof code === 'string' && code.length <= 64 && MACHINE_CODE.test(code)
-      ? `${context} (${code})`
-      : context;
+  const message = withCode(context, error);
   const sanitized = new Error(message);
   sanitized.name = error.name;
   const frames = stackFrames(error);
@@ -62,7 +113,24 @@ function reportable(context: string, error: unknown): Error {
 }
 
 export const logger = {
+  /**
+   * An unexpected failure. Expected ones (see isExpectedFailure) are
+   * downgraded to a warning and a skipped cached fetch to debug, so only
+   * real bugs reach Crashlytics.
+   */
   error(context: string, error?: unknown): void {
+    if (isSkippedThunk(error)) {
+      logger.debug(context, error);
+      return;
+    }
+    if (isExpectedFailure(error)) {
+      if (isDev()) {
+        print(console.warn, context, error);
+        return;
+      }
+      safely(() => crashlytics().log(`WARN ${withCode(context, error)}`));
+      return;
+    }
     if (isDev()) {
       print(console.error, context, error);
       return;
