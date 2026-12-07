@@ -2,6 +2,7 @@ import firestore, {
   FirebaseFirestoreTypes,
 } from '@react-native-firebase/firestore';
 import {refreshAuthToken} from '../services/firebase/auth';
+import {logger} from '../utils/logger';
 
 /**
  * Fetches a Firestore document and throws with `notFoundMessage` if it
@@ -32,7 +33,7 @@ export async function withModelErrorHandling<T>(
   try {
     return await fn();
   } catch (error) {
-    console.error(`${label}:`, error);
+    logger.error(label, error);
     throw error;
   }
 }
@@ -54,7 +55,7 @@ export function scheduleTokenRefresh(
       try {
         await refreshAuthToken();
       } catch (e) {
-        console.warn(`${context}:`, e);
+        logger.warn(context, e);
       }
     }, 2000);
   }

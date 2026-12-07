@@ -3,6 +3,7 @@ import {GroupMember, User} from '../types';
 import {GroupMemberDocument} from '../types/schema';
 import auth from '@react-native-firebase/auth';
 import {getRequiredDoc, scheduleTokenRefresh} from './modelHelpers';
+import {logger} from '../utils/logger';
 
 /**
  * Member model for managing group membership data in top-level collection
@@ -88,7 +89,7 @@ export class MemberModel {
 
       return membersSnapshot.docs.map(doc => this.fromFirestore(doc));
     } catch (error) {
-      console.error('Error getting group members:', error);
+      logger.error('Error getting group members', error);
       throw error;
     }
   }
@@ -106,7 +107,7 @@ export class MemberModel {
 
       return memberDoc.docs.map(doc => this.fromFirestore(doc))[0] || null;
     } catch (error) {
-      console.error('Error getting member by userId:', error);
+      logger.error('Error getting member by userId', error);
       throw error;
     }
   }
@@ -129,7 +130,7 @@ export class MemberModel {
         .get();
 
       if (!membershipQuery.empty) {
-        if (__DEV__) console.log('User is already a member of this group');
+        logger.debug('User is already a member of this group');
         return;
       }
 
@@ -190,7 +191,7 @@ export class MemberModel {
         'Token refresh after joining group',
       );
     } catch (error) {
-      console.error('Error adding group member:', error);
+      logger.error('Error adding group member', error);
       throw error;
     }
   }
@@ -268,7 +269,7 @@ export class MemberModel {
         'Token refresh after leaving group',
       );
     } catch (error) {
-      console.error('Error removing group member:', error);
+      logger.error('Error removing group member', error);
       throw error;
     }
   }
@@ -323,7 +324,7 @@ export class MemberModel {
         'Token refresh after admin change',
       );
     } catch (error) {
-      console.error('Error making user admin:', error);
+      logger.error('Error making user admin', error);
       throw error;
     }
   }
@@ -383,7 +384,7 @@ export class MemberModel {
         'Token refresh after admin removal',
       );
     } catch (error) {
-      console.error('Error removing user as admin:', error);
+      logger.error('Error removing user as admin', error);
       throw error;
     }
   }
@@ -427,7 +428,7 @@ export class MemberModel {
         'Token refresh after treasurer change',
       );
     } catch (error) {
-      console.error('Error updating treasurer status:', error);
+      logger.error('Error updating treasurer status', error);
       throw error;
     }
   }
@@ -451,7 +452,7 @@ export class MemberModel {
 
       return !memberQuery.empty;
     } catch (error) {
-      console.error('Error checking if user is a member:', error);
+      logger.error('Error checking if user is a member', error);
       return false;
     }
   }
@@ -469,7 +470,7 @@ export class MemberModel {
 
       return membersSnapshot.docs.map(doc => doc.data().groupId);
     } catch (error) {
-      console.error('Error getting user groups:', error);
+      logger.error('Error getting user groups', error);
       throw error;
     }
   }
@@ -498,7 +499,7 @@ export class MemberModel {
         position: position,
       });
     } catch (error) {
-      console.error('Error updating member position:', error);
+      logger.error('Error updating member position', error);
       throw error;
     }
   }
@@ -527,7 +528,7 @@ export class MemberModel {
         showSobrietyDate: showSobrietyDate,
       });
     } catch (error) {
-      console.error('Error updating sobriety date visibility:', error);
+      logger.error('Error updating sobriety date visibility', error);
       throw error;
     }
   }
@@ -544,14 +545,14 @@ export class MemberModel {
         .get();
 
       if (__DEV__)
-        console.log(
-          `Found ${membersSnapshot.docs.length} memberships for user ${userId}`,
-        );
+        logger.debug('Found memberships for user', {
+          count: membersSnapshot.docs.length,
+        });
 
       // Convert to GroupMember objects
       return membersSnapshot.docs.map(doc => this.fromFirestore(doc));
     } catch (error) {
-      console.error('Error getting user memberships:', error);
+      logger.error('Error getting user memberships', error);
       throw error;
     }
   }
@@ -575,8 +576,7 @@ export class MemberModel {
   ): Promise<void> {
     try {
       // Log the start of the operation for debugging
-      if (__DEV__)
-        console.log(`Updating membership documents for user ${userId}`);
+      if (__DEV__) logger.debug('Updating membership documents for user');
 
       // Use the userId field for direct querying
       const membersSnapshot = await firestore()
@@ -585,13 +585,13 @@ export class MemberModel {
         .get();
 
       if (__DEV__)
-        console.log(
-          `Found ${membersSnapshot.docs.length} member documents to update`,
-        );
+        logger.debug('Found member documents to update', {
+          count: membersSnapshot.docs.length,
+        });
 
       // If no memberships found, exit early
       if (membersSnapshot.empty) {
-        if (__DEV__) console.log('No memberships found for user', userId);
+        logger.debug('No memberships found for user', userId);
         return;
       }
 
@@ -634,7 +634,7 @@ export class MemberModel {
 
       // Only proceed if there are changes to make
       if (Object.keys(updates).length === 0) {
-        if (__DEV__) console.log('No updates needed for member documents');
+        logger.debug('No updates needed for member documents');
         return;
       }
 
@@ -655,9 +655,9 @@ export class MemberModel {
 
         await batch.commit();
         if (__DEV__)
-          console.log(
-            `Successfully updated ${totalDocs} membership documents in a single batch`,
-          );
+          logger.debug('Updated membership documents in a single batch', {
+            count: totalDocs,
+          });
       } else {
         // For larger sets, we need multiple batches
         let processed = 0;
@@ -676,20 +676,21 @@ export class MemberModel {
           processed = end;
 
           if (__DEV__)
-            console.log(
-              `Batch ${batchCount}: Updated ${
-                end - processed
-              } documents (${processed}/${totalDocs} total)`,
-            );
+            logger.debug('Updated a batch of membership documents', {
+              batch: batchCount,
+              processed,
+              total: totalDocs,
+            });
         }
 
         if (__DEV__)
-          console.log(
-            `Successfully updated ${totalDocs} membership documents in ${batchCount} batches`,
-          );
+          logger.debug('Updated membership documents in batches', {
+            count: totalDocs,
+            batches: batchCount,
+          });
       }
     } catch (error) {
-      console.error('Error updating user memberships:', error);
+      logger.error('Error updating user memberships', error);
       throw error;
     }
   }
@@ -703,8 +704,7 @@ export class MemberModel {
     userId: string,
   ): Promise<GroupMember[]> {
     try {
-      if (__DEV__)
-        console.log(`Fetching all member documents for user: ${userId}`);
+      if (__DEV__) logger.debug('Fetching all member documents for user');
 
       const membersSnapshot = await firestore()
         .collection('members')
@@ -713,7 +713,7 @@ export class MemberModel {
 
       return membersSnapshot.docs.map(doc => this.fromFirestore(doc));
     } catch (error) {
-      console.error('Error getting user member documents:', error);
+      logger.error('Error getting user member documents', error);
       throw new Error(
         `Failed to get member documents for user ${userId}: ${error}`,
       );
@@ -729,10 +729,7 @@ export class MemberModel {
     photoURL: string | null,
   ): Promise<void> {
     try {
-      if (__DEV__)
-        console.log(
-          `Updating photo URL for user ${userId} across all member documents`,
-        );
+      if (__DEV__) logger.debug('Updating photo URL across member documents');
 
       const membersSnapshot = await firestore()
         .collection('members')
@@ -740,15 +737,14 @@ export class MemberModel {
         .get();
 
       if (membersSnapshot.empty) {
-        if (__DEV__)
-          console.log(`No member documents found for user ${userId}`);
+        if (__DEV__) logger.debug('No member documents found for user');
         return;
       }
 
       if (__DEV__)
-        console.log(
-          `Updating photo URL for ${membersSnapshot.size} member documents`,
-        );
+        logger.debug('Updating photo URL for member documents', {
+          count: membersSnapshot.size,
+        });
 
       // Batch update all documents
       const batch = firestore().batch();
@@ -763,11 +759,11 @@ export class MemberModel {
       // Commit the batch
       await batch.commit();
       if (__DEV__)
-        console.log(
-          `Successfully updated photo URL for ${membersSnapshot.size} member documents`,
-        );
+        logger.debug('Updated photo URL for member documents', {
+          count: membersSnapshot.size,
+        });
     } catch (error) {
-      console.error('Error updating user photo URL:', error);
+      logger.error('Error updating user photo URL', error);
       throw new Error(
         `Failed to update photo URL for user ${userId}: ${error}`,
       );
@@ -798,7 +794,7 @@ export class MemberModel {
         showPhoneNumber: showPhoneNumber,
       });
     } catch (error) {
-      console.error('Error updating phone number visibility:', error);
+      logger.error('Error updating phone number visibility', error);
       throw error;
     }
   }
