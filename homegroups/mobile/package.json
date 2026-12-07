@@ -13,6 +13,7 @@
     "clean:ios": "rm -rf ~/Library/Developer/Xcode/DerivedData/*",
     "postinstall": "patch-package && (if [ \"$(uname)\" = \"Darwin\" ]; then cd ios && pod install; fi)",
     "test": "jest",
+    "e2e:guard": "node maestro/scripts/e2e-project-guard.js",
     "lint": "eslint .",
     "migrate:members:install": "cd ../scripts && npm install",
     "migrate:members:dry": "cd ../scripts && npm run migrate-dry-run",
