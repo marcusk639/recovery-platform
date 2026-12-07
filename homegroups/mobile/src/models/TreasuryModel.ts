@@ -98,7 +98,7 @@ export class TreasuryModel {
         .doc(groupId)
         .get();
 
-      if (!overviewDoc.exists) {
+      if (!overviewDoc.exists()) {
         // No overview yet — the onTransactionWrite Cloud Function trigger will
         // create it when the first transaction is written.  Return a computed
         // default without attempting a client-side write (which would be blocked
@@ -268,7 +268,7 @@ export class TreasuryModel {
 
       const transactionDoc = await transactionRef.get();
 
-      if (!transactionDoc.exists) {
+      if (!transactionDoc.exists()) {
         throw new Error('Transaction not found');
       }
 
@@ -352,7 +352,7 @@ export class TreasuryModel {
 
       const transactionDoc = await transactionRef.get();
 
-      if (!transactionDoc.exists) {
+      if (!transactionDoc.exists()) {
         throw new Error('Transaction not found');
       }
 
@@ -387,7 +387,7 @@ export class TreasuryModel {
 
       const overviewDoc = await overviewRef.get();
 
-      if (!overviewDoc.exists) {
+      if (!overviewDoc.exists()) {
         // The treasury_overviews document is created by the onTransactionWrite
         // Cloud Function trigger on the first transaction.  Client-side creates
         // are blocked by security rules (allow create: if false), so we cannot

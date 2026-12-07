@@ -110,7 +110,7 @@ const EditMeetingInstanceScreen: React.FC = () => {
       .get()
       .then(snap => {
         if (!cancelled) {
-          setCheckedIn(snap.exists);
+          setCheckedIn(snap.exists());
         }
       })
       .catch(() => {

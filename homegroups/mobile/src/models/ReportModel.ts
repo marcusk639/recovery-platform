@@ -234,7 +234,7 @@ export class ReportModel {
       .doc(reportId)
       .get();
 
-    if (!doc.exists) {
+    if (!doc.exists()) {
       return null;
     }
 
@@ -509,7 +509,7 @@ export class ReportModel {
       .doc(banId)
       .get();
 
-    if (!doc.exists) {
+    if (!doc.exists()) {
       return null;
     }
 

@@ -48,7 +48,7 @@ const GroupBylawsScreen: React.FC = () => {
         .doc(groupId)
         .get();
 
-      if (bylawDoc.exists) {
+      if (bylawDoc.exists()) {
         setBylaw({...bylawDoc.data()} as BylawDocument);
 
         // Load version history

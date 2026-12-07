@@ -117,7 +117,7 @@ export class MeetingModel {
     try {
       const doc = await firestore.collection('meetings').doc(meetingId).get();
 
-      if (!doc.exists) {
+      if (!doc.exists()) {
         return null;
       }
 
@@ -208,7 +208,7 @@ export class MeetingModel {
       const meetingRef = firestore.collection('meetings').doc(meetingId);
       const meetingDoc = await meetingRef.get();
 
-      if (!meetingDoc.exists) {
+      if (!meetingDoc.exists()) {
         throw new Error('Meeting not found');
       }
 
@@ -429,7 +429,7 @@ export class MeetingModel {
         .doc(instanceId);
 
       const instanceDoc = await instanceRef.get();
-      if (!instanceDoc.exists) {
+      if (!instanceDoc.exists()) {
         throw new Error('Meeting instance not found.');
       }
       const instanceData = instanceDoc.data() as MeetingInstanceDocument;
@@ -494,7 +494,7 @@ export class MeetingModel {
         .doc(instanceId);
 
       const instanceDoc = await instanceRef.get();
-      if (!instanceDoc.exists) {
+      if (!instanceDoc.exists()) {
         throw new Error('Meeting instance not found.');
       }
 

@@ -203,7 +203,7 @@ export class GroupModel {
   static async getById(id: string): Promise<HomeGroup | null> {
     try {
       const doc = await firestore().collection('groups').doc(id).get();
-      if (!doc.exists) {
+      if (!doc.exists()) {
         return null;
       }
       return GroupModel.fromFirestore({
@@ -320,7 +320,7 @@ export class GroupModel {
       const groupRef = firestore().collection('groups').doc(groupId);
       const groupDoc = await groupRef.get();
 
-      if (!groupDoc.exists) {
+      if (!groupDoc.exists()) {
         throw new Error('Group not found');
       }
 
@@ -415,7 +415,7 @@ export class GroupModel {
 
       // First check if the donation document exists
       const donationDoc = await donationRef.get();
-      if (!donationDoc.exists) {
+      if (!donationDoc.exists()) {
         console.error('Donation document not found:', donationId);
         throw new Error('Donation record not found');
       }
@@ -477,7 +477,7 @@ export class GroupModel {
       // Check if group exists
       const groupDoc = await groupRef.get();
 
-      if (!groupDoc.exists) {
+      if (!groupDoc.exists()) {
         throw new Error('Group not found');
       }
 
@@ -502,7 +502,7 @@ export class GroupModel {
       // Check if group exists
       const groupDoc = await groupRef.get();
 
-      if (!groupDoc.exists) {
+      if (!groupDoc.exists()) {
         throw new Error('Group not found');
       }
 
@@ -558,7 +558,7 @@ export class GroupModel {
       // Check if group exists
       const groupDoc = await groupRef.get();
 
-      if (!groupDoc.exists) {
+      if (!groupDoc.exists()) {
         throw new Error('Group not found');
       }
 
@@ -653,7 +653,7 @@ export class GroupModel {
       const groupRef = firestore().collection('groups').doc(groupId);
       const groupDoc = await groupRef.get();
 
-      if (!groupDoc.exists) {
+      if (!groupDoc.exists()) {
         return false;
       }
 
@@ -671,7 +671,7 @@ export class GroupModel {
           .doc(`${groupId}_${userId}`);
         const memberDoc = await memberRef.get();
 
-        if (memberDoc.exists) {
+        if (memberDoc.exists()) {
           const memberData = memberDoc.data();
           const memberIsAdmin = memberData?.isAdmin || false;
 
@@ -818,7 +818,7 @@ export class GroupModel {
 
       // Step 4: Convert to HomeGroup objects, filtering out any that don't exist
       const groups = groupDocs
-        .filter(doc => doc.exists)
+        .filter(doc => doc.exists())
         .map(doc =>
           this.fromFirestore({
             id: doc.id,
@@ -1018,7 +1018,7 @@ export class GroupModel {
       const groupRef = firestore().collection('groups').doc(groupId);
       const groupDoc = await groupRef.get();
 
-      if (!groupDoc.exists) {
+      if (!groupDoc.exists()) {
         throw new Error('Group not found');
       }
 
@@ -1114,7 +1114,7 @@ export class GroupModel {
     // Get the current group data
     const groupDoc = await groupRef.get();
 
-    if (!groupDoc.exists) {
+    if (!groupDoc.exists()) {
       throw new Error('Group not found');
     }
 
@@ -1289,7 +1289,7 @@ export class GroupModel {
     const groupRef = firestore().collection('groups').doc(groupId);
     const groupDoc = await groupRef.get();
 
-    if (!groupDoc.exists) {
+    if (!groupDoc.exists()) {
       throw new Error('Group not found');
     }
 
@@ -1323,7 +1323,7 @@ export class GroupModel {
       .doc(`${groupId}_${requestUid}`);
     const memberDoc = await memberRef.get();
 
-    if (memberDoc.exists) {
+    if (memberDoc.exists()) {
       await memberRef.update({
         isAdmin: true,
       });
@@ -1380,7 +1380,7 @@ export class GroupModel {
     const groupRef = firestore().collection('groups').doc(groupId);
     const groupDoc = await groupRef.get();
 
-    if (!groupDoc.exists) {
+    if (!groupDoc.exists()) {
       throw new Error('Group not found');
     }
 
@@ -1433,7 +1433,7 @@ export class GroupModel {
       const groupRef = firestore().collection('groups').doc(groupId);
       const groupDoc = await groupRef.get();
 
-      if (!groupDoc.exists) {
+      if (!groupDoc.exists()) {
         throw new Error('Group not found');
       }
 
@@ -1451,7 +1451,7 @@ export class GroupModel {
         .doc(`${groupId}_${userId}`);
       const memberDoc = await memberRef.get();
 
-      if (memberDoc.exists) {
+      if (memberDoc.exists()) {
         await memberRef.update({
           isAdmin: true,
         });
@@ -1482,7 +1482,7 @@ export class GroupModel {
         .doc(groupId)
         .get();
 
-      if (!groupDoc.exists) {
+      if (!groupDoc.exists()) {
         throw new Error('Group not found');
       }
 

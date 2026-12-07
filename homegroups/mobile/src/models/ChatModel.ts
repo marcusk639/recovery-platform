@@ -120,7 +120,7 @@ export class ChatModel {
         .doc(groupId);
       const chatDoc = await chatRef.get();
 
-      if (chatDoc.exists) {
+      if (chatDoc.exists()) {
         return groupId; // Chat already exists, return the ID (same as groupId)
       }
 
@@ -281,7 +281,7 @@ export class ChatModel {
         .doc(groupId);
       const chatDoc = await chatRef.get();
 
-      if (!chatDoc.exists) {
+      if (!chatDoc.exists()) {
         await this.initializeGroupChat(groupId);
       }
 
@@ -324,7 +324,7 @@ export class ChatModel {
         .doc(beforeMessageId);
 
       const beforeMessageDoc = await beforeMessageRef.get();
-      if (!beforeMessageDoc.exists) {
+      if (!beforeMessageDoc.exists()) {
         throw new Error('Reference message not found');
       }
 
@@ -507,7 +507,7 @@ export class ChatModel {
         .doc(messageId);
 
       const messageDoc = await messageRef.get();
-      if (!messageDoc.exists) {
+      if (!messageDoc.exists()) {
         throw new Error('Message not found');
       }
 
@@ -528,7 +528,7 @@ export class ChatModel {
         .doc(groupId);
       const chatDoc = await chatRef.get();
 
-      if (chatDoc.exists) {
+      if (chatDoc.exists()) {
         const chatData = chatDoc.data() as GroupChatDocument;
 
         // Check if the deleted message was the last message
@@ -613,7 +613,7 @@ export class ChatModel {
       .doc(groupId);
     const chatDoc = await chatRef.get();
 
-    if (!chatDoc.exists) {
+    if (!chatDoc.exists()) {
       return 0;
     }
 

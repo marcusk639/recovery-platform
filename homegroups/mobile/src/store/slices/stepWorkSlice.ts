@@ -62,7 +62,7 @@ export const loadStepProgress = createAsyncThunk(
         .doc('current')
         .get();
 
-      if (!snap.exists) {
+      if (!snap.exists()) {
         return null;
       }
 
@@ -93,7 +93,7 @@ export const updateCurrentStep = createAsyncThunk(
         .doc('current');
 
       const snap = await ref.get();
-      if (!snap.exists) {
+      if (!snap.exists()) {
         // Create the document if it doesn't exist yet
         const now = firestore.Timestamp.now();
         await ref.set({

@@ -138,7 +138,7 @@ export class AnnouncementModel {
         .doc(id);
       const doc = await docRef.get();
 
-      if (!doc.exists) {
+      if (!doc.exists()) {
         throw new Error('Announcement not found');
       }
 
@@ -351,7 +351,7 @@ export class AnnouncementModel {
       .doc(announcementId);
     await firestore().runTransaction(async transaction => {
       const doc = await transaction.get(ref);
-      if (!doc.exists) {
+      if (!doc.exists()) {
         return;
       }
       const existing = (doc.data() as AnnouncementDocument).readBy ?? [];

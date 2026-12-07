@@ -48,7 +48,7 @@ export const loadTodayReflection = createAsyncThunk<
       .doc(docId)
       .get();
 
-    if (!snap.exists) {
+    if (!snap.exists()) {
       return null;
     }
 
@@ -83,7 +83,7 @@ export const loadGroupDailyThought = createAsyncThunk<
       .doc(today)
       .get();
 
-    if (!snap.exists) {
+    if (!snap.exists()) {
       return null;
     }
 

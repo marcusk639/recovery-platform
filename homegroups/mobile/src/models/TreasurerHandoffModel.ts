@@ -136,7 +136,7 @@ export class TreasurerHandoffModel {
       .doc(handoffId);
 
     const handoffDoc = await handoffRef.get();
-    if (!handoffDoc.exists) {
+    if (!handoffDoc.exists()) {
       throw new Error('Handoff not found');
     }
 
@@ -180,7 +180,7 @@ export class TreasurerHandoffModel {
       .doc(handoffId);
 
     const handoffDoc = await handoffRef.get();
-    if (!handoffDoc.exists) {
+    if (!handoffDoc.exists()) {
       throw new Error('Handoff not found');
     }
 
@@ -224,7 +224,7 @@ export class TreasurerHandoffModel {
       .doc(handoffId);
 
     const handoffDoc = await handoffRef.get();
-    if (!handoffDoc.exists) {
+    if (!handoffDoc.exists()) {
       throw new Error('Handoff not found');
     }
 
@@ -285,7 +285,7 @@ export class TreasurerHandoffModel {
       .doc(handoffId);
 
     const handoffDoc = await handoffRef.get();
-    if (!handoffDoc.exists) {
+    if (!handoffDoc.exists()) {
       throw new Error('Handoff not found');
     }
 
@@ -320,7 +320,7 @@ export class TreasurerHandoffModel {
       .doc(handoffId)
       .get();
 
-    if (!handoffDoc.exists) {
+    if (!handoffDoc.exists()) {
       return null;
     }
 

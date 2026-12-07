@@ -52,7 +52,7 @@ const MeetingMinutesScreen: React.FC = () => {
         .doc('record')
         .get();
 
-      if (doc.exists) {
+      if (doc.exists()) {
         setMinutes(doc.data() as MeetingMinutesDocument);
       } else {
         setMinutes(null);

@@ -81,7 +81,7 @@ const EditMeetingMinutesScreen: React.FC = () => {
         .doc('record')
         .get();
 
-      if (doc.exists) {
+      if (doc.exists()) {
         const data = doc.data() as MeetingMinutesDocument;
         setChair(data.chair || '');
         setSecretary(data.secretary || '');
@@ -110,7 +110,7 @@ const EditMeetingMinutesScreen: React.FC = () => {
         const userDoc = currentUser
           ? await firestore().collection('users').doc(currentUser.uid).get()
           : null;
-        if (userDoc?.exists) {
+        if (userDoc?.exists()) {
           setSecretary(userDoc.data()?.displayName || '');
         }
       }

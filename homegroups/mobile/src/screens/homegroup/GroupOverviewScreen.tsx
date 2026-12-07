@@ -246,7 +246,7 @@ const GroupOverviewScreen: React.FC = () => {
       .collection('group_chats')
       .doc(groupId)
       .onSnapshot(snapshot => {
-        if (!snapshot.exists) return;
+        if (!snapshot.exists()) return;
         const data = snapshot.data();
         const lastMessageAt = data?.lastMessageAt?.toMillis?.() ?? null;
         if (lastMessageAt !== null && lastMessageAt !== lastKnownMessageAt) {

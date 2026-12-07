@@ -120,7 +120,7 @@ const GroupAnnouncementDetailsScreen: React.FC = () => {
         .collection('groups')
         .doc(groupId)
         .get();
-      if (groupDoc.exists) {
+      if (groupDoc.exists()) {
         const groupData = groupDoc.data();
         setIsAdmin(groupData?.admins?.includes(userId) || false);
       }

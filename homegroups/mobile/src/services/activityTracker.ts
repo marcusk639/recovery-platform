@@ -97,7 +97,7 @@ async function updateAdminActivityInGroup(
     const groupRef = firestore().collection('groups').doc(groupId);
     const groupDoc = await groupRef.get();
 
-    if (!groupDoc.exists) return;
+    if (!groupDoc.exists()) return;
 
     const groupData = groupDoc.data();
     const adminDetails = groupData?.adminDetails || [];
@@ -184,7 +184,7 @@ export async function getAdminActivityStatus(
     const groupRef = firestore().collection('groups').doc(groupId);
     const groupDoc = await groupRef.get();
 
-    if (!groupDoc.exists) {
+    if (!groupDoc.exists()) {
       return {status: 'dormant', lastActiveAt: null, inactivityDays: Infinity};
     }
 
@@ -204,7 +204,7 @@ export async function getAdminActivityStatus(
 
     // If no adminDetails, fall back to user's general activity
     const userDoc = await firestore().collection('users').doc(adminId).get();
-    if (userDoc.exists) {
+    if (userDoc.exists()) {
       const userData = userDoc.data();
       const lastActivityAt = userData?.lastActivityAt?.toDate() || null;
       const inactivityDays = calculateInactivityDays(lastActivityAt);
@@ -233,7 +233,7 @@ export async function getMostActiveAdminStatus(groupId: string): Promise<{
     const groupRef = firestore().collection('groups').doc(groupId);
     const groupDoc = await groupRef.get();
 
-    if (!groupDoc.exists) {
+    if (!groupDoc.exists()) {
       return {
         mostActiveAdmin: null,
         allAdminsStatus: 'dormant',

@@ -42,7 +42,7 @@ const EditBylawsScreen: React.FC = () => {
         .doc(groupId)
         .get();
 
-      if (doc.exists) {
+      if (doc.exists()) {
         const data = doc.data() as BylawDocument;
         setExistingBylaw(data);
         setTitle(data.title || 'Home Group Guidelines');

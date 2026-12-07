@@ -43,7 +43,7 @@ jest.mock('@react-native-firebase/firestore', () => {
     set: mockSet,
     update: mockUpdate,
     onSnapshot: mockOnSnapshot,
-    get: jest.fn(() => Promise.resolve({exists: false, data: () => null})),
+    get: jest.fn(() => Promise.resolve({exists: () => false, data: () => null})),
     delete: jest.fn(() => Promise.resolve()),
   }));
   const mockCollection = jest.fn(() => ({

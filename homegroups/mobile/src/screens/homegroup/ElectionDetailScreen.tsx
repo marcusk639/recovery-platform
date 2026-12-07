@@ -48,7 +48,7 @@ const ElectionDetailScreen: React.FC = () => {
         .doc(electionId)
         .get();
 
-      if (doc.exists) {
+      if (doc.exists()) {
         setElection({
           id: doc.id,
           ...(doc.data() as Omit<ElectionDocument, 'id'>),

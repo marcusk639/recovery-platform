@@ -131,7 +131,7 @@ export class BusinessMeetingModel {
         .doc(meetingId)
         .get();
 
-      if (!doc.exists) {
+      if (!doc.exists()) {
         return null;
       }
 
@@ -247,7 +247,7 @@ export class BusinessMeetingModel {
         .doc(meetingId);
 
       const doc = await docRef.get();
-      if (!doc.exists) {
+      if (!doc.exists()) {
         throw new Error('Business meeting not found');
       }
 
@@ -292,7 +292,7 @@ export class BusinessMeetingModel {
         .doc(meetingId);
 
       const doc = await docRef.get();
-      if (!doc.exists) {
+      if (!doc.exists()) {
         throw new Error('Business meeting not found');
       }
 
@@ -355,7 +355,7 @@ export class BusinessMeetingModel {
         .doc(meetingId);
 
       const doc = await docRef.get();
-      if (!doc.exists) {
+      if (!doc.exists()) {
         throw new Error('Business meeting not found');
       }
 
@@ -398,7 +398,7 @@ export class BusinessMeetingModel {
         .doc(meetingId);
 
       const doc = await docRef.get();
-      if (!doc.exists) {
+      if (!doc.exists()) {
         throw new Error('Business meeting not found');
       }
 
@@ -442,7 +442,7 @@ export class BusinessMeetingModel {
         .doc(meetingId)
         .get();
 
-      if (!meetingDoc.exists) {
+      if (!meetingDoc.exists()) {
         throw new Error('Business meeting not found');
       }
 
@@ -512,7 +512,7 @@ export class BusinessMeetingModel {
         .doc(meetingId)
         .get();
 
-      if (!meetingDoc.exists) {
+      if (!meetingDoc.exists()) {
         throw new Error('Business meeting not found');
       }
 
@@ -566,7 +566,7 @@ export class BusinessMeetingModel {
         .doc(meetingId)
         .get();
 
-      if (!meetingDoc.exists) {
+      if (!meetingDoc.exists()) {
         throw new Error('Business meeting not found');
       }
 
@@ -618,7 +618,7 @@ export class BusinessMeetingModel {
         .doc(meetingId)
         .get();
 
-      if (!meetingDoc.exists) {
+      if (!meetingDoc.exists()) {
         throw new Error('Business meeting not found');
       }
 

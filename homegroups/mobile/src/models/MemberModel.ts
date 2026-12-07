@@ -291,7 +291,7 @@ export class MemberModel {
       const groupRef = firestore().collection('groups').doc(groupId);
       const groupDoc = await groupRef.get();
 
-      if (!groupDoc.exists) {
+      if (!groupDoc.exists()) {
         throw new Error('Group not found');
       }
 
@@ -346,7 +346,7 @@ export class MemberModel {
       const groupRef = firestore().collection('groups').doc(groupId);
       const groupDoc = await groupRef.get();
 
-      if (!groupDoc.exists) {
+      if (!groupDoc.exists()) {
         throw new Error('Group not found');
       }
 

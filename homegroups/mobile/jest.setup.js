@@ -104,7 +104,7 @@ jest.mock('@react-native-firebase/auth', () => {
 jest.mock('@react-native-firebase/firestore', () => {
   const mockCollection = jest.fn(() => ({
     doc: jest.fn(() => ({
-      get: jest.fn(() => Promise.resolve({exists: false, data: () => null})),
+      get: jest.fn(() => Promise.resolve({exists: () => false, data: () => null})),
       set: jest.fn(() => Promise.resolve()),
       update: jest.fn(() => Promise.resolve()),
       delete: jest.fn(() => Promise.resolve()),
@@ -121,7 +121,7 @@ jest.mock('@react-native-firebase/firestore', () => {
   const mockFirestore = {
     collection: mockCollection,
     doc: jest.fn(() => ({
-      get: jest.fn(() => Promise.resolve({exists: false, data: () => null})),
+      get: jest.fn(() => Promise.resolve({exists: () => false, data: () => null})),
       set: jest.fn(() => Promise.resolve()),
       update: jest.fn(() => Promise.resolve()),
       delete: jest.fn(() => Promise.resolve()),

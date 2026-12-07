@@ -68,7 +68,7 @@ const MinutesArchiveScreen: React.FC = () => {
 
             return {
               meeting,
-              minutes: minutesDoc.exists
+              minutes: minutesDoc.exists()
                 ? (minutesDoc.data() as MeetingMinutesDocument)
                 : null,
             };

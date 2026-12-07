@@ -149,7 +149,7 @@ export class DirectMessageModel {
         .doc(threadId);
       const threadDoc = await threadRef.get();
 
-      if (threadDoc.exists) {
+      if (threadDoc.exists()) {
         return threadId;
       }
 
@@ -178,7 +178,7 @@ export class DirectMessageModel {
           const threadSnapshot = await transaction.get(threadRef);
 
           // If thread was created by another process, just return
-          if (threadSnapshot.exists) {
+          if (threadSnapshot.exists()) {
             return;
           }
 
@@ -202,7 +202,7 @@ export class DirectMessageModel {
       } catch (transactionError: any) {
         // If transaction fails due to contention, check if thread exists
         const existingDoc = await threadRef.get();
-        if (existingDoc.exists) {
+        if (existingDoc.exists()) {
           // Thread was created by another process, that's fine
           return threadId;
         }
@@ -237,7 +237,7 @@ export class DirectMessageModel {
       .doc(threadId);
     const threadDoc = await threadRef.get();
 
-    if (!threadDoc.exists) {
+    if (!threadDoc.exists()) {
       throw new Error('Thread not found');
     }
 
@@ -369,7 +369,7 @@ export class DirectMessageModel {
         .doc(beforeMessageId);
 
       const beforeMessageDoc = await beforeMessageRef.get();
-      if (!beforeMessageDoc.exists) {
+      if (!beforeMessageDoc.exists()) {
         throw new Error('Reference message not found');
       }
 
@@ -421,7 +421,7 @@ export class DirectMessageModel {
 
       // Get message data first to check if it was previously unread
       const messageDoc = await messageRef.get();
-      if (!messageDoc.exists) {
+      if (!messageDoc.exists()) {
         throw new Error('Message not found');
       }
 
@@ -439,7 +439,7 @@ export class DirectMessageModel {
         .doc(threadId);
       const threadDoc = await threadRef.get();
 
-      if (threadDoc.exists) {
+      if (threadDoc.exists()) {
         const threadData = threadDoc.data() as DirectMessageThreadDocument;
         const updateData: any = {};
 
@@ -563,7 +563,7 @@ export class DirectMessageModel {
         .doc(messageId);
 
       const messageDoc = await messageRef.get();
-      if (!messageDoc.exists) {
+      if (!messageDoc.exists()) {
         throw new Error('Message not found');
       }
 
@@ -578,7 +578,7 @@ export class DirectMessageModel {
         .doc(threadId);
       const threadDoc = await threadRef.get();
 
-      if (!threadDoc.exists) {
+      if (!threadDoc.exists()) {
         throw new Error('Thread not found');
       }
 

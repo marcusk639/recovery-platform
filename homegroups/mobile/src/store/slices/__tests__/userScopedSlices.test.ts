@@ -21,7 +21,7 @@ jest.mock('@react-native-firebase/auth', () => {
 });
 jest.mock('@react-native-firebase/firestore', () => {
   const doc: any = () => ({
-    get: jest.fn(async () => ({exists: false, data: () => undefined})),
+    get: jest.fn(async () => ({exists: () => false, data: () => undefined})),
     set: jest.fn(),
     update: jest.fn(),
     onSnapshot: jest.fn(() => jest.fn()),

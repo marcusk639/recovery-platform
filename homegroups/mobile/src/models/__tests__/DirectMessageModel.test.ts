@@ -22,7 +22,7 @@ const SENDER_ID = 'userA';
 // Build a minimal message document that looks unread for CURRENT_USER_ID.
 function makeMockMessageDoc(overrides: Record<string, any> = {}) {
   return {
-    exists: true,
+    exists: () => true,
     data: () => ({
       senderId: SENDER_ID,
       sentAt: {isEqual: (other: any) => other === 'sentinel-ts'},
@@ -35,7 +35,7 @@ function makeMockMessageDoc(overrides: Record<string, any> = {}) {
 // Build a minimal thread document.
 function makeMockThreadDoc(unreadCounts: Record<string, number> = {[CURRENT_USER_ID]: 1}) {
   return {
-    exists: true,
+    exists: () => true,
     data: () => ({
       participants: [SENDER_ID, CURRENT_USER_ID],
       lastMessage: {
@@ -171,7 +171,7 @@ describe('DirectMessageModel.markMessageAsRead — field name (C-4)', () => {
     const firestoreMock = getFirestoreMock();
     const docMock = firestoreMock.collection('').doc;
 
-    (docMock(MESSAGE_ID) as any).get.mockResolvedValue({exists: false, data: () => null});
+    (docMock(MESSAGE_ID) as any).get.mockResolvedValue({exists: () => false, data: () => null});
 
     await expect(
       DirectMessageModel.markMessageAsRead(THREAD_ID, MESSAGE_ID),

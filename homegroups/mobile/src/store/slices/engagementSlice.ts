@@ -127,7 +127,7 @@ export const fetchTodayGratitude = createAsyncThunk(
         .doc(dateStr)
         .get();
 
-      if (!doc.exists) return null;
+      if (!doc.exists()) return null;
 
       const data = doc.data()!;
       return {
@@ -231,7 +231,7 @@ export const fetchStreak = createAsyncThunk(
       if (!user) return rejectWithValue('Not authenticated');
 
       const doc = await firestore().collection('users').doc(user.uid).get();
-      if (!doc.exists) return null;
+      if (!doc.exists()) return null;
 
       const data = doc.data()!;
       if (!data.streakData) return null;

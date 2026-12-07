@@ -276,7 +276,7 @@ describe('GroupOverviewScreen — unread count listener', () => {
     // and should trigger the initial unread-count fetch.
     act(() => {
       snapshotCallback({
-        exists: true,
+        exists: () => true,
         data: () => ({
           lastMessageAt: {toMillis: () => fixedMillis},
         }),
@@ -292,7 +292,7 @@ describe('GroupOverviewScreen — unread count listener', () => {
     // unchanged, so no refetch should occur.
     act(() => {
       snapshotCallback({
-        exists: true,
+        exists: () => true,
         data: () => ({
           lastMessageAt: {toMillis: () => fixedMillis},
           typing: {user2: {name: 'Bob', at: {toMillis: () => Date.now()}}},

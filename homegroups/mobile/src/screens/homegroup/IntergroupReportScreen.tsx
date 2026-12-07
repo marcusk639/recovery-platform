@@ -61,7 +61,7 @@ const IntergroupReportScreen: React.FC = () => {
         .collection('intergroup_reports')
         .doc(docId)
         .get();
-      if (snap.exists) {
+      if (snap.exists()) {
         const data = snap.data() as IntergroupReportDocument;
         setReport(data);
         populateFields(data);

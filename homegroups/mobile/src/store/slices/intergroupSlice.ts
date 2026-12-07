@@ -36,7 +36,7 @@ export const loadIntergroup = createAsyncThunk<
 >('intergroup/load', async (intergroupId, {rejectWithValue}) => {
   try {
     const snap = await firestore().collection('intergroups').doc(intergroupId).get();
-    if (!snap.exists) throw new Error('Intergroup not found');
+    if (!snap.exists()) throw new Error('Intergroup not found');
     return {id: snap.id, ...snap.data()} as IntergroupDocument;
   } catch (error: any) {
     return rejectWithValue(error.message || 'Failed to load intergroup');
@@ -53,7 +53,7 @@ export const loadAffiliatedGroups = createAsyncThunk<
       .collection('intergroups')
       .doc(intergroupId)
       .get();
-    if (!intergroupSnap.exists) return [];
+    if (!intergroupSnap.exists()) return [];
 
     const affiliatedGroupIds: string[] =
       intergroupSnap.data()?.affiliatedGroupIds || [];

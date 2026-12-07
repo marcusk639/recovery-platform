@@ -5,7 +5,7 @@ import {refreshAuthToken} from '../services/firebase/auth';
 
 /**
  * Fetches a Firestore document and throws with `notFoundMessage` if it
- * doesn't exist — collapses the "fetch → check .exists → throw" preamble
+ * doesn't exist — collapses the "fetch → check .exists() → throw" preamble
  * repeated across MemberModel's mutation methods into one call.
  */
 export async function getRequiredDoc(
@@ -14,7 +14,7 @@ export async function getRequiredDoc(
   notFoundMessage: string,
 ): Promise<FirebaseFirestoreTypes.DocumentSnapshot> {
   const snap = await firestore().collection(collectionPath).doc(docId).get();
-  if (!snap.exists) {
+  if (!snap.exists()) {
     throw new Error(notFoundMessage);
   }
   return snap;

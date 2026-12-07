@@ -136,7 +136,7 @@ const GroupChatScreen: React.FC = () => {
     const chatRef = firestore().collection('group_chats').doc(groupId);
     const unsubscribe = chatRef.onSnapshot(
       snap => {
-        if (!snap.exists) return;
+        if (!snap.exists()) return;
         const typingMap: Record<string, {name: string; at: any}> =
           snap.data()?.typing || {};
         const now = Date.now();

@@ -74,7 +74,7 @@ const SponsorChatScreen: React.FC = () => {
       .doc('current')
       .get()
       .then(snap => {
-        if (snap.exists) {
+        if (snap.exists()) {
           const data = snap.data();
           if (
             data?.allowSponsorAccess === true &&

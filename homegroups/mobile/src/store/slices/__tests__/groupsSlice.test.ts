@@ -37,7 +37,7 @@ const mockFirestoreCollection = jest.fn(() => ({
   limit: jest.fn().mockReturnThis(),
   get: mockFirestoreGet,
   doc: jest.fn(() => ({
-    get: jest.fn(() => Promise.resolve({exists: false, data: () => null})),
+    get: jest.fn(() => Promise.resolve({exists: () => false, data: () => null})),
     set: jest.fn(() => Promise.resolve()),
   })),
 }));

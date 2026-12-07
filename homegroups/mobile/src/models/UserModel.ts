@@ -34,7 +34,7 @@ export class UserModel {
       .collection('users')
       .doc(currentUser.uid)
       .get();
-    if (!userDoc.exists) return null;
+    if (!userDoc.exists()) return null;
 
     return {
       uid: currentUser.uid,
@@ -230,7 +230,7 @@ export class UserModel {
     try {
       const doc = await firestore().collection('users').doc(uid).get();
 
-      if (!doc.exists) {
+      if (!doc.exists()) {
         return null;
       }
 
@@ -312,7 +312,7 @@ export class UserModel {
       const userRef = firestore().collection('users').doc(uid);
       const userDoc = await userRef.get();
 
-      if (!userDoc.exists) {
+      if (!userDoc.exists()) {
         throw new Error('User not found');
       }
 
@@ -382,7 +382,7 @@ export class UserModel {
 
       // Get the updated document
       const updatedDoc = await userRef.get();
-      if (!updatedDoc.exists) throw new Error('User not found after update');
+      if (!updatedDoc.exists()) throw new Error('User not found after update');
       return UserModel.fromFirestore({
         id: updatedDoc.id,
         data: () => updatedDoc.data() as UserDocument,
@@ -459,7 +459,7 @@ export class UserModel {
       const userRef = firestore().collection('users').doc(uid);
       const userDoc = await userRef.get();
 
-      if (!userDoc.exists) {
+      if (!userDoc.exists()) {
         console.warn(
           'User document not found in Firestore when syncing from auth',
         );
@@ -521,7 +521,7 @@ export class UserModel {
       const userRef = firestore().collection('users').doc(uid);
       const userDoc = await userRef.get();
 
-      if (!userDoc.exists) {
+      if (!userDoc.exists()) {
         throw new Error('User document not found');
       }
 
@@ -553,7 +553,7 @@ export class UserModel {
     try {
       const doc = await firestore().collection('users').doc(uid).get();
 
-      if (!doc.exists) {
+      if (!doc.exists()) {
         return {complete: false, data: null};
       }
 
@@ -677,7 +677,7 @@ export class UserModel {
     try {
       const userDoc = await firestore().collection('users').doc(uid).get();
 
-      if (!userDoc.exists) {
+      if (!userDoc.exists()) {
         return {
           lastActivityAt: null,
           lastLoginAt: null,
