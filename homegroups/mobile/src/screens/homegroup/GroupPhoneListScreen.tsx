@@ -15,7 +15,7 @@ import {
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import firestore from '@react-native-firebase/firestore';
-import RNHTMLtoPDF from 'react-native-html-to-pdf';
+import {generatePDF} from 'react-native-html-to-pdf';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {GroupStackParamList} from '../../types/navigation';
 
@@ -158,7 +158,7 @@ const GroupPhoneListScreen: React.FC = () => {
         fileName: `${groupName.replace(/[^a-z0-9]/gi, '_')}_phone_list`,
         directory: Platform.OS === 'ios' ? 'Documents' : 'Downloads',
       };
-      const pdf = await RNHTMLtoPDF.convert(options);
+      const pdf = await generatePDF(options);
       if (pdf?.filePath) {
         await Share.share({
           title: `${groupName} Phone List`,

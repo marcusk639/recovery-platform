@@ -18,7 +18,7 @@ import {StackNavigationProp} from '@react-navigation/stack';
 import {useNavigation} from '@react-navigation/native';
 import auth from '@react-native-firebase/auth';
 import functions from '@react-native-firebase/functions';
-import RNHTMLtoPDF from 'react-native-html-to-pdf';
+import {generatePDF} from 'react-native-html-to-pdf';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {GroupStackParamList} from '../../types/navigation';
 import {generateAnniversaryCardHTML} from '../../components/milestones/AnniversaryCard';
@@ -231,7 +231,7 @@ const GroupMilestonesScreen: React.FC = () => {
       );
 
       const daysLabel = getDaysLabel(record.days);
-      const pdf = await RNHTMLtoPDF.convert({
+      const pdf = await generatePDF({
         html,
         fileName: `${groupName.replace(/[^a-z0-9]/gi, '_')}_${record.days}day_anniversary`,
         directory: Platform.OS === 'ios' ? 'Documents' : 'Downloads',
