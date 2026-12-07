@@ -222,8 +222,7 @@ export class MeetingModel {
         updatedAt: Firestore.Timestamp.now(),
       };
 
-      // Log the update payload for debugging
-      logger.debug('Updating meeting with payload', updatePayload);
+      logger.debug('Updating meeting', {meetingId});
 
       // Update the document
       await meetingRef.update(updatePayload);
