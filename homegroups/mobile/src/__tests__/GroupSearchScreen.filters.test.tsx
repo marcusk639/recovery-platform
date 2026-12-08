@@ -117,32 +117,37 @@ describe('GroupSearchScreen — type filter', () => {
     expect(groupNames(root)).toEqual(['Group AA Two']);
   });
 
-  it.each(['close icon', 'overlay', 'back button'])(
-    'closes without a change from the %s',
-    async how => {
-      const root = (await render()).root;
-      await pressText(root, 'All Types');
-      const sheet = openSheet(root);
-      await act(async () => {
-        if (how === 'close icon') {
-          const close = sheet.findAll(
-            n => n.type === 'Icon' && n.props.name === 'close',
-          )[0];
-          let p = close.parent;
-          while (p && !p.props.onPress) {
-            p = p.parent;
-          }
-          p!.props.onPress();
-        } else if (how === 'overlay') {
-          sheet.findAll(n => n.props.activeOpacity === 1)[0].props.onPress();
-        } else {
-          sheet.props.onRequestClose();
+  it.each(
+    ['All Types', '25 miles'].flatMap(chip =>
+      ['close icon', 'overlay', 'back button'].map(how => [chip, how]),
+    ),
+  )('the %s sheet closes without a change from the %s', async (chip, how) => {
+    const root = (await render()).root;
+    await pressText(root, chip);
+    const sheet = openSheet(root);
+    mockDispatch.mockClear();
+    await act(async () => {
+      if (how === 'close icon') {
+        const close = sheet.findAll(
+          n => n.type === 'Icon' && n.props.name === 'close',
+        )[0];
+        let p = close.parent;
+        while (p && !p.props.onPress) {
+          p = p.parent;
         }
-      });
-      expect(modals(root).map(m => m.props.visible)).toEqual([false, false]);
-      expect(texts(root)).toContain('All Types');
-    },
-  );
+        p!.props.onPress();
+      } else if (how === 'overlay') {
+        sheet.findAll(n => n.props.activeOpacity === 1)[0].props.onPress();
+      } else {
+        sheet.props.onRequestClose();
+      }
+    });
+    expect(modals(root).map(m => m.props.visible)).toEqual([false, false]);
+    expect(texts(root)).toEqual(
+      expect.arrayContaining(['All Types', '25 miles']),
+    );
+    expect(locationSearches()).toEqual([]);
+  });
 });
 
 describe('GroupSearchScreen — radius filter', () => {
