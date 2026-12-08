@@ -181,13 +181,24 @@ describe('GroupTreasuryScreen — crashes on incomplete documents', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
   });
 
+  // Pin which property access fails, not just that something threw.
+  const crash = () =>
+    render().then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+
   it('throws when the stats have no prudentReserve', async () => {
     resetState({stats: {...mockState.stats, prudentReserve: undefined}});
-    await expect(render()).rejects.toThrow(TypeError);
+    const error = await crash();
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toMatch(/\bundefined\b.*'toFixed'/);
   });
 
   it('throws when the group has no admins array', async () => {
     asAdmin({group: {id: 'g1', treasurers: []}});
-    await expect(render()).rejects.toThrow(TypeError);
+    const error = await crash();
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toMatch(/\bundefined\b.*'includes'/);
   });
 });

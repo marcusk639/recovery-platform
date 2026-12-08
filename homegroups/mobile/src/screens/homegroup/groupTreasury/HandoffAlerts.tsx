@@ -13,7 +13,9 @@ type SectionProps = {
   icon: string;
   iconColor: string;
   title: string;
-  message: (handoff: Handoff) => string;
+  /** Rendered as its own child, so a missing name (legacy docs) draws nothing. */
+  name: (handoff: Handoff) => string | null | undefined;
+  message: string;
   actionLabel: string;
   chevronColor: string;
   onPress: (handoffId: string) => void;
@@ -34,7 +36,10 @@ function HandoffAlertSection(props: SectionProps) {
           key={handoff.id}
           style={styles.handoffAlertCard}
           onPress={() => props.onPress(handoff.id)}>
-          <Text style={styles.handoffAlertText}>{props.message(handoff)}</Text>
+          <Text style={styles.handoffAlertText}>
+            {props.name(handoff)}
+            {props.message}
+          </Text>
           <View style={styles.handoffAlertAction}>
             <Text style={styles.handoffAlertActionText}>
               {props.actionLabel}
@@ -71,9 +76,8 @@ export function HandoffAlerts({
         icon="account-switch"
         iconColor="#FF9800"
         title="Pending Handoff Request"
-        message={h =>
-          `${h.previousTreasurerName} wants to transfer the treasurer role to you`
-        }
+        name={h => h.previousTreasurerName}
+        message=" wants to transfer the treasurer role to you"
         actionLabel="Review Request"
         chevronColor="#1976D2"
         onPress={onReview}
@@ -83,9 +87,8 @@ export function HandoffAlerts({
         icon="check-circle"
         iconColor="#4CAF50"
         title="Ready to Complete Handoff"
-        message={h =>
-          `${h.newTreasurerName} has accepted. Complete the transfer.`
-        }
+        name={h => h.newTreasurerName}
+        message=" has accepted. Complete the transfer."
         actionLabel="Complete Handoff"
         chevronColor="#4CAF50"
         onPress={onComplete}

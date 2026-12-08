@@ -1,3 +1,4 @@
+import type {ReactTestRendererJSON} from 'react-test-renderer';
 import {
   asAdmin,
   asTreasurer,
@@ -119,6 +120,49 @@ describe('GroupTreasuryScreen — handoff cards', () => {
   });
 });
 
+// What the device draws: host Text strings from toJSON, where React has
+// already dropped null and undefined children (joining props.children would
+// turn them into '' and could hide a literal "undefined").
+function renderedTexts(node: ReactTestRendererJSON | string): string[] {
+  if (typeof node === 'string') {
+    return [];
+  }
+  const kids = node.children ?? [];
+  const own =
+    node.type === 'Text'
+      ? [kids.filter((k): k is string => typeof k === 'string').join('')]
+      : [];
+  return own.concat(...kids.map(renderedTexts));
+}
+const drawn = async () =>
+  renderedTexts((await render()).toJSON() as ReactTestRendererJSON);
+
+describe('GroupTreasuryScreen — handoff card with a missing name', () => {
+  it.each([undefined, null])(
+    'drops a %p outgoing name and keeps the leading space',
+    async name => {
+      resetState({
+        pendingHandoffs: [
+          {id: 'h1', groupId: 'g1', previousTreasurerName: name},
+        ],
+      });
+      expect(await drawn()).toContain(
+        ' wants to transfer the treasurer role to you',
+      );
+    },
+  );
+
+  it.each([undefined, null])(
+    'drops a %p incoming name and keeps the leading space',
+    async name => {
+      resetState({
+        acceptedHandoffs: [{id: 'h2', groupId: 'g1', newTreasurerName: name}],
+      });
+      expect(await drawn()).toContain(' has accepted. Complete the transfer.');
+    },
+  );
+});
+
 describe('GroupTreasuryScreen — editing a transaction', () => {
   const row = tx({id: 't9', amount: 5});
 
@@ -149,7 +193,9 @@ describe('GroupTreasuryScreen — editing a transaction', () => {
     const item = root.findAll(n => n.props.testID === 'transaction-item-t9')[0];
     expect(item.props.disabled).toBe(true);
     expect(item.props.activeOpacity).toBe(1);
-    await press(item);
+    await expect(press(item)).rejects.toThrow('pressed a disabled control');
+    // The handler guards too: calling it directly still opens nothing.
+    await act(async () => item.props.onPress());
     expect(mockChildProps.EditTransactionModal.visible).toBe(false);
   });
 

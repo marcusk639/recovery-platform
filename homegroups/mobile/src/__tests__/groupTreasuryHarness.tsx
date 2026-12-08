@@ -252,9 +252,14 @@ export function pressableOf(node: ReactTestInstance): ReactTestInstance {
   return current;
 }
 
+/** Presses like a finger would: a disabled pressable is an error, not a no-op. */
 export async function press(node: ReactTestInstance) {
+  const pressable = pressableOf(node);
+  if (pressable.props.disabled) {
+    throw new Error('pressed a disabled control');
+  }
   await act(async () => {
-    await pressableOf(node).props.onPress();
+    await pressable.props.onPress();
     await flush();
   });
 }
