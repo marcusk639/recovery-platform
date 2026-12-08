@@ -10,7 +10,15 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  getDocs,
+  getFirestore,
+  limit,
+  orderBy,
+  query,
+  startAfter,
+} from '@react-native-firebase/firestore';
 import {IntergroupStackParamList} from '../../types/navigation';
 import {useAppDispatch} from '../../store';
 import {
@@ -46,19 +54,22 @@ const IntergroupGroupsScreen: React.FC = () => {
 
   const fetchPage = useCallback(async (isFirst: boolean) => {
     try {
-      let query = firestore()
-        .collection('groups')
-        .orderBy('name')
-        .limit(PAGE_SIZE);
-      if (!isFirst && cursorRef.current) {
-        query = query.startAfter(cursorRef.current);
-      }
-      const snap = await query.get();
-      const items: GroupItem[] = snap.docs.map(doc => ({
-        id: doc.id,
-        name: doc.data().name,
-        memberCount: doc.data().memberCount || 0,
-        orgId: doc.data().orgId,
+      const groupsRef = collection(getFirestore(), 'groups');
+      const pageQuery =
+        !isFirst && cursorRef.current
+          ? query(
+              groupsRef,
+              orderBy('name'),
+              limit(PAGE_SIZE),
+              startAfter(cursorRef.current),
+            )
+          : query(groupsRef, orderBy('name'), limit(PAGE_SIZE));
+      const snap = await getDocs(pageQuery);
+      const items: GroupItem[] = snap.docs.map(groupSnap => ({
+        id: groupSnap.id,
+        name: groupSnap.data().name,
+        memberCount: groupSnap.data().memberCount || 0,
+        orgId: groupSnap.data().orgId,
       }));
       const unaffiliated = items.filter(g => !g.orgId);
       cursorRef.current = snap.docs[snap.docs.length - 1] ?? null;

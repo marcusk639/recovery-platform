@@ -13,7 +13,7 @@ import {
 import Clipboard from '@react-native-clipboard/clipboard';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {GroupStackParamList} from '../../types/navigation';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -39,7 +39,7 @@ const ReferralDashboardScreen: React.FC = () => {
   const {groupId, groupName} = route.params;
 
   const dispatch = useAppDispatch();
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   const code = useAppSelector(selectReferralCode);
   const stats = useAppSelector(selectReferralStats);

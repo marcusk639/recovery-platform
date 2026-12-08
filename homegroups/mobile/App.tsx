@@ -15,9 +15,20 @@ import {
 } from './src/store/slices/authSlice';
 import AppNavigator from './src/navigation/AppNavigator';
 import {Linking, Alert, Text, Platform} from 'react-native';
-import functions from '@react-native-firebase/functions';
-import auth, {FirebaseAuthTypes} from '@react-native-firebase/auth';
-import crashlytics from '@react-native-firebase/crashlytics';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {
+  FirebaseAuthTypes,
+  User,
+  getAuth,
+  onAuthStateChanged,
+} from '@react-native-firebase/auth';
+import {
+  getCrashlytics,
+  log,
+  setAttributes,
+  setCrashlyticsCollectionEnabled,
+  setUserId,
+} from '@react-native-firebase/crashlytics';
 import {RootStackParamList} from './src/types/navigation';
 import {initStripe, StripeProvider} from '@stripe/stripe-react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
@@ -141,8 +152,12 @@ const AppContent: React.FC = () => {
   // --- Authentication and Notification Initialization ---
   useEffect(() => {
     // Auth Listener
-    const unsubscribeAuth = auth().onAuthStateChanged(
-      async (user: FirebaseAuthTypes.User | null) => {
+    const unsubscribeAuth = onAuthStateChanged(
+      getAuth(),
+      async (authUser: User | null) => {
+        // Type-only: getAuth() is the namespaced instance, so this is the same
+        // FirebaseAuthTypes.User object the store always held.
+        const user = authUser as FirebaseAuthTypes.User | null;
         dispatch(setUser(user)); // Update user in Redux store
         if (user) {
           await dispatch(fetchUserData(user.uid)); // Fetch user data
@@ -323,7 +338,8 @@ const AppContent: React.FC = () => {
             }
             try {
               console.log(`Calling joinGroupByInviteCode with code: ${code}`);
-              const joinGroupFunction = functions().httpsCallable(
+              const joinGroupFunction = httpsCallable(
+                getFunctions(),
                 'joinGroupByInviteCode',
               );
               const result = await joinGroupFunction({code});
@@ -403,10 +419,10 @@ const App = () => {
     const initCrashlytics = async () => {
       try {
         // Enable Crashlytics collection (can be disabled for debugging)
-        await crashlytics().setCrashlyticsCollectionEnabled(true);
+        await setCrashlyticsCollectionEnabled(getCrashlytics(), true);
 
         // Log app start
-        crashlytics().log('App started');
+        log(getCrashlytics(), 'App started');
 
         console.log('Crashlytics initialized successfully');
       } catch (error) {
@@ -419,28 +435,28 @@ const App = () => {
 
   // Set user identifier for crash reports when authenticated
   useEffect(() => {
-    const unsubscribeAuth = auth().onAuthStateChanged(async user => {
+    const unsubscribeAuth = onAuthStateChanged(getAuth(), async user => {
       if (user) {
         try {
           // Set user identifier for crash reports (helps identify affected users)
-          await crashlytics().setUserId(user.uid);
+          await setUserId(getCrashlytics(), user.uid);
 
           // Set custom attributes for better crash context. Do NOT send email
           // (PII) to Crashlytics — setUserId(uid) above already correlates
           // crashes to a user without exposing personal data.
-          await crashlytics().setAttributes({
+          await setAttributes(getCrashlytics(), {
             signInMethod: user.providerData[0]?.providerId || 'unknown',
           });
 
-          crashlytics().log(`User signed in: ${user.uid}`);
+          log(getCrashlytics(), `User signed in: ${user.uid}`);
         } catch (error) {
           console.error('Failed to set Crashlytics user:', error);
         }
       } else {
         // Clear user data on sign out
         try {
-          await crashlytics().setUserId('');
-          crashlytics().log('User signed out');
+          await setUserId(getCrashlytics(), '');
+          log(getCrashlytics(), 'User signed out');
         } catch (error) {
           console.error('Failed to clear Crashlytics user:', error);
         }

@@ -1,11 +1,24 @@
-import {auth, firestore} from './config';
-import FirebaseAuth, {FirebaseAuthTypes} from '@react-native-firebase/auth';
+// Loaded for its side effect: config.ts applies firestore.settings() at module
+// load, and this module is among the first to import it.
+import './config';
+import {
+  AppleAuthProvider,
+  FirebaseAuthTypes,
+  GoogleAuthProvider,
+  UserCredential,
+  createUserWithEmailAndPassword,
+  getAuth,
+  sendPasswordResetEmail,
+  signInWithCredential,
+  signInWithEmailAndPassword,
+  signOut,
+} from '@react-native-firebase/auth';
 import {GoogleSignin} from '@react-native-google-signin/google-signin';
 import {appleAuth} from '@invertase/react-native-apple-authentication';
 import {Platform} from 'react-native';
 import UserModel from '../../models/UserModel';
 import {User} from '../../types';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 
 export interface RegisterData {
   email: string;
@@ -23,17 +36,20 @@ export interface LoginData {
 // Register a new user with email and password
 export const registerWithEmail = async (
   data: RegisterData,
-): Promise<FirebaseAuthTypes.UserCredential> => {
+): Promise<UserCredential> => {
   try {
     // Create user in Firebase Auth
-    const userCredential = await auth.createUserWithEmailAndPassword(
+    const userCredential = await createUserWithEmailAndPassword(
+      getAuth(),
       data.email,
       data.password,
     );
 
     // Update display name
     if (userCredential.user) {
-      await userCredential.user.updateProfile({
+      await (
+        userCredential.user as unknown as FirebaseAuthTypes.User
+      ).updateProfile({
         displayName: data.displayName,
       });
 
@@ -55,9 +71,10 @@ export const registerWithEmail = async (
 // Sign in with email and password
 export const loginWithEmail = async (
   data: LoginData,
-): Promise<FirebaseAuthTypes.UserCredential> => {
+): Promise<UserCredential> => {
   try {
-    const userCredential = await auth.signInWithEmailAndPassword(
+    const userCredential = await signInWithEmailAndPassword(
+      getAuth(),
       data.email,
       data.password,
     );
@@ -85,7 +102,7 @@ export const loginWithEmail = async (
 // Sign out the current user
 export const logoutUser = async (): Promise<void> => {
   try {
-    await auth.signOut();
+    await signOut(getAuth());
   } catch (error) {
     console.error('Error signing out:', error);
     throw error;
@@ -95,7 +112,7 @@ export const logoutUser = async (): Promise<void> => {
 // Send password reset email
 export const resetPassword = async (email: string): Promise<void> => {
   try {
-    await auth.sendPasswordResetEmail(email);
+    await sendPasswordResetEmail(getAuth(), email);
   } catch (error) {
     console.error('Error sending reset email:', error);
     throw error;
@@ -118,7 +135,7 @@ export const getUserProfile = async (userId: string) => {
  */
 export const refreshAuthToken = async (): Promise<string | null> => {
   try {
-    const currentUser = auth.currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       console.warn('No current user to refresh token for');
       return null;
@@ -143,7 +160,7 @@ export const syncUserClaims = async (): Promise<{
   message: string;
 }> => {
   try {
-    const syncClaimsFunction = functions().httpsCallable('syncUserClaims');
+    const syncClaimsFunction = httpsCallable(getFunctions(), 'syncUserClaims');
     const result = await syncClaimsFunction({});
 
     // After syncing claims, refresh the token to apply them
@@ -162,7 +179,7 @@ export const syncUserClaims = async (): Promise<{
  */
 export const getUserClaims = async (): Promise<Record<string, any> | null> => {
   try {
-    const currentUser = auth.currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       return null;
     }
@@ -244,7 +261,7 @@ GoogleSignin.configure({
  * Sign in with Google
  */
 export const signInWithGoogle =
-  async (): Promise<FirebaseAuthTypes.UserCredential> => {
+  async (): Promise<UserCredential> => {
     try {
       if (__DEV__) console.log('Starting Google Sign-In process...');
 
@@ -269,12 +286,14 @@ export const signInWithGoogle =
 
       // Create a Google credential
       if (__DEV__) console.log('Creating Firebase credential...');
-      const googleCredential =
-        FirebaseAuth.GoogleAuthProvider.credential(idToken);
+      const googleCredential = GoogleAuthProvider.credential(idToken);
 
       // Sign in with the credential
       if (__DEV__) console.log('Signing in with Firebase...');
-      const userCredential = await auth.signInWithCredential(googleCredential);
+      const userCredential = await signInWithCredential(
+        getAuth(),
+        googleCredential,
+      );
       if (__DEV__) console.log('Firebase sign-in successful');
 
       // Check if this is a new user
@@ -312,7 +331,7 @@ export const signInWithGoogle =
  * Sign in with Apple
  */
 export const signInWithApple =
-  async (): Promise<FirebaseAuthTypes.UserCredential> => {
+  async (): Promise<UserCredential> => {
     // Apple Sign In is only available on iOS
     if (Platform.OS !== 'ios') {
       throw new Error('Apple Sign In is only supported on iOS devices');
@@ -332,13 +351,16 @@ export const signInWithApple =
 
       // Create a Firebase credential from the response
       const {identityToken, nonce} = appleAuthRequestResponse;
-      const appleCredential = FirebaseAuth.AppleAuthProvider.credential(
+      const appleCredential = AppleAuthProvider.credential(
         identityToken,
         nonce,
       );
 
       // Sign in with the credential
-      const userCredential = await auth.signInWithCredential(appleCredential);
+      const userCredential = await signInWithCredential(
+        getAuth(),
+        appleCredential,
+      );
 
       // Apple doesn't always return the user's name, so we need to handle that
       if (
@@ -346,7 +368,9 @@ export const signInWithApple =
         appleAuthRequestResponse.fullName?.givenName
       ) {
         // Update the user's profile with their name
-        await userCredential.user.updateProfile({
+        await (
+          userCredential.user as unknown as FirebaseAuthTypes.User
+        ).updateProfile({
           displayName: appleAuthRequestResponse.fullName.givenName,
         });
 

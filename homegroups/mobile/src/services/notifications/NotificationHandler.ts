@@ -1,5 +1,9 @@
-import messaging, {
+import {
   FirebaseMessagingTypes,
+  getInitialNotification,
+  getMessaging,
+  onMessage,
+  onNotificationOpenedApp,
 } from '@react-native-firebase/messaging';
 import {Alert} from 'react-native';
 
@@ -50,7 +54,8 @@ export class NotificationHandler {
       this.foregroundUnsubscribe();
     }
 
-    this.foregroundUnsubscribe = messaging().onMessage(
+    this.foregroundUnsubscribe = onMessage(
+      getMessaging(),
       async (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
         console.log('Foreground notification received:', remoteMessage);
 
@@ -95,7 +100,8 @@ export class NotificationHandler {
     }
 
     // Handle notification that opened the app from background state
-    this.notificationOpenedUnsubscribe = messaging().onNotificationOpenedApp(
+    this.notificationOpenedUnsubscribe = onNotificationOpenedApp(
+      getMessaging(),
       (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
         console.log(
           'Notification opened app from background:',
@@ -123,7 +129,7 @@ export class NotificationHandler {
    */
   static async checkInitialNotification(): Promise<void> {
     try {
-      const initialNotification = await messaging().getInitialNotification();
+      const initialNotification = await getInitialNotification(getMessaging());
 
       if (initialNotification?.data) {
         console.log(

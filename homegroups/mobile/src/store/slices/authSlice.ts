@@ -5,7 +5,14 @@ import {
   createEntityAdapter,
   createSelector,
 } from '@reduxjs/toolkit';
-import auth, {FirebaseAuthTypes} from '@react-native-firebase/auth';
+import {
+  FirebaseAuthTypes,
+  createUserWithEmailAndPassword,
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut as firebaseSignOut,
+} from '@react-native-firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {RootState} from '../types';
 import {UserModel} from '../../models/UserModel';
@@ -197,7 +204,9 @@ export const checkAuthState = createAsyncThunk(
   'auth/checkAuthState',
   async (_, {dispatch}) => {
     return new Promise<FirebaseAuthTypes.User | null>(resolve => {
-      const subscriber = auth().onAuthStateChanged(user => {
+      const subscriber = onAuthStateChanged(getAuth(), authUser => {
+        // Type-only cast: the same namespaced User object as before.
+        const user = authUser as FirebaseAuthTypes.User | null;
         dispatch(setUser(user));
         if (user) {
           dispatch(fetchUserData(user.uid));
@@ -394,7 +403,8 @@ export const signIn = createAsyncThunk(
     {dispatch, rejectWithValue},
   ) => {
     try {
-      const userCredential = await auth().signInWithEmailAndPassword(
+      const userCredential = await signInWithEmailAndPassword(
+        getAuth(),
         email,
         password,
       );
@@ -417,12 +427,15 @@ export const signUp = createAsyncThunk(
     {dispatch, rejectWithValue},
   ) => {
     try {
-      const userCredential = await auth().createUserWithEmailAndPassword(
+      const userCredential = await createUserWithEmailAndPassword(
+        getAuth(),
         email,
         password,
       );
 
-      await userCredential.user.updateProfile({
+      await (
+        userCredential.user as unknown as FirebaseAuthTypes.User
+      ).updateProfile({
         displayName,
       });
 
@@ -459,7 +472,7 @@ export const signOut = createAsyncThunk<
     }
 
     // Sign out from Firebase
-    await auth().signOut();
+    await firebaseSignOut(getAuth());
     return null;
   } catch (error: any) {
     return rejectWithValue(error.message || 'Failed to sign out');
@@ -608,12 +621,15 @@ export const signUpAndCompleteOnboarding = createAsyncThunk<
   ) => {
     try {
       // Step 1: Create user account
-      const userCredential = await auth().createUserWithEmailAndPassword(
+      const userCredential = await createUserWithEmailAndPassword(
+        getAuth(),
         email,
         password,
       );
 
-      await userCredential.user.updateProfile({
+      await (
+        userCredential.user as unknown as FirebaseAuthTypes.User
+      ).updateProfile({
         displayName,
       });
 

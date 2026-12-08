@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {IntergroupStackParamList} from '../../types/navigation';
 import {FacilityStatsDocument} from '../../types/schema';
 
@@ -36,7 +36,10 @@ const FacilityDashboardScreen: React.FC = () => {
   useEffect(() => {
     const loadStats = async () => {
       try {
-        const result = await functions().httpsCallable('getFacilityStats')({
+        const result = await httpsCallable(
+          getFunctions(),
+          'getFacilityStats',
+        )({
           intergroupId,
           forceRefresh: false,
         });
@@ -62,7 +65,8 @@ const FacilityDashboardScreen: React.FC = () => {
     }
     setExporting(true);
     try {
-      const result = await functions().httpsCallable(
+      const result = await httpsCallable(
+        getFunctions(),
         'exportFacilityComplianceReport',
       )({
         intergroupId,

@@ -8,12 +8,15 @@ import 'react-native-gesture-handler';
 // react-native-qrcode-svg needs for the meeting QR screen; the JSC-era
 // text-encoding polyfill is gone. Check the QR screen on device (plan Task 12).
 import {AppRegistry} from 'react-native';
-import messaging from '@react-native-firebase/messaging';
+import {
+  getMessaging,
+  setBackgroundMessageHandler,
+} from '@react-native-firebase/messaging';
 import App from './App';
 import {name as appName} from './app.json';
 
 // Set up background message handler (must be done outside of React component lifecycle)
-messaging().setBackgroundMessageHandler(async remoteMessage => {
+setBackgroundMessageHandler(getMessaging(), async remoteMessage => {
   console.log('Background notification received:', remoteMessage);
   // Background notifications are handled automatically by FCM
   // This handler is for any additional background processing if needed
