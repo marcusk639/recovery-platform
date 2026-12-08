@@ -12,6 +12,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Pinned so a firebase-tools release can't change the emulators under every job at once.
+  FIREBASE_TOOLS_VERSION: "15.29.0"
+
 jobs:
   recovery-api:
     name: recovery-api — typecheck + test
@@ -70,7 +74,7 @@ jobs:
       - name: Install dependencies
         run: cd homegroups/functions && npm ci
       - name: Install firebase-tools
-        run: npm install -g firebase-tools
+        run: npm install -g "firebase-tools@${FIREBASE_TOOLS_VERSION}"
       - name: Run Firestore rules tests
         run: cd homegroups/functions && npm run test:rules
 
@@ -93,7 +97,7 @@ jobs:
       - name: Install dependencies
         run: cd homegroups/functions && npm ci
       - name: Install firebase-tools
-        run: npm install -g firebase-tools
+        run: npm install -g "firebase-tools@${FIREBASE_TOOLS_VERSION}"
       - name: Run Storage rules tests
         run: cd homegroups/functions && npm run test:rules:storage
 
@@ -227,12 +231,43 @@ jobs:
       - name: Install dependencies
         run: cd regroup/mobile && npm ci --ignore-scripts && npx patch-package
       - name: Install firebase-tools
-        run: npm install -g firebase-tools
+        run: npm install -g "firebase-tools@${FIREBASE_TOOLS_VERSION}"
       - name: Run security rules tests
         run: |
           cd regroup/mobile/firebase
           firebase emulators:exec --only firestore,storage,auth --project demo-test \
             "cd .. && npm run test:rules"
+
+  # The app's integration suite (jest.config.integration.js, src/integration):
+  # services against a real Firestore and Auth, which the unit job mocks. The
+  # command is the one in regroup/mobile/CLAUDE.md.
+  regroup-mobile-integration:
+    name: regroup/mobile — integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: regroup/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+      # Same install as the unit job: postinstall runs pod-install, which fails on Linux.
+      - name: Install dependencies
+        run: cd regroup/mobile && npm ci --ignore-scripts && npx patch-package
+      - name: Install firebase-tools
+        run: npm install -g "firebase-tools@${FIREBASE_TOOLS_VERSION}"
+      - name: Run integration tests
+        run: |
+          cd regroup/mobile/firebase
+          firebase emulators:exec --only firestore,auth --project demo-test \
+            "cd .. && npx jest --config jest.config.integration.js --runInBand --no-coverage --forceExit --ci"
 
   regroup-web:
     name: regroup/web — typecheck
@@ -347,7 +382,7 @@ jobs:
       - name: Install dependencies
         run: cd regroup/portal && npm ci
       - name: Install firebase-tools
-        run: npm install -g firebase-tools
+        run: npm install -g "firebase-tools@${FIREBASE_TOOLS_VERSION}"
       - name: Install Chromium
         run: cd regroup/portal && npx playwright install --with-deps chromium
       # The payments journeys call the real functions against the Stripe sandbox.
