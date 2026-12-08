@@ -18,6 +18,7 @@ import firestore from '@react-native-firebase/firestore';
 import RNHTMLtoPDF from 'react-native-html-to-pdf';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {GroupStackParamList} from '../../types/navigation';
+import {logger} from '../../utils/logger';
 
 type GroupPhoneListRouteProp = RouteProp<GroupStackParamList, 'GroupPhoneList'>;
 type GroupPhoneListNavigationProp = StackNavigationProp<GroupStackParamList>;
@@ -67,7 +68,7 @@ const GroupPhoneListScreen: React.FC = () => {
       setMembers(loaded);
       setFilteredMembers(loaded);
     } catch (error: any) {
-      console.error('Error loading phone list:', error);
+      logger.error('Error loading phone list', error);
       Alert.alert('Error', 'Failed to load phone list. Please try again.');
     } finally {
       setLoading(false);
@@ -168,7 +169,7 @@ const GroupPhoneListScreen: React.FC = () => {
         });
       }
     } catch (error: any) {
-      console.error('Error sharing phone list:', error);
+      logger.error('Error sharing phone list', error);
       Alert.alert('Error', 'Failed to generate PDF. Please try again.');
     } finally {
       setSharing(false);

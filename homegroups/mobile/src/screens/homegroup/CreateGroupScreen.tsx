@@ -36,6 +36,7 @@ import {selectUser} from '../../store/slices/authSlice';
 import {streetTypes} from '../../utils/locationUtils';
 import ErrorBoundary from '../../components/error/ErrorBoundary';
 import {CardForm, useStripe} from '@stripe/stripe-react-native';
+import {logger} from '../../utils/logger';
 
 // Interface for meeting form data
 type MeetingFormData = Meeting;
@@ -537,7 +538,7 @@ const CreateGroupScreen: React.FC = () => {
     }
 
     if (__DEV__) {
-      console.log('Payment method created:', paymentMethod.id);
+      logger.debug('Payment method created', paymentMethod.id);
     }
 
     dispatch(
@@ -557,7 +558,7 @@ const CreateGroupScreen: React.FC = () => {
               });
             } catch (refErr: any) {
               // Non-fatal: log but don't block navigation
-              console.warn('Failed to apply referral code:', refErr?.message);
+              logger.warn('Failed to apply referral code', refErr?.message);
             }
           }
           navigation.navigate('GroupOverview', {
@@ -1071,14 +1072,11 @@ const CreateGroupScreen: React.FC = () => {
                     // Double check address is set properly after all the updates
                     setTimeout(() => {
                       const updatedMeeting = meetings[currentMeetingIndex];
-                      console.log(
-                        'Final meeting after location updates:',
-                        updatedMeeting,
-                      );
+                      logger.debug('Final meeting after location updates');
 
                       // If address is still empty but we have street, set address = street as fallback
                       if (!updatedMeeting.address && updatedMeeting.street) {
-                        console.log('Setting address from street as fallback');
+                        logger.debug('Setting address from street as fallback');
                         updateCurrentMeeting('address', updatedMeeting.street);
                       }
                     }, 200);

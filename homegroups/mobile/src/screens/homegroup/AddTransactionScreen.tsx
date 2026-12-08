@@ -32,6 +32,7 @@ import {
 import {Picker} from '@react-native-picker/picker';
 import DateTimePickerModal from 'react-native-modal-datetime-picker';
 import {fetchTreasuryStats} from '../../store/slices/treasurySlice';
+import {logger} from '../../utils/logger';
 
 type AddTransactionScreenRouteProp = RouteProp<
   GroupStackParamList,
@@ -139,7 +140,7 @@ const AddTransactionScreen: React.FC = () => {
       Alert.alert('Success', 'Transaction added successfully.');
       navigation.goBack();
     } catch (error: any) {
-      console.error('Error saving transaction:', error);
+      logger.error('Error saving transaction', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to save transaction. Please try again.',

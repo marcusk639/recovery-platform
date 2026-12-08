@@ -17,6 +17,7 @@ import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {GroupStackParamList} from '../../types/navigation';
+import {logger} from '../../utils/logger';
 
 interface EnterInviteCodeModalProps {
   visible: boolean;
@@ -81,7 +82,7 @@ const EnterInviteCodeModal: React.FC<EnterInviteCodeModalProps> = ({
         Alert.alert('Unable to Join', message || 'Could not join the group.');
       }
     } catch (error: any) {
-      console.error('Error joining group by invite code:', error);
+      logger.error('Error joining group by invite code', error);
       const errorMessage =
         error.message || 'Failed to join group. Please try again.';
       Alert.alert('Error', errorMessage);

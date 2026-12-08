@@ -34,6 +34,7 @@ import {useAppDispatch, useAppSelector} from '../../store';
 import {parseDeepLinkUrl} from '../../utils/url';
 import {PaymentLinks} from '../../types';
 import auth from '@react-native-firebase/auth';
+import {logger} from '../../utils/logger';
 
 type ScreenRouteProp = RouteProp<GroupStackParamList, 'GroupDonation'>;
 type ScreenNavigationProp = StackNavigationProp<
@@ -222,7 +223,7 @@ const GroupDonationScreen: React.FC = () => {
         );
       }
     } catch (err) {
-      console.error('Error opening payment link:', err);
+      logger.error('Error opening payment link', err);
       openedExternalApp.current = false;
       if (method.getFallbackUrl) {
         openedExternalApp.current = true;
@@ -238,7 +239,7 @@ const GroupDonationScreen: React.FC = () => {
       Clipboard.setString(text);
       Alert.alert('Copied!', 'Payment info copied to clipboard');
     } catch (err) {
-      console.error('Error copying to clipboard:', err);
+      logger.error('Error copying to clipboard', err);
     }
   };
 
@@ -277,7 +278,7 @@ const GroupDonationScreen: React.FC = () => {
         navigation.goBack();
       }, 2000);
     } catch (err: any) {
-      console.error('Error recording donation:', err);
+      logger.error('Error recording donation', err);
       Alert.alert(
         'Error',
         err.message || 'Failed to record donation. Please try again.',
@@ -325,7 +326,7 @@ const GroupDonationScreen: React.FC = () => {
       setDonationId(newDonationId);
       return {secret, donationId: newDonationId};
     } catch (error: any) {
-      console.error('Error fetching Payment Intent:', error);
+      logger.error('Error fetching Payment Intent', error);
       setError(
         error.message || 'Could not initiate donation. Please try again.',
       );
@@ -336,7 +337,7 @@ const GroupDonationScreen: React.FC = () => {
 
   const handleDonationSuccess = (currentDonationId: string) => {
     if (!currentDonationId) {
-      console.error('No donation ID available for completion');
+      logger.error('No donation ID available for completion');
       setError('Error completing donation: Missing donation ID');
       setLoading(false);
       return;

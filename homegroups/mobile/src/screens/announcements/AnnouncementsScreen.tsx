@@ -6,6 +6,7 @@ import AnnouncementDetail from '../../components/announcement/AnnouncementDetail
 import auth from '@react-native-firebase/auth';
 import {useNavigation, useRoute, RouteProp} from '@react-navigation/native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import {logger} from '../../utils/logger';
 
 // Types
 export interface Announcement {
@@ -64,7 +65,7 @@ const AnnouncementsScreen: React.FC = () => {
         // For now, simulate with mock data
         setIsAdmin(true); // For testing purposes
       } catch (error) {
-        console.error('Error checking admin status:', error);
+        logger.error('Error checking admin status', error);
       }
     };
 

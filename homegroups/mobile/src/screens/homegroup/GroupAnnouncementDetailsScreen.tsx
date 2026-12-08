@@ -29,6 +29,7 @@ import {
 import {Announcement} from '../../types';
 import {Button} from '../../components/common/Button';
 import {AnnouncementModel} from '../../models/AnnouncementModel';
+import {logger} from '../../utils/logger';
 
 type GroupAnnouncementDetailsScreenRouteProp = RouteProp<
   GroupStackParamList,
@@ -103,7 +104,7 @@ const GroupAnnouncementDetailsScreen: React.FC = () => {
     }
     AnnouncementModel.markAsRead(announcement.id, currentUser.uid).catch(err => {
       // Non-fatal — read tracking should not interrupt the user experience
-      console.warn('Failed to mark announcement as read:', err);
+      logger.warn('Failed to mark announcement as read', err);
     });
   }, [announcement?.id]);
 
@@ -125,7 +126,7 @@ const GroupAnnouncementDetailsScreen: React.FC = () => {
         setIsAdmin(groupData?.admins?.includes(userId) || false);
       }
     } catch (error) {
-      console.error('Error checking admin status:', error);
+      logger.error('Error checking admin status', error);
     }
   };
 

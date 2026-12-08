@@ -21,6 +21,7 @@ import {useAppSelector} from '../../store';
 import {selectGroupById} from '../../store/slices/groupsSlice';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {format} from 'date-fns';
+import {logger} from '../../utils/logger';
 
 type ElectionDetailRouteProp = RouteProp<GroupStackParamList, 'ElectionDetail'>;
 type ElectionDetailNavigationProp = StackNavigationProp<GroupStackParamList>;
@@ -55,7 +56,7 @@ const ElectionDetailScreen: React.FC = () => {
         });
       }
     } catch (error) {
-      console.error('Error loading election:', error);
+      logger.error('Error loading election', error);
       Alert.alert('Error', 'Failed to load election details.');
     } finally {
       setLoading(false);

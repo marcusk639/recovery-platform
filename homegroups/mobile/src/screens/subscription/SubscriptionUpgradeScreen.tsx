@@ -16,6 +16,7 @@ import {GroupStackParamList} from '../../types/navigation';
 import SubscriptionWebView from '../../components/payments/SubscriptionWebView';
 import {useAppSelector} from '../../store';
 import {selectUser} from '../../store/slices/authSlice';
+import {logger} from '../../utils/logger';
 
 type ScreenRouteProp = RouteProp<GroupStackParamList, 'SubscriptionUpgrade'>;
 type ScreenNavigationProp = StackNavigationProp<
@@ -76,7 +77,7 @@ const SubscriptionUpgradeScreen: React.FC = () => {
           setPricing(result.data as MultiGroupPricingResult);
         })
         .catch(err => {
-          console.warn('Failed to fetch multi-group pricing:', err);
+          logger.warn('Failed to fetch multi-group pricing', err);
           // Fall back to default $12 pricing — don't block the upgrade screen
         })
         .finally(() => {

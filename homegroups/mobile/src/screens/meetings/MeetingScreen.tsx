@@ -48,6 +48,7 @@ import {
   DaysAndTimes,
   MeetingFilters,
 } from '../../types';
+import {logger} from '../../utils/logger';
 
 const MeetingsScreen: React.FC = () => {
   const navigation = useNavigation<StackNavigationProp<any>>();
@@ -172,7 +173,7 @@ const MeetingsScreen: React.FC = () => {
         } catch (error: any) {
           // Ignore ConditionError - it means the data is already fresh or loading
           if (error?.name !== 'ConditionError') {
-            console.error('Error fetching group data:', error);
+            logger.error('Error fetching group data', error);
           }
         }
       }
@@ -215,7 +216,7 @@ const MeetingsScreen: React.FC = () => {
           fetchMeetingsWithLocation(location);
         },
         error => {
-          console.error('Error getting location:', error);
+          logger.error('Error getting location', error);
           setLocationError(
             'Unable to get your location. Check permissions or search manually.',
           );
@@ -223,7 +224,7 @@ const MeetingsScreen: React.FC = () => {
         {enableHighAccuracy: true, timeout: 15000, maximumAge: 10000},
       );
     } catch (error) {
-      console.error('Error in getUserLocation:', error);
+      logger.error('Error in getUserLocation', error);
       setLocationError('Error accessing location services');
     }
   }, [dispatch]);
@@ -244,7 +245,7 @@ const MeetingsScreen: React.FC = () => {
       }
       return true;
     } catch (err) {
-      console.error('Error requesting location permission:', err);
+      logger.error('Error requesting location permission', err);
       return false;
     }
   };

@@ -22,6 +22,7 @@ import {
 } from '../../store/slices/groupsSlice';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {PaymentLinks} from '../../types';
+import {logger} from '../../utils/logger';
 
 type ScreenRouteProp = RouteProp<GroupStackParamList, 'PaymentLinksSetup'>;
 type ScreenNavigationProp = StackNavigationProp<
@@ -105,7 +106,7 @@ const PaymentLinksSetupScreen: React.FC = () => {
         [{text: 'OK', onPress: () => navigation.goBack()}],
       );
     } catch (error: any) {
-      console.error('Error saving payment links:', error);
+      logger.error('Error saving payment links', error);
       Alert.alert('Error', error.message || 'Failed to save payment links');
     } finally {
       setSaving(false);

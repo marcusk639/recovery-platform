@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Button,
 } from 'react-native';
+import {logger} from '../../utils/logger';
 
 // Types
 interface Announcement {
@@ -83,7 +84,7 @@ const AnnouncementDetail: React.FC<AnnouncementDetailProps> = ({
       // Exit edit mode
       setEditMode(false);
     } catch (error) {
-      console.error('Error updating announcement:', error);
+      logger.error('Error updating announcement', error);
       Alert.alert(
         'Error',
         'Could not update announcement. Please try again later.',
@@ -118,7 +119,7 @@ const AnnouncementDetail: React.FC<AnnouncementDetailProps> = ({
               // Dismiss the detail view
               onDismiss();
             } catch (error) {
-              console.error('Error deleting announcement:', error);
+              logger.error('Error deleting announcement', error);
               Alert.alert(
                 'Error',
                 'Could not delete announcement. Please try again later.',
