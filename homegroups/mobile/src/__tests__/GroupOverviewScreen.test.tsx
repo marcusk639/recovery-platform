@@ -150,6 +150,11 @@ jest.mock('../models/GroupModel', () => ({
 
 import GroupOverviewScreen from '../screens/homegroup/GroupOverviewScreen';
 
+// The first render loads GroupOverviewScreen's lazily imported react-native
+// modules. With a cold transform cache (CI) that takes ~6 s, past Jest's 5 s
+// default; warm, the test takes under 1 s.
+jest.setTimeout(30000);
+
 describe('GroupOverviewScreen — subscription gate', () => {
   beforeEach(() => {
     jest.clearAllMocks();
