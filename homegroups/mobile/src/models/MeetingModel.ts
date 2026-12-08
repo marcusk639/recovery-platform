@@ -5,11 +5,25 @@ import {
   MeetingInstanceDocument,
   COLLECTION_PATHS,
 } from '../types/schema';
-import {firestore, auth, functions} from '../services/firebase/config';
 import {generateMeetingHash} from '../utils/hashUtils';
-import Firestore, {
+import {
   FirebaseFirestoreTypes,
+  Timestamp,
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  limit as queryLimit,
+  orderBy,
+  query,
+  updateDoc,
+  where,
+  writeBatch,
 } from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import moment from 'moment';
 import {GroupModel} from './GroupModel';
 
@@ -20,10 +34,10 @@ export class MeetingModel {
   /**
    * Convert a Firestore meeting document to a Meeting object
    */
-  static fromFirestore(doc: FirestoreDocument<MeetingDocument>): Meeting {
-    const data = doc.data();
+  static fromFirestore(snapshot: FirestoreDocument<MeetingDocument>): Meeting {
+    const data = snapshot.data();
     return {
-      id: doc.id,
+      id: snapshot.id,
       meetingId: data.meetingId,
       name: data.name,
       type: data.type as any,
@@ -90,7 +104,7 @@ export class MeetingModel {
 
     if (meeting.createdAt) {
       try {
-        firestoreData.createdAt = Firestore.Timestamp.fromDate(
+        firestoreData.createdAt = Timestamp.fromDate(
           new Date(meeting.createdAt),
         );
       } catch (e) {
@@ -99,7 +113,7 @@ export class MeetingModel {
     }
     if (meeting.updatedAt) {
       try {
-        firestoreData.updatedAt = Firestore.Timestamp.fromDate(
+        firestoreData.updatedAt = Timestamp.fromDate(
           new Date(meeting.updatedAt),
         );
       } catch (e) {
@@ -115,15 +129,17 @@ export class MeetingModel {
    */
   static async getById(meetingId: string): Promise<Meeting | null> {
     try {
-      const doc = await firestore.collection('meetings').doc(meetingId).get();
+      const meetingSnap = await getDoc(
+        doc(getFirestore(), 'meetings', meetingId),
+      );
 
-      if (!doc.exists()) {
+      if (!meetingSnap.exists()) {
         return null;
       }
 
       return MeetingModel.fromFirestore({
-        id: doc.id,
-        data: () => doc.data() as MeetingDocument,
+        id: meetingSnap.id,
+        data: () => meetingSnap.data() as MeetingDocument,
       });
     } catch (error) {
       console.error('Error getting meeting:', error);
@@ -137,15 +153,13 @@ export class MeetingModel {
   static async createBatch(
     meetingData: Partial<Meeting>[],
   ): Promise<Meeting[]> {
-    const batch = firestore.batch();
+    const db = getFirestore();
+    const batch = writeBatch(db);
     const meetings: Meeting[] = [];
 
     for (const meeting of meetingData) {
       const id = generateMeetingHash(meeting as Meeting);
-      batch.set(
-        firestore.collection('meetings').doc(id),
-        MeetingModel.toFirestore(meeting),
-      );
+      batch.set(doc(db, 'meetings', id), MeetingModel.toFirestore(meeting));
       meetings.push({
         ...meeting,
         id,
@@ -162,7 +176,7 @@ export class MeetingModel {
    */
   static async create(meetingData: Partial<Meeting>): Promise<Meeting> {
     try {
-      const currentUser = auth.currentUser;
+      const currentUser = getAuth().currentUser;
 
       if (!currentUser) {
         throw new Error('No authenticated user');
@@ -179,11 +193,12 @@ export class MeetingModel {
         updatedAt: now,
       };
 
-      const docRef = await firestore
-        .collection('meetings')
-        .add(MeetingModel.toFirestore(newMeeting));
+      const docRef = await addDoc(
+        collection(getFirestore(), 'meetings'),
+        MeetingModel.toFirestore(newMeeting),
+      );
 
-      const createdMeeting = await docRef.get();
+      const createdMeeting = await getDoc(docRef);
       return {
         ...MeetingModel.fromFirestore({
           id: createdMeeting.id,
@@ -205,8 +220,8 @@ export class MeetingModel {
     meetingData: Partial<Meeting>,
   ): Promise<Meeting> {
     try {
-      const meetingRef = firestore.collection('meetings').doc(meetingId);
-      const meetingDoc = await meetingRef.get();
+      const meetingRef = doc(getFirestore(), 'meetings', meetingId);
+      const meetingDoc = await getDoc(meetingRef);
 
       if (!meetingDoc.exists()) {
         throw new Error('Meeting not found');
@@ -218,17 +233,17 @@ export class MeetingModel {
       // Ensure updatedAt is always set
       const updatePayload = {
         ...firestoreData,
-        updatedAt: Firestore.Timestamp.now(),
+        updatedAt: Timestamp.now(),
       };
 
       // Log the update payload for debugging
       console.log('Updating meeting with payload:', updatePayload);
 
       // Update the document
-      await meetingRef.update(updatePayload);
+      await updateDoc(meetingRef, updatePayload);
 
       // Fetch and return the updated document
-      const updatedDoc = await meetingRef.get();
+      const updatedDoc = await getDoc(meetingRef);
       return MeetingModel.fromFirestore({
         id: updatedDoc.id,
         data: () => updatedDoc.data() as MeetingDocument,
@@ -246,7 +261,10 @@ export class MeetingModel {
     searchInput: MeetingSearchInput,
   ): Promise<Meeting[]> {
     try {
-      const result = await functions.httpsCallable('findMeetings')(searchInput);
+      const result = await httpsCallable(
+        getFunctions(),
+        'findMeetings',
+      )(searchInput);
 
       if (!result.data || !Array.isArray(result.data)) {
         throw new Error('Invalid response from findMeetings function');
@@ -278,12 +296,11 @@ export class MeetingModel {
       }));
 
       // Check if meetings are in user's favorites
-      const currentUser = auth.currentUser;
+      const currentUser = getAuth().currentUser;
       if (currentUser) {
-        const userDoc = await firestore
-          .collection('users')
-          .doc(currentUser.uid)
-          .get();
+        const userDoc = await getDoc(
+          doc(getFirestore(), 'users', currentUser.uid),
+        );
         const userData = userDoc.data();
         const favorites = userData?.favoriteMeetings || [];
 
@@ -307,16 +324,15 @@ export class MeetingModel {
    */
   static async isFavorite(meetingId: string): Promise<boolean> {
     try {
-      const currentUser = auth.currentUser;
+      const currentUser = getAuth().currentUser;
 
       if (!currentUser) {
         return false;
       }
 
-      const userDoc = await firestore
-        .collection('users')
-        .doc(currentUser.uid)
-        .get();
+      const userDoc = await getDoc(
+        doc(getFirestore(), 'users', currentUser.uid),
+      );
       const userData = userDoc.data();
       const favorites = userData?.favoriteMeetings || [];
 
@@ -328,15 +344,17 @@ export class MeetingModel {
   }
 
   static async getMeetingsByGroupId(groupId: string): Promise<Meeting[]> {
-    const meetings = await firestore
-      .collection('meetings')
-      .where('groupId', '==', groupId)
-      .get();
+    const meetings = await getDocs(
+      query(
+        collection(getFirestore(), 'meetings'),
+        where('groupId', '==', groupId),
+      ),
+    );
 
-    return meetings.docs.map(doc =>
+    return meetings.docs.map(meetingSnap =>
       MeetingModel.fromFirestore({
-        id: doc.id,
-        data: () => doc.data() as MeetingDocument,
+        id: meetingSnap.id,
+        data: () => meetingSnap.data() as MeetingDocument,
       }),
     );
   }
@@ -349,25 +367,27 @@ export class MeetingModel {
     limit: number = 50,
   ): Promise<MeetingInstance[]> {
     try {
-      const now = Firestore.Timestamp.now();
+      const now = Timestamp.now();
       const endDate = new Date();
       endDate.setDate(endDate.getDate() + 30);
-      const endTimestamp = Firestore.Timestamp.fromDate(endDate);
+      const endTimestamp = Timestamp.fromDate(endDate);
 
-      const instancesSnapshot = await firestore
-        .collection(COLLECTION_PATHS.MEETING_INSTANCES)
-        .where('groupId', '==', groupId)
-        .where('scheduledAt', '>=', now)
-        .where('scheduledAt', '<=', endTimestamp)
-        .orderBy('scheduledAt', 'asc')
-        .limit(limit)
-        .get();
+      const instancesSnapshot = await getDocs(
+        query(
+          collection(getFirestore(), COLLECTION_PATHS.MEETING_INSTANCES),
+          where('groupId', '==', groupId),
+          where('scheduledAt', '>=', now),
+          where('scheduledAt', '<=', endTimestamp),
+          orderBy('scheduledAt', 'asc'),
+          queryLimit(limit),
+        ),
+      );
 
-      const instances = instancesSnapshot.docs.map(doc => {
-        const data = doc.data();
+      const instances = instancesSnapshot.docs.map(instanceSnap => {
+        const data = instanceSnap.data();
         return {
-          id: doc.id,
-          instanceId: doc.id,
+          id: instanceSnap.id,
+          instanceId: instanceSnap.id,
           meetingId: data.meetingId,
           groupId: data.groupId,
           scheduledAt: (
@@ -424,18 +444,20 @@ export class MeetingModel {
     chairpersonName: string | null,
   ): Promise<void> {
     try {
-      const instanceRef = Firestore()
-        .collection(COLLECTION_PATHS.MEETING_INSTANCES)
-        .doc(instanceId);
+      const instanceRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.MEETING_INSTANCES,
+        instanceId,
+      );
 
-      const instanceDoc = await instanceRef.get();
+      const instanceDoc = await getDoc(instanceRef);
       if (!instanceDoc.exists()) {
         throw new Error('Meeting instance not found.');
       }
       const instanceData = instanceDoc.data() as MeetingInstanceDocument;
       const groupId = instanceData.groupId;
 
-      const currentUser = auth.currentUser;
+      const currentUser = getAuth().currentUser;
       if (
         !currentUser ||
         !(await GroupModel.isGroupAdmin(groupId, currentUser.uid))
@@ -445,7 +467,7 @@ export class MeetingModel {
         );
       }
 
-      await instanceRef.update({
+      await updateDoc(instanceRef, {
         chairpersonId: chairpersonId,
         chairpersonName: chairpersonName,
       });
@@ -489,11 +511,13 @@ export class MeetingModel {
     },
   ): Promise<void> {
     try {
-      const instanceRef = Firestore()
-        .collection(COLLECTION_PATHS.MEETING_INSTANCES)
-        .doc(instanceId);
+      const instanceRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.MEETING_INSTANCES,
+        instanceId,
+      );
 
-      const instanceDoc = await instanceRef.get();
+      const instanceDoc = await getDoc(instanceRef);
       if (!instanceDoc.exists()) {
         throw new Error('Meeting instance not found.');
       }
@@ -502,7 +526,7 @@ export class MeetingModel {
       const groupId = instanceData.groupId;
 
       // Check admin permissions
-      const currentUser = auth.currentUser;
+      const currentUser = getAuth().currentUser;
       if (
         !currentUser ||
         !(await GroupModel.isGroupAdmin(groupId, currentUser.uid))
@@ -521,9 +545,7 @@ export class MeetingModel {
 
       // Handle scheduledAt (date/time) changes
       if (updates.scheduledAt !== undefined) {
-        updatePayload.scheduledAt = Firestore.Timestamp.fromDate(
-          updates.scheduledAt,
-        );
+        updatePayload.scheduledAt = Timestamp.fromDate(updates.scheduledAt);
         newOverrides.scheduledAt = true;
       }
 
@@ -588,9 +610,9 @@ export class MeetingModel {
 
       // Update override tracking and modification timestamp
       updatePayload.overriddenFields = newOverrides;
-      updatePayload.instanceModifiedAt = Firestore.Timestamp.now();
+      updatePayload.instanceModifiedAt = Timestamp.now();
 
-      await instanceRef.update(updatePayload);
+      await updateDoc(instanceRef, updatePayload);
       console.log(
         `Updated instance ${instanceId} with overrides:`,
         newOverrides,

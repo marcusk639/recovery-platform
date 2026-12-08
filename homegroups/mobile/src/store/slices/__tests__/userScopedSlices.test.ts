@@ -50,7 +50,10 @@ jest.mock('@react-native-firebase/firestore', () => {
     delete: jest.fn(),
   };
   fn.Timestamp = {now: jest.fn(), fromDate: jest.fn()};
-  return {__esModule: true, default: fn};
+  const pkg = require(
+    '../../../../__mocks__/firebase-modular/namespaced-packages',
+  ).firestorePackage(fn);
+  return {...pkg, __esModule: true, default: pkg};
 });
 jest.mock('@react-native-firebase/storage', () => ({
   __esModule: true,
