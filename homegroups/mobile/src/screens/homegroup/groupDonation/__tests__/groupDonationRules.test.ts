@@ -3,6 +3,7 @@ import {
   canPayByCard,
   isSuggestedAmount,
   messageOf,
+  parseCardDollars,
   parseConfirmedAmount,
   parseCustomAmount,
   paymentAppUrl,
@@ -34,11 +35,44 @@ describe('parseCustomAmount', () => {
 });
 
 describe('sanitizeCardAmount', () => {
-  it('keeps digits only, so a decimal point is dropped', () => {
+  it('keeps the decimal point, so "12.50" stays "12.50"', () => {
+    expect(sanitizeCardAmount('12.50')).toBe('12.50');
+    expect(sanitizeCardAmount('12.5')).toBe('12.5');
+    expect(sanitizeCardAmount('12.')).toBe('12.');
+    expect(sanitizeCardAmount('.5')).toBe('.5');
+  });
+
+  it('strips everything that is not a digit or a decimal point', () => {
     expect(sanitizeCardAmount('$1,000')).toBe('1000');
-    expect(sanitizeCardAmount('12.50')).toBe('1250');
+    expect(sanitizeCardAmount('$12.50 USD')).toBe('12.50');
+    expect(sanitizeCardAmount('-5')).toBe('5');
     expect(sanitizeCardAmount('05')).toBe('05');
     expect(sanitizeCardAmount('abc')).toBe('');
+  });
+
+  it('keeps one decimal point and at most two decimal places', () => {
+    expect(sanitizeCardAmount('12.505')).toBe('12.50');
+    expect(sanitizeCardAmount('12.5.')).toBe('12.5');
+    expect(sanitizeCardAmount('1.2.3')).toBe('1.23');
+    expect(sanitizeCardAmount('..5')).toBe('.5');
+  });
+});
+
+describe('parseCardDollars', () => {
+  it('reads dollars and cents', () => {
+    expect(parseCardDollars('12.50')).toBe(12.5);
+    expect(parseCardDollars('12.5')).toBe(12.5);
+    expect(parseCardDollars('12')).toBe(12);
+    expect(parseCardDollars('12.')).toBe(12);
+    expect(parseCardDollars('.5')).toBe(0.5);
+    expect(parseCardDollars('05')).toBe(5);
+    expect(parseCardDollars('0')).toBe(0);
+  });
+
+  it('is NaN for empty or invalid input', () => {
+    ['', '.', 'abc', '1.2.3', '12abc', '-5', ' '].forEach(value =>
+      expect(parseCardDollars(value)).toBeNaN(),
+    );
   });
 });
 
@@ -50,18 +84,42 @@ describe('canPayByCard', () => {
     expect(canPayByCard('1')).toBe(true);
     expect(canPayByCard('05')).toBe(true);
   });
+
+  it('applies the same $1 threshold to dollars and cents', () => {
+    expect(canPayByCard('.')).toBe(false);
+    expect(canPayByCard('.5')).toBe(false);
+    expect(canPayByCard('0.99')).toBe(false);
+    expect(canPayByCard('1.00')).toBe(true);
+    expect(canPayByCard('12.50')).toBe(true);
+  });
 });
 
 describe('toCardCents', () => {
-  it('converts whole dollars to cents', () => {
+  it('converts dollars and cents to cents', () => {
+    expect(toCardCents('12.50')).toBe(1250);
+    expect(toCardCents('12.5')).toBe(1250);
+    expect(toCardCents('12')).toBe(1200);
     expect(toCardCents('25')).toBe(2500);
-    expect(toCardCents('1250')).toBe(125000);
     expect(toCardCents('05')).toBe(500);
+    expect(toCardCents('0.50')).toBe(50);
+  });
+
+  it('rounds to whole cents instead of keeping floating-point error', () => {
+    // 19.99 * 100 is 1998.9999999999998 and 4.35 * 100 is 434.99999999999994.
+    expect(toCardCents('19.99')).toBe(1999);
+    expect(toCardCents('4.35')).toBe(435);
+    expect(toCardCents('1.1')).toBe(110);
+    ['19.99', '4.35', '1.1', '0.57', '12.5'].forEach(value =>
+      expect(Number.isInteger(toCardCents(value))).toBe(true),
+    );
   });
 
   it('is null below the 50-cent Stripe minimum or when not a number', () => {
     expect(toCardCents('0')).toBeNull();
+    expect(toCardCents('0.1')).toBeNull();
+    expect(toCardCents('0.49')).toBeNull();
     expect(toCardCents('')).toBeNull();
+    expect(toCardCents('.')).toBeNull();
     expect(toCardCents('abc')).toBeNull();
   });
 });
