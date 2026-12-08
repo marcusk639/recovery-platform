@@ -76,23 +76,32 @@ describe('GroupDonationScreen — card form', () => {
     expect(byTestID(root, INPUT)[0].props.value).toBe('30');
   });
 
-  // '12.50' -> '1250' is pinned as-is: the dot is stripped, not rejected.
   it.each([
     ['25', '25', 'Pay $25'],
     ['$1,000', '1000', 'Pay $1000'],
-    ['12.50', '1250', 'Pay $1250'],
+    ['12.50', '12.50', 'Pay $12.50'],
+    ['12.5', '12.5', 'Pay $12.5'],
+    ['12.505', '12.50', 'Pay $12.50'],
+    ['1.2.3', '1.23', 'Pay $1.23'],
     ['05', '05', 'Pay $05'],
     ['abc', '', 'Pay $0'],
-  ])('keeps only the digits of %p', async (typed, value, label) => {
-    const root = await openCard(typed);
-    expect(byTestID(root, INPUT)[0].props.value).toBe(value);
-    expect(texts(root)).toContain(label);
-  });
+  ])(
+    'keeps the digits and one decimal point of %p',
+    async (typed, value, label) => {
+      const root = await openCard(typed);
+      expect(byTestID(root, INPUT)[0].props.value).toBe(value);
+      expect(texts(root)).toContain(label);
+    },
+  );
 
   it.each([
     ['', true],
     ['0', true],
+    ['.', true],
+    ['.5', true],
+    ['0.99', true],
     ['1', false],
+    ['12.50', false],
   ])('disables Pay for %p: %p', async (typed, disabled) => {
     const root = await openCard(typed);
     expect(payDisabled(root)).toBe(disabled);
@@ -118,12 +127,26 @@ describe('GroupDonationScreen — card payment', () => {
   });
 
   it.each([
-    ['12.50', 125000],
+    ['12.50', 1250],
+    ['12.5', 1250],
+    ['12', 1200],
+    ['19.99', 1999],
     ['05', 500],
   ])('charges %p as %p cents', async (typed, cents) => {
     const root = await openCard(typed);
     await pay(root);
+    expect(mockCallable).toHaveBeenCalledTimes(1);
     expect(mockCallable).toHaveBeenCalledWith({groupId: 'g1', amount: cents});
+  });
+
+  it('records a decimal amount as dollars and cents', async () => {
+    const root = await openCard('12.50');
+    await pay(root);
+    expect(completeDonation).toHaveBeenCalledWith({
+      groupId: 'g1',
+      amount: 12.5,
+      donationId: 'don_1',
+    });
   });
 
   it('passes no customer when the user has none', async () => {
@@ -249,6 +272,19 @@ describe('GroupDonationScreen — Stripe redirect links', () => {
     expect(texts(root)).toContain('Thank You!');
     advance(2000);
     expect(mockGoBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('records a decimal amount on a succeeded redirect', async () => {
+    mockPresentPaymentSheet.mockReturnValue(new Promise(() => {}));
+    const root = await openCard('12.5');
+    await tap(root, PAY);
+    expect(mockCallable).toHaveBeenCalledWith({groupId: 'g1', amount: 1250});
+    await emitUrl(`${REDIRECT}succeeded`);
+    expect(completeDonation).toHaveBeenCalledWith({
+      groupId: 'g1',
+      amount: 12.5,
+      donationId: 'don_1',
+    });
   });
 
   it('shows a failed redirect and re-enables Pay', async () => {
