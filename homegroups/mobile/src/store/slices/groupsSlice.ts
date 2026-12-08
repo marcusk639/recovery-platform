@@ -876,11 +876,10 @@ const groupsSlice = createSlice({
 
         state.error = null;
       })
-      .addCase(requestGroupAdminAccess.rejected, (state, action) => {
-        state.status = 'failed';
-        state.error =
-          (action.payload as AdminGrantFailure | undefined)?.message ||
-          'Failed to request admin access';
+      // The claim flow reports a failed grant itself (and may recover it), so
+      // this sets no global error: GroupListScreen alerts on any error.
+      .addCase(requestGroupAdminAccess.rejected, state => {
+        state.status = 'succeeded';
       })
 
       // Complete donation

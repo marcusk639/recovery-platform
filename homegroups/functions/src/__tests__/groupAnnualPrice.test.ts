@@ -70,6 +70,20 @@ describe("getGroupAnnualPrice", () => {
     await expect(getGroupAnnualPrice()).rejects.toThrow(/fixed/);
   });
 
+  it("refuses a price billed every two years", async () => {
+    mockRetrieve.mockResolvedValue(
+      price({ recurring: { interval: "year", interval_count: 2 } }),
+    );
+    await expect(getGroupAnnualPrice()).rejects.toThrow(/every 1 year/);
+  });
+
+  it("refuses a metered price", async () => {
+    mockRetrieve.mockResolvedValue(
+      price({ recurring: { interval: "year", usage_type: "metered" } }),
+    );
+    await expect(getGroupAnnualPrice()).rejects.toThrow(/metered/);
+  });
+
   it("refuses a price in another currency", async () => {
     mockRetrieve.mockResolvedValue(price({ currency: "eur" }));
     await expect(getGroupAnnualPrice()).rejects.toThrow(/USD/);

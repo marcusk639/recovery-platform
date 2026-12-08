@@ -3,6 +3,7 @@ import {logger} from '../utils/logger';
 import {
   act,
   byTestID,
+  joinGroup,
   mockChildProps,
   reachPayment,
   refreshGroupById,
@@ -52,19 +53,39 @@ describe('GroupOverviewScreen — grant after payment', () => {
     await payAndSucceed();
 
     expect(refreshGroupById).toHaveBeenCalledWith('g1');
+    // Joining adds the membership and refreshes the user's claims.
+    expect(joinGroup).toHaveBeenCalledWith('g1');
     expect(Alert.alert).toHaveBeenCalledWith('Success!', SUCCESS);
     expect(Alert.alert).not.toHaveBeenCalledWith('Error', expect.anything());
   });
 
-  it('reports success when joining fails after the grant succeeded', async () => {
+  it('reports success but logs an error when joining fails after the grant', async () => {
+    routeDispatch({'groups/join': rejectWith('functions/unavailable')});
+    await payAndSucceed();
+
+    expect(refreshGroupById).not.toHaveBeenCalled();
+    expect(Alert.alert).toHaveBeenCalledWith('Success!', SUCCESS);
+    expect(Alert.alert).not.toHaveBeenCalledWith('Error', expect.anything());
+    expect(logger.error).toHaveBeenCalledWith(
+      'Joining the group after an admin grant',
+      expect.objectContaining({code: 'functions/unavailable'}),
+    );
+  });
+
+  it('does not repeat "contact support" when the reason already says it', async () => {
     routeDispatch({
-      'groups/join': rejectWith('functions/unavailable'),
-      'groups/refresh': groupWithAdmins(['user1']),
+      'groups/requestAdmin': rejectWith(
+        'functions/failed-precondition',
+        'Please contact support to transfer this group.',
+      ),
+      'groups/refresh': groupWithAdmins(['other']),
     });
     await payAndSucceed();
 
-    expect(Alert.alert).toHaveBeenCalledWith('Success!', SUCCESS);
-    expect(Alert.alert).not.toHaveBeenCalledWith('Error', expect.anything());
+    expect(Alert.alert).toHaveBeenCalledWith(
+      'Error',
+      'Payment was successful but we could not complete the admin request: Please contact support to transfer this group.',
+    );
   });
 
   it("shows the server's reason when the claim is really refused", async () => {
@@ -123,7 +144,7 @@ describe('GroupOverviewScreen — grant after payment', () => {
   it('closes quietly when the page is closed after a successful grant', async () => {
     routeDispatch({});
     const root = await payAndSucceed();
-    act(() => mockChildProps.SubscriptionWebView?.onClose?.());
+    act(() => mockChildProps.SubscriptionWebView.onClose());
 
     expect(Alert.alert).toHaveBeenCalledTimes(1);
     expect(Alert.alert).toHaveBeenCalledWith('Success!', SUCCESS);

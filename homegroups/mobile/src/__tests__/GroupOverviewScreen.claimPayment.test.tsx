@@ -73,6 +73,8 @@ describe('GroupOverviewScreen — payment success callbacks', () => {
         call === 1
           ? Promise.resolve()
           : Promise.reject({code: 'functions/already-exists', message: 'x'}),
+      // Not admin per a re-read, so a second grant ends in an error alert.
+      'groups/refresh': () => Promise.resolve({id: 'g1', admins: ['other']}),
     });
     await reachPayment('msg');
     await act(async () => {

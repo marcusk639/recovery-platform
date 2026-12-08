@@ -214,8 +214,13 @@ export async function getDefaultPriceForProduct(
       `Error fetching default price for product ${productId}:`,
       error,
     );
-    throw new Error(
-      `Failed to get default price for product ${productId}: ${error.message}`,
+    // Keep the Stripe error as `cause` so callers can tell an outage from a
+    // misconfigured product.
+    throw Object.assign(
+      new Error(
+        `Failed to get default price for product ${productId}: ${error.message}`,
+      ),
+      { cause: error },
     );
   }
 }

@@ -53,9 +53,10 @@ describe('requestGroupAdminAccess rejection', () => {
       code: 'functions/failed-precondition',
       message: 'This group already has an admin.',
     });
-    expect(store.getState().groups.error).toBe(
-      'This group already has an admin.',
-    );
+    // The claim flow reports the failure itself; a global error would also
+    // raise GroupListScreen's alert, even after a recovered grant.
+    expect(store.getState().groups.error).toBeNull();
+    expect(store.getState().groups.status).not.toBe('failed');
   });
 
   it('uses a generic message and no code for an error without them', async () => {

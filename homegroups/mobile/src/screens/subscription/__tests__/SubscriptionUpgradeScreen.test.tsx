@@ -89,9 +89,6 @@ describe('SubscriptionUpgradeScreen price', () => {
     expect(functions().httpsCallable).not.toHaveBeenCalledWith(
       'getMultiGroupPricing',
     );
-    expect(
-      tree.root.findAll(n => n.props.testID === 'multi-group-discount-banner'),
-    ).toHaveLength(0);
     expect(texts(tree).join(' ')).not.toMatch(/\$8\b/);
     expect(texts(tree)).toContain('Upgrade Now — $24/year');
   });

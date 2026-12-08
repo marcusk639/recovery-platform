@@ -46,7 +46,8 @@ function supportMessage(error: unknown): string {
   const reason = /[.!?]$/.test(message.trim())
     ? message.trim()
     : `${message.trim()}.`;
-  return `Payment was successful but we could not complete the admin request: ${reason} Please contact support.`;
+  const prefix = `Payment was successful but we could not complete the admin request: ${reason}`;
+  return /support/i.test(reason) ? prefix : `${prefix} Please contact support.`;
 }
 
 /**
@@ -120,17 +121,24 @@ export function useAdminClaimFlow(
           subscriptionId,
         }),
       ).unwrap();
-      await dispatch(joinGroup(groupId)).unwrap();
     } catch (error) {
       // The web payment page grants admin before it reports success, so the
-      // grant can have happened even though this confirming call (or joining
-      // the group) failed. Only a user who is not an admin needs support.
+      // grant can have happened even though this confirming call failed.
+      // Only a user who is not an admin needs support.
       if (!(await isNowAdmin())) {
         logger.error('Completing admin request after payment', error);
         Alert.alert('Error', supportMessage(error));
         return false;
       }
       logger.warn('Admin grant confirmed by re-reading the group', error);
+    }
+    try {
+      // Adds the membership and refreshes the user's claims.
+      await dispatch(joinGroup(groupId)).unwrap();
+    } catch (error) {
+      // Admin access is granted either way; the user can still join from the
+      // group screen.
+      logger.error('Joining the group after an admin grant', error);
     }
     Alert.alert(
       'Success!',

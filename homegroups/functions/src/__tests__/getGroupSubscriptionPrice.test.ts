@@ -126,7 +126,8 @@ describe("getGroupSubscriptionPrice — contract and diagnostics", () => {
     mockRetrieve.mockResolvedValue(annualPrice());
   });
 
-  // The mobile and web clients each validate these exact keys.
+  // The mobile hook validates all three keys; the web page checks
+  // unitAmount and currency.
   it("returns exactly unitAmount, currency and interval", async () => {
     const result = await call(signedIn);
     expect(Object.keys(result).sort()).toEqual([
@@ -157,6 +158,19 @@ describe("getGroupSubscriptionPrice — contract and diagnostics", () => {
     expect(logger.error).toHaveBeenLastCalledWith(
       "Stripe request for the group price failed:",
       outage,
+    );
+  });
+
+  it("logs a Stripe outage wrapped by getDefaultPriceForProduct as an outage", async () => {
+    const wrapped = Object.assign(
+      new Error("Failed to get default price for product prod_group: reset"),
+      { cause: { type: "StripeConnectionError" } },
+    );
+    mockGetDefaultPrice.mockRejectedValue(wrapped);
+    await expect(call(signedIn)).rejects.toMatchObject({ code: "internal" });
+    expect(logger.error).toHaveBeenLastCalledWith(
+      "Stripe request for the group price failed:",
+      wrapped,
     );
   });
 });

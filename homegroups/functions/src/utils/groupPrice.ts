@@ -17,8 +17,8 @@ export interface GroupAnnualPrice {
 
 /**
  * The group product's default price, or the given price, checked to be a
- * fixed annual USD amount. Throws on anything else, so a misconfigured price
- * is shown nowhere and never charged as "$X/year".
+ * fixed (not metered) USD amount billed every year. Throws on anything else,
+ * so a misconfigured price is shown nowhere and never charged as "$X/year".
  */
 export async function getGroupAnnualPrice(
   priceId?: string,
@@ -29,6 +29,13 @@ export async function getGroupAnnualPrice(
   const id = priceId ?? (await getDefaultPriceForProduct(productIdGroup!));
   const price = await stripe.prices.retrieve(id);
   assertGroupPriceIsAnnual(price);
+  // Missing in mocks only; Stripe always sends it.
+  if ((price.recurring?.interval_count ?? 1) !== 1) {
+    throw new Error(`Stripe price ${id} must bill every 1 year`);
+  }
+  if (price.recurring?.usage_type === "metered") {
+    throw new Error(`Stripe price ${id} is metered, not a fixed amount`);
+  }
   if (typeof price.unit_amount !== "number") {
     throw new Error(`Stripe price ${id} has no fixed unit_amount`);
   }
