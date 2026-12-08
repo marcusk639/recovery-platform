@@ -12,6 +12,7 @@ import { onAuthStateChanged, signInWithCustomToken } from "firebase/auth";
 import { logEvent } from "firebase/analytics";
 import { app, auth, analytics } from "../lib/firebase";
 import styled from "styled-components";
+import { logger } from "../lib/logger";
 
 // Fail loud at module load if the Stripe key isn't bound. Silent fallback to a
 // placeholder string causes Stripe Elements to fail for every visitor — a
@@ -379,7 +380,7 @@ function CheckoutForm({ params, onSuccess, onCancel }) {
         throw new Error(result.data.error || "Failed to create subscription");
       }
     } catch (err) {
-      console.error("Subscription error:", err);
+      logger.error("Subscription error", err);
       setError(err.message || "An error occurred. Please try again.");
     } finally {
       setLoading(false);
@@ -538,7 +539,7 @@ function SubscribePage() {
     try {
       await signInWithCustomToken(auth, authToken);
     } catch (err) {
-      console.error("Custom token auth failed:", err);
+      logger.error("Custom token auth failed", err);
     } finally {
       setAuthLoading(false);
     }

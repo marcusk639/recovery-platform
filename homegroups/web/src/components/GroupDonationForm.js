@@ -9,6 +9,7 @@ import {
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { getAuth } from "firebase/auth"; // Needed to ensure user is logged in
 import styled from "styled-components";
+import { logger } from "../lib/logger";
 
 // --- Styled Components (Basic Styling) ---
 const FormContainer = styled.form`
@@ -108,11 +109,9 @@ const DonationForm = ({ groupId, groupName }) => {
     setDonationSuccess(false);
 
     try {
-      console.log(
-        `Calling createStripePaymentIntent for group ${groupId} with amount ${
-          amount * 100
-        } cents`
-      );
+      logger.debug("Calling createStripePaymentIntent", {
+        amountCents: amount * 100,
+      });
       const result = await createPaymentIntent({
         groupId: groupId,
         amount: amount * 100, // Send amount in cents
@@ -125,7 +124,7 @@ const DonationForm = ({ groupId, groupName }) => {
           backendError?.message || "Failed to initiate payment from server."
         );
       }
-      console.log("Received client secret");
+      logger.debug("Received client secret");
 
       const cardElement = elements.getElement(CardElement);
       if (!cardElement) throw new Error("Card element not found");
@@ -140,7 +139,7 @@ const DonationForm = ({ groupId, groupName }) => {
       if (stripeError) {
         throw stripeError; // Throw Stripe error
       } else if (paymentIntent && paymentIntent.status === "succeeded") {
-        console.log("Payment succeeded!");
+        logger.debug("Payment succeeded");
         setDonationSuccess(true);
         // Clear form elements
         cardElement.clear();
@@ -149,7 +148,7 @@ const DonationForm = ({ groupId, groupName }) => {
         setError("Payment status: " + paymentIntent?.status ?? "unknown");
       }
     } catch (err) {
-      console.error("Error in donation process:", err);
+      logger.error("Error in donation process", err);
       setError(err.message || "An unexpected error occurred.");
     } finally {
       setLoading(false);

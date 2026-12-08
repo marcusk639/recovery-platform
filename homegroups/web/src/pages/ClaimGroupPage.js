@@ -21,12 +21,13 @@ import {
   useElements,
 } from "@stripe/react-stripe-js";
 import { auth, functions } from "../lib/firebase";
+import { logger } from "../lib/logger";
 
 const STRIPE_PUBLISHABLE_KEY = process.env.REACT_APP_STRIPE_PUBLISHABLE_KEY;
 if (!STRIPE_PUBLISHABLE_KEY) {
   // Fail loudly at load time instead of producing a confusing "Invalid API
   // Key" error during checkout.
-  console.error(
+  logger.error(
     "REACT_APP_STRIPE_PUBLISHABLE_KEY is not set — payments will fail.",
   );
 }
@@ -343,7 +344,7 @@ function AuthForm() {
         } catch (e) {
           // Non-fatal: the user can request another verification email from
           // the verification prompt.
-          console.warn("sendEmailVerification failed:", e);
+          logger.warn("sendEmailVerification failed", e);
         }
       } else {
         await signInWithEmailAndPassword(auth, email, password);
