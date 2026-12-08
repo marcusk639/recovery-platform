@@ -37,6 +37,7 @@ import {
 } from '../store/slices/directMessagesSlice';
 import {fetchAllUnreadCounts} from '../store/slices/chatSlice';
 import {selectMemberGroupIds} from '../store/slices/groupsSlice';
+import {logger} from '../utils/logger';
 
 // Define tab icons
 const HomeIcon = ({focused}: {focused: boolean}) => (
@@ -243,7 +244,7 @@ const MainTabNavigator: React.FC = () => {
         const isSuperAdminUser = await UserModel.isSuperAdmin();
         setIsSuperAdmin(isSuperAdminUser);
       } catch (error) {
-        console.error('Error checking super admin status:', error);
+        logger.error('Error checking super admin status', error);
         setIsSuperAdmin(false);
       }
     };

@@ -2,6 +2,7 @@ import RNHTMLtoPDF from 'react-native-html-to-pdf';
 import {Share, Platform} from 'react-native';
 import {FinancialReport} from '../../types/domain/treasury';
 import {format} from 'date-fns';
+import {logger} from '../../utils/logger';
 
 /**
  * Service for generating and sharing treasury reports
@@ -340,7 +341,7 @@ export class TreasuryReportService {
 
       return file.filePath;
     } catch (error) {
-      console.error('Error generating PDF:', error);
+      logger.error('Error generating PDF', error);
       throw error;
     }
   }
@@ -402,7 +403,7 @@ export class TreasuryReportService {
         title: `${groupName} Treasury Report`,
       });
     } catch (error) {
-      console.error('Error sharing report:', error);
+      logger.error('Error sharing report', error);
       throw error;
     }
   }
@@ -427,7 +428,7 @@ export class TreasuryReportService {
         title: `${groupName} Treasury Report`,
       });
     } catch (error) {
-      console.error('Error sharing PDF:', error);
+      logger.error('Error sharing PDF', error);
       throw error;
     }
   }
