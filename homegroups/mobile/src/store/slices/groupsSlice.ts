@@ -176,6 +176,25 @@ export const fetchGroupById = createAsyncThunk(
   },
 );
 
+/**
+ * Re-reads a group even when the cached copy is fresh (fetchGroupById skips
+ * fresh groups), e.g. to see a grant made by another client.
+ */
+export const refreshGroupById = createAsyncThunk(
+  'groups/refreshGroupById',
+  async (groupId: string, {rejectWithValue}) => {
+    try {
+      const group = await GroupModel.getById(groupId);
+      if (!group) {
+        return rejectWithValue('Group not found');
+      }
+      return group;
+    } catch (error: any) {
+      return rejectWithValue(error.message || 'Failed to fetch group');
+    }
+  },
+);
+
 export const createGroup = createAsyncThunk(
   'groups/create',
   async (
@@ -494,6 +513,10 @@ export const searchGroupsByLocation = createAsyncThunk(
   },
 );
 
+/** Why requestGroupAdminAccess failed: the callable's code and message. */
+export type AdminGrantFailure = {code: string | undefined; message: string};
+const GRANT_FAILED = 'Failed to request admin access with subscription.';
+
 // Add the requestGroupAdminAccess thunk
 export const requestGroupAdminAccess = createAsyncThunk(
   'groups/requestGroupAdminAccess',
@@ -530,16 +553,18 @@ export const requestGroupAdminAccess = createAsyncThunk(
       const {success, group} = response.data;
 
       if (!success || !group) {
-        return rejectWithValue(
-          'Failed to request admin access with subscription.',
-        );
+        return rejectWithValue({
+          code: undefined,
+          message: GRANT_FAILED,
+        } as AdminGrantFailure);
       }
       return group;
     } catch (error: any) {
       console.error('Error requesting admin access with subscription:', error);
-      return rejectWithValue(
-        error.message || 'Failed to request admin access with subscription.',
-      );
+      return rejectWithValue({
+        code: typeof error?.code === 'string' ? error.code : undefined,
+        message: error?.message || GRANT_FAILED,
+      } as AdminGrantFailure);
     }
   },
 );
@@ -645,6 +670,10 @@ const groupsSlice = createSlice({
         }
 
         state.error = null;
+      })
+      .addCase(refreshGroupById.fulfilled, (state, action) => {
+        groupsAdapter.upsertOne(state.groups, action.payload);
+        state.lastFetched[action.payload.id!] = Date.now();
       })
       .addCase(fetchGroupById.rejected, (state, action) => {
         state.status = 'failed';
@@ -850,7 +879,8 @@ const groupsSlice = createSlice({
       .addCase(requestGroupAdminAccess.rejected, (state, action) => {
         state.status = 'failed';
         state.error =
-          (action.payload as string) || 'Failed to request admin access';
+          (action.payload as AdminGrantFailure | undefined)?.message ||
+          'Failed to request admin access';
       })
 
       // Complete donation

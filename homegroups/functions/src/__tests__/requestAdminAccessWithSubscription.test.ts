@@ -295,6 +295,7 @@ function setupDefaults() {
 
 import { requestAdminAccessWithSubscription } from "../callable/requestAdminAccessWithSubscription";
 import { HttpsError } from "firebase-functions/v2/https";
+import * as logger from "firebase-functions/logger";
 
 // ============================================================
 // TESTS
@@ -335,7 +336,15 @@ describe("requestAdminAccessWithSubscription — payment method requirement", ()
 
     await expect(
       (requestAdminAccessWithSubscription as any)(request), // eslint-disable-line @typescript-eslint/no-explicit-any
-    ).rejects.toBeDefined();
+    ).rejects.toMatchObject({
+      code: "internal",
+      message: "Failed to process admin access request with subscription.",
+    });
+    // Refused by the annual-price guard, not by some earlier failure.
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ message: "Stripe price must be annual" }),
+    );
 
     // Same guard as checkout: the claim path must never charge what the
     // claim modal refuses to show.

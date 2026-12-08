@@ -4,6 +4,7 @@ import type {FirebaseAuthTypes} from '@react-native-firebase/auth';
 import {useAppDispatch} from '../../../store';
 import {
   joinGroup,
+  refreshGroupById,
   requestGroupAdminAccess,
 } from '../../../store/slices/groupsSlice';
 import {logger} from '../../../utils/logger';
@@ -20,6 +21,33 @@ const freshPayment = (): PaymentProgress => ({
 
 const SUPPORT_MESSAGE =
   'Payment was successful but we could not complete the admin request. Please contact support.';
+
+// Codes requestAdminAccessWithSubscription uses to refuse a claim. Their
+// messages are written for the user; other failures' messages are not.
+const REFUSAL_CODES = new Set([
+  'failed-precondition',
+  'already-exists',
+  'permission-denied',
+  'invalid-argument',
+  'not-found',
+]);
+
+/** The support alert, with the server's reason when it refused the claim. */
+function supportMessage(error: unknown): string {
+  const {code, message} = (error ?? {}) as {code?: unknown; message?: unknown};
+  if (
+    typeof code !== 'string' ||
+    typeof message !== 'string' ||
+    !message.trim() ||
+    !REFUSAL_CODES.has(code.replace(/^functions\//, ''))
+  ) {
+    return SUPPORT_MESSAGE;
+  }
+  const reason = /[.!?]$/.test(message.trim())
+    ? message.trim()
+    : `${message.trim()}.`;
+  return `Payment was successful but we could not complete the admin request: ${reason} Please contact support.`;
+}
 
 /**
  * Claim an unclaimed group: explain the connection, see the value prop, pay,
@@ -71,6 +99,17 @@ export function useAdminClaimFlow(
     setStep('payment');
   };
 
+  // Whether the signed-in user is an admin of the group per a fresh read.
+  const isNowAdmin = async (): Promise<boolean> => {
+    try {
+      const group = await dispatch(refreshGroupById(groupId)).unwrap();
+      return (group.admins ?? []).includes(currentUser!.uid);
+    } catch (error) {
+      logger.warn('Re-reading the group after a failed admin grant', error);
+      return false;
+    }
+  };
+
   const grantAdmin = async (subscriptionId: string): Promise<boolean> => {
     try {
       await dispatch(
@@ -82,17 +121,23 @@ export function useAdminClaimFlow(
         }),
       ).unwrap();
       await dispatch(joinGroup(groupId)).unwrap();
-      Alert.alert(
-        'Success!',
-        'Your subscription is active and you have been added as an admin.',
-      );
-      setMessage('');
-      return true;
     } catch (error) {
-      logger.error('Completing admin request after payment', error);
-      Alert.alert('Error', SUPPORT_MESSAGE);
-      return false;
+      // The web payment page grants admin before it reports success, so the
+      // grant can have happened even though this confirming call (or joining
+      // the group) failed. Only a user who is not an admin needs support.
+      if (!(await isNowAdmin())) {
+        logger.error('Completing admin request after payment', error);
+        Alert.alert('Error', supportMessage(error));
+        return false;
+      }
+      logger.warn('Admin grant confirmed by re-reading the group', error);
     }
+    Alert.alert(
+      'Success!',
+      'Your subscription is active and you have been added as an admin.',
+    );
+    setMessage('');
+    return true;
   };
 
   const completeSubscription = async (subscriptionId: string) => {
@@ -106,7 +151,7 @@ export function useAdminClaimFlow(
     }
     progress.gotId = true;
     // The page can report success more than once (URL and page message);
-    // grant once, or the server's "already an admin" check shows a false error.
+    // grant once, so the user sees a single result.
     if (progress.granting) {
       return;
     }

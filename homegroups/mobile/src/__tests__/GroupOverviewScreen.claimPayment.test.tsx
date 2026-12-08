@@ -11,6 +11,7 @@ import {
   render,
   requestGroupAdminAccess,
   resetState,
+  routeDispatch,
   setUp,
   stubCallables,
   texts,
@@ -66,6 +67,13 @@ describe('GroupOverviewScreen — payment success callbacks', () => {
     mockChildProps.SubscriptionWebView.onSuccess(id);
 
   it('grants admin once when the payment page reports success twice', async () => {
+    // A second grant would fail, so granting twice shows an error alert.
+    routeDispatch({
+      'groups/requestAdmin': call =>
+        call === 1
+          ? Promise.resolve()
+          : Promise.reject({code: 'functions/already-exists', message: 'x'}),
+    });
     await reachPayment('msg');
     await act(async () => {
       await Promise.all([succeed('sub_1'), succeed('sub_1')]);

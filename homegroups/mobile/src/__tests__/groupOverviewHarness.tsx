@@ -60,6 +60,7 @@ jest.mock('../store/slices/groupsSlice', () => ({
   leaveGroup: jest.fn(() => ({type: 'groups/leave'})),
   requestGroupAdminAccess: jest.fn(() => ({type: 'groups/requestAdmin'})),
   joinGroup: jest.fn(() => ({type: 'groups/join'})),
+  refreshGroupById: jest.fn(() => ({type: 'groups/refresh'})),
 }));
 jest.mock('../store/slices/announcementsSlice', () => ({
   selectAnnouncementsByGroupId: () => [],
@@ -134,10 +135,29 @@ import GroupOverviewScreen from '../screens/homegroup/GroupOverviewScreen';
 export {
   joinGroup,
   leaveGroup,
+  refreshGroupById,
   requestGroupAdminAccess,
 } from '../store/slices/groupsSlice';
 
 export const ok = {unwrap: () => Promise.resolve()};
+
+/**
+ * Routes dispatched thunks by action type to an unwrap result, so a suite can
+ * make one thunk fail; unlisted types succeed with undefined.
+ */
+export function routeDispatch(
+  results: Record<string, (call: number) => Promise<unknown>>,
+) {
+  const calls: Record<string, number> = {};
+  mockDispatch.mockImplementation((action: {type?: string}) => {
+    const route = action?.type ? results[action.type] : undefined;
+    if (!route) {
+      return ok;
+    }
+    const call = (calls[action.type!] = (calls[action.type!] ?? 0) + 1);
+    return {unwrap: () => route(call)};
+  });
+}
 
 export function resetState(overrides: Partial<MockState> = {}) {
   Object.keys(mockRouteParams).forEach(k => delete mockRouteParams[k]);
