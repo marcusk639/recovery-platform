@@ -25,7 +25,7 @@ import {
 } from '../types/schema';
 import {GroupModel} from './GroupModel';
 import {ReportModel} from './ReportModel';
-import {FirebaseFirestoreTypes} from '@react-native-firebase/firestore';
+import type {DocumentSnapshot} from '@react-native-firebase/firestore';
 
 // Define Chat Attachment type
 export interface ChatAttachment {
@@ -672,9 +672,7 @@ export class ChatModel {
   }
 
   // Convert Firestore Document to ChatMessage (App Representation)
-  static fromFirestore(
-    snapshot: FirebaseFirestoreTypes.DocumentSnapshot,
-  ): ChatMessage {
+  static fromFirestore(snapshot: DocumentSnapshot): ChatMessage {
     const data = snapshot.data() as any; // Use 'any' for Firestore data for simplicity now
     if (!data) {
       throw new Error('Document data missing!');

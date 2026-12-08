@@ -3,7 +3,6 @@
 import './config';
 import {
   AppleAuthProvider,
-  FirebaseAuthTypes,
   GoogleAuthProvider,
   UserCredential,
   createUserWithEmailAndPassword,
@@ -18,6 +17,7 @@ import {appleAuth} from '@invertase/react-native-apple-authentication';
 import {Platform} from 'react-native';
 import UserModel from '../../models/UserModel';
 import {User} from '../../types';
+import type {AuthUser} from '../../types/firebaseAuth';
 import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 
 export interface RegisterData {
@@ -47,9 +47,7 @@ export const registerWithEmail = async (
 
     // Update display name
     if (userCredential.user) {
-      await (
-        userCredential.user as unknown as FirebaseAuthTypes.User
-      ).updateProfile({
+      await (userCredential.user as unknown as AuthUser).updateProfile({
         displayName: data.displayName,
       });
 
@@ -368,9 +366,7 @@ export const signInWithApple =
         appleAuthRequestResponse.fullName?.givenName
       ) {
         // Update the user's profile with their name
-        await (
-          userCredential.user as unknown as FirebaseAuthTypes.User
-        ).updateProfile({
+        await (userCredential.user as unknown as AuthUser).updateProfile({
           displayName: appleAuthRequestResponse.fullName.givenName,
         });
 

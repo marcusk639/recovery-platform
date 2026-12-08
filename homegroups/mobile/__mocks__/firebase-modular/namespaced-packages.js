@@ -23,10 +23,12 @@ function firestorePackage(firestore) {
       firestore.FieldValue[name](...args);
   return Object.assign(firestore, adapter, {
     getFirestore: () => firestore(),
-    // RNFB 25.1.0 lib/modular.ts:343: applies the settings to the app's default
-    // instance, then resolves with it.
-    initializeFirestore: (_app, settings) =>
-      Promise.resolve(firestore().settings(settings)).then(() => firestore()),
+    // RNFB 26.4.1 lib/modular.ts:370: synchronous since 26.0; applies the
+    // settings to the app's default instance (not awaited) and returns it.
+    initializeFirestore: (_app, settings) => {
+      firestore().settings(settings);
+      return firestore();
+    },
     serverTimestamp: fieldValue('serverTimestamp'),
     increment: fieldValue('increment'),
     arrayUnion: fieldValue('arrayUnion'),

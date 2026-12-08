@@ -25,7 +25,6 @@ import {
   ReportContentType,
 } from '../types/schema';
 import {UserModel} from './UserModel';
-import {FirebaseFirestoreTypes} from '@react-native-firebase/firestore';
 
 /**
  * Report type for app representation
@@ -345,7 +344,7 @@ export class ReportModel {
     const now = Timestamp.now();
 
     // Calculate expiry date if duration is provided
-    let expiresAt: FirebaseFirestoreTypes.Timestamp | undefined;
+    let expiresAt: Timestamp | undefined;
     let expiresAtDate: Date | undefined;
     if (input.durationDays) {
       const expiryDate = new Date();

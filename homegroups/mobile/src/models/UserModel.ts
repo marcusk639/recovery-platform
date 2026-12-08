@@ -6,7 +6,8 @@ import {
   OnboardingData,
 } from '../types';
 import {UserDocument} from '../types/schema';
-import {FirebaseAuthTypes, getAuth} from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
+import type {AuthUser} from '../types/firebaseAuth';
 import {
   Timestamp,
   arrayRemove,
@@ -510,7 +511,7 @@ export class UserModel {
 
       // Update auth profile first (the User method, as before: the modular
       // updateProfile always sends displayName too, even when undefined)
-      await (currentUser as unknown as FirebaseAuthTypes.User).updateProfile({
+      await (currentUser as unknown as AuthUser).updateProfile({
         photoURL: photoUrl,
       });
 

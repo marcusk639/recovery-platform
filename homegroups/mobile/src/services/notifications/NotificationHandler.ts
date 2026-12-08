@@ -1,5 +1,5 @@
 import {
-  FirebaseMessagingTypes,
+  RemoteMessage,
   getInitialNotification,
   getMessaging,
   onMessage,
@@ -56,7 +56,7 @@ export class NotificationHandler {
 
     this.foregroundUnsubscribe = onMessage(
       getMessaging(),
-      async (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
+      async (remoteMessage: RemoteMessage) => {
         console.log('Foreground notification received:', remoteMessage);
 
         // Display notification using Alert for foreground
@@ -102,7 +102,7 @@ export class NotificationHandler {
     // Handle notification that opened the app from background state
     this.notificationOpenedUnsubscribe = onNotificationOpenedApp(
       getMessaging(),
-      (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
+      (remoteMessage: RemoteMessage) => {
         console.log(
           'Notification opened app from background:',
           remoteMessage.data,

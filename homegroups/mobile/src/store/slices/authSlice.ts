@@ -6,7 +6,6 @@ import {
   createSelector,
 } from '@reduxjs/toolkit';
 import {
-  FirebaseAuthTypes,
   createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
@@ -20,6 +19,7 @@ import {MemberModel} from '../../models/MemberModel';
 import {GroupModel} from '../../models/GroupModel';
 // Note: UserModel now handles onboarding methods
 import {UserDocument, Timestamp} from '../../types/schema';
+import type {AuthUser} from '../../types/firebaseAuth';
 import {
   Location,
   User,
@@ -105,7 +105,7 @@ interface UpdateUserPhoneNumberPayload {
 }
 
 export interface AuthState {
-  user: FirebaseAuthTypes.User | null;
+  user: AuthUser | null;
   onboardingComplete: boolean | null; // null = not checked yet
   onboardingData: OnboardingData | null;
   users: ReturnType<typeof usersAdapter.getInitialState>;
@@ -203,10 +203,10 @@ const mapUserToSliceData = (
 export const checkAuthState = createAsyncThunk(
   'auth/checkAuthState',
   async (_, {dispatch}) => {
-    return new Promise<FirebaseAuthTypes.User | null>(resolve => {
+    return new Promise<AuthUser | null>(resolve => {
       const subscriber = onAuthStateChanged(getAuth(), authUser => {
-        // Type-only cast: the same namespaced User object as before.
-        const user = authUser as FirebaseAuthTypes.User | null;
+        // Type-only cast: the same native User object as before.
+        const user = authUser as AuthUser | null;
         dispatch(setUser(user));
         if (user) {
           dispatch(fetchUserData(user.uid));
@@ -433,9 +433,7 @@ export const signUp = createAsyncThunk(
         password,
       );
 
-      await (
-        userCredential.user as unknown as FirebaseAuthTypes.User
-      ).updateProfile({
+      await (userCredential.user as unknown as AuthUser).updateProfile({
         displayName,
       });
 
@@ -627,9 +625,7 @@ export const signUpAndCompleteOnboarding = createAsyncThunk<
         password,
       );
 
-      await (
-        userCredential.user as unknown as FirebaseAuthTypes.User
-      ).updateProfile({
+      await (userCredential.user as unknown as AuthUser).updateProfile({
         displayName,
       });
 
@@ -788,7 +784,7 @@ const authSlice = createSlice({
     clearError: state => {
       state.error = null;
     },
-    setUser: (state, action: PayloadAction<FirebaseAuthTypes.User | null>) => {
+    setUser: (state, action: PayloadAction<AuthUser | null>) => {
       state.user = action.payload;
       state.isAuthenticated = !!action.payload;
     },

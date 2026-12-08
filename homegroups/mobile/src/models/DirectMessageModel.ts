@@ -29,7 +29,6 @@ import {
 import {UserModel} from './UserModel';
 import {GroupModel} from './GroupModel';
 import {ChatAttachment, DirectMessage, DirectConversation} from '../types';
-import {FirebaseFirestoreTypes} from '@react-native-firebase/firestore';
 
 /**
  * Generate a deterministic thread ID for two users

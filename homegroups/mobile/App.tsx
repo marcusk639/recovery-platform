@@ -16,12 +16,8 @@ import {
 import AppNavigator from './src/navigation/AppNavigator';
 import {Linking, Alert, Text, Platform} from 'react-native';
 import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
-import {
-  FirebaseAuthTypes,
-  User,
-  getAuth,
-  onAuthStateChanged,
-} from '@react-native-firebase/auth';
+import {User, getAuth, onAuthStateChanged} from '@react-native-firebase/auth';
+import type {AuthUser} from './src/types/firebaseAuth';
 import {
   getCrashlytics,
   log,
@@ -155,9 +151,9 @@ const AppContent: React.FC = () => {
     const unsubscribeAuth = onAuthStateChanged(
       getAuth(),
       async (authUser: User | null) => {
-        // Type-only: getAuth() is the namespaced instance, so this is the same
-        // FirebaseAuthTypes.User object the store always held.
-        const user = authUser as FirebaseAuthTypes.User | null;
+        // Type-only: getAuth() is the default instance, so this is the same
+        // native User object the store always held.
+        const user = authUser as AuthUser | null;
         dispatch(setUser(user)); // Update user in Redux store
         if (user) {
           await dispatch(fetchUserData(user.uid)); // Fetch user data

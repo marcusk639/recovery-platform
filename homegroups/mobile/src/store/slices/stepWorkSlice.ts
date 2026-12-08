@@ -5,7 +5,6 @@ import {
   arrayUnion,
   collection,
   doc,
-  FirebaseFirestoreTypes,
   getDoc,
   getDocs,
   getFirestore,
@@ -117,10 +116,7 @@ export const updateCurrentStep = createAsyncThunk(
 export const completeStep = createAsyncThunk(
   'stepWork/completeStep',
   async (
-    {
-      step,
-      startedAt,
-    }: {step: number; startedAt: FirebaseFirestoreTypes.Timestamp | null},
+    {step, startedAt}: {step: number; startedAt: Timestamp | null},
     {rejectWithValue},
   ) => {
     try {

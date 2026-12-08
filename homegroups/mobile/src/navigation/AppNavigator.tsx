@@ -1,11 +1,8 @@
 import React, {useEffect, useState, useRef} from 'react';
 import {createStackNavigator} from '@react-navigation/stack';
 import {AppState, AppStateStatus} from 'react-native';
-import {
-  FirebaseAuthTypes,
-  getAuth,
-  onAuthStateChanged,
-} from '@react-native-firebase/auth';
+import {getAuth, onAuthStateChanged} from '@react-native-firebase/auth';
+import type {AuthUser} from '../types/firebaseAuth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Import types
@@ -98,8 +95,8 @@ const AppNavigator: React.FC = () => {
   useEffect(() => {
     // Check if the user is logged in
     const unsubscribe = onAuthStateChanged(getAuth(), async user => {
-      // Type-only cast: the same namespaced User object as before.
-      dispatch(setUser(user as FirebaseAuthTypes.User | null));
+      // Type-only cast: the same native User object as before.
+      dispatch(setUser(user as AuthUser | null));
 
       if (user) {
         // User is authenticated, check onboarding from Firestore (with cache fallback)

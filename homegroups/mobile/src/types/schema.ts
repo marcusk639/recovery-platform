@@ -1,10 +1,10 @@
 // src/types/schema.ts
 
-import type {FirebaseFirestoreTypes} from '@react-native-firebase/firestore';
+import type {Timestamp as FirestoreTimestamp} from '@react-native-firebase/firestore';
 import {Meeting, MeetingType, Treasury} from '.';
 import {SponsorSettings} from './sponsorship';
 
-export type Timestamp = FirebaseFirestoreTypes.Timestamp;
+export type Timestamp = FirestoreTimestamp;
 
 /**
  * Generic type for Firestore documents
@@ -36,12 +36,12 @@ export interface RecurringTransactionDocument {
   description: string;
   category: string;
   frequency: RecurrenceFrequency;
-  nextDate: FirebaseFirestoreTypes.Timestamp; // Next date to generate on
+  nextDate: Timestamp; // Next date to generate on
   dayOfMonth?: number; // 1-28 for monthly/quarterly/yearly
   isActive: boolean;
   createdBy: string;
-  createdAt: FirebaseFirestoreTypes.Timestamp;
-  updatedAt: FirebaseFirestoreTypes.Timestamp;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
 }
 
 export interface TransactionDocument {
@@ -51,12 +51,12 @@ export interface TransactionDocument {
   description: string;
   category: string;
   createdBy: string;
-  createdAt: FirebaseFirestoreTypes.Timestamp;
+  createdAt: Timestamp;
   groupId: string;
-  updatedAt?: FirebaseFirestoreTypes.Timestamp;
+  updatedAt?: Timestamp;
   updatedBy?: string;
   editHistory?: {
-    editedAt: FirebaseFirestoreTypes.Timestamp;
+    editedAt: Timestamp;
     editedBy: string;
     previousValues: {
       amount?: number;
@@ -72,8 +72,8 @@ export interface TreasuryOverviewDocument {
   monthlyIncome: number;
   monthlyExpenses: number;
   prudentReserve: number;
-  lastUpdated: FirebaseFirestoreTypes.Timestamp;
-  lastMonthReset?: FirebaseFirestoreTypes.Timestamp;
+  lastUpdated: Timestamp;
+  lastMonthReset?: Timestamp;
   groupId: string;
 }
 
@@ -163,8 +163,8 @@ export type AdminActivityStatus = 'active' | 'inactive' | 'dormant';
  */
 export interface AdminInfo {
   uid: string;
-  addedAt: FirebaseFirestoreTypes.Timestamp;
-  lastActiveAt: FirebaseFirestoreTypes.Timestamp; // Last activity in THIS group
+  addedAt: Timestamp;
+  lastActiveAt: Timestamp; // Last activity in THIS group
   activityStatus: AdminActivityStatus;
 }
 
@@ -178,11 +178,11 @@ export type AdminRequestEscalationLevel = 'normal' | 'timed' | 'instant';
  */
 export interface PendingAdminRequest {
   uid: string;
-  requestedAt: FirebaseFirestoreTypes.Timestamp;
+  requestedAt: Timestamp;
   message?: string;
   requesterName?: string;
   // Escalation fields for inactive admin handling
-  autoApproveAt?: FirebaseFirestoreTypes.Timestamp; // When request auto-approves (if applicable)
+  autoApproveAt?: Timestamp; // When request auto-approves (if applicable)
   escalationLevel: AdminRequestEscalationLevel;
   notificationsSent: number; // Track reminder count
 }
@@ -202,9 +202,9 @@ export interface GroupDocument {
   zip?: string;
   lat?: number;
   lng?: number;
-  createdAt: FirebaseFirestoreTypes.Timestamp;
-  updatedAt: FirebaseFirestoreTypes.Timestamp;
-  foundedDate?: FirebaseFirestoreTypes.Timestamp;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+  foundedDate?: Timestamp;
   memberCount: number;
   admins: string[]; // Keep for backward compatibility
   adminUids: string[]; // New field explicitly for admin user IDs
@@ -721,9 +721,9 @@ export interface AdminRemovalRequestDocument {
   initiatedByName: string;
   reason: string;
   status: AdminRemovalStatus;
-  createdAt: FirebaseFirestoreTypes.Timestamp;
-  expiresAt: FirebaseFirestoreTypes.Timestamp; // createdAt + 7 days
-  resolvedAt?: FirebaseFirestoreTypes.Timestamp;
+  createdAt: Timestamp;
+  expiresAt: Timestamp; // createdAt + 7 days
+  resolvedAt?: Timestamp;
   // Denormalized vote tallies (updated on each vote write)
   votesFor: number;
   votesAgainst: number;
@@ -731,7 +731,7 @@ export interface AdminRemovalRequestDocument {
   totalEligibleVoters: number; // group memberCount at time of initiation
   // Optional admin response
   adminResponse?: string;
-  adminRespondedAt?: FirebaseFirestoreTypes.Timestamp;
+  adminRespondedAt?: Timestamp;
 }
 
 /**
@@ -742,7 +742,7 @@ export interface AdminRemovalVoteDocument {
   userId: string;
   userName: string;
   vote: 'yes' | 'no' | 'abstain';
-  votedAt: FirebaseFirestoreTypes.Timestamp;
+  votedAt: Timestamp;
 }
 
 /**
@@ -754,7 +754,7 @@ export interface ReferralCodeDocument {
   creatorId: string; // UID of admin who owns it
   creatorGroupId: string;
   uses: number; // increment on each use
-  createdAt: FirebaseFirestoreTypes.Timestamp;
+  createdAt: Timestamp;
   isActive: boolean;
 }
 
@@ -771,8 +771,8 @@ export interface ReferralDocument {
   referredGroupId?: string; // Set when they create+subscribe a group
   status: 'pending' | 'converted' | 'expired';
   rewardApplied: boolean;
-  createdAt: FirebaseFirestoreTypes.Timestamp;
-  convertedAt?: FirebaseFirestoreTypes.Timestamp;
+  createdAt: Timestamp;
+  convertedAt?: Timestamp;
 }
 
 /**
@@ -791,9 +791,9 @@ export interface ConscienceVoteDocument {
   votes: Record<string, string>; // userId → option chosen
   status: 'open' | 'closed';
   quorumRequired?: number;
-  openedAt: FirebaseFirestoreTypes.Timestamp;
-  closedAt?: FirebaseFirestoreTypes.Timestamp;
-  autoCloseAt?: FirebaseFirestoreTypes.Timestamp;
+  openedAt: Timestamp;
+  closedAt?: Timestamp;
+  autoCloseAt?: Timestamp;
   result?: {
     counts: Record<string, number>;
     winner?: string | null;
@@ -1056,7 +1056,7 @@ export const COLLECTION_PATHS = {
  */
 export interface MilestoneRecord {
   days: number; // e.g. 30, 60, 90, 180, 270, 365, 730, 1095...
-  chipGivenAt: FirebaseFirestoreTypes.Timestamp;
+  chipGivenAt: Timestamp;
   chipGivenBy: string; // userId of admin who recorded the chip
   notes?: string;
 }
@@ -1069,9 +1069,9 @@ export interface MilestoneRecord {
 export interface MilestoneDocument {
   userId: string; // Firebase Auth UID of the member
   displayName: string;
-  sobrietyDate: FirebaseFirestoreTypes.Timestamp;
+  sobrietyDate: Timestamp;
   milestones: MilestoneRecord[];
-  nextMilestoneDate?: FirebaseFirestoreTypes.Timestamp;
+  nextMilestoneDate?: Timestamp;
   nextMilestoneDays?: number;
 }
 
@@ -1087,10 +1087,10 @@ export interface BylawDocument {
   version: number;
   status: 'draft' | 'ratified';
   ratifyingVoteId?: string;
-  ratifiedAt?: FirebaseFirestoreTypes.Timestamp;
+  ratifiedAt?: Timestamp;
   ratifiedBy?: string;
-  createdAt: FirebaseFirestoreTypes.Timestamp;
-  updatedAt: FirebaseFirestoreTypes.Timestamp;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
   createdBy: string;
   lastEditedBy: string;
 }
@@ -1102,7 +1102,7 @@ export interface BylawDocument {
 export interface BylawVersion {
   version: number;
   content: string;
-  ratifiedAt: FirebaseFirestoreTypes.Timestamp;
+  ratifiedAt: Timestamp;
   ratifyingVoteId: string;
 }
 
@@ -1112,7 +1112,7 @@ export interface BylawVersion {
 export interface ElectionNominee {
   userId: string;
   displayName: string;
-  nominatedAt: FirebaseFirestoreTypes.Timestamp;
+  nominatedAt: Timestamp;
   nominatedBy: string;
   nomineeStatement?: string;
   withdrawn?: boolean;
@@ -1135,10 +1135,10 @@ export interface ElectionDocument {
   status: ElectionStatus;
   nominees: ElectionNominee[];
   votes: Record<string, string>;
-  nominationsOpenAt: FirebaseFirestoreTypes.Timestamp;
-  nominationsCloseAt?: FirebaseFirestoreTypes.Timestamp;
-  votingOpenAt?: FirebaseFirestoreTypes.Timestamp;
-  closedAt?: FirebaseFirestoreTypes.Timestamp;
+  nominationsOpenAt: Timestamp;
+  nominationsCloseAt?: Timestamp;
+  votingOpenAt?: Timestamp;
+  closedAt?: Timestamp;
   result?: {
     winnerId: string | null;
     winnerName: string | null;
@@ -1148,8 +1148,8 @@ export interface ElectionDocument {
     tied: boolean;
   };
   winnerAssigned?: boolean;
-  createdAt: FirebaseFirestoreTypes.Timestamp;
-  updatedAt: FirebaseFirestoreTypes.Timestamp;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
 }
 
 /**
@@ -1185,7 +1185,7 @@ export interface MeetingMinutesDocument {
   businessMeetingId: string;
   groupId: string;
   groupName: string;
-  date: FirebaseFirestoreTypes.Timestamp;
+  date: Timestamp;
   openedAt?: string;
   closedAt?: string;
   chair: string;
@@ -1205,15 +1205,15 @@ export interface MeetingMinutesDocument {
   };
   agendaItems: MinutesAgendaEntry[];
   decisions: MinutesDecisionEntry[];
-  nextMeetingDate?: FirebaseFirestoreTypes.Timestamp;
+  nextMeetingDate?: Timestamp;
   nextMeetingLocation?: string;
   announcements?: string;
   status: 'draft' | 'approved';
-  approvedAt?: FirebaseFirestoreTypes.Timestamp;
+  approvedAt?: Timestamp;
   approvedBy?: string;
   createdBy: string;
-  createdAt: FirebaseFirestoreTypes.Timestamp;
-  updatedAt: FirebaseFirestoreTypes.Timestamp;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
 }
 
 /**
@@ -1222,9 +1222,9 @@ export interface MeetingMinutesDocument {
 export interface TermHistoryRecord {
   holderId: string;
   holderName: string;
-  termStartDate: FirebaseFirestoreTypes.Timestamp;
-  termEndDate?: FirebaseFirestoreTypes.Timestamp;
-  rotatedAt: FirebaseFirestoreTypes.Timestamp;
+  termStartDate: Timestamp;
+  termEndDate?: Timestamp;
+  rotatedAt: Timestamp;
   rotatedBy: string;
   notes?: string;
 }
@@ -1262,8 +1262,8 @@ export interface IntergroupReportDocument {
   groupNotes?: string;
   status: 'draft' | 'submitted';
   createdBy: string;
-  createdAt: FirebaseFirestoreTypes.Timestamp;
-  updatedAt: FirebaseFirestoreTypes.Timestamp;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
 }
 
 // ============================================================
@@ -1444,9 +1444,9 @@ export interface TreasurerHandoffDocument {
   status: 'pending' | 'accepted' | 'completed' | 'rejected' | 'cancelled';
 
   // Timestamps
-  createdAt: FirebaseFirestoreTypes.Timestamp;
-  acceptedAt?: FirebaseFirestoreTypes.Timestamp;
-  completedAt?: FirebaseFirestoreTypes.Timestamp;
-  rejectedAt?: FirebaseFirestoreTypes.Timestamp;
-  cancelledAt?: FirebaseFirestoreTypes.Timestamp;
+  createdAt: Timestamp;
+  acceptedAt?: Timestamp;
+  completedAt?: Timestamp;
+  rejectedAt?: Timestamp;
+  cancelledAt?: Timestamp;
 }

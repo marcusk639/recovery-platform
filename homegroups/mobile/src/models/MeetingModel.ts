@@ -7,7 +7,6 @@ import {
 } from '../types/schema';
 import {generateMeetingHash} from '../utils/hashUtils';
 import {
-  FirebaseFirestoreTypes,
   Timestamp,
   addDoc,
   collection,
@@ -390,9 +389,7 @@ export class MeetingModel {
           instanceId: instanceSnap.id,
           meetingId: data.meetingId,
           groupId: data.groupId,
-          scheduledAt: (
-            data.scheduledAt as FirebaseFirestoreTypes.Timestamp
-          ).toDate(),
+          scheduledAt: (data.scheduledAt as Timestamp).toDate(),
           name: data.name,
           type: data.type,
           format: data.format === null ? undefined : data.format,
@@ -409,17 +406,13 @@ export class MeetingModel {
           onlineNotes: data.onlineNotes ?? null,
           isCancelled: data.isCancelled ?? false,
           instanceNotice: data.instanceNotice ?? null,
-          templateUpdatedAt: (
-            data.templateUpdatedAt as FirebaseFirestoreTypes.Timestamp
-          ).toDate(),
-          day: moment(
-            (data.scheduledAt as FirebaseFirestoreTypes.Timestamp).toDate(),
-          )
+          templateUpdatedAt: (data.templateUpdatedAt as Timestamp).toDate(),
+          day: moment((data.scheduledAt as Timestamp).toDate())
             .format('dddd')
             .toLowerCase(),
-          time: moment(
-            (data.scheduledAt as FirebaseFirestoreTypes.Timestamp).toDate(),
-          ).format('HH:mm'),
+          time: moment((data.scheduledAt as Timestamp).toDate()).format(
+            'HH:mm',
+          ),
           verified: data.verified ?? false,
           country: data.country ?? null,
           street: data.street ?? null,

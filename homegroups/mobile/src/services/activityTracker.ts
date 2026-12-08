@@ -98,7 +98,7 @@ export async function trackActivity(
 async function updateAdminActivityInGroup(
   userId: string,
   groupId: string,
-  timestamp: FirebaseFirestoreTypes.Timestamp,
+  timestamp: Timestamp,
 ): Promise<void> {
   try {
     const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
@@ -145,7 +145,7 @@ async function updateAdminActivityInGroup(
  * Calculate the number of days since a timestamp
  */
 export function calculateInactivityDays(
-  lastActivityAt: Date | FirebaseFirestoreTypes.Timestamp | null | undefined,
+  lastActivityAt: Date | Timestamp | null | undefined,
 ): number {
   if (!lastActivityAt) {
     return Infinity; // No activity recorded = very inactive
@@ -327,7 +327,3 @@ export async function trackLogin(): Promise<void> {
     await trackActivity(currentUser.uid, 'login');
   }
 }
-
-// Import type for Firestore Timestamp
-import {FirebaseFirestoreTypes} from '@react-native-firebase/firestore';
-
