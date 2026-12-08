@@ -160,8 +160,9 @@ export function pressText(root: ReactTestInstance, label: string) {
 export const visible = (root: ReactTestInstance, id: string) =>
   byTestID(root, id)[0].props.visible;
 
+/** The style given to the outermost node with this testID that takes one. */
 export const flatStyle = (root: ReactTestInstance, id: string) =>
-  StyleSheet.flatten(byTestID(root, id)[0].props.style);
+  StyleSheet.flatten(byTestID(root, id).find(n => n.props.style)!.props.style);
 
 /** Payloads of every dispatched action of this type, in order. */
 export const dispatched = (type: string) =>
