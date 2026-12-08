@@ -82,6 +82,8 @@ jest.mock('@react-native-firebase/app', () => ({
     app: jest.fn(() => ({})),
     apps: [],
   },
+  // Modular default app (services/firebase/config passes it to initializeFirestore).
+  getApp: jest.fn(() => ({name: '[DEFAULT]', options: {}})),
 }));
 
 jest.mock('@react-native-firebase/auth', () => {
