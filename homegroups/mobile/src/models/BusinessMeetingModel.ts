@@ -9,6 +9,7 @@ import firestore, {
 } from '@react-native-firebase/firestore';
 import auth from '@react-native-firebase/auth';
 import {GroupModel} from './GroupModel';
+import {logger} from '../utils/logger';
 
 /**
  * Model for handling Business Meeting data
@@ -116,7 +117,7 @@ export class BusinessMeetingModel {
 
       return meetings;
     } catch (error) {
-      console.error('Error getting business meetings for group', error);
+      logger.error('Error getting business meetings for group', error);
       throw error;
     }
   }
@@ -139,7 +140,7 @@ export class BusinessMeetingModel {
       meeting.agenda = await this.getAgendaItems(meetingId);
       return meeting;
     } catch (error) {
-      console.error('Error getting business meeting by ID', error);
+      logger.error('Error getting business meeting by ID', error);
       throw error;
     }
   }
@@ -160,7 +161,7 @@ export class BusinessMeetingModel {
 
       return snapshot.docs.map(doc => this.agendaItemFromFirestore(doc));
     } catch (error) {
-      console.error('Error getting agenda items', error);
+      logger.error('Error getting agenda items', error);
       throw error;
     }
   }
@@ -224,7 +225,7 @@ export class BusinessMeetingModel {
       const createdDoc = await docRef.get();
       return this.fromFirestore(createdDoc);
     } catch (error) {
-      console.error('Error creating business meeting:', error);
+      logger.error('Error creating business meeting', error);
       throw new Error('Failed to create business meeting.');
     }
   }
@@ -272,7 +273,7 @@ export class BusinessMeetingModel {
 
       await docRef.update(data);
     } catch (error) {
-      console.error('Error updating business meeting', error);
+      logger.error('Error updating business meeting', error);
       throw error;
     }
   }
@@ -322,7 +323,7 @@ export class BusinessMeetingModel {
 
       await batch.commit();
     } catch (error) {
-      console.error('Error deleting business meeting', error);
+      logger.error('Error deleting business meeting', error);
       throw error;
     }
   }
@@ -375,7 +376,7 @@ export class BusinessMeetingModel {
         updatedAt: firestore.Timestamp.now(),
       });
     } catch (error) {
-      console.error('Error updating attendees', error);
+      logger.error('Error updating attendees', error);
       throw error;
     }
   }
@@ -418,7 +419,7 @@ export class BusinessMeetingModel {
         updatedAt: firestore.Timestamp.now(),
       });
     } catch (error) {
-      console.error('Error updating minutes', error);
+      logger.error('Error updating minutes', error);
       throw error;
     }
   }
@@ -487,7 +488,7 @@ export class BusinessMeetingModel {
         status: item.status || 'pending',
       };
     } catch (error) {
-      console.error('Error adding agenda item', error);
+      logger.error('Error adding agenda item', error);
       throw error;
     }
   }
@@ -542,7 +543,7 @@ export class BusinessMeetingModel {
         .doc(meetingId)
         .update({updatedAt: firestore.Timestamp.now()});
     } catch (error) {
-      console.error('Error updating agenda item', error);
+      logger.error('Error updating agenda item', error);
       throw error;
     }
   }
@@ -594,7 +595,7 @@ export class BusinessMeetingModel {
         .doc(meetingId)
         .update({updatedAt: firestore.Timestamp.now()});
     } catch (error) {
-      console.error('Error removing agenda item', error);
+      logger.error('Error removing agenda item', error);
       throw error;
     }
   }
@@ -654,7 +655,7 @@ export class BusinessMeetingModel {
 
       await batch.commit();
     } catch (error) {
-      console.error('Error reordering agenda items', error);
+      logger.error('Error reordering agenda items', error);
       throw error;
     }
   }
