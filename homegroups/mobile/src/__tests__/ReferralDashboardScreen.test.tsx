@@ -13,9 +13,11 @@ jest.mock('@react-navigation/native', () => ({
   }),
 }));
 
-jest.mock('@react-native-firebase/auth', () => () => ({
-  currentUser: {uid: 'user1'},
-}));
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').authPackage(
+    () => ({currentUser: {uid: 'user1'}}),
+  ),
+);
 
 const mockDispatch = jest.fn(() => ({unwrap: () => Promise.resolve()}));
 jest.mock('../store', () => ({

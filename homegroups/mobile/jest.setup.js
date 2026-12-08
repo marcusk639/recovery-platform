@@ -191,7 +191,9 @@ jest.mock('@react-native-firebase/messaging', () => {
       DENIED: 0,
     },
   };
-  return () => mockMessaging;
+  return require('./__mocks__/firebase-modular/namespaced-services').messagingPackage(
+    () => mockMessaging,
+  );
 });
 
 jest.mock('@react-native-firebase/storage', () => {
@@ -213,9 +215,13 @@ jest.mock('@react-native-firebase/crashlytics', () => {
     recordError: jest.fn(),
     setUserId: jest.fn(() => Promise.resolve()),
     setAttribute: jest.fn(() => Promise.resolve()),
+    setAttributes: jest.fn(() => Promise.resolve()),
     setCrashlyticsCollectionEnabled: jest.fn(() => Promise.resolve()),
+    crash: jest.fn(),
   };
-  return () => mockCrashlytics;
+  return require('./__mocks__/firebase-modular/namespaced-services').crashlyticsPackage(
+    () => mockCrashlytics,
+  );
 });
 
 // Mock @react-native-async-storage/async-storage
