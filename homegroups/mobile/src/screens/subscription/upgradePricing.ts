@@ -1,11 +1,4 @@
-export interface MultiGroupPricingResult {
-  fullPriceUsd: number;
-  additionalPriceUsd: number;
-  existingActiveGroupCount: number;
-  isFirstGroup: boolean;
-  recommendedPriceUsd: number;
-  additionalPriceId: string | null;
-}
+import type {AnnualPrice} from '../homegroup/groupOverview/groupOverviewRules';
 
 export const PRICE_ON_PAYMENT_PAGE =
   "You'll see the price on the secure payment page next.";
@@ -16,17 +9,13 @@ export function formatUsd(amount: number): string {
 }
 
 /**
- * What the upgrade screen shows. `amountUsd` is null until the live price has
- * loaded (or if it could not), so the screen shows no amount rather than a
- * stale one.
+ * The upgrade price in dollars, or null until the live price has loaded (or
+ * if it could not, or is not in USD), so the screen shows no amount rather
+ * than a stale or mislabeled one. The upgrade checkout always charges the
+ * group product's full default price; it never applies a multi-group discount.
  */
-export function upgradePriceView(pricing: MultiGroupPricingResult | null) {
-  if (!pricing) {
-    return {amountUsd: null, isMultiGroup: false};
-  }
-  const isMultiGroup = !pricing.isFirstGroup;
-  return {
-    amountUsd: isMultiGroup ? pricing.additionalPriceUsd : pricing.fullPriceUsd,
-    isMultiGroup,
-  };
+export function upgradePriceUsd(price: AnnualPrice | null): number | null {
+  return price && price.currency.toLowerCase() === 'usd'
+    ? price.unitAmount / 100
+    : null;
 }

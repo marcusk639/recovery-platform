@@ -1,42 +1,22 @@
-import {
-  formatUsd,
-  upgradePriceView,
-  MultiGroupPricingResult,
-} from '../upgradePricing';
+import {formatUsd, upgradePriceUsd} from '../upgradePricing';
 
-const pricing = (
-  overrides: Partial<MultiGroupPricingResult> = {},
-): MultiGroupPricingResult => ({
-  fullPriceUsd: 24,
-  additionalPriceUsd: 8,
-  existingActiveGroupCount: 0,
-  isFirstGroup: true,
-  recommendedPriceUsd: 24,
-  additionalPriceId: null,
-  ...overrides,
+const annual = (unitAmount: number, currency = 'usd') => ({
+  unitAmount,
+  currency,
 });
 
-describe('upgradePriceView', () => {
+describe('upgradePriceUsd', () => {
   it('shows no amount until the live price has loaded', () => {
-    expect(upgradePriceView(null)).toEqual({
-      amountUsd: null,
-      isMultiGroup: false,
-    });
+    expect(upgradePriceUsd(null)).toBeNull();
   });
 
-  it('shows the live full price for a first group, not a constant', () => {
-    expect(upgradePriceView(pricing())).toEqual({
-      amountUsd: 24,
-      isMultiGroup: false,
-    });
+  it('shows the live full price the checkout charges, in dollars', () => {
+    expect(upgradePriceUsd(annual(2400))).toBe(24);
+    expect(upgradePriceUsd(annual(1250))).toBe(12.5);
   });
 
-  it('shows the additional-group price for an existing admin', () => {
-    expect(
-      upgradePriceView(
-        pricing({isFirstGroup: false, existingActiveGroupCount: 1}),
-      ),
-    ).toEqual({amountUsd: 8, isMultiGroup: true});
+  it('shows no dollar amount for a price in another currency', () => {
+    expect(upgradePriceUsd(annual(2000, 'eur'))).toBeNull();
   });
 });
 

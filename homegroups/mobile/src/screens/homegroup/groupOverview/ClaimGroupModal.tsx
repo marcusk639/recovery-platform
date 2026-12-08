@@ -24,7 +24,7 @@ type Props = {
 export function ClaimGroupModal(props: Props) {
   const {visible, message, onChangeMessage, onRequestClose} = props;
   const canContinue = message.trim().length > 0;
-  const price = useGroupSubscriptionPrice(visible);
+  const {price} = useGroupSubscriptionPrice(visible);
   const subscriptionNote = price
     ? `An annual subscription (${formatAnnualPrice(
         price,

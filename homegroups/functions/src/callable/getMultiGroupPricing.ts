@@ -5,11 +5,8 @@ import {
 } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import { db } from "../utils/firebase";
-import {
-  stripe,
-  productIdGroup,
-  getDefaultPriceForProduct,
-} from "../utils/stripe";
+import { productIdGroup } from "../utils/stripe";
+import { getGroupAnnualPrice } from "../utils/groupPrice";
 import { requireAuth } from "../utils/callableWrapper";
 
 // Multi-group discount price ID.
@@ -33,10 +30,10 @@ export function getMultiGroupPriceId(): string | undefined {
 export const MULTI_GROUP_PRICE_ID: string | undefined =
   process.env.STRIPE_PRICE_ID_GROUP_ADDITIONAL;
 
-// The full price is read live from Stripe (the group product's default price),
-// so it can't drift from what checkout charges. The discounted price is still a
-// constant until it is read from STRIPE_PRICE_ID_GROUP_ADDITIONAL.
-const ADDITIONAL_PRICE_USD = 8; // $8/year for additional groups
+// Both prices are read live from Stripe and checked to be fixed annual USD
+// amounts (utils/groupPrice), so neither can drift from what is charged.
+// Without STRIPE_PRICE_ID_GROUP_ADDITIONAL there is no discount: additional
+// groups pay the full price, and that is what this reports.
 
 interface GetMultiGroupPricingData {
   // No input required — user ID taken from auth context
@@ -120,13 +117,9 @@ export const getMultiGroupPricing = onCall(
     }
 
     try {
-      // Fetch full-price ID from the default price on the product
-      const fullPriceId = await getDefaultPriceForProduct(productIdGroup);
-      const fullPrice = await stripe.prices.retrieve(fullPriceId);
-      if (typeof fullPrice.unit_amount !== "number") {
-        throw new Error(`Stripe price ${fullPrice.id} has no fixed unit_amount`);
-      }
-      const fullPriceUsd = fullPrice.unit_amount / 100;
+      const fullPrice = await getGroupAnnualPrice();
+      const fullPriceId = fullPrice.priceId;
+      const fullPriceUsd = fullPrice.unitAmount / 100;
 
       // Count how many active group subscriptions this user already administers
       const existingActiveGroupCount = await countActiveAdminGroups(userId);
@@ -135,17 +128,20 @@ export const getMultiGroupPricing = onCall(
 
       // Read at call time for consistency with createGroupSubscription
       const additionalPriceId = getMultiGroupPriceId() || null;
+      const additionalPriceUsd = additionalPriceId
+        ? (await getGroupAnnualPrice(additionalPriceId)).unitAmount / 100
+        : fullPriceUsd;
       const recommendedPriceId =
         isFirstGroup || !additionalPriceId ? fullPriceId : additionalPriceId;
-      const recommendedPriceUsd = isFirstGroup
-        ? fullPriceUsd
-        : ADDITIONAL_PRICE_USD;
+      // The amount of the price that will actually be charged.
+      const recommendedPriceUsd =
+        recommendedPriceId === fullPriceId ? fullPriceUsd : additionalPriceUsd;
 
       return {
         fullPriceId,
         additionalPriceId,
         fullPriceUsd,
-        additionalPriceUsd: ADDITIONAL_PRICE_USD,
+        additionalPriceUsd,
         existingActiveGroupCount,
         isFirstGroup,
         recommendedPriceId,

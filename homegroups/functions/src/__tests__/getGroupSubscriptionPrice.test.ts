@@ -51,6 +51,7 @@ jest.mock("../utils/stripe", () => ({
 }));
 
 import { getGroupSubscriptionPrice } from "../callable/getGroupSubscriptionPrice";
+import * as logger from "firebase-functions/logger";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const call = getGroupSubscriptionPrice as unknown as (req: any) => Promise<any>;
@@ -114,5 +115,48 @@ describe("getGroupSubscriptionPrice", () => {
       code: "internal",
       message: "Failed to load the group subscription price.",
     });
+  });
+});
+
+describe("getGroupSubscriptionPrice — contract and diagnostics", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockStripeConfig.productIdGroup = "prod_group";
+    mockGetDefaultPrice.mockResolvedValue("price_annual");
+    mockRetrieve.mockResolvedValue(annualPrice());
+  });
+
+  // The mobile and web clients each validate these exact keys.
+  it("returns exactly unitAmount, currency and interval", async () => {
+    const result = await call(signedIn);
+    expect(Object.keys(result).sort()).toEqual([
+      "currency",
+      "interval",
+      "unitAmount",
+    ]);
+  });
+
+  it("refuses a price in another currency", async () => {
+    mockRetrieve.mockResolvedValue(annualPrice({ currency: "eur" }));
+    await expect(call(signedIn)).rejects.toMatchObject({ code: "internal" });
+  });
+
+  it("logs a misconfigured price differently from a Stripe outage", async () => {
+    mockRetrieve.mockResolvedValue(annualPrice({ unit_amount: null }));
+    await expect(call(signedIn)).rejects.toMatchObject({ code: "internal" });
+    expect(logger.error).toHaveBeenLastCalledWith(
+      "Group subscription price is misconfigured:",
+      expect.any(Error),
+    );
+
+    const outage = Object.assign(new Error("connection reset"), {
+      type: "StripeConnectionError",
+    });
+    mockRetrieve.mockRejectedValue(outage);
+    await expect(call(signedIn)).rejects.toMatchObject({ code: "internal" });
+    expect(logger.error).toHaveBeenLastCalledWith(
+      "Stripe request for the group price failed:",
+      outage,
+    );
   });
 });
