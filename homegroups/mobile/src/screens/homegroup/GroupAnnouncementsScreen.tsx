@@ -16,9 +16,8 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
-import functions from '@react-native-firebase/functions';
+import {getAuth} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 import {GroupStackParamList} from '../../types/navigation';
@@ -121,7 +120,7 @@ const GroupAnnouncementsScreen: React.FC = () => {
   const checkAdminStatus = async () => {
     try {
       // Get the current user
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         return;
       }
@@ -175,7 +174,7 @@ const GroupAnnouncementsScreen: React.FC = () => {
       return;
     }
 
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       Alert.alert('Error', 'Please sign in to create an announcement.');
       return;
@@ -246,7 +245,8 @@ const GroupAnnouncementsScreen: React.FC = () => {
 
     setMultiGroupSubmitting(true);
     try {
-      const callable = functions().httpsCallable(
+      const callable = httpsCallable(
+        getFunctions(),
         'createMultiGroupAnnouncement',
       );
       const result = await callable({

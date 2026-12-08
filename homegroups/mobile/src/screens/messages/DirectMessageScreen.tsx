@@ -22,8 +22,15 @@ import {
 
 // Support both navigation contexts (from Group stack or Messages stack)
 type DirectMessageParamList = GroupStackParamList | MessagesStackParamList;
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
+import {
+  arrayRemove,
+  arrayUnion,
+  doc,
+  getDoc,
+  getFirestore,
+  updateDoc,
+} from '@react-native-firebase/firestore';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {showMessage} from 'react-native-flash-message';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -93,17 +100,14 @@ const DirectMessageScreen: React.FC = () => {
   const [isMuted, setIsMuted] = useState(false);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   // Load mute state on mount
   useEffect(() => {
     if (!currentUser || !actualThreadId) return;
-    firestore()
-      .collection('users')
-      .doc(currentUser.uid)
-      .get()
-      .then(doc => {
-        const mutedThreads: string[] = doc.data()?.mutedThreads || [];
+    getDoc(doc(getFirestore(), 'users', currentUser.uid))
+      .then(userDoc => {
+        const mutedThreads: string[] = userDoc.data()?.mutedThreads || [];
         setIsMuted(mutedThreads.includes(actualThreadId));
       })
       .catch(() => {});
@@ -112,16 +116,16 @@ const DirectMessageScreen: React.FC = () => {
   // Toggle mute for this thread
   const handleToggleMute = useCallback(async () => {
     if (!currentUser || !actualThreadId) return;
-    const userRef = firestore().collection('users').doc(currentUser.uid);
+    const userRef = doc(getFirestore(), 'users', currentUser.uid);
     try {
       if (isMuted) {
-        await userRef.update({
-          mutedThreads: firestore.FieldValue.arrayRemove(actualThreadId),
+        await updateDoc(userRef, {
+          mutedThreads: arrayRemove(actualThreadId),
         });
         setIsMuted(false);
       } else {
-        await userRef.update({
-          mutedThreads: firestore.FieldValue.arrayUnion(actualThreadId),
+        await updateDoc(userRef, {
+          mutedThreads: arrayUnion(actualThreadId),
         });
         setIsMuted(true);
       }

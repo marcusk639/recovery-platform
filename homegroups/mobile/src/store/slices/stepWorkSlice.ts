@@ -1,10 +1,18 @@
 // mobile/src/store/slices/stepWorkSlice.ts
 import {createSlice, createAsyncThunk, createSelector} from '@reduxjs/toolkit';
 import {addUserScopeReset} from '../userScope';
-import firestore, {
+import {
+  arrayUnion,
+  collection,
+  doc,
   FirebaseFirestoreTypes,
+  getDoc,
+  getDocs,
+  getFirestore,
+  setDoc,
+  Timestamp,
 } from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
 import {
   StepProgressDocument,
@@ -38,7 +46,7 @@ const initialState: StepWorkState = {
 // ---------------------------------------------------------------------------
 
 function currentUserId(): string {
-  const user = auth().currentUser;
+  const user = getAuth().currentUser;
   if (!user) {
     throw new Error('Not authenticated');
   }
@@ -55,12 +63,9 @@ export const loadStepProgress = createAsyncThunk(
   async (userId: string | undefined, {rejectWithValue}) => {
     try {
       const uid = userId ?? currentUserId();
-      const snap = await firestore()
-        .collection('users')
-        .doc(uid)
-        .collection('stepProgress')
-        .doc('current')
-        .get();
+      const snap = await getDoc(
+        doc(getFirestore(), 'users', uid, 'stepProgress', 'current'),
+      );
 
       if (!snap.exists()) {
         return null;
@@ -86,24 +91,20 @@ export const updateCurrentStep = createAsyncThunk(
   async (step: number, {rejectWithValue}) => {
     try {
       const uid = currentUserId();
-      const ref = firestore()
-        .collection('users')
-        .doc(uid)
-        .collection('stepProgress')
-        .doc('current');
+      const ref = doc(getFirestore(), 'users', uid, 'stepProgress', 'current');
 
-      const snap = await ref.get();
+      const snap = await getDoc(ref);
       if (!snap.exists()) {
         // Create the document if it doesn't exist yet
-        const now = firestore.Timestamp.now();
-        await ref.set({
+        const now = Timestamp.now();
+        await setDoc(ref, {
           currentStep: step,
           startedAt: now,
           completedSteps: [],
           allowSponsorAccess: false,
         });
       } else {
-        await ref.set({currentStep: step}, {merge: true});
+        await setDoc(ref, {currentStep: step}, {merge: true});
       }
       return step;
     } catch (error: any) {
@@ -124,13 +125,9 @@ export const completeStep = createAsyncThunk(
   ) => {
     try {
       const uid = currentUserId();
-      const ref = firestore()
-        .collection('users')
-        .doc(uid)
-        .collection('stepProgress')
-        .doc('current');
+      const ref = doc(getFirestore(), 'users', uid, 'stepProgress', 'current');
 
-      const now = firestore.Timestamp.now();
+      const now = Timestamp.now();
       const nowDate = now.toDate();
       const startDate = startedAt ? startedAt.toDate() : nowDate;
       const durationDays = Math.max(
@@ -148,10 +145,11 @@ export const completeStep = createAsyncThunk(
 
       const nextStep = Math.min(step + 1, 12);
 
-      await ref.set(
+      await setDoc(
+        ref,
         {
           currentStep: nextStep,
-          completedSteps: firestore.FieldValue.arrayUnion(completedStep),
+          completedSteps: arrayUnion(completedStep),
           startedAt: now, // reset startedAt for the new step
         },
         {merge: true},
@@ -177,12 +175,8 @@ export const saveStepNote = createAsyncThunk(
   ) => {
     try {
       const uid = currentUserId();
-      const now = firestore.Timestamp.now();
-      const ref = firestore()
-        .collection('users')
-        .doc(uid)
-        .collection('stepNotes')
-        .doc(String(step));
+      const now = Timestamp.now();
+      const ref = doc(getFirestore(), 'users', uid, 'stepNotes', String(step));
 
       const note: Omit<StepNoteDocument, 'step'> & {step: number} = {
         step,
@@ -191,7 +185,7 @@ export const saveStepNote = createAsyncThunk(
         updatedAt: now,
       };
 
-      await ref.set(note, {merge: true});
+      await setDoc(ref, note, {merge: true});
       return note as StepNoteDocument;
     } catch (error: any) {
       return rejectWithValue(error.message);
@@ -205,15 +199,13 @@ export const loadStepNotes = createAsyncThunk(
   async (userId: string | undefined, {rejectWithValue}) => {
     try {
       const uid = userId ?? currentUserId();
-      const snap = await firestore()
-        .collection('users')
-        .doc(uid)
-        .collection('stepNotes')
-        .get();
+      const snap = await getDocs(
+        collection(getFirestore(), 'users', uid, 'stepNotes'),
+      );
 
       const notes: Record<number, StepNoteDocument> = {};
-      snap.docs.forEach(doc => {
-        const data = doc.data();
+      snap.docs.forEach(noteDoc => {
+        const data = noteDoc.data();
         notes[data.step] = {
           step: data.step,
           content: data.content ?? '',

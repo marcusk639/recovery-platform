@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {IntergroupStackParamList} from '../../types/navigation';
 import {useAppSelector} from '../../store';
 import {selectAffiliatedGroups} from '../../store/slices/intergroupSlice';
@@ -53,7 +53,10 @@ const IntergroupAnnouncementScreen: React.FC = () => {
 
     setSending(true);
     try {
-      const result = await functions().httpsCallable('sendIntergroupAnnouncement')({
+      const result = await httpsCallable(
+        getFunctions(),
+        'sendIntergroupAnnouncement',
+      )({
         intergroupId,
         title: title.trim(),
         content: content.trim(),

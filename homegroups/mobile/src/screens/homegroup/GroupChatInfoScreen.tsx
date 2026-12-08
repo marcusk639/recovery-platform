@@ -17,7 +17,7 @@ import {GroupStackParamList} from '../../types/navigation';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {GroupMember} from '../../types';
 import {GroupModel} from '../../models/GroupModel';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 
 type GroupChatInfoScreenRouteProp = RouteProp<
   GroupStackParamList,
@@ -46,7 +46,7 @@ const GroupChatInfoScreen: React.FC = () => {
         setMembers(groupMembers);
 
         // Check if current user is admin
-        const currentUser = auth().currentUser;
+        const currentUser = getAuth().currentUser;
         if (currentUser) {
           const isAdminUser = await GroupModel.isGroupAdmin(
             groupId,
@@ -89,7 +89,7 @@ const GroupChatInfoScreen: React.FC = () => {
 
   // Render member item
   const renderMemberItem = ({item}: {item: GroupMember}) => {
-    const isCurrentUser = item.id === auth().currentUser?.uid;
+    const isCurrentUser = item.id === getAuth().currentUser?.uid;
 
     return (
       <TouchableOpacity

@@ -5,10 +5,26 @@ import {
   createEntityAdapter,
   createSelector,
 } from '@reduxjs/toolkit';
-import firestore from '@react-native-firebase/firestore';
-import storage from '@react-native-firebase/storage';
-import functions from '@react-native-firebase/functions';
-import auth from '@react-native-firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+  setDoc,
+  Timestamp,
+  where,
+} from '@react-native-firebase/firestore';
+import {
+  getDownloadURL,
+  getStorage,
+  putFile,
+  ref,
+} from '@react-native-firebase/storage';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
 import {GroupResourceDocument} from '../../types/schema';
 
@@ -51,17 +67,17 @@ export const loadGroupResources = createAsyncThunk<
   {rejectValue: string}
 >('groupResources/load', async (groupId, {rejectWithValue}) => {
   try {
-    const snap = await firestore()
-      .collection('groups')
-      .doc(groupId)
-      .collection('resources')
-      .where('isActive', '==', true)
-      .orderBy('createdAt', 'desc')
-      .get();
+    const snap = await getDocs(
+      query(
+        collection(getFirestore(), 'groups', groupId, 'resources'),
+        where('isActive', '==', true),
+        orderBy('createdAt', 'desc'),
+      ),
+    );
 
-    const resources = snap.docs.map((doc: any) => ({
-      ...doc.data(),
-      id: doc.id,
+    const resources = snap.docs.map((resourceDoc: any) => ({
+      ...resourceDoc.data(),
+      id: resourceDoc.id,
     })) as GroupResourceDocument[];
 
     return {groupId, resources};
@@ -90,16 +106,16 @@ export const uploadGroupResource = createAsyncThunk<
     {rejectWithValue, dispatch},
   ) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) throw new Error('Not authenticated');
 
       // Generate a resource ID
-      const resourceId = firestore().collection('_temp').doc().id;
+      const resourceId = doc(collection(getFirestore(), '_temp')).id;
       const storagePath = `groups/${groupId}/resources/${resourceId}/${filename}`;
-      const storageRef = storage().ref(storagePath);
+      const storageRef = ref(getStorage(), storagePath);
 
       // Upload file
-      const task = storageRef.putFile(fileUri);
+      const task = putFile(storageRef, fileUri);
 
       task.on('state_changed', snapshot => {
         const progress =
@@ -110,13 +126,13 @@ export const uploadGroupResource = createAsyncThunk<
       });
 
       await task;
-      const downloadUrl = await storageRef.getDownloadURL();
+      const downloadUrl = await getDownloadURL(storageRef);
 
       // Fetch uploader name
-      const userDoc = await firestore().collection('users').doc(user.uid).get();
+      const userDoc = await getDoc(doc(getFirestore(), 'users', user.uid));
       const uploaderName = userDoc.data()?.displayName || user.email || 'Admin';
 
-      const now = firestore.Timestamp.now();
+      const now = Timestamp.now();
       const resourceData: GroupResourceDocument = {
         id: resourceId,
         groupId,
@@ -135,12 +151,10 @@ export const uploadGroupResource = createAsyncThunk<
         ...(fileSize ? {fileSize} : {}),
       };
 
-      await firestore()
-        .collection('groups')
-        .doc(groupId)
-        .collection('resources')
-        .doc(resourceId)
-        .set(resourceData);
+      await setDoc(
+        doc(getFirestore(), 'groups', groupId, 'resources', resourceId),
+        resourceData,
+      );
 
       return resourceData;
     } catch (error: any) {
@@ -164,18 +178,16 @@ export const addGroupResourceLink = createAsyncThunk<
   'groupResources/addLink',
   async ({groupId, title, description, url, type}, {rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) throw new Error('Not authenticated');
 
-      const userDoc = await firestore().collection('users').doc(user.uid).get();
+      const userDoc = await getDoc(doc(getFirestore(), 'users', user.uid));
       const uploaderName = userDoc.data()?.displayName || user.email || 'Admin';
 
-      const now = firestore.Timestamp.now();
-      const resourceRef = firestore()
-        .collection('groups')
-        .doc(groupId)
-        .collection('resources')
-        .doc();
+      const now = Timestamp.now();
+      const resourceRef = doc(
+        collection(getFirestore(), 'groups', groupId, 'resources'),
+      );
 
       const resourceData: GroupResourceDocument = {
         id: resourceRef.id,
@@ -192,7 +204,7 @@ export const addGroupResourceLink = createAsyncThunk<
         ...(description ? {description: description.trim()} : {}),
       };
 
-      await resourceRef.set(resourceData);
+      await setDoc(resourceRef, resourceData);
       return resourceData;
     } catch (error: any) {
       return rejectWithValue(
@@ -211,7 +223,7 @@ export const deleteGroupResource = createAsyncThunk<
   'groupResources/delete',
   async ({groupId, resourceId}, {rejectWithValue}) => {
     try {
-      const fn = functions().httpsCallable('deleteGroupResource');
+      const fn = httpsCallable(getFunctions(), 'deleteGroupResource');
       await fn({groupId, resourceId});
       return {groupId, resourceId};
     } catch (error: any) {

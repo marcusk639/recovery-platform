@@ -68,7 +68,11 @@ jest.mock('@react-native-firebase/firestore', () => {
 
   const mockCollectionFn = jest.fn(() => ({doc: mockDocFn}));
 
-  const mockFirestore = () => ({collection: mockCollectionFn});
+  // doc(db, path) reaches db.doc(path) through the modular adapter.
+  const mockFirestore = () => ({
+    collection: mockCollectionFn,
+    doc: (path: string) => mockDocFn(path.split('/').pop() as string),
+  });
   mockFirestore.Timestamp = {
     now: jest.fn(() => ({toDate: () => new Date(), toMillis: () => Date.now()})),
     fromDate: jest.fn((d: Date) => ({toDate: () => d, toMillis: () => d.getTime()})),
@@ -81,7 +85,7 @@ jest.mock('@react-native-firebase/firestore', () => {
     delete: jest.fn(() => ({})),
   };
 
-  return mockFirestore;
+  return require('../../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(mockFirestore);
 });
 
 jest.mock('@react-native-firebase/auth', () => {
@@ -89,7 +93,7 @@ jest.mock('@react-native-firebase/auth', () => {
     currentUser: {uid: CURRENT_USER_ID},
     onAuthStateChanged: jest.fn(() => jest.fn()),
   };
-  return () => mockAuth;
+  return require('../../../__mocks__/firebase-modular/namespaced-packages').authPackage(() => mockAuth);
 });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

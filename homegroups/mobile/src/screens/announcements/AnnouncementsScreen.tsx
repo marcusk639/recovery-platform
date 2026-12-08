@@ -3,7 +3,7 @@ import {StyleSheet, Alert} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import AnnouncementList from '../../components/announcement/AnnouncementList';
 import AnnouncementDetail from '../../components/announcement/AnnouncementDetail';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {useNavigation, useRoute, RouteProp} from '@react-navigation/native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
@@ -52,7 +52,7 @@ const AnnouncementsScreen: React.FC = () => {
     });
 
     // Get current user ID
-    const user = auth().currentUser;
+    const user = getAuth().currentUser;
     if (user) {
       setCurrentUserId(user.uid);
     }

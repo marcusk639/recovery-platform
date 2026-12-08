@@ -18,10 +18,15 @@ import Icon from '@react-native-vector-icons/material-design-icons/static';
 import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import {launchCamera, launchImageLibrary} from 'react-native-image-picker';
 import {pickLocalFile} from '../../utils/pickLocalFile';
-import storage from '@react-native-firebase/storage';
+import {
+  getDownloadURL,
+  getStorage,
+  putFile,
+  ref,
+} from '@react-native-firebase/storage';
 import {ChatModel} from '../../models/ChatModel';
 import {DirectMessageModel} from '../../models/DirectMessageModel';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 
 type ChatMediaPickerRouteProp = RouteProp<
   GroupStackParamList,
@@ -212,7 +217,7 @@ const ChatMediaPickerScreen: React.FC = () => {
   const uploadAndSendImage = async (uri: string) => {
     setLoading(true);
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         Alert.alert('Error', 'You must be logged in to send images');
         setLoading(false);
@@ -222,13 +227,13 @@ const ChatMediaPickerScreen: React.FC = () => {
       // Generate a unique file name
       const fileName = `${currentUser.uid}_${Date.now()}.jpg`;
       const storagePath = getStoragePath();
-      const reference = storage().ref(`${storagePath}/${fileName}`);
+      const reference = ref(getStorage(), `${storagePath}/${fileName}`);
 
       // Upload the file
-      await reference.putFile(uri);
+      await putFile(reference, uri);
 
       // Get the download URL
-      const downloadURL = await reference.getDownloadURL();
+      const downloadURL = await getDownloadURL(reference);
 
       // Create attachment data
       const attachment = {
@@ -257,7 +262,7 @@ const ChatMediaPickerScreen: React.FC = () => {
   ) => {
     setLoading(true);
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         Alert.alert('Error', 'You must be logged in to send files');
         setLoading(false);
@@ -268,13 +273,13 @@ const ChatMediaPickerScreen: React.FC = () => {
       const extension = name.split('.').pop() || '';
       const fileName = `${currentUser.uid}_${Date.now()}.${extension}`;
       const storagePath = getStoragePath();
-      const reference = storage().ref(`${storagePath}/${fileName}`);
+      const reference = ref(getStorage(), `${storagePath}/${fileName}`);
 
       // Upload the file
-      await reference.putFile(uri);
+      await putFile(reference, uri);
 
       // Get the download URL
-      const downloadURL = await reference.getDownloadURL();
+      const downloadURL = await getDownloadURL(reference);
 
       // Create attachment data
       const attachment = {

@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import Icon from '@react-native-vector-icons/ionicons/static';
 
 type LiteratureType =
@@ -73,7 +73,7 @@ const ContributeLiteratureScreen: React.FC = () => {
       if (externalUrl.trim()) payload.externalUrl = externalUrl.trim();
       if (program.trim()) payload.program = program.trim();
 
-      await functions().httpsCallable('contributeLiterature')(payload);
+      await httpsCallable(getFunctions(), 'contributeLiterature')(payload);
       Alert.alert(
         'Submitted',
         'Thank you for your contribution! It will be reviewed by a moderator before appearing in the library.',

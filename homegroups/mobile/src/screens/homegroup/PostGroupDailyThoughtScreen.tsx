@@ -15,7 +15,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {GroupStackParamList} from '../../types/navigation';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import Icon from '@react-native-vector-icons/ionicons/static';
 
 type PostGroupDailyThoughtRouteProp = RouteProp<
@@ -55,7 +55,7 @@ const PostGroupDailyThoughtScreen: React.FC = () => {
 
     setSaving(true);
     try {
-      const fn = functions().httpsCallable('postGroupDailyThought');
+      const fn = httpsCallable(getFunctions(), 'postGroupDailyThought');
       await fn({groupId, content: content.trim(), date: today});
       Alert.alert(
         'Posted!',

@@ -11,8 +11,16 @@ import {
 } from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {
   VictoryChart,
@@ -70,7 +78,7 @@ const MyRecoveryJourneyScreen: React.FC = () => {
   }, []);
 
   const loadData = async () => {
-    const uid = auth().currentUser?.uid;
+    const uid = getAuth().currentUser?.uid;
     if (!uid) return;
 
     setLoading(true);
@@ -82,35 +90,31 @@ const MyRecoveryJourneyScreen: React.FC = () => {
       const [userSnap, stepSnap, gratitudeSnap, meetingSnap] =
         await Promise.all([
           // 1. User doc
-          firestore().collection('users').doc(uid).get(),
+          getDoc(doc(getFirestore(), 'users', uid)),
 
           // 2. Step progress
-          firestore()
-            .collection('users')
-            .doc(uid)
-            .collection('stepProgress')
-            .doc('current')
-            .get()
-            .catch(() => null),
+          getDoc(
+            doc(getFirestore(), 'users', uid, 'stepProgress', 'current'),
+          ).catch(() => null),
 
           // 3. Gratitude entries this year
-          firestore()
-            .collection('users')
-            .doc(uid)
-            .collection('gratitudeEntries')
-            .where('date', '>=', `${currentYear}-01-01`)
-            .get()
-            .catch(() => null),
+          getDocs(
+            query(
+              collection(getFirestore(), 'users', uid, 'gratitudeEntries'),
+              where('date', '>=', `${currentYear}-01-01`),
+            ),
+          ).catch(() => null),
 
           // 4. Meetings attended this year, from this user's own attendance
           // index. Previously an `array-contains` scan of meetingInstances,
           // which only worked because that collection is world-readable — the
           // same property that exposed every meeting's attendee list.
-          firestore()
-            .collection(`users/${uid}/meetingAttendance`)
-            .where('scheduledAt', '>=', yearStart)
-            .get()
-            .catch(() => null),
+          getDocs(
+            query(
+              collection(getFirestore(), `users/${uid}/meetingAttendance`),
+              where('scheduledAt', '>=', yearStart),
+            ),
+          ).catch(() => null),
         ]);
 
       // Sobriety calculation
@@ -146,8 +150,8 @@ const MyRecoveryJourneyScreen: React.FC = () => {
       // Gratitude entries
       const gratitudeDates = new Set<string>();
       if (gratitudeSnap) {
-        gratitudeSnap.forEach(doc => {
-          const docData = doc.data();
+        gratitudeSnap.forEach(entryDoc => {
+          const docData = entryDoc.data();
           if (docData.date) gratitudeDates.add(docData.date);
         });
       }
@@ -175,9 +179,9 @@ const MyRecoveryJourneyScreen: React.FC = () => {
       const meetingsByMonthMap: Record<string, number> = {};
 
       if (meetingSnap) {
-        meetingSnap.forEach(doc => {
+        meetingSnap.forEach(attendanceDoc => {
           meetingsThisYear++;
-          const instData = doc.data();
+          const instData = attendanceDoc.data();
           const scheduled = instData.scheduledAt?.toDate
             ? instData.scheduledAt.toDate()
             : new Date(instData.scheduledAt);

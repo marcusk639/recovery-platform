@@ -14,8 +14,16 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList} from '../../types/navigation';
-import firestore from '@react-native-firebase/firestore';
-import functions from '@react-native-firebase/functions';
+import {
+  collection,
+  getDocs,
+  getFirestore,
+  limit,
+  orderBy,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {useAppSelector} from '../../store';
 import {selectUserData} from '../../store/slices/authSlice';
 import {selectMembersByGroupId} from '../../store/slices/membersSlice';
@@ -87,32 +95,35 @@ const MeetingTopicsScreen: React.FC = () => {
   const loadTopics = async () => {
     setLoading(true);
     try {
-      let query: any = firestore()
-        .collection('meeting_topics')
-        .where('isApproved', '==', true)
-        .orderBy('useCount', 'desc')
-        .limit(50);
+      let topicsQuery = query(
+        collection(getFirestore(), 'meeting_topics'),
+        where('isApproved', '==', true),
+        orderBy('useCount', 'desc'),
+        limit(50),
+      );
 
       if (activeFilter) {
-        query = query.where('category', '==', activeFilter);
+        topicsQuery = query(topicsQuery, where('category', '==', activeFilter));
       }
 
-      const snap = await query.get();
-      const loadedTopics = snap.docs.map((doc: any) => ({
-        ...doc.data(),
-        id: doc.id,
+      const snap = await getDocs(topicsQuery);
+      const loadedTopics = snap.docs.map((topicDoc: any) => ({
+        ...topicDoc.data(),
+        id: topicDoc.id,
       })) as MeetingTopicDocument[];
       setTopics(loadedTopics);
     } catch (err: any) {
       // If query fails (likely missing index), load all and filter client-side
       try {
-        const snap = await firestore()
-          .collection('meeting_topics')
-          .where('isApproved', '==', true)
-          .get();
-        let loadedTopics = snap.docs.map((doc: any) => ({
-          ...doc.data(),
-          id: doc.id,
+        const snap = await getDocs(
+          query(
+            collection(getFirestore(), 'meeting_topics'),
+            where('isApproved', '==', true),
+          ),
+        );
+        let loadedTopics = snap.docs.map((topicDoc: any) => ({
+          ...topicDoc.data(),
+          id: topicDoc.id,
         })) as MeetingTopicDocument[];
         if (activeFilter) {
           loadedTopics = loadedTopics.filter(t => t.category === activeFilter);
@@ -129,12 +140,10 @@ const MeetingTopicsScreen: React.FC = () => {
 
   const loadGroupFavorites = async () => {
     try {
-      const snap = await firestore()
-        .collection('groups')
-        .doc(groupId)
-        .collection('topicFavorites')
-        .get();
-      const ids = new Set(snap.docs.map((doc: any) => doc.id));
+      const snap = await getDocs(
+        collection(getFirestore(), 'groups', groupId, 'topicFavorites'),
+      );
+      const ids = new Set(snap.docs.map((favoriteDoc: any) => favoriteDoc.id));
       setFavoritedIds(ids);
     } catch {
       // silent
@@ -143,7 +152,7 @@ const MeetingTopicsScreen: React.FC = () => {
 
   const handleFavorite = async (topicId: string, remove: boolean) => {
     try {
-      const fn = functions().httpsCallable('favoriteGroupTopic');
+      const fn = httpsCallable(getFunctions(), 'favoriteGroupTopic');
       await fn({groupId, topicId, remove});
       setFavoritedIds(prev => {
         const next = new Set(prev);
@@ -158,7 +167,7 @@ const MeetingTopicsScreen: React.FC = () => {
 
   const handleUseTopic = async (topic: MeetingTopicDocument) => {
     try {
-      const fn = functions().httpsCallable('favoriteGroupTopic');
+      const fn = httpsCallable(getFunctions(), 'favoriteGroupTopic');
       await fn({groupId, topicId: topic.id, markUsed: true});
       setFavoritedIds(prev => new Set([...prev, topic.id]));
 

@@ -25,14 +25,16 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 // --- Firebase auth: user1 is logged in ---
-jest.mock('@react-native-firebase/auth', () => () => ({
-  currentUser: {
-    uid: 'user1',
-    displayName: 'Test User',
-    email: 'user1@test.com',
-  },
-  onAuthStateChanged: jest.fn(() => jest.fn()),
-}));
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').authPackage(() => ({
+    currentUser: {
+      uid: 'user1',
+      displayName: 'Test User',
+      email: 'user1@test.com',
+    },
+    onAuthStateChanged: jest.fn(() => jest.fn()),
+  })),
+);
 
 // --- Firebase firestore: capture .set() calls made by the typing indicator ---
 const mockSet = jest.fn(() => Promise.resolve());
@@ -54,7 +56,8 @@ jest.mock('@react-native-firebase/firestore', () => {
     onSnapshot: mockOnSnapshot,
     get: jest.fn(() => Promise.resolve({docs: [], empty: true})),
   }));
-  const fn: any = () => ({collection: mockCollection});
+  // doc(db, path) reaches db.doc(path) through the modular adapter.
+  const fn: any = () => ({collection: mockCollection, doc: mockDoc});
   fn.Timestamp = {
     now: jest.fn(() => ({
       toDate: () => new Date(),
@@ -69,7 +72,7 @@ jest.mock('@react-native-firebase/firestore', () => {
     delete: jest.fn(() => ({})),
     serverTimestamp: jest.fn(() => ({})),
   };
-  return fn;
+  return require('../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(fn);
 });
 
 // --- Redux store: call selector with empty state; each slice returns mock data ---
