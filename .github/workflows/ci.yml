@@ -109,8 +109,21 @@ jobs:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: homegroups/mobile/package-lock.json
+      # JS-only install, as regroup-mobile does: lifecycle scripts are skipped
+      # (postinstall runs pod install on macOS), so patch-package runs explicitly
+      # and keeps working once a patch is added under homegroups/mobile/patches.
       - name: Install dependencies
-        run: cd homegroups/mobile && npm ci
+        run: cd homegroups/mobile && npm ci --ignore-scripts && npx patch-package
+      # Clean-run gate: the RN 0.88 upgrade brought src to 0 type errors.
+      - name: Typecheck
+        run: cd homegroups/mobile && npx tsc --noEmit
+      # Ratchet, not a clean-run gate. src carries pre-existing lint problems,
+      # pinned per file and rule in homegroups/mobile/scripts/eslint-baseline.json;
+      # the step fails only when a file gains a problem the baseline lacks.
+      # Regenerate the baseline (--update) when problems are fixed; never to admit
+      # new ones without saying why in the PR.
+      - name: Lint (ratchet)
+        run: cd homegroups/mobile && node scripts/eslint-ratchet.js
       - name: Test
         run: cd homegroups/mobile && npm test -- --ci
 

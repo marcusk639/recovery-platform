@@ -5,20 +5,40 @@ This directory contains the React Native (TypeScript) mobile app for Homegroups 
 ## Commands
 
 ```bash
+npm ci --ignore-scripts && npx patch-package  # JS-only install (Jest, ESLint, tsc); postinstall runs pod install on macOS
 npm test                              # Run Jest unit tests
 npm test -- --testPathPattern=<name>  # Run a single test file
-npm run lint                          # ESLint
+npx tsc --noEmit                      # Typecheck; CI gate, must stay at 0 errors
+node scripts/eslint-ratchet.js        # Lint ratchet over src; CI gate (see below)
+npm run lint                          # ESLint, whole package (reports pre-existing problems)
+npm run e2e:guard -- <ios|android>    # Before any Maestro or signed-in run: Debug must point at homegroups-e2e
 npm start                             # Metro
 npm run ios                           # NOTE: script pins a simulator UDID; use npx react-native run-ios locally
 npm run android                       # Run on Android emulator
 ```
 
-E2E tests use Detox:
+CI (`homegroups-mobile` job in `.github/workflows/ci.yml`) runs the JS-only install, `tsc --noEmit`, the lint ratchet and `npm test -- --ci`. The ratchet pins the pre-existing lint problems in `src` per file and rule in `scripts/eslint-baseline.json` and fails when a file gains one. After fixing lint problems, run `node scripts/eslint-ratchet.js --update` and commit the smaller baseline. Never regenerate it to admit a new problem without saying why in the PR.
+
+E2E tests use Detox (not run in CI; config left as is):
 
 - iOS: `npm run test:e2e:build` then `npm run test:e2e:test`
 - Android: `npm run test:e2e:build:android` then `npm run test:e2e:test:android`
 
-Firebase modules are mocked in `jest.setup.js`. Maestro flows: `maestro/flows/`. The Android CI job `homegroups-maestro-smoke` builds the debug APK and runs `invite-code-join.yaml` with `continue-on-error: true`, so it goes red only on a build failure; see `maestro/CI-CLOUD-SETUP.md`. On RN 0.72 the build relies on `android/build.gradle` setting each module's Java level (17 for `react-native-firebase*`, 11 otherwise) and on exact pins for gesture-handler, image-picker, screens, permissions and stripe-react-native. Lift both after the RN 0.76+ upgrade. Import the clipboard only from `@react-native-clipboard/clipboard`.
+Firebase modules are mocked in `jest.setup.js`. Maestro flows: `maestro/flows/`. The Android CI job `homegroups-maestro-smoke` validates the Gradle wrapper, builds the debug APK on JDK 17 and runs `invite-code-join.yaml` with `continue-on-error: true`, so it goes red only on a build failure; see `maestro/CI-CLOUD-SETUP.md`. Debug builds use the `homegroups-e2e` Firebase project (`android/app/src/debug/google-services.json`, and the iOS Debug "Configure Firebase Environment (E2E)" phase); Release stays on `recovery-connect-cad4b`. Import the clipboard only from `@react-native-clipboard/clipboard`.
+
+## Platform
+
+React Native 0.88.2 and React 19.3, upgraded from 0.72.9 in December 2026. Decisions, deviations and open items: `docs/upgrade/react-native-0.88-upgrade.md`.
+
+- **New Architecture (Fabric, TurboModules) and Hermes on both platforms.** There is no JSC and no old-architecture fallback.
+- **TypeScript ^6 on the strict React Native API.** Import from `react-native`, never `react-native/Libraries/...`.
+- **Android:** Kotlin host (`MainApplication.kt`, `MainActivity.kt`), Gradle 9.4.1, compileSdk 37, targetSdk 36, minSdk 24, JDK 17, edge-to-edge on, no Flipper. `POST_NOTIFICATIONS` must stay declared (pinned by `scripts/android-manifest.test.js`).
+- **iOS:** `RCTReactNativeFactory` host with a UIScene `SceneDelegate`, both in `AppDelegate.mm`. Keep that file Objective-C++ and keep its name: the pre-commit secret allowlist names it for the Maps key. One deployment target, 16.6, for the Podfile and every build configuration. Static frameworks (`use_frameworks! :linkage => :static`, `$RNFirebaseAsStaticFramework`, `$RNFirebaseDisableSPM`, `$StripeDisableSPM`). Every permission handler in the Podfile needs its `NS*UsageDescription` (pinned by `scripts/ios-purpose-strings.test.js`).
+- **RNFirebase 26.4.1, modular API only in app code:** `getFirestore()`, `doc`, `getDoc`, `setDoc`, `query`, `onSnapshot`, `getAuth()`, `httpsCallable(getFunctions(), name)`, `getMessaging()`, `getCrashlytics()`. Never write `firestore()`, `auth().currentUser`, `functions().httpsCallable(...)` or calls on namespaced instances. Snapshot `exists()` is a method, never a property (pinned by `src/__tests__/exists-calls.test.ts`). Firestore settings are applied once, in `src/services/firebase/config.ts`. Only the Jest mock layer (`__mocks__/firebase-modular/namespaced-*.js`) still serves the namespaced shape. Don't move to RNFirebase 27: it needs SPM and dynamic frameworks.
+- **`@stripe/stripe-react-native` is pinned at exactly 0.83.0.** 0.84's iOS SDK is SPM-only and needs dynamic frameworks, which conflicts with RNFirebase's static frameworks. Move Stripe and RNFirebase 27 together, never one alone.
+- **Firebase op-log suites** (`*.oplog.test.ts`, harness in `__mocks__/firebase-modular/`) pin the Firestore and callable operations of each surface. When refactoring a call site, the recorded log must stay byte-identical.
+- **Icons:** `@react-native-vector-icons/material-design-icons` and `@react-native-vector-icons/ionicons` 14. An unknown glyph name renders blank, so `src/components/__tests__/iconNames.test.ts` checks every literal.
+- **FastImage 10:** use `objectFit`, never `resizeMode`, which FastImage 10 ignores silently (`fastImageFit.test.tsx`).
 
 ## Architecture
 
