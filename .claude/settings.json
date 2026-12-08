@@ -73,7 +73,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-/Users/marcusklein/dev/recovery-platform}/.claude/hooks/regroup-script-target-guard.sh\"",
+            "command": "in=$(cat); d=$(printf '%s' \"$in\" | jq -r '.cwd // empty' 2>/dev/null); for r in \"$(git -C \"${d:-$PWD}\" rev-parse --show-toplevel 2>/dev/null)\" \"$CLAUDE_PROJECT_DIR\"; do [ -n \"$r\" ] && [ -f \"$r/.claude/hooks/regroup-script-target-guard.sh\" ] && { printf '%s' \"$in\" | bash \"$r/.claude/hooks/regroup-script-target-guard.sh\"; exit; }; done; exit 0",
             "timeout": 10
           }
         ]
@@ -83,7 +83,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-/Users/marcusklein/dev/recovery-platform}/.claude/hooks/regroup-ratchet-guard.sh\"",
+            "command": "in=$(cat); d=$(printf '%s' \"$in\" | jq -r '.cwd // empty' 2>/dev/null); for r in \"$(git -C \"${d:-$PWD}\" rev-parse --show-toplevel 2>/dev/null)\" \"$CLAUDE_PROJECT_DIR\"; do [ -n \"$r\" ] && [ -f \"$r/.claude/hooks/regroup-ratchet-guard.sh\" ] && { printf '%s' \"$in\" | bash \"$r/.claude/hooks/regroup-ratchet-guard.sh\"; exit; }; done; exit 0",
             "timeout": 10
           }
         ]
@@ -95,7 +95,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "FILE=$(jq -r '.tool_input.file_path // empty'); if echo \"$FILE\" | grep -q '/recovery-api/src/'; then OUT=$(cd \"${CLAUDE_PROJECT_DIR}/recovery-api\" && npm run typecheck 2>&1) || jq -n --arg c \"$(printf '%s' \"$OUT\" | tail -30)\" '{hookSpecificOutput:{hookEventName:\"PostToolUse\",additionalContext:(\"[tsc] recovery-api typecheck failed:\\n\" + $c)}}'; fi",
+            "command": "FILE=$(jq -r '.tool_input.file_path // empty'); if echo \"$FILE\" | grep -q '/recovery-api/src/'; then OUT=$(cd \"$(git -C \"$(dirname \"$FILE\")\" rev-parse --show-toplevel)/recovery-api\" && npm run typecheck 2>&1) || jq -n --arg c \"$(printf '%s' \"$OUT\" | tail -30)\" '{hookSpecificOutput:{hookEventName:\"PostToolUse\",additionalContext:(\"[tsc] recovery-api typecheck failed:\\n\" + $c)}}'; fi",
             "timeout": 45000
           }
         ]
@@ -105,7 +105,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "FILE=$(jq -r '.tool_input.file_path // empty'); if echo \"$FILE\" | grep -qE '\\.(ts|js|json|md)$' && echo \"$FILE\" | grep -q '/recovery-api/'; then cd \"${CLAUDE_PROJECT_DIR}/recovery-api\" && npx prettier --write \"$FILE\" 2>/dev/null && echo \"[prettier] Formatted $FILE\"; fi",
+            "command": "FILE=$(jq -r '.tool_input.file_path // empty'); if echo \"$FILE\" | grep -qE '\\.(ts|js|json|md)$' && echo \"$FILE\" | grep -q '/recovery-api/'; then cd \"$(git -C \"$(dirname \"$FILE\")\" rev-parse --show-toplevel)/recovery-api\" && npx prettier --write \"$FILE\" 2>/dev/null && echo \"[prettier] Formatted $FILE\"; fi",
             "timeout": 15000
           }
         ]
@@ -115,7 +115,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-/Users/marcusklein/dev/recovery-platform}/.claude/hooks/secret-scan.sh\"",
+            "command": "in=$(cat); d=$(printf '%s' \"$in\" | jq -r '.cwd // empty' 2>/dev/null); for r in \"$(git -C \"${d:-$PWD}\" rev-parse --show-toplevel 2>/dev/null)\" \"$CLAUDE_PROJECT_DIR\"; do [ -n \"$r\" ] && [ -f \"$r/.claude/hooks/secret-scan.sh\" ] && { printf '%s' \"$in\" | bash \"$r/.claude/hooks/secret-scan.sh\"; exit; }; done; exit 0",
             "timeout": 10000
           }
         ]
@@ -126,7 +126,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-/Users/marcusklein/dev/recovery-platform}/scripts/session-check.sh\"",
+            "command": "in=$(cat); d=$(printf '%s' \"$in\" | jq -r '.cwd // empty' 2>/dev/null); for r in \"$(git -C \"${d:-$PWD}\" rev-parse --show-toplevel 2>/dev/null)\" \"$CLAUDE_PROJECT_DIR\"; do [ -n \"$r\" ] && [ -f \"$r/scripts/session-check.sh\" ] && { printf '%s' \"$in\" | bash \"$r/scripts/session-check.sh\"; exit; }; done; exit 0",
             "timeout": 10000
           }
         ]
@@ -137,7 +137,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-/Users/marcusklein/dev/recovery-platform}/.claude/hooks/swarm-notify.sh\"",
+            "command": "in=$(cat); d=$(printf '%s' \"$in\" | jq -r '.cwd // empty' 2>/dev/null); for r in \"$(git -C \"${d:-$PWD}\" rev-parse --show-toplevel 2>/dev/null)\" \"$CLAUDE_PROJECT_DIR\"; do [ -n \"$r\" ] && [ -f \"$r/.claude/hooks/swarm-notify.sh\" ] && { printf '%s' \"$in\" | bash \"$r/.claude/hooks/swarm-notify.sh\"; exit; }; done; exit 0",
             "timeout": 10000
           }
         ]
