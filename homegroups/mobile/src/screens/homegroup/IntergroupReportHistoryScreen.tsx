@@ -11,8 +11,15 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import firestore from '@react-native-firebase/firestore';
-import functions from '@react-native-firebase/functions';
+import {
+  collection,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {GroupStackParamList} from '../../types/navigation';
 import {IntergroupReportDocument} from '../../types/schema';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
@@ -39,11 +46,13 @@ const IntergroupReportHistoryScreen: React.FC = () => {
   const loadReports = useCallback(async () => {
     setRefreshing(true);
     try {
-      const snap = await firestore()
-        .collection('intergroup_reports')
-        .where('groupId', '==', groupId)
-        .orderBy('reportMonth', 'desc')
-        .get();
+      const snap = await getDocs(
+        query(
+          collection(getFirestore(), 'intergroup_reports'),
+          where('groupId', '==', groupId),
+          orderBy('reportMonth', 'desc'),
+        ),
+      );
       const loaded = snap.docs.map(d => d.data() as IntergroupReportDocument);
       setReports(loaded);
     } catch (error) {
@@ -74,7 +83,7 @@ const IntergroupReportHistoryScreen: React.FC = () => {
 
     setGenerating(true);
     try {
-      const result = await functions().httpsCallable('generateIntergroupReport')({
+      const result = await httpsCallable(getFunctions(), 'generateIntergroupReport')({
         groupId,
         reportMonth: currentMonthKey,
       });

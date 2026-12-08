@@ -4,10 +4,23 @@ import {
   AgendaItemDocument,
   COLLECTION_PATHS,
 } from '../types/schema';
-import firestore, {
-  FirebaseFirestoreTypes,
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
 } from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import type {DocumentSnapshot} from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
 import {GroupModel} from './GroupModel';
 
 /**
@@ -17,9 +30,7 @@ export class BusinessMeetingModel {
   /**
    * Convert Firestore Document to BusinessMeeting app type
    */
-  static fromFirestore(
-    snapshot: FirebaseFirestoreTypes.DocumentSnapshot,
-  ): BusinessMeeting {
+  static fromFirestore(snapshot: DocumentSnapshot): BusinessMeeting {
     const data = snapshot.data() as BusinessMeetingDocument | undefined;
     if (!data) {
       throw new Error(`Business meeting data missing for doc ${snapshot.id}`);
@@ -50,9 +61,7 @@ export class BusinessMeetingModel {
   /**
    * Convert AgendaItem Firestore Document to app type
    */
-  static agendaItemFromFirestore(
-    snapshot: FirebaseFirestoreTypes.DocumentSnapshot,
-  ): AgendaItem {
+  static agendaItemFromFirestore(snapshot: DocumentSnapshot): AgendaItem {
     const data = snapshot.data() as AgendaItemDocument | undefined;
     if (!data) {
       throw new Error(`Agenda item data missing for doc ${snapshot.id}`);
@@ -77,17 +86,17 @@ export class BusinessMeetingModel {
     meeting: Partial<BusinessMeeting>,
   ): Partial<BusinessMeetingDocument> {
     const {id, agenda, decisions, ...rest} = meeting as any;
-    const doc: any = {...rest};
+    const out: any = {...rest};
 
     // Convert Date to Timestamp
     if (rest.date) {
-      doc.date = firestore.Timestamp.fromDate(rest.date);
+      out.date = Timestamp.fromDate(rest.date);
     }
     if (rest.nextMeetingDate) {
-      doc.nextMeetingDate = firestore.Timestamp.fromDate(rest.nextMeetingDate);
+      out.nextMeetingDate = Timestamp.fromDate(rest.nextMeetingDate);
     }
 
-    return doc;
+    return out;
   }
 
   /**
@@ -95,19 +104,21 @@ export class BusinessMeetingModel {
    */
   static async getByGroup(groupId: string): Promise<BusinessMeeting[]> {
     try {
-      const snapshot = await firestore()
-        .collection(COLLECTION_PATHS.BUSINESS_MEETINGS)
-        .where('groupId', '==', groupId)
-        .orderBy('date', 'desc')
-        .get();
+      const snapshot = await getDocs(
+        query(
+          collection(getFirestore(), COLLECTION_PATHS.BUSINESS_MEETINGS),
+          where('groupId', '==', groupId),
+          orderBy('date', 'desc'),
+        ),
+      );
 
       if (snapshot.empty) {
         return [];
       }
 
       const meetings = await Promise.all(
-        snapshot.docs.map(async doc => {
-          const meeting = this.fromFirestore(doc);
+        snapshot.docs.map(async meetingDoc => {
+          const meeting = this.fromFirestore(meetingDoc);
           // Load agenda items for each meeting
           meeting.agenda = await this.getAgendaItems(meeting.id);
           return meeting;
@@ -126,16 +137,15 @@ export class BusinessMeetingModel {
    */
   static async getById(meetingId: string): Promise<BusinessMeeting | null> {
     try {
-      const doc = await firestore()
-        .collection(COLLECTION_PATHS.BUSINESS_MEETINGS)
-        .doc(meetingId)
-        .get();
+      const snap = await getDoc(
+        doc(getFirestore(), COLLECTION_PATHS.BUSINESS_MEETINGS, meetingId),
+      );
 
-      if (!doc.exists()) {
+      if (!snap.exists()) {
         return null;
       }
 
-      const meeting = this.fromFirestore(doc);
+      const meeting = this.fromFirestore(snap);
       meeting.agenda = await this.getAgendaItems(meetingId);
       return meeting;
     } catch (error) {
@@ -149,16 +159,18 @@ export class BusinessMeetingModel {
    */
   static async getAgendaItems(meetingId: string): Promise<AgendaItem[]> {
     try {
-      const snapshot = await firestore()
-        .collection(COLLECTION_PATHS.AGENDA_ITEMS(meetingId))
-        .orderBy('order', 'asc')
-        .get();
+      const snapshot = await getDocs(
+        query(
+          collection(getFirestore(), COLLECTION_PATHS.AGENDA_ITEMS(meetingId)),
+          orderBy('order', 'asc'),
+        ),
+      );
 
       if (snapshot.empty) {
         return [];
       }
 
-      return snapshot.docs.map(doc => this.agendaItemFromFirestore(doc));
+      return snapshot.docs.map(item => this.agendaItemFromFirestore(item));
     } catch (error) {
       console.error('Error getting agenda items', error);
       throw error;
@@ -182,7 +194,7 @@ export class BusinessMeetingModel {
       treasuryReportId?: string;
     },
   ): Promise<BusinessMeeting> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('Authentication required.');
     }
@@ -195,15 +207,15 @@ export class BusinessMeetingModel {
       );
     }
 
-    const now = firestore.Timestamp.now();
-    const docRef = firestore()
-      .collection(COLLECTION_PATHS.BUSINESS_MEETINGS)
-      .doc();
+    const now = Timestamp.now();
+    const docRef = doc(
+      collection(getFirestore(), COLLECTION_PATHS.BUSINESS_MEETINGS),
+    );
 
     const meetingData: BusinessMeetingDocument = {
       id: docRef.id,
       groupId,
-      date: firestore.Timestamp.fromDate(data.date),
+      date: Timestamp.fromDate(data.date),
       startTime: data.startTime,
       endTime: data.endTime,
       location: data.location,
@@ -220,8 +232,8 @@ export class BusinessMeetingModel {
     };
 
     try {
-      await docRef.set(meetingData);
-      const createdDoc = await docRef.get();
+      await setDoc(docRef, meetingData);
+      const createdDoc = await getDoc(docRef);
       return this.fromFirestore(createdDoc);
     } catch (error) {
       console.error('Error creating business meeting:', error);
@@ -236,22 +248,24 @@ export class BusinessMeetingModel {
     meetingId: string,
     updateData: Partial<BusinessMeeting>,
   ): Promise<void> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('Authentication required.');
     }
 
     try {
-      const docRef = firestore()
-        .collection(COLLECTION_PATHS.BUSINESS_MEETINGS)
-        .doc(meetingId);
+      const docRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.BUSINESS_MEETINGS,
+        meetingId,
+      );
 
-      const doc = await docRef.get();
-      if (!doc.exists()) {
+      const snap = await getDoc(docRef);
+      if (!snap.exists()) {
         throw new Error('Business meeting not found');
       }
 
-      const currentData = doc.data() as BusinessMeetingDocument;
+      const currentData = snap.data() as BusinessMeetingDocument;
 
       // Permission check
       const isAdmin = await GroupModel.isGroupAdmin(
@@ -264,13 +278,13 @@ export class BusinessMeetingModel {
         );
       }
 
-      const now = firestore.Timestamp.now();
+      const now = Timestamp.now();
       const data: any = {
         ...this.toFirestore(updateData),
         updatedAt: now,
       };
 
-      await docRef.update(data);
+      await updateDoc(docRef, data);
     } catch (error) {
       console.error('Error updating business meeting', error);
       throw error;
@@ -281,22 +295,24 @@ export class BusinessMeetingModel {
    * Delete a business meeting
    */
   static async delete(meetingId: string): Promise<void> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('Authentication required.');
     }
 
     try {
-      const docRef = firestore()
-        .collection(COLLECTION_PATHS.BUSINESS_MEETINGS)
-        .doc(meetingId);
+      const docRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.BUSINESS_MEETINGS,
+        meetingId,
+      );
 
-      const doc = await docRef.get();
-      if (!doc.exists()) {
+      const snap = await getDoc(docRef);
+      if (!snap.exists()) {
         throw new Error('Business meeting not found');
       }
 
-      const currentData = doc.data() as BusinessMeetingDocument;
+      const currentData = snap.data() as BusinessMeetingDocument;
 
       // Permission check
       const isAdmin = await GroupModel.isGroupAdmin(
@@ -310,11 +326,11 @@ export class BusinessMeetingModel {
       }
 
       // Delete all agenda items first
-      const agendaSnapshot = await firestore()
-        .collection(COLLECTION_PATHS.AGENDA_ITEMS(meetingId))
-        .get();
+      const agendaSnapshot = await getDocs(
+        collection(getFirestore(), COLLECTION_PATHS.AGENDA_ITEMS(meetingId)),
+      );
 
-      const batch = firestore().batch();
+      const batch = writeBatch(getFirestore());
       agendaSnapshot.docs.forEach(agendaDoc => {
         batch.delete(agendaDoc.ref);
       });
@@ -344,22 +360,24 @@ export class BusinessMeetingModel {
     meetingId: string,
     attendeeIds: string[],
   ): Promise<void> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('Authentication required.');
     }
 
     try {
-      const docRef = firestore()
-        .collection(COLLECTION_PATHS.BUSINESS_MEETINGS)
-        .doc(meetingId);
+      const docRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.BUSINESS_MEETINGS,
+        meetingId,
+      );
 
-      const doc = await docRef.get();
-      if (!doc.exists()) {
+      const snap = await getDoc(docRef);
+      if (!snap.exists()) {
         throw new Error('Business meeting not found');
       }
 
-      const currentData = doc.data() as BusinessMeetingDocument;
+      const currentData = snap.data() as BusinessMeetingDocument;
 
       // Permission check
       const isAdmin = await GroupModel.isGroupAdmin(
@@ -370,9 +388,9 @@ export class BusinessMeetingModel {
         throw new Error('User does not have permission to update attendees.');
       }
 
-      await docRef.update({
+      await updateDoc(docRef, {
         attendees: attendeeIds,
-        updatedAt: firestore.Timestamp.now(),
+        updatedAt: Timestamp.now(),
       });
     } catch (error) {
       console.error('Error updating attendees', error);
@@ -387,22 +405,24 @@ export class BusinessMeetingModel {
     meetingId: string,
     minutes: string,
   ): Promise<void> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('Authentication required.');
     }
 
     try {
-      const docRef = firestore()
-        .collection(COLLECTION_PATHS.BUSINESS_MEETINGS)
-        .doc(meetingId);
+      const docRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.BUSINESS_MEETINGS,
+        meetingId,
+      );
 
-      const doc = await docRef.get();
-      if (!doc.exists()) {
+      const snap = await getDoc(docRef);
+      if (!snap.exists()) {
         throw new Error('Business meeting not found');
       }
 
-      const currentData = doc.data() as BusinessMeetingDocument;
+      const currentData = snap.data() as BusinessMeetingDocument;
 
       // Permission check
       const isAdmin = await GroupModel.isGroupAdmin(
@@ -413,9 +433,9 @@ export class BusinessMeetingModel {
         throw new Error('User does not have permission to update minutes.');
       }
 
-      await docRef.update({
+      await updateDoc(docRef, {
         minutes,
-        updatedAt: firestore.Timestamp.now(),
+        updatedAt: Timestamp.now(),
       });
     } catch (error) {
       console.error('Error updating minutes', error);
@@ -430,17 +450,16 @@ export class BusinessMeetingModel {
     meetingId: string,
     item: Omit<AgendaItem, 'id'>,
   ): Promise<AgendaItem> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('Authentication required.');
     }
 
     try {
       // Get meeting to check permissions
-      const meetingDoc = await firestore()
-        .collection(COLLECTION_PATHS.BUSINESS_MEETINGS)
-        .doc(meetingId)
-        .get();
+      const meetingDoc = await getDoc(
+        doc(getFirestore(), COLLECTION_PATHS.BUSINESS_MEETINGS, meetingId),
+      );
 
       if (!meetingDoc.exists()) {
         throw new Error('Business meeting not found');
@@ -457,9 +476,9 @@ export class BusinessMeetingModel {
         throw new Error('User does not have permission to add agenda items.');
       }
 
-      const docRef = firestore()
-        .collection(COLLECTION_PATHS.AGENDA_ITEMS(meetingId))
-        .doc();
+      const docRef = doc(
+        collection(getFirestore(), COLLECTION_PATHS.AGENDA_ITEMS(meetingId)),
+      );
 
       const agendaData: AgendaItemDocument = {
         id: docRef.id,
@@ -473,13 +492,13 @@ export class BusinessMeetingModel {
         notes: item.notes,
       };
 
-      await docRef.set(agendaData);
+      await setDoc(docRef, agendaData);
 
       // Update meeting's updatedAt
-      await firestore()
-        .collection(COLLECTION_PATHS.BUSINESS_MEETINGS)
-        .doc(meetingId)
-        .update({updatedAt: firestore.Timestamp.now()});
+      await updateDoc(
+        doc(getFirestore(), COLLECTION_PATHS.BUSINESS_MEETINGS, meetingId),
+        {updatedAt: Timestamp.now()},
+      );
 
       return {
         ...item,
@@ -500,17 +519,16 @@ export class BusinessMeetingModel {
     itemId: string,
     updateData: Partial<AgendaItem>,
   ): Promise<void> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('Authentication required.');
     }
 
     try {
       // Get meeting to check permissions
-      const meetingDoc = await firestore()
-        .collection(COLLECTION_PATHS.BUSINESS_MEETINGS)
-        .doc(meetingId)
-        .get();
+      const meetingDoc = await getDoc(
+        doc(getFirestore(), COLLECTION_PATHS.BUSINESS_MEETINGS, meetingId),
+      );
 
       if (!meetingDoc.exists()) {
         throw new Error('Business meeting not found');
@@ -531,16 +549,16 @@ export class BusinessMeetingModel {
 
       const {id, ...data} = updateData;
 
-      await firestore()
-        .collection(COLLECTION_PATHS.AGENDA_ITEMS(meetingId))
-        .doc(itemId)
-        .update(data);
+      await updateDoc(
+        doc(getFirestore(), COLLECTION_PATHS.AGENDA_ITEMS(meetingId), itemId),
+        data,
+      );
 
       // Update meeting's updatedAt
-      await firestore()
-        .collection(COLLECTION_PATHS.BUSINESS_MEETINGS)
-        .doc(meetingId)
-        .update({updatedAt: firestore.Timestamp.now()});
+      await updateDoc(
+        doc(getFirestore(), COLLECTION_PATHS.BUSINESS_MEETINGS, meetingId),
+        {updatedAt: Timestamp.now()},
+      );
     } catch (error) {
       console.error('Error updating agenda item', error);
       throw error;
@@ -554,17 +572,16 @@ export class BusinessMeetingModel {
     meetingId: string,
     itemId: string,
   ): Promise<void> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('Authentication required.');
     }
 
     try {
       // Get meeting to check permissions
-      const meetingDoc = await firestore()
-        .collection(COLLECTION_PATHS.BUSINESS_MEETINGS)
-        .doc(meetingId)
-        .get();
+      const meetingDoc = await getDoc(
+        doc(getFirestore(), COLLECTION_PATHS.BUSINESS_MEETINGS, meetingId),
+      );
 
       if (!meetingDoc.exists()) {
         throw new Error('Business meeting not found');
@@ -583,16 +600,15 @@ export class BusinessMeetingModel {
         );
       }
 
-      await firestore()
-        .collection(COLLECTION_PATHS.AGENDA_ITEMS(meetingId))
-        .doc(itemId)
-        .delete();
+      await deleteDoc(
+        doc(getFirestore(), COLLECTION_PATHS.AGENDA_ITEMS(meetingId), itemId),
+      );
 
       // Update meeting's updatedAt
-      await firestore()
-        .collection(COLLECTION_PATHS.BUSINESS_MEETINGS)
-        .doc(meetingId)
-        .update({updatedAt: firestore.Timestamp.now()});
+      await updateDoc(
+        doc(getFirestore(), COLLECTION_PATHS.BUSINESS_MEETINGS, meetingId),
+        {updatedAt: Timestamp.now()},
+      );
     } catch (error) {
       console.error('Error removing agenda item', error);
       throw error;
@@ -606,17 +622,16 @@ export class BusinessMeetingModel {
     meetingId: string,
     itemOrders: {id: string; order: number}[],
   ): Promise<void> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('Authentication required.');
     }
 
     try {
       // Get meeting to check permissions
-      const meetingDoc = await firestore()
-        .collection(COLLECTION_PATHS.BUSINESS_MEETINGS)
-        .doc(meetingId)
-        .get();
+      const meetingDoc = await getDoc(
+        doc(getFirestore(), COLLECTION_PATHS.BUSINESS_MEETINGS, meetingId),
+      );
 
       if (!meetingDoc.exists()) {
         throw new Error('Business meeting not found');
@@ -635,21 +650,21 @@ export class BusinessMeetingModel {
         );
       }
 
-      const batch = firestore().batch();
+      const batch = writeBatch(getFirestore());
 
       for (const item of itemOrders) {
-        const itemRef = firestore()
-          .collection(COLLECTION_PATHS.AGENDA_ITEMS(meetingId))
-          .doc(item.id);
+        const itemRef = doc(
+          getFirestore(),
+          COLLECTION_PATHS.AGENDA_ITEMS(meetingId),
+          item.id,
+        );
         batch.update(itemRef, {order: item.order});
       }
 
       // Update meeting's updatedAt
       batch.update(
-        firestore()
-          .collection(COLLECTION_PATHS.BUSINESS_MEETINGS)
-          .doc(meetingId),
-        {updatedAt: firestore.Timestamp.now()},
+        doc(getFirestore(), COLLECTION_PATHS.BUSINESS_MEETINGS, meetingId),
+        {updatedAt: Timestamp.now()},
       );
 
       await batch.commit();

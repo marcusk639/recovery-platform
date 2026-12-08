@@ -12,8 +12,16 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
 import {GroupStackParamList} from '../../types/navigation';
 import {
   BusinessMeetingDocument,
@@ -45,26 +53,31 @@ const MinutesArchiveScreen: React.FC = () => {
     setRefreshing(true);
     try {
       // Load all business meetings for this group, newest first
-      const meetingsSnapshot = await firestore()
-        .collection('business_meetings')
-        .where('groupId', '==', groupId)
-        .orderBy('date', 'desc')
-        .get();
+      const meetingsSnapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'business_meetings'),
+          where('groupId', '==', groupId),
+          orderBy('date', 'desc'),
+        ),
+      );
 
       const meetings = meetingsSnapshot.docs.map(
-        doc => ({id: doc.id, ...doc.data()} as BusinessMeetingDocument),
+        m => ({id: m.id, ...m.data()} as BusinessMeetingDocument),
       );
 
       // For each meeting, check if minutes/record exists
       const withMinutes: MeetingWithMinutes[] = await Promise.all(
         meetings.map(async meeting => {
           try {
-            const minutesDoc = await firestore()
-              .collection('business_meetings')
-              .doc(meeting.id)
-              .collection('minutes')
-              .doc('record')
-              .get();
+            const minutesDoc = await getDoc(
+              doc(
+                getFirestore(),
+                'business_meetings',
+                meeting.id,
+                'minutes',
+                'record',
+              ),
+            );
 
             return {
               meeting,

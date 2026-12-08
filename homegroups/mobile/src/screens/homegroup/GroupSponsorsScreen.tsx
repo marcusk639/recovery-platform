@@ -25,8 +25,8 @@ import {
   requestSponsorship,
   selectAllSponsorships,
 } from '../../store/slices/sponsorshipSlice';
-import auth from '@react-native-firebase/auth';
-import functions from '@react-native-firebase/functions';
+import {getAuth} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 
 type ScreenRouteProp = RouteProp<GroupStackParamList, 'GroupSponsors'>;
 
@@ -71,7 +71,7 @@ const GroupSponsorsScreen = () => {
   const route = useRoute<ScreenRouteProp>();
   const {groupId} = route.params;
   const dispatch = useAppDispatch();
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   // ---- View mode toggle ----
   const [viewMode, setViewMode] = useState<'this_group' | 'my_groups'>(
@@ -115,7 +115,7 @@ const GroupSponsorsScreen = () => {
   const fetchCrossGroupSponsors = async () => {
     setCrossGroupLoading(true);
     try {
-      const callable = functions().httpsCallable('getCrossGroupSponsors');
+      const callable = httpsCallable(getFunctions(), 'getCrossGroupSponsors');
       const result = await callable({});
       const data = result.data as {sponsors: CrossGroupSponsor[]};
       // Filter out current user just in case

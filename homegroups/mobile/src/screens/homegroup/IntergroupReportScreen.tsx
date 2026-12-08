@@ -12,9 +12,14 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
-import functions from '@react-native-firebase/functions';
+import {
+  doc,
+  getDoc,
+  getFirestore,
+  Timestamp,
+  updateDoc,
+} from '@react-native-firebase/firestore';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {GroupStackParamList} from '../../types/navigation';
 import {IntergroupReportDocument} from '../../types/schema';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
@@ -57,10 +62,9 @@ const IntergroupReportScreen: React.FC = () => {
     setLoading(true);
     try {
       const docId = reportId || `${groupId}_${reportMonth}`;
-      const snap = await firestore()
-        .collection('intergroup_reports')
-        .doc(docId)
-        .get();
+      const snap = await getDoc(
+        doc(getFirestore(), 'intergroup_reports', docId),
+      );
       if (snap.exists()) {
         const data = snap.data() as IntergroupReportDocument;
         setReport(data);
@@ -100,7 +104,7 @@ const IntergroupReportScreen: React.FC = () => {
   const handleGenerate = async () => {
     setGenerating(true);
     try {
-      const result = await functions().httpsCallable('generateIntergroupReport')({
+      const result = await httpsCallable(getFunctions(), 'generateIntergroupReport')({
         groupId,
         reportMonth,
       });
@@ -122,7 +126,7 @@ const IntergroupReportScreen: React.FC = () => {
     averageAttendance: parseFloat(avgAttendance) || 0,
     totalSeventhTraditionCollected: parseFloat(seventhTradition) || 0,
     groupNotes: groupNotes.trim() || undefined,
-    updatedAt: firestore.Timestamp.now() as any,
+    updatedAt: Timestamp.now() as any,
   });
 
   const handleSaveDraft = async () => {
@@ -133,10 +137,10 @@ const IntergroupReportScreen: React.FC = () => {
     setSaving(true);
     try {
       const docId = `${groupId}_${reportMonth}`;
-      await firestore()
-        .collection('intergroup_reports')
-        .doc(docId)
-        .update(buildUpdatedReport());
+      await updateDoc(
+        doc(getFirestore(), 'intergroup_reports', docId),
+        buildUpdatedReport(),
+      );
       await loadReport();
       Alert.alert('Saved', 'Draft saved successfully.');
     } catch (error: any) {
@@ -159,10 +163,13 @@ const IntergroupReportScreen: React.FC = () => {
             setSubmitting(true);
             try {
               const docId = `${groupId}_${reportMonth}`;
-              await firestore()
-                .collection('intergroup_reports')
-                .doc(docId)
-                .update({...buildUpdatedReport(), status: 'submitted'});
+              await updateDoc(
+                doc(getFirestore(), 'intergroup_reports', docId),
+                {
+                  ...buildUpdatedReport(),
+                  status: 'submitted',
+                },
+              );
               await loadReport();
               Alert.alert('Submitted', 'Report marked as submitted to intergroup.');
             } catch (error: any) {

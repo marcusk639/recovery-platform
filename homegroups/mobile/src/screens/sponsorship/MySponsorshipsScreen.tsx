@@ -11,8 +11,15 @@ import {
 } from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
+import {
+  collection,
+  collectionGroup,
+  getDocs,
+  getFirestore,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {
@@ -59,7 +66,7 @@ interface SponsorshipRelationship {
 const MySponsorshipsScreen: React.FC = () => {
   const navigation = useNavigation<MySponsorshipsNavigationProp>();
   const dispatch = useAppDispatch();
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
   const userData = useAppSelector(selectUserData);
 
   const [refreshing, setRefreshing] = useState(false);
@@ -85,11 +92,13 @@ const MySponsorshipsScreen: React.FC = () => {
 
     try {
       // Fetch active sponsorships where I'm the sponsor
-      const sponsorSnapshot = await firestore()
-        .collection('sponsorships')
-        .where('sponsorId', '==', currentUser.uid)
-        .where('status', '==', 'active')
-        .get();
+      const sponsorSnapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'sponsorships'),
+          where('sponsorId', '==', currentUser.uid),
+          where('status', '==', 'active'),
+        ),
+      );
 
       const sponsorRelationships: SponsorshipRelationship[] =
         sponsorSnapshot.docs.map(doc => {
@@ -108,11 +117,13 @@ const MySponsorshipsScreen: React.FC = () => {
         });
 
       // Fetch active sponsorships where I'm the sponsee
-      const sponseeSnapshot = await firestore()
-        .collection('sponsorships')
-        .where('sponseeId', '==', currentUser.uid)
-        .where('status', '==', 'active')
-        .get();
+      const sponseeSnapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'sponsorships'),
+          where('sponseeId', '==', currentUser.uid),
+          where('status', '==', 'active'),
+        ),
+      );
 
       const sponseeRelationships: SponsorshipRelationship[] =
         sponseeSnapshot.docs.map(doc => {
@@ -131,11 +142,13 @@ const MySponsorshipsScreen: React.FC = () => {
         });
 
       // Fetch pending requests sent to me (I'm a potential sponsor)
-      const requestsToMeSnapshot = await firestore()
-        .collectionGroup('sponsorshipRequests')
-        .where('sponsorId', '==', currentUser.uid)
-        .where('status', '==', 'pending')
-        .get();
+      const requestsToMeSnapshot = await getDocs(
+        query(
+          collectionGroup(getFirestore(), 'sponsorshipRequests'),
+          where('sponsorId', '==', currentUser.uid),
+          where('status', '==', 'pending'),
+        ),
+      );
 
       const requestsToMe: SponsorshipRequest[] = requestsToMeSnapshot.docs.map(
         doc => {
@@ -159,11 +172,13 @@ const MySponsorshipsScreen: React.FC = () => {
       );
 
       // Fetch pending requests I sent
-      const requestsFromMeSnapshot = await firestore()
-        .collectionGroup('sponsorshipRequests')
-        .where('sponseeId', '==', currentUser.uid)
-        .where('status', '==', 'pending')
-        .get();
+      const requestsFromMeSnapshot = await getDocs(
+        query(
+          collectionGroup(getFirestore(), 'sponsorshipRequests'),
+          where('sponseeId', '==', currentUser.uid),
+          where('status', '==', 'pending'),
+        ),
+      );
 
       const requestsFromMe: SponsorshipRequest[] =
         requestsFromMeSnapshot.docs.map(doc => {

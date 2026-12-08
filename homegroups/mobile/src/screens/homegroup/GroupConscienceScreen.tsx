@@ -11,9 +11,16 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import functions from '@react-native-firebase/functions';
-import firestore from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {
+  collection,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
 import {GroupStackParamList} from '../../types/navigation';
 import {ConscienceVoteDocument} from '../../types/schema';
 import {useAppSelector} from '../../store';
@@ -31,7 +38,7 @@ const GroupConscienceScreen: React.FC = () => {
   const route = useRoute<GroupConscienceRouteProp>();
   const navigation = useNavigation<GroupConscienceNavigationProp>();
   const {groupId, groupName} = route.params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   const group = useAppSelector(state => selectGroupById(state, groupId));
   const isAdmin = group?.admins?.includes(currentUser?.uid || '') ?? false;
@@ -62,11 +69,13 @@ const GroupConscienceScreen: React.FC = () => {
   const loadVotes = useCallback(async () => {
     setRefreshing(true);
     try {
-      const snapshot = await firestore()
-        .collection('group_conscience_votes')
-        .where('groupId', '==', groupId)
-        .orderBy('openedAt', 'desc')
-        .get();
+      const snapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'group_conscience_votes'),
+          where('groupId', '==', groupId),
+          orderBy('openedAt', 'desc'),
+        ),
+      );
 
       const loaded: ConscienceVoteDocument[] = snapshot.docs.map(doc => ({
         id: doc.id,
@@ -94,7 +103,7 @@ const GroupConscienceScreen: React.FC = () => {
 
     setCastingVote(voteId);
     try {
-      const castVoteFn = functions().httpsCallable('castConscienceVote');
+      const castVoteFn = httpsCallable(getFunctions(), 'castConscienceVote');
       await castVoteFn({voteId, option});
       // Refresh to show updated selection
       await loadVotes();
@@ -117,7 +126,10 @@ const GroupConscienceScreen: React.FC = () => {
           style: 'destructive',
           onPress: async () => {
             try {
-              const closeFn = functions().httpsCallable('closeConscienceVote');
+              const closeFn = httpsCallable(
+                getFunctions(),
+                'closeConscienceVote',
+              );
               await closeFn({voteId});
               await loadVotes();
               Alert.alert(

@@ -11,9 +11,9 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import functions from '@react-native-firebase/functions';
-import firestore from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {doc, getDoc, getFirestore} from '@react-native-firebase/firestore';
 import {GroupStackParamList} from '../../types/navigation';
 import {BylawDocument} from '../../types/schema';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
@@ -25,7 +25,7 @@ const EditBylawsScreen: React.FC = () => {
   const route = useRoute<EditBylawsRouteProp>();
   const navigation = useNavigation<EditBylawsNavigationProp>();
   const {groupId, groupName} = route.params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   const [title, setTitle] = useState('Home Group Guidelines');
   const [content, setContent] = useState('');
@@ -37,13 +37,10 @@ const EditBylawsScreen: React.FC = () => {
 
   const loadExistingBylaw = useCallback(async () => {
     try {
-      const doc = await firestore()
-        .collection('group_bylaws')
-        .doc(groupId)
-        .get();
+      const snap = await getDoc(doc(getFirestore(), 'group_bylaws', groupId));
 
-      if (doc.exists()) {
-        const data = doc.data() as BylawDocument;
+      if (snap.exists()) {
+        const data = snap.data() as BylawDocument;
         setExistingBylaw(data);
         setTitle(data.title || 'Home Group Guidelines');
         setContent(data.content || '');
@@ -89,7 +86,7 @@ const EditBylawsScreen: React.FC = () => {
 
     setSaving(true);
     try {
-      const saveFn = functions().httpsCallable('saveBylawDraft');
+      const saveFn = httpsCallable(getFunctions(), 'saveBylawDraft');
       await saveFn({groupId, title: title.trim(), content: content.trim()});
 
       Alert.alert(

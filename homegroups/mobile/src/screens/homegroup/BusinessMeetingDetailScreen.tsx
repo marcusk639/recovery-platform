@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 import {GroupStackParamList} from '../../types/navigation';
@@ -76,7 +76,7 @@ const BusinessMeetingDetailScreen: React.FC = () => {
   }, [meetingId]);
 
   const checkAdminStatus = () => {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) return;
     const isUserAdmin = group?.admins?.includes(currentUser.uid) || false;
     setIsAdmin(isUserAdmin);

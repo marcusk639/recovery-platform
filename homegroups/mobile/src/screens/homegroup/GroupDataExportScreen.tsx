@@ -11,7 +11,7 @@ import {
   Linking,
 } from 'react-native';
 import {RouteProp, useRoute} from '@react-navigation/native';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {GroupStackParamList} from '../../types/navigation';
 
 type Route = RouteProp<GroupStackParamList, 'GroupDataExport'>;
@@ -64,7 +64,10 @@ const GroupDataExportScreen: React.FC = () => {
 
     setExporting(true);
     try {
-      const result = await functions().httpsCallable('exportGroupData')({
+      const result = await httpsCallable(
+        getFunctions(),
+        'exportGroupData',
+      )({
         groupId,
         format,
         sections,

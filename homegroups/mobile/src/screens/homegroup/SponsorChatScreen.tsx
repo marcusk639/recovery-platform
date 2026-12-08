@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import {useRoute, RouteProp, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import firestore from '@react-native-firebase/firestore';
+import {doc, getDoc, getFirestore} from '@react-native-firebase/firestore';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {
   fetchSponsorChatMessages,
@@ -21,7 +21,7 @@ import {
   updateSponsorshipStatus,
   selectAllSponsorships,
 } from '../../store/slices/sponsorshipSlice';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import Icon from '@react-native-vector-icons/ionicons/static';
 import IconMaterial from '@react-native-vector-icons/material-design-icons/static';
 import {SponsorChatMessage} from '../../types/sponsorship';
@@ -47,7 +47,7 @@ const SponsorChatScreen: React.FC = () => {
   );
   const sponsorships = useAppSelector(selectAllSponsorships);
   const loading = useAppSelector(state => state.sponsorship.loading);
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   // Find the active sponsorship for this pair
   const activeSponsorship = sponsorships.find(
@@ -67,12 +67,7 @@ const SponsorChatScreen: React.FC = () => {
   useEffect(() => {
     if (!isSponsor) {return;}
     // Check if sponsee's step progress document allows this sponsor access
-    firestore()
-      .collection('users')
-      .doc(sponseeId)
-      .collection('stepProgress')
-      .doc('current')
-      .get()
+    getDoc(doc(getFirestore(), 'users', sponseeId, 'stepProgress', 'current'))
       .then(snap => {
         if (snap.exists()) {
           const data = snap.data();

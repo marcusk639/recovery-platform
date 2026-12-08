@@ -11,9 +11,9 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import functions from '@react-native-firebase/functions';
-import firestore from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {doc, getDoc, getFirestore} from '@react-native-firebase/firestore';
 import {GroupStackParamList} from '../../types/navigation';
 import {MeetingMinutesDocument} from '../../types/schema';
 import {useAppSelector} from '../../store';
@@ -29,7 +29,7 @@ const MeetingMinutesScreen: React.FC = () => {
   const route = useRoute<MeetingMinutesRouteProp>();
   const navigation = useNavigation<MeetingMinutesNavigationProp>();
   const {groupId, groupName, businessMeetingId, meetingDate} = route.params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   const group = useAppSelector(state => selectGroupById(state, groupId));
   const isAdmin = group?.admins?.includes(currentUser?.uid || '') ?? false;
@@ -45,15 +45,18 @@ const MeetingMinutesScreen: React.FC = () => {
   const loadData = useCallback(async () => {
     setRefreshing(true);
     try {
-      const doc = await firestore()
-        .collection('business_meetings')
-        .doc(businessMeetingId)
-        .collection('minutes')
-        .doc('record')
-        .get();
+      const snap = await getDoc(
+        doc(
+          getFirestore(),
+          'business_meetings',
+          businessMeetingId,
+          'minutes',
+          'record',
+        ),
+      );
 
-      if (doc.exists()) {
-        setMinutes(doc.data() as MeetingMinutesDocument);
+      if (snap.exists()) {
+        setMinutes(snap.data() as MeetingMinutesDocument);
       } else {
         setMinutes(null);
       }
@@ -126,7 +129,7 @@ const MeetingMinutesScreen: React.FC = () => {
           onPress: async () => {
             setApproving(true);
             try {
-              const approveFn = functions().httpsCallable('approveMeetingMinutes');
+              const approveFn = httpsCallable(getFunctions(), 'approveMeetingMinutes');
               await approveFn({businessMeetingId, groupId});
               Alert.alert('Success', 'Minutes approved and members notified.');
               await loadData();

@@ -11,7 +11,7 @@ import {
   Dimensions,
 } from 'react-native';
 import {RouteProp, useRoute} from '@react-navigation/native';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {
   VictoryChart,
@@ -73,7 +73,7 @@ const AttendanceAnalyticsScreen: React.FC = () => {
   const loadData = async (selectedMonths: MonthsOption) => {
     setLoading(true);
     try {
-      const callable = functions().httpsCallable('getAttendanceAnalytics');
+      const callable = httpsCallable(getFunctions(), 'getAttendanceAnalytics');
       const result = await callable({groupId, months: selectedMonths});
       setData(result.data as AttendanceAnalyticsResult);
     } catch (err: any) {
