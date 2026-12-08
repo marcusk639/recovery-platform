@@ -50,14 +50,15 @@ describe('logger', () => {
     });
 
     it("drops an Error's message, which can carry server-side PII", () => {
+      // An unexpected code, so it is recorded (expected codes only warn).
       const err = Object.assign(
         new Error('Group "Tuesday Night" owner jane@x.com not found'),
-        {name: 'FirebaseError', code: 'functions/not-found'},
+        {name: 'FirebaseError', code: 'functions/internal'},
       );
       logger.error('Setting up Stripe Connect', err);
       const recorded = crash.recordError.mock.calls[0][0] as Error;
       expect(recorded.message).toBe(
-        'Setting up Stripe Connect (functions/not-found)',
+        'Setting up Stripe Connect (functions/internal)',
       );
       expect(recorded.name).toBe('FirebaseError');
       const sent = JSON.stringify([recorded.message, recorded.stack]);
@@ -76,7 +77,9 @@ describe('logger', () => {
     });
 
     it('drops later lines of a multi-line message (Hermes/V8 header)', () => {
-      const err = new Error('Group not found\nowner: jane@x.com\n  at Jane home');
+      const err = new Error(
+        'Group not found\nowner: jane@x.com\n  at Jane home',
+      );
       err.stack = `Error: ${err.message}\n    at load (GroupModel.ts:10:5)`;
       logger.error('Loading group', err);
       const recorded = crash.recordError.mock.calls[0][0] as Error;
