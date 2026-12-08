@@ -4,6 +4,7 @@ import moment from "moment-timezone";
 import { db } from "../../utils/firebase";
 import { MeetingDocument } from "../../entities/Meeting";
 import { generateInstancesForMeeting } from "../../utils/meetingUtils";
+import { logFailure } from "../../utils/logFailure";
 
 /**
  * Triggered when a new meeting document is created.
@@ -60,7 +61,7 @@ export const onMeetingCreate = functionsV1.firestore
       return { success: true, instancesCreated: count };
     } catch (error) {
       // Log error but don't fail meeting creation
-      functions.logger.error(
+      logFailure(
         `Error generating instances for new meeting ${meetingId}:`,
         error
       );

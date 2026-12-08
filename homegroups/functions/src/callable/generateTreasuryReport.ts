@@ -8,6 +8,7 @@ import { db } from "../utils/firebase";
 import * as admin from "firebase-admin";
 import PDFDocument from "pdfkit";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface GenerateTreasuryReportData {
   groupId: string;
@@ -225,7 +226,7 @@ export const generateTreasuryReport = onCall(
         },
       };
     } catch (error) {
-      logger.error("Error generating treasury report:", error);
+      logFailure("Error generating treasury report:", error);
       if (error instanceof HttpsError) {
         throw error;
       }

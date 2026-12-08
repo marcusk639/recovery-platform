@@ -2,6 +2,7 @@ import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { stripe } from "../../utils/stripe";
+import { logFailure } from "../../utils/logFailure";
 
 export async function reconcileSubscriptions(): Promise<void> {
   const db = admin.firestore();
@@ -56,14 +57,14 @@ export async function reconcileSubscriptions(): Promise<void> {
           );
         }
       } catch (stripeError: any) {
-        functions.logger.error(
+        logFailure(
           `Reconciler: Stripe fetch failed for ${stripeSubscriptionId}`,
           stripeError,
         );
       }
     }
   } catch (err) {
-    functions.logger.error("reconcileSubscriptions failed", err);
+    logFailure("reconcileSubscriptions failed", err);
   }
 }
 

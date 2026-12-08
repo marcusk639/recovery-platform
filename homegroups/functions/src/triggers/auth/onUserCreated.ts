@@ -1,6 +1,7 @@
 import * as functionsV1 from "firebase-functions/v1";
 import { db } from "../../utils/firebase";
 import * as admin from "firebase-admin";
+import * as logger from "firebase-functions/logger";
 
 /**
  * onUserCreated — Auth trigger
@@ -24,7 +25,7 @@ export const onUserCreated = functionsV1.auth.user().onCreate(async (user) => {
   const groupRef = db.collection("groups").doc(autoJoinGroupId);
   const groupSnap = await groupRef.get();
   if (!groupSnap.exists) {
-    console.warn(`SSO auto-join: group ${autoJoinGroupId} not found`);
+    logger.warn(`SSO auto-join: group ${autoJoinGroupId} not found`);
     return;
   }
 
@@ -33,7 +34,7 @@ export const onUserCreated = functionsV1.auth.user().onCreate(async (user) => {
   // Check if member already exists (e.g., user had account before SSO was configured)
   const existingMemberSnap = await db.collection("members").doc(memberId).get();
   if (existingMemberSnap.exists) {
-    console.log(
+    logger.info(
       `SSO: user ${user.uid} already member of group ${autoJoinGroupId}`,
     );
   } else {
@@ -79,7 +80,7 @@ export const onUserCreated = functionsV1.auth.user().onCreate(async (user) => {
       groupId: autoJoinGroupId,
     });
 
-  console.log(
+  logger.info(
     `SSO: auto-joined user ${user.uid} to group ${autoJoinGroupId} via intergroup ${intergroupId}`,
   );
 });

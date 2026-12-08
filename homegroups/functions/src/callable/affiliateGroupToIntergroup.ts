@@ -7,6 +7,7 @@ import { db } from "../utils/firebase";
 import * as admin from "firebase-admin";
 import { assertGroupActive } from "../utils/subscriptionGuard";
 import { requireAuth } from "../utils/callableWrapper";
+import * as logger from "firebase-functions/logger";
 
 interface AffiliateGroupData {
   intergroupId: string;
@@ -96,7 +97,7 @@ export const affiliateGroupToIntergroup = onCall(
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     });
 
-    console.log(`Group ${groupId} affiliated with intergroup ${intergroupId}`);
+    logger.info(`Group ${groupId} affiliated with intergroup ${intergroupId}`);
     return { success: true };
   },
 );

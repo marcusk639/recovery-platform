@@ -15,6 +15,7 @@ import {
 import { getMultiGroupPriceId } from "./getMultiGroupPricing";
 import * as admin from "firebase-admin";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 const MAX_TRIALS_PER_YEAR = 2;
 const TWELVE_MONTHS_MS = 365 * 24 * 60 * 60 * 1000;
@@ -175,7 +176,7 @@ export const createGroupSubscription = onCall(
       try {
         await checkAndRecordTrial(userId);
       } catch (trialErr) {
-        logger.error(
+        logFailure(
           `Failed to record trial for user ${userId} after subscription ${subscription.id} created:`,
           trialErr,
         );
@@ -210,7 +211,7 @@ export const createGroupSubscription = onCall(
         throw error;
       }
 
-      logger.error(`Error creating subscription for group ${groupId}:`, error);
+      logFailure(`Error creating subscription for group ${groupId}:`, error);
 
       throw new HttpsError("internal", "Failed to create subscription.");
     }

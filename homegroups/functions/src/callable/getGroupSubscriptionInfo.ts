@@ -8,6 +8,7 @@ import { db } from "../utils/firebase";
 import { stripe } from "../utils/stripe";
 import { getSubscriptionCost } from "../utils/stripeUtils";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface GetSubscriptionInfoData {
   groupId: string;
@@ -81,7 +82,7 @@ export const getGroupSubscriptionInfo = onCall(
               : null,
           };
         } catch (stripeError) {
-          logger.error(
+          logFailure(
             `Error fetching subscription ${subscriptionId}:`,
             stripeError,
           );
@@ -98,7 +99,7 @@ export const getGroupSubscriptionInfo = onCall(
             name: (customer as any).name,
           };
         } catch (stripeError) {
-          logger.error(
+          logFailure(
             `Error fetching customer ${stripeCustomerId}:`,
             stripeError,
           );
@@ -124,7 +125,7 @@ export const getGroupSubscriptionInfo = onCall(
         throw error;
       }
 
-      logger.error(
+      logFailure(
         `Error getting subscription info for group ${groupId}:`,
         error,
       );

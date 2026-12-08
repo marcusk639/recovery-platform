@@ -6,6 +6,7 @@ import {
 import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";
 import { db } from "../utils/firebase";
+import { logFailure } from "../utils/logFailure";
 
 interface SubmitPartnershipLeadData {
   kind: "treatment_center" | "intergroup";
@@ -92,7 +93,7 @@ async function handler(
     return { success: true as const, id: ref.id };
   } catch (err: unknown) {
     if (err instanceof HttpsError) throw err;
-    logger.error("submitPartnershipLead write failed", err);
+    logFailure("submitPartnershipLead write failed", err);
     throw new HttpsError(
       "internal",
       "Unable to submit lead. Please try again.",

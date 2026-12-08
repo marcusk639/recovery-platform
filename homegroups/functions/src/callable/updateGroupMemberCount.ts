@@ -8,6 +8,7 @@ import { db } from "../utils/firebase";
 // Note: Removed updateSubscriptionQuantity import - using flat rate pricing, member count doesn't affect subscription cost
 import * as admin from "firebase-admin";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface UpdateMemberCountData {
   groupId: string;
@@ -78,7 +79,7 @@ export const updateGroupMemberCount = onCall(
         throw error;
       }
 
-      logger.error(`Error updating member count for group ${groupId}:`, error);
+      logFailure(`Error updating member count for group ${groupId}:`, error);
 
       throw new HttpsError("internal", "Failed to update member count.");
     }

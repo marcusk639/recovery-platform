@@ -2,6 +2,7 @@ import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { db, messaging } from "../../utils/firebase";
+import { logFailure } from "../../utils/logFailure";
 
 /**
  * Scheduled Cloud Function that runs daily to send position expiry reminders.
@@ -25,7 +26,7 @@ export const scheduledPositionReminders = functionsV1.pubsub
       await processExpiringPositions(oneDay, "oneDay", 1);
       functions.logger.info("Position expiry reminder check complete");
     } catch (error) {
-      functions.logger.error("Error during position expiry reminder check:", error);
+      logFailure("Error during position expiry reminder check:", error);
     }
 
     return null;
@@ -141,7 +142,7 @@ async function sendPositionReminder(
       },
     });
   } catch (error) {
-    functions.logger.error(
+    logFailure(
       `Failed to send position reminder to user ${userId}:`,
       error
     );

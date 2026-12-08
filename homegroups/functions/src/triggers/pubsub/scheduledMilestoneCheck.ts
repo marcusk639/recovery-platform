@@ -1,6 +1,7 @@
 import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import { db, messaging } from "../../utils/firebase";
+import { logFailure } from "../../utils/logFailure";
 
 interface UserData {
   uid: string;
@@ -131,7 +132,7 @@ export const scheduledMilestoneCheck = functionsV1.pubsub
         `Milestone check complete. Sent ${notificationsSent} group notifications.`,
       );
     } catch (error) {
-      functions.logger.error("Error during milestone check:", error);
+      logFailure("Error during milestone check:", error);
     }
   });
 
@@ -184,7 +185,7 @@ async function sendPersonalMilestoneNotification(
       `Sent personal milestone notification to user ${userData.uid}`,
     );
   } catch (error) {
-    functions.logger.error(
+    logFailure(
       `Error sending personal milestone notification to user ${userData.uid}:`,
       error,
     );
@@ -279,7 +280,7 @@ async function notifyGroupMembersOfMilestone(
 
     return response.successCount;
   } catch (error) {
-    functions.logger.error(
+    logFailure(
       `Error sending milestone notifications to group ${groupId}:`,
       error,
     );

@@ -1,6 +1,7 @@
 import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import { db, messaging } from "../../utils/firebase";
+import { logFailure } from "../../utils/logFailure";
 
 interface DirectMessageData {
   senderId: string;
@@ -167,7 +168,7 @@ export const onDirectMessageCreate = functionsV1.firestore
 
       return null;
     } catch (error) {
-      functions.logger.error(
+      logFailure(
         `Error sending DM notification for thread ${threadId}:`,
         error
       );

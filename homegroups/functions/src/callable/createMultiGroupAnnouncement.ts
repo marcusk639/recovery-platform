@@ -7,6 +7,7 @@ import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";
 import { db } from "../utils/firebase";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface CreateMultiGroupAnnouncementData {
   groupIds: string[];
@@ -123,7 +124,7 @@ export const createMultiGroupAnnouncement = onCall(
 
           announcementIds.push(announcementRef.id);
         } catch (err) {
-          logger.error(
+          logFailure(
             `Failed to create announcement in group ${groupId}:`,
             err,
           );

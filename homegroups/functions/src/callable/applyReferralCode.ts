@@ -8,6 +8,7 @@ import { db } from "../utils/firebase";
 import * as admin from "firebase-admin";
 import { stripe } from "../utils/stripe";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 // Referred groups receive a 90-day extended trial instead of the standard trial
 const REFERRAL_TRIAL_DAYS = 90;
@@ -132,7 +133,7 @@ export const applyReferralCode = onCall(
           );
         } catch (stripeErr) {
           // Log but do not fail the referral code application
-          logger.error(
+          logFailure(
             `Failed to extend trial for group ${groupId} subscription ${stripeSubscriptionId}:`,
             stripeErr,
           );
@@ -148,7 +149,7 @@ export const applyReferralCode = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error("Error in applyReferralCode:", error);
+      logFailure("Error in applyReferralCode:", error);
       throw new HttpsError("internal", "Failed to apply referral code.");
     }
   },

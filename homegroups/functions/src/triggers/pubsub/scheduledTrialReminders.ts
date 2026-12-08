@@ -2,6 +2,7 @@ import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { db, messaging } from "../../utils/firebase";
+import { logFailure } from "../../utils/logFailure";
 
 /**
  * Scheduled Cloud Function that runs daily to send trial ending reminders.
@@ -39,7 +40,7 @@ export const scheduledTrialReminders = functionsV1.pubsub
         `Trial reminders sent: ${day5Groups.length} day-5, ${day7Groups.length} day-7`
       );
     } catch (error) {
-      functions.logger.error("Error during trial reminder check:", error);
+      logFailure("Error during trial reminder check:", error);
     }
 
     return null;
@@ -137,7 +138,7 @@ async function sendTrialReminder(
     });
     functions.logger.info(`Sent ${type} trial reminder for group ${group.id}`);
   } catch (error) {
-    functions.logger.error(
+    logFailure(
       `Failed to send ${type} trial reminder for group ${group.id}:`,
       error
     );

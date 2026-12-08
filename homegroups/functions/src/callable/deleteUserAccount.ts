@@ -8,6 +8,7 @@ import { db, auth } from "../utils/firebase";
 import { stripe } from "../utils/stripe";
 import * as admin from "firebase-admin";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface DeleteAccountRequest {
   confirmEmail: string; // User must confirm their email to delete
@@ -301,7 +302,7 @@ export const deleteUserAccount = onCall(
         logger.info(`Deleted Firebase Auth account: ${userId}`);
       } catch (authError: any) {
         // Log but don't fail - user might have already been deleted
-        logger.warn(`Could not delete Auth account: ${authError.message}`);
+        logger.warn("Could not delete Auth account", authError);
       }
 
       const message = deletedData.authAccount
@@ -322,7 +323,7 @@ export const deleteUserAccount = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error(`Account deletion failed for ${userId}:`, error);
+      logFailure(`Account deletion failed for ${userId}:`, error);
       throw new HttpsError(
         "internal",
         "Failed to delete account. Please try again or contact support.",

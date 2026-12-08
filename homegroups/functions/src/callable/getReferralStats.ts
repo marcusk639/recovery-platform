@@ -6,6 +6,7 @@ import {
 import * as logger from "firebase-functions/logger";
 import { db } from "../utils/firebase";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 export const getReferralStats = onCall(
   async (request: CallableRequest<Record<string, never>>) => {
@@ -54,7 +55,7 @@ export const getReferralStats = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error("Error in getReferralStats:", error);
+      logFailure("Error in getReferralStats:", error);
       throw new HttpsError("internal", "Failed to fetch referral stats.");
     }
   },
