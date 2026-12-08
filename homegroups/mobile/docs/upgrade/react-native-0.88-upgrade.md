@@ -175,8 +175,8 @@ Each line is a ruling from the run ledger, condensed: what, why, and the cost if
 - **Task 11 (CI and docs):** lint gate is a ratchet, not `eslint src --max-warnings=0`: `src` has 356 pre-existing
   errors and 347 warnings, and fixing them is out of scope. The ratchet counts per file and rule (a bare total lets a
   fix in one file pay for a new problem in another) and counts warnings too, which stays closest to the plan's
-  `--max-warnings=0`. CI calls `node scripts/eslint-ratchet.js` directly: `package.json` was frozen for this task
-  while Task 7e changed it, so the `lint:ratchet` npm script is a follow-up. The job's display name is unchanged so
+  `--max-warnings=0`. CI calls `node scripts/eslint-ratchet.js` directly (`package.json` was frozen while Task 7e
+  changed it); the `lint:ratchet` npm script runs the same file and was added after 7e. The job's display name is unchanged so
   any required status check keeps matching. No push yet (owner approves pushes).
 
 ## 6. Fixes
@@ -247,7 +247,7 @@ summarises the broken rows, their fixes and tests, and the predictive-back resul
 | `npx jest --ci` at `26581e54`                                          | 112 suites, 695 tests, all passing (baseline 27/145)                                                  |
 | Op-log identity at `26581e54`                                          | every earlier suite unchanged against its reference commit                                            |
 | Namespaced-call greps (plan grep, default import, instance calls)      | 0 files                                                                                               |
-| `node scripts/eslint-ratchet.js` (Task 11)                             | 703 problems (356 errors, 347 warnings) in 282 file/rule pairs, all pinned                            |
+| `node scripts/eslint-ratchet.js` (Task 11)                             | 703 problems in 282 file/rule pairs, all pinned; 702 after 7e (baseline updated)                      |
 | `npx jest --ci scripts/` (Task 11)                                     | 5 suites, 34 tests, all passing (ratchet suite 14)                                                    |
 | Android `assembleDebug`, JDK 17 (Tasks 3–6, local)                     | BUILD SUCCESSFUL                                                                                      |
 | iOS `xcodebuild` Debug, simulator (Task 9)                             | BUILD SUCCEEDED; launched to the Welcome screen, `fabric: true`, no red box                           |
@@ -299,8 +299,7 @@ builds still use `recovery-connect-cad4b`.
 - **The unregistered `recoveryconnect://` QR scheme** used by `MeetingQRCodeScreen`.
 - **`NSPhotoLibraryAddUsageDescription`** wording, and the privacy manifest's data-collection declarations
   (launch-readiness blocker 7).
-- **`lint:ratchet` npm script** for `node scripts/eslint-ratchet.js`, and shrinking `scripts/eslint-baseline.json` as
-  problems are fixed.
+- **Shrinking `scripts/eslint-baseline.json`** (`npm run lint:ratchet -- --update`) as problems are fixed.
 - **Deferred minors from the ledger:**
   - `TreasurerHandoffModel.ts:417` `getAcceptedHandoffsForUser`: a `collectionGroup`→`collection` mutant survives;
     assert the result in a new test (don't change the op-log shape).

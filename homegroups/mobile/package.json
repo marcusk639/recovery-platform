@@ -15,6 +15,7 @@
     "test": "jest",
     "e2e:guard": "node maestro/scripts/e2e-project-guard.js",
     "lint": "eslint .",
+    "lint:ratchet": "node scripts/eslint-ratchet.js",
     "migrate:members:install": "cd ../scripts && npm install",
     "migrate:members:dry": "cd ../scripts && npm run migrate-dry-run",
     "migrate:members": "cd ../scripts && npm run migrate",

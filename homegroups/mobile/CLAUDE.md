@@ -9,7 +9,7 @@ npm ci --ignore-scripts && npx patch-package  # JS-only install (Jest, ESLint, t
 npm test                              # Run Jest unit tests
 npm test -- --testPathPattern=<name>  # Run a single test file
 npx tsc --noEmit                      # Typecheck; CI gate, must stay at 0 errors
-node scripts/eslint-ratchet.js        # Lint ratchet over src; CI gate (see below)
+npm run lint:ratchet                  # Lint ratchet over src; CI gate (see below)
 npm run lint                          # ESLint, whole package (reports pre-existing problems)
 npm run e2e:guard -- <ios|android>    # Before any Maestro or signed-in run: Debug must point at homegroups-e2e
 npm start                             # Metro
@@ -17,7 +17,7 @@ npm run ios                           # NOTE: script pins a simulator UDID; use 
 npm run android                       # Run on Android emulator
 ```
 
-CI (`homegroups-mobile` job in `.github/workflows/ci.yml`) runs the JS-only install, `tsc --noEmit`, the lint ratchet and `npm test -- --ci`. The ratchet pins the pre-existing lint problems in `src` per file and rule in `scripts/eslint-baseline.json` and fails when a file gains one. After fixing lint problems, run `node scripts/eslint-ratchet.js --update` and commit the smaller baseline. Never regenerate it to admit a new problem without saying why in the PR.
+CI (`homegroups-mobile` job in `.github/workflows/ci.yml`) runs the JS-only install, `tsc --noEmit`, the lint ratchet and `npm test -- --ci`. The ratchet pins the pre-existing lint problems in `src` per file and rule in `scripts/eslint-baseline.json` and fails when a file gains one. After fixing lint problems, run `npm run lint:ratchet -- --update` and commit the smaller baseline. Never regenerate it to admit a new problem without saying why in the PR.
 
 E2E tests use Detox (not run in CI; config left as is):
 
