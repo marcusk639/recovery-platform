@@ -202,3 +202,14 @@ it('mounts a dark-content StatusBar at the root', async () => {
     ),
   ).not.toHaveLength(0);
 });
+
+it('passes the container props that keep v6 child navigation', async () => {
+  // React Navigation 7 needs navigationInChildEnabled for the app's
+  // navigate() calls into child navigators (reactNavigation7.test.tsx).
+  const {NavigationContainer} = require('@react-navigation/native');
+  const tree = await mountApp();
+
+  expect(tree.root.findByType(NavigationContainer).props).toMatchObject({
+    navigationInChildEnabled: true,
+  });
+});

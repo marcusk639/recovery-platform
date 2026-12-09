@@ -392,7 +392,7 @@ const SobrietyTrackerScreen: React.FC = () => {
           </Text>
           <TouchableOpacity
             style={styles.setDateButton}
-            onPress={() => navigation.navigate('ProfileMain')}>
+            onPress={() => navigation.popTo('ProfileMain')}>
             <Text style={styles.setDateButtonText}>Go to Profile</Text>
           </TouchableOpacity>
         </View>

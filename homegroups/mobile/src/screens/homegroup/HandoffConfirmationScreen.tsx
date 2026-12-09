@@ -119,7 +119,7 @@ const HandoffConfirmationScreen: React.FC = () => {
                           return;
                         }
                       }
-                      navigation.navigate('GroupTreasury', {groupId, groupName});
+                      navigation.popTo('GroupTreasury', {groupId, groupName});
                     },
                   },
                 ],
@@ -443,7 +443,7 @@ const HandoffConfirmationScreen: React.FC = () => {
                 );
                 setShowUpsell(false);
                 if (pendingNavigation) {
-                  navigation.navigate('GroupTreasury', {groupId, groupName});
+                  navigation.popTo('GroupTreasury', {groupId, groupName});
                 }
               }}>
               <Text style={styles.upsellDismissText}>Maybe Later</Text>

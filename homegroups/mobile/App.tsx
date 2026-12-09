@@ -28,6 +28,7 @@ import {
 import {RootStackParamList} from './src/types/navigation';
 import {initStripe, StripeProvider} from '@stripe/stripe-react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {NAVIGATION_CONTAINER_PROPS} from './src/navigation/containerProps';
 import NetInfo from '@react-native-community/netinfo';
 import {parseDeepLinkUrl} from './src/utils/url';
 import {
@@ -397,6 +398,7 @@ const AppContent: React.FC = () => {
   // Render the Navigation Container inside AppContent
   return (
     <NavigationContainer
+      {...NAVIGATION_CONTAINER_PROPS}
       ref={navigationRef}
       linking={linking}
       onReady={onNavigationReady}

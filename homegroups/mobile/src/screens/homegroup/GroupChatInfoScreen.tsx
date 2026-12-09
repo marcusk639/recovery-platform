@@ -134,7 +134,7 @@ const GroupChatInfoScreen: React.FC = () => {
 
   // Navigate to main group overview
   const navigateToGroupOverview = () => {
-    navigation.navigate('GroupOverview', {
+    navigation.popTo('GroupOverview', {
       groupId,
       groupName,
     });
