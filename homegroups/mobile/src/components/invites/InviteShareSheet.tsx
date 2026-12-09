@@ -40,6 +40,7 @@ import {
 } from '@react-native-firebase/firestore';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {theme} from '../../theme/theme';
+import {useModalInsets} from '../../hooks/useModalInsets';
 
 const JOIN_BASE_URL = 'https://recovery-connect-cad4b.web.app/join';
 
@@ -58,6 +59,7 @@ const InviteShareSheet: React.FC<InviteShareSheetProps> = ({
   groupId,
   groupName,
 }) => {
+  const modalInsets = useModalInsets();
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [inviteDocId, setInviteDocId] = useState<string | null>(null);
   const [deepLink, setDeepLink] = useState<string | null>(null);
@@ -208,7 +210,11 @@ const InviteShareSheet: React.FC<InviteShareSheetProps> = ({
       transparent={true}
       onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.sheet}>
+        <View
+          style={[
+            styles.sheet,
+            {paddingBottom: styles.sheet.paddingBottom + modalInsets.bottom},
+          ]}>
           {/* Header */}
           <View style={styles.header}>
             <Text style={styles.title}>Invite to {groupName}</Text>
@@ -387,8 +393,10 @@ const styles = StyleSheet.create({
     color: theme.colors.neutral.grey600,
     lineHeight: 22,
   },
+  // Not flex: 1. The sheet has only a maxHeight, so flex-basis 0 sized the
+  // body to nothing under RN 0.88's Yoga; shrink from content height instead.
   body: {
-    flex: 1,
+    flexShrink: 1,
   },
   bodyContent: {
     padding: theme.spacing.md,
