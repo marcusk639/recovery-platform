@@ -5,7 +5,7 @@ import {
   selectGroupById,
 } from '../../../store/slices/groupsSlice';
 import type {Meeting} from '../../../types';
-import {logger} from '../../../utils/logger';
+import {logGroupFetchError} from './failureLogging';
 
 /**
  * The meeting-details modal: which meeting is shown, and its group, fetched
@@ -24,10 +24,7 @@ export function useMeetingDetails() {
     if (!groupId || !visible) {
       return;
     }
-    // The logger reports a skipped (already fresh) fetch as debug only.
-    dispatch(fetchGroupById(groupId))
-      .unwrap()
-      .catch(error => logger.error('Loading the group for a meeting', error));
+    dispatch(fetchGroupById(groupId)).unwrap().catch(logGroupFetchError);
   }, [groupId, visible, dispatch]);
 
   return {

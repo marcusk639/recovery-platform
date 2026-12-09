@@ -4,6 +4,7 @@ import {
   DEVICE,
   act,
   byTestID,
+  captureLogs,
   dispatched,
   flush,
   has,
@@ -221,6 +222,20 @@ describe('MeetingScreen — details for a meeting with a group', () => {
         : ok,
     );
     await openDetails(grouped);
+    expect(dispatched('groups/fetchById')).toEqual(['g1']);
     expect(log).not.toHaveBeenCalled();
+  });
+
+  it('logs the thunk rejection string and keeps the modal open', async () => {
+    const {logged} = captureLogs();
+    mockDispatch.mockImplementation(action =>
+      action.type === 'groups/fetchById'
+        ? {unwrap: () => Promise.reject('Group not found')}
+        : ok,
+    );
+    const root = await openDetails(grouped);
+    expect(dispatched('groups/fetchById')).toEqual(['g1']);
+    expect(logged('Group not found')).toBe(true);
+    expect(visible(root, 'meeting-details-modal-m1')).toBe(true);
   });
 });

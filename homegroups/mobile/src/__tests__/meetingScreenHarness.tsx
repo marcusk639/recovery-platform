@@ -127,6 +127,12 @@ export async function render(): Promise<ReactTestInstance> {
   return tree.root;
 }
 
+/** Changes what the mocked selectors return and re-renders the last screen. */
+export function rerender(overrides: Partial<MockState>) {
+  Object.assign(mockState, overrides);
+  act(() => mounted[mounted.length - 1].update(<MeetingsScreen />));
+}
+
 export function unmountAll() {
   act(() => mounted.splice(0).forEach(tree => tree.unmount()));
 }
@@ -188,6 +194,22 @@ export const meeting = (
   zip: '62701',
   ...overrides,
 });
+
+/**
+ * Silences console output. The pre-split screen logged every failure with
+ * console.error; the logger warns for expected ones, so `logged` accepts
+ * either level. The level itself is pinned in failureLogging.test.ts.
+ */
+export function captureLogs() {
+  const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  const logged = (failure: unknown) =>
+    [...error.mock.calls, ...warn.mock.calls].some(
+      c => typeof c[0] === 'string' && c[1] === failure,
+    );
+  return {error, logged};
+}
 
 const originalOS = Platform.OS;
 export function setOS(os: 'ios' | 'android') {

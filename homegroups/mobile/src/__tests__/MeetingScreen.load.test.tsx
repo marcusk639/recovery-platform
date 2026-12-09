@@ -16,6 +16,8 @@ import {
   visible,
   act,
   byTestID,
+  captureLogs,
+  rerender,
 } from './meetingScreenHarness';
 
 // Characterization tests: pin the first load (device location, permission,
@@ -104,6 +106,31 @@ describe('MeetingScreen — first load with meetings already in the store', () =
   });
 });
 
+describe('MeetingScreen — meetings arriving after mount', () => {
+  it('does not ask for the location again or re-filter when they land', async () => {
+    mockGetCurrentPosition.mockImplementation(() => {});
+    const root = await render();
+    rerender({meetings: [meeting()], status: 'succeeded'});
+    expect(mockGetCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(dispatchedTypes()).toEqual([]);
+    expect(has(root, 'meeting-card-m1')).toBe(true);
+  });
+
+  it('does not apply a search typed before they landed until it changes', async () => {
+    mockGetCurrentPosition.mockImplementation(() => {});
+    const root = await render();
+    const search = () => byTestID(root, 'meetings-search-input')[0];
+    act(() => search().props.onChangeText('Sun'));
+    rerender({meetings: [meeting()]});
+    expect(dispatched('meetings/filterMeetings')).toEqual([]);
+    expect(search().props.value).toBe('Sun');
+    act(() => search().props.onChangeText('Sunr'));
+    expect(dispatched('meetings/filterMeetings')).toEqual([
+      expect.objectContaining({searchQuery: 'Sunr'}),
+    ]);
+  });
+});
+
 describe('MeetingScreen — Android permission', () => {
   beforeEach(() => setOS('android'));
 
@@ -165,13 +192,13 @@ describe('MeetingScreen — Android permission', () => {
 });
 
 describe('MeetingScreen — location failures', () => {
-  it('shows the no-fix message and logs the error when the fix fails', async () => {
-    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+  it('shows the no-fix message and logs the failure when the fix fails', async () => {
+    const {logged} = captureLogs();
     const failure = {code: 3, message: 'timeout'};
     mockGetCurrentPosition.mockImplementation((_s, fail) => fail(failure));
     const root = await render();
     expect(texts(root)).toContain(NO_FIX);
-    expect(log).toHaveBeenCalledWith(expect.any(String), failure);
+    expect(logged(failure)).toBe(true);
     expect(dispatchedTypes()).toEqual([]);
   });
 
@@ -188,7 +215,7 @@ describe('MeetingScreen — location failures', () => {
 
   it('keeps the list (not the loader) under the error banner', async () => {
     mockGetCurrentPosition.mockImplementation((_s, fail) => fail({code: 1}));
-    jest.spyOn(console, 'error').mockImplementation(() => {});
+    captureLogs();
     const root = await render();
     expect(has(root, 'meetings-list')).toBe(true);
     expect(has(root, 'meetings-loader')).toBe(false);

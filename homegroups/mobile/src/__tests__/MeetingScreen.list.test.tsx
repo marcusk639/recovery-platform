@@ -5,6 +5,7 @@ import {
   act,
   byTestID,
   dispatched,
+  flush,
   has,
   meeting,
   mockDispatch,
@@ -73,10 +74,21 @@ describe('MeetingScreen — meeting cards', () => {
   });
 
   it('omits distance without a device location or meeting coordinates', async () => {
+    const address = '1 Main St\nSpringfield, IL, 62701';
     const root = await renderCards([meeting({lat: 40, lng: -74})], false);
-    expect(card(root, 'm1')).not.toContain('52.9 mi');
+    expect(card(root, 'm1')).toEqual([
+      'Monday at 7:00 PM',
+      'Sunrise Group',
+      address,
+      'AA',
+    ]);
     const noCoords = await renderCards([meeting({id: 'z', lat: 0, lng: -74})]);
-    expect(card(noCoords, 'z')[1]).toBe('Sunrise Group');
+    expect(card(noCoords, 'z')).toEqual([
+      'Monday at 7:00 PM',
+      'Sunrise Group',
+      address,
+      'AA',
+    ]);
   });
 
   it.each([
@@ -200,10 +212,18 @@ describe('MeetingScreen — refresh and paging', () => {
     expect(dispatched('meetings/fetchMeetings')).toEqual([]);
   });
 
-  it('has no pagination', async () => {
-    const root = await renderCards([meeting()]);
-    expect(
-      byTestID(root, 'meetings-list')[0].props.onEndReached,
-    ).toBeUndefined();
+  it('lists every meeting at once and asks for no more at the end', async () => {
+    const many = Array.from({length: 30}, (_, i) =>
+      meeting({id: `m${i}`, name: `Group ${i}`}),
+    );
+    const root = await renderCards(many);
+    mockDispatch.mockClear();
+    const list = byTestID(root, 'meetings-list')[0];
+    expect(list.props.data).toEqual(many);
+    await act(async () => {
+      list.props.onEndReached?.({distanceFromEnd: 0});
+      await flush();
+    });
+    expect(mockDispatch).not.toHaveBeenCalled();
   });
 });

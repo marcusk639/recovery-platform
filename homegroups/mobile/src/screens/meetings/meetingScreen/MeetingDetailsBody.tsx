@@ -74,6 +74,9 @@ function DetailsActions({meeting, onCreateGroup}: ActionsProps) {
         </View>
       )}
 
+      {/* KNOWN BUG (kept from the original screen, follow-up PR): a lat or lng
+          of exactly 0 renders the number 0 outside <Text>, which crashes
+          React Native ("Text strings must be rendered within a <Text>"). */}
       {!meeting.online && meeting.lat && meeting.lng && (
         <View style={styles.detailsSection}>
           <TouchableOpacity
@@ -120,6 +123,9 @@ export function MeetingDetailsBody({
         {dataAsOf ? <Text style={styles.detailsNotes}>{dataAsOf}</Text> : null}
       </View>
 
+      {/* KNOWN BUG (kept from the original screen, follow-up PR): a lat or lng
+          of exactly 0 renders the number 0 outside <Text>, which crashes
+          React Native ("Text strings must be rendered within a <Text>"). */}
       {from && meeting.lat && meeting.lng && (
         <View style={styles.detailsSection}>
           <Text style={styles.detailsLabel}>Distance:</Text>

@@ -8,6 +8,7 @@ import {
 } from '../../../store/slices/meetingsSlice';
 import type {Location} from '../../../types';
 import {logger} from '../../../utils/logger';
+import {logFixError} from './failureLogging';
 import {fetchFilters} from './meetingScreenRules';
 import {requestLocationPermission} from './requestLocationPermission';
 
@@ -53,7 +54,7 @@ export function useDeviceLocation(hasMeetings: boolean) {
       dispatch(fetchMeetings({location, filters: FIRST_LOAD_FILTERS}));
     };
     const onFixError = (error: unknown) => {
-      logger.error('Getting the device location', error);
+      logFixError(error);
       setLocationError(
         'Unable to get your location. Check permissions or search manually.',
       );
