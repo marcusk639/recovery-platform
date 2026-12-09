@@ -116,6 +116,28 @@ describe('MeetingScreen — location picker', () => {
     expect(mockChildProps.LocationPicker.initialAddress).toBe(PLACE.address);
   });
 
+  // LocationPicker holds onLocationSelect across an await (reverse geocoding
+  // the "current location" button), so an older copy can fire after a newer
+  // choice. Choosing only records the place; the search follows the change.
+  it('a stale selection callback still searches the place it reports', async () => {
+    const PLACE_B = {...PLACE, address: 'B, X', latitude: 1, longitude: 2};
+    const B_LOCATION = {...PLACE_LOCATION, lat: 1, lng: 2};
+    const root = await openPicker();
+    choose(PLACE_B);
+    press(root, 'meetings-location-button');
+    const stale = mockChildProps.LocationPicker.onLocationSelect;
+    press(root, 'location-picker-done-button');
+    press(root, 'meetings-location-button');
+    choose(PLACE);
+    act(() => stale(PLACE_B));
+    expect(dispatched('meetings/fetchMeetings').map(p => p.location)).toEqual([
+      B_LOCATION,
+      PLACE_LOCATION,
+      B_LOCATION,
+    ]);
+    expect(chipText(root)).toEqual(['B']);
+  });
+
   it('does not refetch when the same coordinates are chosen again', async () => {
     const root = await openPicker();
     choose(PLACE);

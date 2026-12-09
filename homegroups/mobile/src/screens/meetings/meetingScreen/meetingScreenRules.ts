@@ -184,20 +184,6 @@ export function fetchFilters(day: DayFilter, typeFilter: TypeFilter) {
   };
 }
 
-/** A chosen place is searched unless it is the custom location already in use. */
-export function shouldFetchCustomLocation(
-  usingCustom: boolean,
-  current: Location | null,
-  next: Location,
-): boolean {
-  return (
-    !usingCustom ||
-    !current ||
-    current.lat !== next.lat ||
-    current.lng !== next.lng
-  );
-}
-
 export const meetingCardTestID = (meeting: Meeting) =>
   `meeting-card-${meeting.id || meeting.name}`;
 

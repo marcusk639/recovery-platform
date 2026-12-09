@@ -15,7 +15,6 @@ import {
   meetingCardTestID,
   meetingKey,
   optionValue,
-  shouldFetchCustomLocation,
   toggledType,
 } from '../meetingScreenRules';
 import type {Meeting} from '../../../../types';
@@ -192,15 +191,13 @@ describe('filter values', () => {
   });
 });
 
-describe('shouldFetchCustomLocation', () => {
-  const here = {lat: 1, lng: 2};
-
-  it('fetches a first or moved custom location only', () => {
-    expect(shouldFetchCustomLocation(false, here, here)).toBe(true);
-    expect(shouldFetchCustomLocation(true, null, here)).toBe(true);
-    expect(shouldFetchCustomLocation(true, here, {lat: 1, lng: 3})).toBe(true);
-    expect(shouldFetchCustomLocation(true, here, {...here, city: 'X'})).toBe(
-      false,
+describe('distanceText precision', () => {
+  it('rounds to a tenth of a mile, keeping a trailing zero', () => {
+    expect(distanceText(m({lat: 40.01, lng: -75}), {lat: 40, lng: -75})).toBe(
+      '0.7 mi',
+    );
+    expect(distanceText(m({lat: 40, lng: -75}), {lat: 40, lng: -75.0001})).toBe(
+      '0.0 mi',
     );
   });
 });
