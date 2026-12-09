@@ -339,7 +339,7 @@ const MainTabNavigator: React.FC = () => {
         <TouchableOpacity
           style={[
             bannerStyles.container,
-            {paddingTop: Platform.OS === 'ios' ? insets.top : 8},
+            {paddingTop: Platform.OS === 'ios' ? insets.top : insets.top + 8},
           ]}
           onPress={showAuthPrompt}
           activeOpacity={0.9}>
@@ -360,8 +360,10 @@ const MainTabNavigator: React.FC = () => {
           tabBarStyle: {
             borderTopWidth: 1,
             borderTopColor: '#EEEEEE',
-            height: Platform.OS === 'ios' ? 60 + insets.bottom : 60,
-            paddingBottom: Platform.OS === 'ios' ? insets.bottom : 8,
+            // Android is edge-to-edge too, so both platforms add the inset.
+            height: 60 + insets.bottom,
+            paddingBottom:
+              Platform.OS === 'ios' ? insets.bottom : insets.bottom + 8,
             paddingTop: 8,
           },
         }}>

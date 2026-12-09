@@ -14,7 +14,7 @@ import {
   updateFcmToken,
 } from './src/store/slices/authSlice';
 import AppNavigator from './src/navigation/AppNavigator';
-import {Linking, Alert, Text, Platform} from 'react-native';
+import {Linking, Alert, Text, Platform, StatusBar} from 'react-native';
 import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {User, getAuth, onAuthStateChanged} from '@react-native-firebase/auth';
 import type {AuthUser} from './src/types/firebaseAuth';
@@ -500,6 +500,9 @@ const App = () => {
   return (
     <GestureHandlerRootView style={rootStyle}>
       <SafeAreaProvider>
+        {/* Root default for every screen: under Android edge-to-edge the status
+            bar is transparent over light screens. */}
+        <StatusBar barStyle="dark-content" />
         <Provider store={store}>
           <StripeProvider
             publishableKey={stripePublishableKey}

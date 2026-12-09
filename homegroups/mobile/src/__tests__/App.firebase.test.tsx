@@ -189,3 +189,16 @@ it('an invite link joins with the code once signed in', async () => {
     {op: 'call', path: 'joinGroupByInviteCode', data: {code: 'ABC123'}},
   ]);
 });
+
+it('mounts a dark-content StatusBar at the root', async () => {
+  // Under Android edge-to-edge the status bar is transparent over light
+  // screens; without a root default its icons were white on white.
+  const {StatusBar} = require('react-native');
+  const tree = await mountApp();
+
+  expect(
+    tree.root.findAll(
+      n => n.type === StatusBar && n.props.barStyle === 'dark-content',
+    ),
+  ).not.toHaveLength(0);
+});

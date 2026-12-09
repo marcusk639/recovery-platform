@@ -1,6 +1,7 @@
 import React from 'react';
 import {View, Text, StyleSheet, Platform} from 'react-native';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useNetworkStatus} from '../../hooks/useNetworkStatus';
 
 interface OfflineBannerProps {
@@ -23,6 +24,7 @@ const OfflineBanner: React.FC<OfflineBannerProps> = ({
   compact = false,
 }) => {
   const {isOffline} = useNetworkStatus();
+  const insets = useSafeAreaInsets();
 
   // Only render when explicitly offline - no animation, just simple conditional render
   if (!isOffline) {
@@ -30,7 +32,15 @@ const OfflineBanner: React.FC<OfflineBannerProps> = ({
   }
 
   return (
-    <View style={[styles.container, compact && styles.containerCompact]}>
+    <View
+      style={[
+        styles.container,
+        compact && styles.containerCompact,
+        // Android is edge-to-edge: the banner sits at top 0, under the status bar.
+        Platform.OS === 'android' && {
+          paddingTop: insets.top + (compact ? 8 : 10),
+        },
+      ]}>
       <View style={styles.content}>
         <Icon
           name="cloud-off-outline"
