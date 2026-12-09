@@ -3,6 +3,7 @@ import {
   act,
   alertCalls,
   failWith,
+  fakeClock,
   flush,
   fullUserData,
   mockAuth,
@@ -19,6 +20,7 @@ import {
   texts,
   toggleEdit,
   updateSobrietyDate,
+  updateState,
   updateUserPhoto,
 } from './profileScreenHarness';
 
@@ -28,6 +30,8 @@ setUp();
 
 type Root = Awaited<ReturnType<typeof render>>;
 const STORED = '2020-03-15T12:00:00.000Z';
+const OPENED = '2026-12-08T09:00:00.000Z';
+const LATER = '2026-12-08T10:30:00.000Z';
 const picker = () => mockChildProps.DatePicker;
 const isEditing = (root: Root) => texts(root).includes('Cancel');
 const callPicker = async (name: 'onConfirm' | 'onCancel', arg?: Date) => {
@@ -78,12 +82,30 @@ describe('ProfileScreen — sobriety date', () => {
     expect(picker().date).toEqual(new Date(STORED));
   });
 
-  it('opens the picker on today when no date is set', async () => {
+  // Opening the picker stamps its date. Without that stamp the picker would
+  // fall back to a fresh new Date() on every render.
+  it('opens the picker on the moment it was opened when no date is set', async () => {
+    fakeClock(OPENED);
     const root = await openDateEditor(null);
-    const before = Date.now();
     await press(root, 'Select Sobriety Date');
     expect(picker().isVisible).toBe(true);
-    expect(picker().date.getTime()).toBeGreaterThanOrEqual(before);
+    expect(picker().date).toEqual(new Date(OPENED));
+
+    jest.setSystemTime(new Date(LATER));
+    await toggleEdit(root, 'Sobriety Date'); // any re-render
+    expect(picker().isVisible).toBe(true);
+    expect(picker().date).toEqual(new Date(OPENED));
+  });
+
+  it('opens on the opening moment, not a stale date, once the data is gone', async () => {
+    fakeClock(OPENED);
+    const root = await openDateEditor();
+    expect(picker().date).toEqual(new Date(STORED));
+    // The re-sync skips missing data, so the picker still holds STORED.
+    await updateState({userData: null});
+    expect(picker().date).toEqual(new Date(STORED));
+    await press(root, 'Select Sobriety Date');
+    expect(picker().date).toEqual(new Date(OPENED));
   });
 
   it('saves the confirmed date, hides the picker and closes the editor', async () => {

@@ -1,6 +1,7 @@
 import {
   byTestID,
   daysAgo,
+  fakeClock,
   fullUserData,
   has,
   layoutHash,
@@ -37,12 +38,13 @@ const testIDsInOrder = (root: Root) =>
     .findAll(n => typeof n.type === 'string' && n.props.testID)
     .map(n => n.props.testID);
 
+const SOBER = '6 years, 8 months, 29 days';
 const FULL_TEXTS = [
-  'Change Photo', 'Sam T.', 'sam@test.com', 'Sober Time:', 'SOBER',
+  'Change Photo', 'Sam T.', 'sam@test.com', 'Sober Time:', SOBER,
   'Display Name', 'Edit', 'Sam T.',
   'Phone Number', 'Edit', '(555) 123-4567',
   'Sobriety Date', 'Edit', 'March 15, 2020',
-  'Sobriety Journey', 'SOBER', 'View milestones & progress',
+  'Sobriety Journey', SOBER, 'View milestones & progress',
   '0', 'Day Streak', '0', 'Longest', 'Check In Today',
   'Gratitude Journal', 'Record daily gratitudes',
   "Today's Reflection", 'Daily reflection & group thought',
@@ -158,12 +160,10 @@ describe('ProfileScreen — sober time', () => {
 
 describe('ProfileScreen — full layout', () => {
   it('renders every text in order for a fully set-up profile', async () => {
+    // 2,459 days after the fixture's 2020-03-15 sobriety date.
+    fakeClock('2026-12-08T12:00:00.000Z');
     const root = await renderWith(fullUserData());
-    const all = texts(root);
-    expect(all[4]).toMatch(/^\d+ years, \d+ months?(, \d+ days?)?$/);
-    expect(all[15]).toBe(all[4]);
-    all[4] = all[15] = 'SOBER';
-    expect(all).toEqual(FULL_TEXTS);
+    expect(texts(root)).toEqual(FULL_TEXTS);
   });
 
   it('renders the shipped testIDs in order, with the gratitude journal twice', async () => {

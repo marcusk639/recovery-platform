@@ -192,6 +192,41 @@ export async function render(): Promise<ReactTestInstance> {
   return tree.root;
 }
 
+/**
+ * Replaces store state after mount and re-renders every mounted screen, as a
+ * Redux store update would.
+ */
+export async function updateState(changes: Partial<MockState>) {
+  Object.assign(mockState, changes);
+  await act(async () => {
+    mounted.forEach(tree => tree.update(<ProfileScreen />));
+    await flush();
+  });
+}
+
+/** Fakes only Date, pinned to `iso`; promises and setImmediate stay real. */
+export function fakeClock(iso: string) {
+  jest.useFakeTimers({
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'requestIdleCallback',
+      'cancelIdleCallback',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+  jest.setSystemTime(new Date(iso));
+}
+
 export function unmountAll() {
   act(() => mounted.splice(0).forEach(tree => tree.unmount()));
 }
@@ -211,9 +246,11 @@ export function setUp() {
   });
   afterEach(() => {
     unmountAll();
+    jest.useRealTimers();
     jest.restoreAllMocks();
   });
 }
 
 export {act};
+export {logger} from '../utils/logger';
 export * from './profileScreenQueries';
