@@ -22,6 +22,7 @@ from layout anywhere in `src`, so the size-0-before-layout crash pattern does no
 | Onboarding Skip and Back under the status bar; Skip not tappable (Yoga 3 positions absolute children from the padding box edge) | Android (fix moves iOS too: from a fixed 60pt to the inset + 8) | `insets.top + 8` (02c176bc)                    |
 | Tab bar under the navigation bar; limited-mode banner and OfflineBanner under the status bar; status-bar icons white on white   | Android                                                         | insets on Android, root `StatusBar` (ae711204) |
 | Invite sheet collapsed to its title (`flex: 1` body in a sheet with only `maxHeight`)                                           | both                                                            | `flexShrink: 1` (db8e3e96)                     |
+| Meetings tab filter chips drawn as tall boxes (horizontal ScrollView took extra height; chips stretched)                        | both                                                            | `flexGrow: 0` rows, centred chips              |
 
 ## Decision for the brief's Step 2
 
@@ -35,6 +36,8 @@ the keyboard on API 34 and 36), so no keyboard library is added. Regroup's keybo
   unchanged by these fixes.
 - MeetingModal's sheet has a fixed height (80% of the screen); it got the bottom inset but no keyboard avoidance.
   Check its form with the keyboard on a device.
+- Other horizontal ScrollViews (MeetingTypeSelector, GroupMilestones, MyRecoveryJourney, SobrietyTracker) may stretch
+  the same way as the Meetings tab chips; check them on a device.
 - Rows whose result reads "Not changed; static audit CD" (check on device) were not walked individually.
 
 ## Inventory

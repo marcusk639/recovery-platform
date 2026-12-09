@@ -288,6 +288,7 @@ const MeetingFinderScreen: React.FC = () => {
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      style={styles.chipScroll}
       contentContainerStyle={styles.chipRow}>
       {TYPE_CHIPS.map(t => (
         <TouchableOpacity
@@ -311,6 +312,7 @@ const MeetingFinderScreen: React.FC = () => {
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      style={styles.chipScroll}
       contentContainerStyle={styles.chipRow}>
       {DAY_CHIPS.map(chip => {
         const filter = DAY_CHIP_TO_FILTER[chip] ?? null;
@@ -696,11 +698,17 @@ const styles = StyleSheet.create({
   toggleTextActive: {
     color: '#FFFFFF',
   },
+  // Under RN 0.88 a horizontal ScrollView here took extra height and the
+  // chips stretched to fill it; keep the row at its content height.
+  chipScroll: {
+    flexGrow: 0,
+  },
   chipRow: {
     paddingHorizontal: 12,
     paddingVertical: 4,
     gap: 6,
     flexDirection: 'row',
+    alignItems: 'center',
   },
   chip: {
     paddingHorizontal: 12,
