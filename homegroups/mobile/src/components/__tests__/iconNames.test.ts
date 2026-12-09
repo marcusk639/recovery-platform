@@ -59,6 +59,8 @@ const REVIEWED_DYNAMIC = new Set<string>([
   'components/sobriety/SobrietyMedallion.tsx|medallionConfig.icon as MaterialDesignIconsIconName',
   'screens/homegroup/BusinessMeetingDetailScreen.tsx|getAgendaStatusIcon(item.status)',
   'screens/homegroup/GroupResourceLibraryScreen.tsx|iconName as IoniconsIconName',
+  'screens/homegroup/groupOverview/AdminActionsSection.tsx|icon',
+  'screens/homegroup/groupOverview/NavTile.tsx|icon.name',
   'screens/homegroup/HandoffHistoryScreen.tsx|statusConfig.icon as MaterialDesignIconsIconName',
   'screens/homegroup/MeetingChecklistScreen.tsx|config.icon as MaterialDesignIconsIconName',
   'screens/homegroup/SecretaryToolkitScreen.tsx|tip.icon as MaterialDesignIconsIconName',

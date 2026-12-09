@@ -8,11 +8,16 @@ name: Stripe webhook drift
 # stripeWebhookEvents.test.ts (CI job regroup-e2e) keeps that file equal to
 # the handler; this job checks the accounts against it. Read-only.
 #
-# Needs two repository secrets, each a restricted key whose only permission is
+# Needs two secrets, each a restricted key whose only permission is
 # Webhook Endpoints: Read (regroup/docs/operations/environment-and-secrets.md):
 #   STRIPE_WEBHOOK_READ_KEY_PRODUCTION  rk_live_ on acct_1GfryQKsstp3aqoP
 #   STRIPE_WEBHOOK_READ_KEY_STAGING     rk_test_ on acct_1UUsyi44OQke4tKl
 # An unset secret fails the run rather than skipping it.
+#
+# The job runs in the stripe-live environment, which admits only main, so a
+# workflow_dispatch on another branch (that branch's code) can't run it. Keep
+# the live key an environment secret there, not a repository secret: any
+# workflow on any branch can read a repository secret.
 
 on:
   schedule:
@@ -40,6 +45,7 @@ jobs:
   drift:
     name: Stripe webhook endpoints match the spec
     runs-on: ubuntu-latest
+    environment: stripe-live
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

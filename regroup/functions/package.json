@@ -12,7 +12,7 @@
     "migrate:dry-run": "npm run build && node lib/scripts/migrateGuestWeeks.js --dry-run",
     "migrate:run": "npm run build && node lib/scripts/migrateGuestWeeks.js",
     "migrate:house-sub:dry-run": "npm run build && node lib/scripts/migrateHouseSubscriptionStatus.js --dry-run",
-    "migrate:house-sub:run": "npm run build && node lib/scripts/migrateHouseSubscriptionStatus.js",
+    "migrate:house-sub:run": "npm run build && node lib/scripts/migrateHouseSubscriptionStatus.js --apply",
     "migrate:payment-cents:dry-run": "npm run build && node lib/scripts/migratePaymentAmountsToCents.js",
     "migrate:payment-cents:apply": "npm run build && node lib/scripts/migratePaymentAmountsToCents.js --apply",
     "migrate:balance-cents:dry-run": "npm run build && node lib/scripts/migrateBalanceToCents.js",

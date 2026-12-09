@@ -65,7 +65,8 @@ Store builds are manual; no lane builds them.
 
 Both configs exist again (they were unrunnable: `regroup/.gitignore` ignored all
 JavaScript, so neither could be committed). Run them through `emulators:exec` so
-the emulators are guaranteed rather than assumed:
+the emulators are guaranteed rather than assumed. CI runs both on every PR, with these commands
+(`ci.yml` jobs `regroup-mobile-rules` and `regroup-mobile-integration`):
 
 ```bash
 # Security rules — 874 tests in 47 suites (2026-11-27). Needs firestore, storage AND auth; with firestore

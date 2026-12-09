@@ -203,8 +203,10 @@ Without either, an iOS archive skips both uploads and prints `Sentry: source map
 differs from `regroup/e2e/src/stripeWebhooks.ts`. Fix a difference in the Dashboard (the endpoint → Update details →
 Select events), which keeps the signing secret. Run it locally with `npm run webhooks:drift` in `regroup/e2e`.
 
-It needs two repository secrets (GitHub → Settings → Secrets and variables → Actions). Each is a **restricted key**
-whose only permission is **Webhook Endpoints: Read** (Dashboard → Developers → API keys → Create restricted key):
+It needs two secrets. Each is a **restricted key** whose only permission is **Webhook Endpoints: Read** (Dashboard →
+Developers → API keys → Create restricted key). The job runs in the `stripe-live` environment (GitHub → Settings →
+Environments), which admits only `main`, so set the live key there as an environment secret, not as a repository
+secret: any workflow on any branch can read a repository secret. The staging key can stay a repository secret.
 
 | Secret                               | Key                                                             |
 | ------------------------------------ | --------------------------------------------------------------- |
@@ -220,8 +222,9 @@ because they can quote part of the key.
 against production daily and on demand. It stays red while a checked launch task is open; the job summary lists each
 result. The Google Cloud group runs only by hand, because CI has no Google Cloud identity.
 
-It needs one repository secret, a **restricted key** on `acct_1GfryQKsstp3aqoP` (`rk_live_`; a secret key is refused)
-with **Read** on Customer portal, Subscriptions, Prices and the account itself:
+It needs one secret, a **restricted key** on `acct_1GfryQKsstp3aqoP` (`rk_live_`; a secret key is refused) with
+**Read** on Customer portal, Subscriptions, Prices and the account itself. Like the drift job, it runs in the
+`stripe-live` environment (`main` only): set the key as an environment secret there.
 
 | Secret                   | Key                                                                         |
 | ------------------------ | --------------------------------------------------------------------------- |
