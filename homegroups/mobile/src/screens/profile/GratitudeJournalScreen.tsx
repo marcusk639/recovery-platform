@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {
@@ -20,8 +19,10 @@ import {
   selectTodayGratitudeEntry as selectTodayGratitude,
   selectGratitudeStatus,
 } from '../../store/slices/engagementSlice';
+import {useKeyboardAvoidance} from '../../hooks/useKeyboardAvoidance';
 
 const GratitudeJournalScreen: React.FC = () => {
+  const keyboardAvoidance = useKeyboardAvoidance();
   const dispatch = useAppDispatch();
   const today = new Date().toISOString().split('T')[0];
   const todayEntry = useAppSelector(selectTodayGratitude);
@@ -67,7 +68,7 @@ const GratitudeJournalScreen: React.FC = () => {
   return (
     <KeyboardAvoidingView
       style={{flex: 1}}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {...keyboardAvoidance}>
       <FlatList
         data={pastEntries}
         keyExtractor={item => item.date}

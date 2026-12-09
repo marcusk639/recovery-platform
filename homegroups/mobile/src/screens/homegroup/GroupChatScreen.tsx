@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   FlatList,
   KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
   Alert,
   Image,
@@ -71,6 +70,7 @@ import {
   fetchGroupById,
 } from '../../store/slices/groupsSlice';
 import ReportContentModal from '../../components/moderation/ReportContentModal';
+import {useKeyboardAvoidance} from '../../hooks/useKeyboardAvoidance';
 
 type GroupChatScreenRouteProp = RouteProp<GroupStackParamList, 'GroupChat'>;
 type GroupChatScreenNavigationProp = StackNavigationProp<GroupStackParamList>;
@@ -86,6 +86,7 @@ const REACTIONS = [
 ];
 
 const GroupChatScreen: React.FC = () => {
+  const keyboardAvoidance = useKeyboardAvoidance(88);
   const route = useRoute<GroupChatScreenRouteProp>();
   const navigation = useNavigation<GroupChatScreenNavigationProp>();
   const {groupId, groupName} = route.params;
@@ -1129,8 +1130,7 @@ const GroupChatScreen: React.FC = () => {
       <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView
         style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}>
+        {...keyboardAvoidance}>
         {status === 'loading' && messages.length === 0 ? (
           <View style={styles.loadingContainer} testID="chat-loader">
             <ActivityIndicator size="large" color="#2196F3" />

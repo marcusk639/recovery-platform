@@ -7,7 +7,6 @@ import {
   TextInput,
   TouchableOpacity,
   KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
   Alert,
 } from 'react-native';
@@ -26,11 +25,13 @@ import Icon from '@react-native-vector-icons/ionicons/static';
 import IconMaterial from '@react-native-vector-icons/material-design-icons/static';
 import {SponsorChatMessage} from '../../types/sponsorship';
 import {GroupStackParamList} from '../../types/navigation';
+import {useKeyboardAvoidance} from '../../hooks/useKeyboardAvoidance';
 
 type SponsorChatScreenRouteProp = RouteProp<GroupStackParamList, 'SponsorChat'>;
 type SponsorChatScreenNavigationProp = StackNavigationProp<GroupStackParamList>;
 
 const SponsorChatScreen: React.FC = () => {
+  const keyboardAvoidance = useKeyboardAvoidance(90);
   const route = useRoute<SponsorChatScreenRouteProp>();
   const navigation = useNavigation<SponsorChatScreenNavigationProp>();
   const {groupId, sponsorId, sponseeId, sponsorName, sponseeName} =
@@ -192,8 +193,7 @@ const SponsorChatScreen: React.FC = () => {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
+      {...keyboardAvoidance}>
       <View style={styles.header}>
         <View style={styles.headerContent}>
           <Text style={styles.headerTitle}>{otherPersonName}</Text>

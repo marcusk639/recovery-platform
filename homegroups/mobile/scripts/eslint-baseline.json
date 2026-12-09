@@ -1,5 +1,5 @@
 {
-  "total": 673,
+  "total": 672,
   "counts": {
     "src/components/announcement/AnnouncementDetail.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/components/announcement/AnnouncementDetail.tsx :: react-native/no-inline-styles": 1,
@@ -52,7 +52,7 @@
     "src/navigation/IntergroupNavigator.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/navigation/MainTabNavigator.tsx :: @typescript-eslint/no-unused-vars": 3,
     "src/navigation/MainTabNavigator.tsx :: react-hooks/exhaustive-deps": 1,
-    "src/navigation/MainTabNavigator.tsx :: react-native/no-inline-styles": 4,
+    "src/navigation/MainTabNavigator.tsx :: react-native/no-inline-styles": 3,
     "src/navigation/MainTabNavigator.tsx :: react/no-unstable-nested-components": 6,
     "src/screens/admin/AdminPanelScreen.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/screens/announcements/AnnouncementsScreen.tsx :: @typescript-eslint/no-unused-vars": 2,

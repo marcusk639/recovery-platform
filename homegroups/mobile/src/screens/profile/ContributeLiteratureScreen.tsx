@@ -10,12 +10,12 @@ import {
   Alert,
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import Icon from '@react-native-vector-icons/ionicons/static';
+import {useKeyboardAvoidance} from '../../hooks/useKeyboardAvoidance';
 
 type LiteratureType =
   | 'article'
@@ -37,6 +37,7 @@ const TYPE_OPTIONS: {label: string; value: LiteratureType}[] = [
 const SUMMARY_MAX = 500;
 
 const ContributeLiteratureScreen: React.FC = () => {
+  const keyboardAvoidance = useKeyboardAvoidance();
   const navigation = useNavigation();
 
   const [title, setTitle] = useState('');
@@ -89,7 +90,7 @@ const ContributeLiteratureScreen: React.FC = () => {
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        {...keyboardAvoidance}
         style={styles.flex}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}

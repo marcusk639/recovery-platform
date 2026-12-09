@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
@@ -25,6 +24,7 @@ import {
 import {GroupResourceDocument} from '../../types/schema';
 import {pickLocalFile} from '../../utils/pickLocalFile';
 import Icon from '@react-native-vector-icons/ionicons/static';
+import {useKeyboardAvoidance} from '../../hooks/useKeyboardAvoidance';
 
 type AddGroupResourceRouteProp = RouteProp<GroupStackParamList, 'AddGroupResource'>;
 
@@ -42,6 +42,7 @@ const TYPE_OPTIONS: {label: string; value: ResourceType}[] = [
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
 const AddGroupResourceScreen: React.FC = () => {
+  const keyboardAvoidance = useKeyboardAvoidance();
   const route = useRoute<AddGroupResourceRouteProp>();
   const navigation = useNavigation();
   const dispatch = useAppDispatch();
@@ -193,7 +194,7 @@ const AddGroupResourceScreen: React.FC = () => {
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView
         style={{flex: 1}}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {...keyboardAvoidance}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
           {/* Tab selector */}
           <View style={styles.tabRow}>

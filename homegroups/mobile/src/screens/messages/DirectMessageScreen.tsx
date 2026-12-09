@@ -4,7 +4,6 @@ import {
   Text,
   FlatList,
   KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
   Alert,
   StatusBar,
@@ -19,6 +18,7 @@ import {
   GroupStackParamList,
   MessagesStackParamList,
 } from '../../types/navigation';
+import {useKeyboardAvoidance} from '../../hooks/useKeyboardAvoidance';
 
 // Support both navigation contexts (from Group stack or Messages stack)
 type DirectMessageParamList = GroupStackParamList | MessagesStackParamList;
@@ -67,6 +67,7 @@ type DirectMessageScreenNavigationProp = StackNavigationProp<
 >;
 
 const DirectMessageScreen: React.FC = () => {
+  const keyboardAvoidance = useKeyboardAvoidance(88);
   const route = useRoute<DirectMessageScreenRouteProp>();
   const navigation = useNavigation<DirectMessageScreenNavigationProp>();
   const {
@@ -499,8 +500,7 @@ const DirectMessageScreen: React.FC = () => {
       <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView
         style={{flex: 1}}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}>
+        {...keyboardAvoidance}>
         <FlatList
           testID="dm-message-list"
           ref={flatListRef}
