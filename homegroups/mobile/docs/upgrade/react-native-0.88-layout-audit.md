@@ -15,13 +15,13 @@ from layout anywhere in `src`, so the size-0-before-layout crash pattern does no
 
 ## Found on devices, outside the inventory
 
-| Finding                                                                                                                         | Platform | Fix                                            |
-| ------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------- |
-| Android Debug crashed at start: Crashlytics build ID missing (RNFirebase 26 SDK)                                                | Android  | Crashlytics Gradle plugin (2d1d74fa)           |
-| Android Debug could not load the bundle from Metro (cleartext blocked by the network security config; pre-existing)             | Android  | debug-only network security config (a87e7ab4)  |
-| Onboarding Skip and Back under the status bar; Skip not tappable (Yoga 3 positions absolute children from the padding box edge) | Android  | `insets.top + 8` (02c176bc)                    |
-| Tab bar under the navigation bar; limited-mode banner and OfflineBanner under the status bar; status-bar icons white on white   | Android  | insets on Android, root `StatusBar` (ae711204) |
-| Invite sheet collapsed to its title (`flex: 1` body in a sheet with only `maxHeight`)                                           | both     | `flexShrink: 1` (db8e3e96)                     |
+| Finding                                                                                                                         | Platform                                                        | Fix                                            |
+| ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------- |
+| Android Debug crashed at start: Crashlytics build ID missing (RNFirebase 26 SDK)                                                | Android                                                         | Crashlytics Gradle plugin (2d1d74fa)           |
+| Android Debug could not load the bundle from Metro (cleartext blocked by the network security config; pre-existing)             | Android                                                         | debug-only network security config (a87e7ab4)  |
+| Onboarding Skip and Back under the status bar; Skip not tappable (Yoga 3 positions absolute children from the padding box edge) | Android (fix moves iOS too: from a fixed 60pt to the inset + 8) | `insets.top + 8` (02c176bc)                    |
+| Tab bar under the navigation bar; limited-mode banner and OfflineBanner under the status bar; status-bar icons white on white   | Android                                                         | insets on Android, root `StatusBar` (ae711204) |
+| Invite sheet collapsed to its title (`flex: 1` body in a sheet with only `maxHeight`)                                           | both                                                            | `flexShrink: 1` (db8e3e96)                     |
 
 ## Decision for the brief's Step 2
 
