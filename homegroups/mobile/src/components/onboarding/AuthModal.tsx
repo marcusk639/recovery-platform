@@ -213,7 +213,9 @@ const AuthModal: React.FC<AuthModalProps> = ({
   const renderTabContent = () => {
     if (activeTab === 'signup') {
       return (
-        <>
+        // Keyed per tab so switching remounts the inputs: reusing Sign Up's
+        // Email field for the Login password left it unmasked on Android.
+        <React.Fragment key="signup">
           <View style={styles.inputContainer}>
             <Text style={styles.label}>First Name</Text>
             <TextInput
@@ -299,13 +301,13 @@ const AuthModal: React.FC<AuthModalProps> = ({
               <Text style={styles.primaryButtonText}>Create Account</Text>
             )}
           </TouchableOpacity>
-        </>
+        </React.Fragment>
       );
     }
 
     // Login tab
     return (
-      <>
+      <React.Fragment key="login">
         <View style={styles.inputContainer}>
           <Text style={styles.label}>Email</Text>
           <TextInput
@@ -351,7 +353,7 @@ const AuthModal: React.FC<AuthModalProps> = ({
             <Text style={styles.primaryButtonText}>Sign In</Text>
           )}
         </TouchableOpacity>
-      </>
+      </React.Fragment>
     );
   };
 
