@@ -255,8 +255,8 @@ failed first:
 - **Predictive back (targetSdk 36):** Android back closes modals that set `onRequestClose` (seen when a back press
   closed AuthModal on API 36); the two without it now have it.
 
-Open: iOS keyboard behaviour was not observed (the simulator's hardware keyboard hid the software keyboard; iOS
-keyboard props are unchanged); MeetingModal's fixed-height sheet has no keyboard avoidance; 29 rows the static audit
+iOS keyboard (simulator hardware keyboard disconnected): the group chat composer and the Enter Invite Code modal stay
+above the software keyboard. Open: MeetingModal's fixed-height sheet has no keyboard avoidance; 29 rows the static audit
 rated "check on device" were not walked one by one.
 
 ## 9. Verification

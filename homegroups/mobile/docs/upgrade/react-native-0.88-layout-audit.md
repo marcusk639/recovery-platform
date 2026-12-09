@@ -30,8 +30,9 @@ the keyboard on API 34 and 36), so no keyboard library is added. Regroup's keybo
 
 ## Open items
 
-- iOS keyboard behaviour was not observed: the simulator had a hardware keyboard attached, so the software keyboard
-  never showed. iOS keyboard props are unchanged by these fixes.
+- iOS keyboard, with the simulator's hardware keyboard disconnected: the group chat composer and the Enter Invite
+  Code modal stay above the software keyboard. Other iOS keyboard screens were not walked; their iOS props are
+  unchanged by these fixes.
 - MeetingModal's sheet has a fixed height (80% of the screen); it got the bottom inset but no keyboard avoidance.
   Check its form with the keyboard on a device.
 - Rows whose result reads "Not changed; static audit CD" (check on device) were not walked individually.
