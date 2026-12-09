@@ -232,10 +232,32 @@ current behaviour. Each needs an owner decision or its own PR.
 
 ## 8. Layout audit (Task 10)
 
-**Not yet run.** Task 10 boots the Debug builds (iPhone simulator; Android API 34 and 36) on `homegroups-e2e`, walks
-the §2 inventories (KeyboardAvoidingView 23, Modal 43, `width: '100%'` 42, negative `zIndex` 2), and records one row per
-file with the platform result and fix in `docs/upgrade/react-native-0.88-layout-audit.md`. This section then
-summarises the broken rows, their fixes and tests, and the predictive-back result.
+Run on Debug builds against `homegroups-e2e`: Pixel 7 emulators at API 34 and 36 (3-button navigation) and an iPhone 17
+Pro simulator (iOS 27). One row per inventory file, with result and fix, in
+`docs/upgrade/react-native-0.88-layout-audit.md` (the plan named `docs/build/`, which `.gitignore`'s `build/` rule excludes). Android edge-to-edge broke layout that assumed the
+system bars sat outside the window; RN 0.88's Yoga broke two layouts on both platforms. Fixes, each with a test that
+failed first:
+
+- **Native (found by launching):** RNFirebase 26's Crashlytics needs its Gradle plugin, or every Android build crashes
+  at start (2d1d74fa); Android Debug could never reach Metro, because the network security config blocked cleartext
+  (pre-existing; debug-only override, a87e7ab4).
+- **Yoga 3:** absolute children are offset from the padding box edge, so onboarding's Skip sat under the Android status
+  bar and could not be tapped (02c176bc); a `flex: 1` ScrollView in a sheet with only `maxHeight` collapsed the invite
+  sheet to its title (db8e3e96).
+- **Edge-to-edge, every screen:** tab bar under the navigation bar; limited-mode banner and OfflineBanner under the
+  status bar; status-bar icons white on white (ae711204).
+- **Keyboard:** seven screens left Android `behavior` undefined and relied on window resizing, which edge-to-edge stops;
+  `useKeyboardAvoidance()` (ca7399be). Core KeyboardAvoidingView works inside a Modal on Android, so no keyboard library
+  is added (the brief's Step 2 decision).
+- **Modals:** every Modal is edge-to-edge on Android; page sheets, bottom sheets and the image viewers take
+  `useModalInsets()`, sheets with inputs gain keyboard avoidance, and two sheets gain `onRequestClose` (0b5a65c5).
+  `modalInsetSites.test.ts` makes every Modal file use the insets or be listed as reviewed.
+- **Predictive back (targetSdk 36):** Android back closes modals that set `onRequestClose` (seen when a back press
+  closed AuthModal on API 36); the two without it now have it.
+
+Open: iOS keyboard behaviour was not observed (the simulator's hardware keyboard hid the software keyboard; iOS
+keyboard props are unchanged); MeetingModal's fixed-height sheet has no keyboard avoidance; 29 rows the static audit
+rated "check on device" were not walked one by one.
 
 ## 9. Verification
 
