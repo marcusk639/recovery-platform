@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useCallback} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -10,6 +11,7 @@ import {
   ActivityIndicator,
   Modal,
   ScrollView,
+  KeyboardAvoidingView,
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
@@ -44,6 +46,7 @@ const AGENDA_TYPES: {value: AgendaItemType; label: string}[] = [
 ];
 
 const ManageAgendaScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<ManageAgendaScreenRouteProp>();
   const navigation = useNavigation<ManageAgendaScreenNavigationProp>();
   const {groupId, meetingId} = route.params;
@@ -344,8 +347,13 @@ const ManageAgendaScreen: React.FC = () => {
           setModalVisible(false);
           resetForm();
         }}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+          <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 0 + modalInsets.bottom,
+              },
+            ]}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>
                 {editingItem ? 'Edit Agenda Item' : 'Add Agenda Item'}
@@ -443,7 +451,7 @@ const ManageAgendaScreen: React.FC = () => {
               </TouchableOpacity>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Presenter Picker Modal */}
@@ -453,7 +461,12 @@ const ManageAgendaScreen: React.FC = () => {
         transparent={true}
         onRequestClose={() => setShowPresenterPicker(false)}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 0 + modalInsets.bottom,
+              },
+            ]}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Select Presenter</Text>
               <TouchableOpacity

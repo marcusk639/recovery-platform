@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useRef} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -110,6 +111,7 @@ const PAYMENT_METHODS = [
 ];
 
 const GroupDonationScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<ScreenRouteProp>();
   const navigation = useNavigation<ScreenNavigationProp>();
   const {groupId, groupName} = route.params;
@@ -706,8 +708,13 @@ const GroupDonationScreen: React.FC = () => {
         animationType="slide"
         transparent={true}
         onRequestClose={handleSkipConfirmation}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+          <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 24 + modalInsets.bottom,
+              },
+            ]}>
             <View style={styles.modalHeader}>
               <Icon name="check-circle-outline" size={48} color="#4CAF50" />
               <Text style={styles.modalTitle}>
@@ -795,7 +802,7 @@ const GroupDonationScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

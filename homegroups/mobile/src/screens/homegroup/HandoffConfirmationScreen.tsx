@@ -1,4 +1,5 @@
 import React, {useState, useEffect} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -45,6 +46,7 @@ type HandoffConfirmationScreenNavigationProp = StackNavigationProp<
 >;
 
 const HandoffConfirmationScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<HandoffConfirmationScreenRouteProp>();
   const navigation = useNavigation<HandoffConfirmationScreenNavigationProp>();
   const dispatch = useAppDispatch();
@@ -408,7 +410,12 @@ const HandoffConfirmationScreen: React.FC = () => {
         animationType="slide"
         onRequestClose={() => {}}>
         <View style={styles.upsellOverlay}>
-          <View style={styles.upsellCard}>
+          <View style={[
+              styles.upsellCard,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 40 + modalInsets.bottom,
+              },
+            ]}>
             <Text style={styles.upsellTitle}>
               Great work completing your handoff!
             </Text>

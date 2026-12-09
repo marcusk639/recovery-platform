@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useCallback, useMemo} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -50,6 +51,7 @@ import {
 } from '../../types';
 
 const MeetingsScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const navigation = useNavigation<StackNavigationProp<any>>();
   const dispatch = useAppDispatch();
 
@@ -417,7 +419,12 @@ const MeetingsScreen: React.FC = () => {
       onRequestClose={() => setShowFilterModal(false)}
       testID="meetings-filter-modal">
       <Pressable style={styles.modalOverlay}>
-        <View style={styles.filterModalContainer}>
+        <View style={[
+              styles.filterModalContainer,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 20 + modalInsets.bottom,
+              },
+            ]}>
           <View style={styles.pullIndicator} />
           <View style={styles.locationModalHeader}>
             <Text style={styles.locationModalTitle}>Filters</Text>
@@ -639,7 +646,12 @@ const MeetingsScreen: React.FC = () => {
         {selectedMeeting && (
           <View style={styles.modalOverlay}>
             <View
-              style={styles.detailsModalContent}
+              style={[
+              styles.detailsModalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 24 + modalInsets.bottom,
+              },
+            ]}
               testID={`meeting-details-modal-${selectedMeeting.id}`}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>Meeting Details</Text>

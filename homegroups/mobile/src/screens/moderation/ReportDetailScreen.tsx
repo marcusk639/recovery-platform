@@ -1,4 +1,5 @@
 import React, {useState, useEffect} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -83,6 +84,7 @@ const getStatusColor = (status: ReportStatus): string => {
 };
 
 const ReportDetailScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<ReportDetailScreenRouteProp>();
   const navigation = useNavigation<ReportDetailScreenNavigationProp>();
   const {reportId, groupId, groupName} = route.params;
@@ -500,7 +502,12 @@ const ReportDetailScreen: React.FC = () => {
         transparent
         onRequestClose={() => setBanModalVisible(false)}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 40 + modalInsets.bottom,
+              },
+            ]}>
             <Text style={styles.modalTitle}>Ban User</Text>
             <Text style={styles.modalSubtitle}>
               How long should {report?.reportedUserName} be banned?

@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useCallback} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   StyleSheet,
@@ -43,6 +44,7 @@ const MeetingModal: React.FC<MeetingModalProps> = ({
   errors,
   formContainerStyle,
 }) => {
+  const modalInsets = useModalInsets();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleBackdropPress = useCallback(() => {
@@ -69,7 +71,8 @@ const MeetingModal: React.FC<MeetingModalProps> = ({
         <TouchableWithoutFeedback onPress={handleBackdropPress}>
           <View style={styles.backdrop} />
         </TouchableWithoutFeedback>
-        <View style={styles.modalContent}>
+        <View
+          style={[styles.modalContent, {paddingBottom: modalInsets.bottom}]}>
           <View style={styles.header}>
             <Text style={styles.title}>
               {initialMeeting ? 'Edit Meeting' : 'Add Meeting'}

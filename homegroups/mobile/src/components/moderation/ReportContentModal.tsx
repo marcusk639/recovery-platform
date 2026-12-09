@@ -1,4 +1,5 @@
 import React, {useState} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -79,6 +80,7 @@ const ReportContentModal: React.FC<ReportContentModalProps> = ({
   reportedUserName,
   groupId,
 }) => {
+  const modalInsets = useModalInsets();
   const dispatch = useAppDispatch();
   const [selectedReason, setSelectedReason] = useState<ReportReason | null>(
     null,
@@ -163,7 +165,11 @@ const ReportContentModal: React.FC<ReportContentModalProps> = ({
       onRequestClose={handleClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.container}>
+        style={[
+          styles.container,
+          // Android draws this full-screen modal under the system bars.
+          {paddingTop: modalInsets.top, paddingBottom: modalInsets.bottom},
+        ]}>
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity

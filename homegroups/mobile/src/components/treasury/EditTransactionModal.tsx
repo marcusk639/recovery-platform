@@ -1,4 +1,5 @@
 import React, {useState, useEffect} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   Modal,
   View,
@@ -62,6 +63,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
   groupId,
   onClose,
 }) => {
+  const modalInsets = useModalInsets();
   const dispatch = useAppDispatch();
   const updating = useAppSelector(selectTransactionsUpdating);
 
@@ -142,7 +144,11 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
       testID="edit-transaction-modal">
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.container}>
+        style={[
+          styles.container,
+          // Android draws this full-screen modal under the system bars.
+          {paddingTop: modalInsets.top, paddingBottom: modalInsets.bottom},
+        ]}>
         <View style={styles.header}>
           <TouchableOpacity
             onPress={onClose}

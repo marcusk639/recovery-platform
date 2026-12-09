@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useCallback} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -11,6 +12,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   ScrollView,
+  KeyboardAvoidingView,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -48,6 +50,7 @@ type GroupAnnouncementsScreenNavigationProp =
   StackNavigationProp<GroupStackParamList>;
 
 const GroupAnnouncementsScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<GroupAnnouncementsScreenRouteProp>();
   const navigation = useNavigation<GroupAnnouncementsScreenNavigationProp>();
   const {groupId, groupName} = route.params;
@@ -362,8 +365,13 @@ const GroupAnnouncementsScreen: React.FC = () => {
         setModalVisible(false);
         resetForm();
       }}>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+      <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+        <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 0 + modalInsets.bottom,
+              },
+            ]}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Create Announcement</Text>
             <TouchableOpacity
@@ -503,7 +511,7 @@ const GroupAnnouncementsScreen: React.FC = () => {
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 
@@ -513,8 +521,13 @@ const GroupAnnouncementsScreen: React.FC = () => {
       animationType="slide"
       transparent={true}
       onRequestClose={() => setMultiGroupModalVisible(false)}>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+      <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+        <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 0 + modalInsets.bottom,
+              },
+            ]}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Post to Multiple Groups</Text>
             <TouchableOpacity
@@ -616,7 +629,7 @@ const GroupAnnouncementsScreen: React.FC = () => {
             </TouchableOpacity>
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 

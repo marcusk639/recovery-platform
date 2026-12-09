@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useRef, useCallback} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -86,6 +87,7 @@ const REACTIONS = [
 ];
 
 const GroupChatScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const keyboardAvoidance = useKeyboardAvoidance(88);
   const route = useRoute<GroupChatScreenRouteProp>();
   const navigation = useNavigation<GroupChatScreenNavigationProp>();
@@ -1078,7 +1080,7 @@ const GroupChatScreen: React.FC = () => {
         onRequestClose={closeImageViewer}>
         <View style={styles.imageViewerContainer}>
           <TouchableOpacity
-            style={styles.imageViewerCloseButton}
+            style={[styles.imageViewerCloseButton, {top: 40 + modalInsets.top}]}
             onPress={closeImageViewer}>
             <Icon name="close" size={24} color="#FFFFFF" />
           </TouchableOpacity>
@@ -1095,7 +1097,10 @@ const GroupChatScreen: React.FC = () => {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.imageViewerDownloadButton}
+            style={[
+              styles.imageViewerDownloadButton,
+              {bottom: 40 + modalInsets.bottom},
+            ]}
             onPress={() => Linking.openURL(selectedImage)}>
             <Icon name="download" size={24} color="#FFFFFF" />
           </TouchableOpacity>
@@ -1128,9 +1133,7 @@ const GroupChatScreen: React.FC = () => {
       style={styles.safeArea}
       testID={`group-chat-screen-${groupId}`}>
       <StatusBar barStyle="dark-content" />
-      <KeyboardAvoidingView
-        style={styles.container}
-        {...keyboardAvoidance}>
+      <KeyboardAvoidingView style={styles.container} {...keyboardAvoidance}>
         {status === 'loading' && messages.length === 0 ? (
           <View style={styles.loadingContainer} testID="chat-loader">
             <ActivityIndicator size="large" color="#2196F3" />

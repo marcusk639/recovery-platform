@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useCallback} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -55,6 +56,7 @@ type GroupScheduleScreenNavigationProp = StackNavigationProp<
 >;
 
 const GroupScheduleScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<GroupScheduleScreenRouteProp>();
   const navigation = useNavigation<GroupScheduleScreenNavigationProp>();
   const {groupId, groupName} = route.params;
@@ -515,7 +517,12 @@ const GroupScheduleScreen: React.FC = () => {
       {selectedMeeting && (
         <View style={styles.modalOverlay}>
           <View
-            style={styles.detailsModalContent}
+            style={[
+              styles.detailsModalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 24 + modalInsets.bottom,
+              },
+            ]}
             testID={`meeting-details-modal-${selectedMeeting.id}`}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Meeting Details</Text>

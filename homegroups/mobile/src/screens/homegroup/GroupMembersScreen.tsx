@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useMemo} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -11,6 +12,7 @@ import {
   Image,
   Modal,
   TextInput,
+  KeyboardAvoidingView,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
@@ -54,6 +56,7 @@ type GroupMembersScreenNavigationProp =
   StackNavigationProp<GroupStackParamList>;
 
 const GroupMembersScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<GroupMembersScreenRouteProp>();
   const navigation = useNavigation<GroupMembersScreenNavigationProp>();
   const {groupId} = route.params;
@@ -402,9 +405,21 @@ const GroupMembersScreen: React.FC = () => {
       />
 
       {/* Admin Removal Initiation Modal */}
-      <Modal visible={!!removalTarget} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+      <Modal
+        visible={!!removalTarget}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          setRemovalTarget(null);
+          setRemovalReason('');
+        }}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+          <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 24 + modalInsets.bottom,
+              },
+            ]}>
             <Text style={styles.modalTitle}>
               Request Removal: {removalTarget?.name}
             </Text>
@@ -468,7 +483,7 @@ const GroupMembersScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

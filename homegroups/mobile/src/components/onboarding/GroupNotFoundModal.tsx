@@ -1,4 +1,5 @@
 import React from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -71,6 +72,7 @@ const GroupNotFoundModal: React.FC<GroupNotFoundModalProps> = ({
   onSelectAction,
   mode,
 }) => {
+  const modalInsets = useModalInsets();
   const visibleOptions = actionOptions.filter(opt =>
     opt.showFor.includes(mode),
   );
@@ -83,7 +85,12 @@ const GroupNotFoundModal: React.FC<GroupNotFoundModalProps> = ({
       onRequestClose={onClose}
       testID="group-not-found-modal">
       <View style={styles.overlay}>
-        <View style={styles.container}>
+        <View style={[
+              styles.container,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 40 + modalInsets.bottom,
+              },
+            ]}>
           {/* Handle bar */}
           <View style={styles.handleBar} />
 

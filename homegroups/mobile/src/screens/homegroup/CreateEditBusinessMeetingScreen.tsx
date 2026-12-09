@@ -1,4 +1,5 @@
 import React, {useState, useEffect} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -39,6 +40,7 @@ type CreateEditBusinessMeetingScreenNavigationProp =
   StackNavigationProp<GroupStackParamList>;
 
 const CreateEditBusinessMeetingScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<CreateEditBusinessMeetingScreenRouteProp>();
   const navigation =
     useNavigation<CreateEditBusinessMeetingScreenNavigationProp>();
@@ -417,7 +419,12 @@ const CreateEditBusinessMeetingScreen: React.FC = () => {
         transparent={true}
         onRequestClose={() => setShowMemberPicker(null)}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 0 + modalInsets.bottom,
+              },
+            ]}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>
                 Select {showMemberPicker === 'chair' ? 'Chair' : 'Secretary'}

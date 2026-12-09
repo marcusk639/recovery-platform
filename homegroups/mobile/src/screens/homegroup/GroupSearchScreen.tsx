@@ -1,4 +1,5 @@
 import React, {useState, useEffect} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -64,6 +65,7 @@ type GroupSearchScreenNavigationProp = StackNavigationProp<
 >;
 
 const GroupSearchScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const navigation = useNavigation<GroupSearchScreenNavigationProp>();
   const dispatch = useAppDispatch();
 
@@ -592,7 +594,12 @@ const GroupSearchScreen: React.FC = () => {
           style={styles.modalOverlay}
           activeOpacity={1}
           onPress={() => setShowTypeFilterModal(false)}>
-          <View style={styles.filterModalContainer}>
+          <View style={[
+              styles.filterModalContainer,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 34 + modalInsets.bottom,
+              },
+            ]}>
             <View style={styles.pullIndicator} />
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Group Type</Text>
@@ -700,7 +707,12 @@ const GroupSearchScreen: React.FC = () => {
           style={styles.modalOverlay}
           activeOpacity={1}
           onPress={() => setShowRadiusFilterModal(false)}>
-          <View style={styles.filterModalContainer}>
+          <View style={[
+              styles.filterModalContainer,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 34 + modalInsets.bottom,
+              },
+            ]}>
             <View style={styles.pullIndicator} />
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Search Radius</Text>

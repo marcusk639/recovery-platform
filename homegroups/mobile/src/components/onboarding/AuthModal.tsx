@@ -1,4 +1,5 @@
 import React, {useState, useEffect} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -42,6 +43,7 @@ const AuthModal: React.FC<AuthModalProps> = ({
   title = 'Create Your Account',
   subtitle = 'Sign up to continue with your action',
 }) => {
+  const modalInsets = useModalInsets();
   const [activeTab, setActiveTab] = useState<AuthTab>('signup');
   const [loading, setLoading] = useState(false);
 
@@ -361,7 +363,11 @@ const AuthModal: React.FC<AuthModalProps> = ({
       onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.container}>
+        style={[
+          styles.container,
+          // Android draws this full-screen modal under the system bars.
+          {paddingTop: modalInsets.top, paddingBottom: modalInsets.bottom},
+        ]}>
         <View style={styles.header}>
           <TouchableOpacity
             style={styles.closeButton}
