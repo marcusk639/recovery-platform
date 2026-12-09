@@ -75,6 +75,27 @@ describe('C7b legacy subscriptions', () => {
       ),
     });
   });
+
+  // A legacy subscription has two items, the house price and the guest price, so
+  // listing by each price returns it twice (production reported 14 for 7).
+  it('counts a subscription on two legacy prices once', async () => {
+    const stripe = fakeStripe({
+      subs: {
+        [LEGACY_PRICE_IDS[0]]: [
+          { id: 'sub_two_items', status: 'active' },
+          { id: 'sub_house_only', status: 'active' },
+        ],
+        [LEGACY_PRICE_IDS[1]]: [{ id: 'sub_two_items', status: 'active' }],
+      },
+    });
+    const r = await legacySubscriptionsCheck(stripe, LEGACY_PRICE_IDS).run();
+    expect(r).toMatchObject({
+      ok: false,
+      detail: expect.stringMatching(
+        /^2 legacy subscription\(s\) still live: sub_two_items \(active\), sub_house_only \(active\)\. /,
+      ),
+    });
+  });
 });
 
 describe('C2 tier prices', () => {

@@ -1,10 +1,20 @@
 {
-  "functions": [{ "source": "functions", "codebase": "default" }],
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "predeploy": ["node \"$PROJECT_DIR/scripts/refuse-emulator-deploy.js\" firebase.portal.json"]
+    }
+  ],
   "firestore": {
     "rules": "mobile/firebase/firestore.rules",
-    "indexes": "mobile/firebase/firestore.indexes.json"
+    "indexes": "mobile/firebase/firestore.indexes.json",
+    "predeploy": ["node \"$PROJECT_DIR/scripts/refuse-emulator-deploy.js\" firebase.portal.json"]
   },
-  "storage": { "rules": "mobile/firebase/storage.rules" },
+  "storage": {
+    "rules": "mobile/firebase/storage.rules",
+    "predeploy": ["node \"$PROJECT_DIR/scripts/refuse-emulator-deploy.js\" firebase.portal.json"]
+  },
   "emulators": {
     "auth": { "host": "127.0.0.1", "port": 19099 },
     "functions": { "host": "127.0.0.1", "port": 15001 },
