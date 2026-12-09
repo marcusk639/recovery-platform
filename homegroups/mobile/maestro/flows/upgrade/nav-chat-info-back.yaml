@@ -1,0 +1,76 @@
+# Flow: React Navigation 7 walk, chat -> chat info -> "View Group Profile" -> group overview -> Back
+# (decision record §9.2 "chat info -> group overview -> back").
+#
+# What the code does: GroupChatInfoScreen.navigateToGroupOverview (GroupChatInfoScreen.tsx:136-140)
+#   calls navigation.popTo('GroupOverview', ...), one of the 4 popTo sites added because React
+#   Navigation 7's navigate pushes a duplicate instead of returning (decision record §6). popTo
+#   returns to the EXISTING overview and removes GroupChat and GroupChatInfo from the stack. So the
+#   expected Back from that overview is the GROUP LIST: not the chat, and not a second overview.
+#   (Before the fix, v7 pushed a new overview; Back then showed the first overview again.)
+# Persona: EMAIL, default test-admin@homegroups-e2e.com (member of "E2E Admin Group", so the Chat
+#   tile renders).
+# Prerequisites: seeded homegroups-e2e.
+# Writes data: opening the chat marks messages read (ChatModel.markGroupChatAsRead); nothing else.
+# Platforms: iOS and Android.
+# Header info button: an icon-only TouchableOpacity with no testID and no accessibilityLabel
+#   (GroupChatScreen.tsx:303-309), so it is tapped by position, top right of the header.
+#   Needs testID: "group-chat-info-button" on that TouchableOpacity.
+#   NEEDS LIVE VERIFICATION: the point (93% across, 9% down) on each device; adjust if the tap
+#   misses (iOS: status bar ~54 pt + 44 pt header on an iPhone 17 Pro; Android edge-to-edge:
+#   status bar + 56 dp header).
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - navigation
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: chat
+- extendedWaitUntil:
+    visible:
+      id: "group-chat-screen-.*"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "chat-message-input"
+    timeout: 15000
+- tapOn:
+    point: "93%,9%"
+- extendedWaitUntil:
+    visible:
+      id: "group-chat-info-screen-.*"
+    timeout: 10000
+- takeScreenshot: nav-chat-01-chat-info
+- extendedWaitUntil:
+    visible:
+      id: "chat-info-view-group-button"
+    timeout: 10000
+- tapOn:
+    id: "chat-info-view-group-button"
+- extendedWaitUntil:
+    visible:
+      id: "group-overview-screen-.*"
+    timeout: 10000
+- assertNotVisible:
+    id: "group-chat-info-screen-.*"
+- takeScreenshot: nav-chat-02-overview
+# One Back: the group list (chat and chat info were popped).
+- runFlow: ../../subflows/upgrade-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "group-list-screen"
+    timeout: 10000
+- assertNotVisible:
+    id: "group-chat-screen-.*"
+- assertNotVisible:
+    id: "group-overview-screen-.*"
+- takeScreenshot: nav-chat-03-back-to-list

@@ -1,0 +1,139 @@
+# RN 0.88 upgrade flows (Task 12)
+
+Maestro flows for the remaining checks of the React Native 0.88 upgrade's Task 12 (signed-in smoke, Stripe test cards, Hermes dates, React Navigation 7 walks, layout open items). The 8 flows in `maestro/flows/` are unchanged. These flows are written from source and **have not been run yet**; see [Needs live verification](#needs-live-verification).
+
+They sit in a subfolder, so `maestro test maestro/flows/` and `maestro/config.yaml` (`flows/*`) do not pick them up.
+
+## Flows
+
+Personas are seeded by `homegroups/scripts/seed-e2e.js` (`seed-e2e-data.js`): `test-admin`, `test-unclaimed-member`, `test-treasurer` and `test-filler`, all `@homegroups-e2e.com`, with the shared `E2E_TEST_PASSWORD`. The seed ids used here: groups `e2e-admin-group` ("E2E Admin Group", admin: test-admin, subscription active), `e2e-unclaimed-group`, `e2e-treasurer-group` (treasurer: test-treasurer, admin: test-filler), `e2e-invite-target-group` ("ZZZ E2E Invite Target Group", invite code `ABC123`); meeting `e2e-admin-meeting-1` ("E2E Weekly Meeting", Wednesday 19:00, no lat/lng).
+
+| Flow                                 | Checks                                                                                                             | Persona (default)                | Prerequisites beyond the seed                                                                        | Writes to homegroups-e2e?                                                     | Platforms    |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | -------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------ |
+| `smoke-signed-in-tour.yaml`          | Email sign-in, group list, overview, members, announcements, treasury, meetings, chat, sponsors, service positions | test-admin                       | none                                                                                                 | no                                                                            | both         |
+| `chat-send-photo.yaml`               | Chat attach -> Photo Library -> system picker -> preview -> Send; image message listed                             | test-admin                       | a photo in the device gallery; Storage rules allow the upload                                        | yes: one chat message + one Storage object                                    | both         |
+| `treasury-add-entry.yaml`            | Add a $12.34 income transaction with a unique description; listed                                                  | test-admin                       | none                                                                                                 | yes: one transaction (changes the balance)                                    | both         |
+| `stripe-create-group-test-card.yaml` | Create-group wizard, CardForm with 4242 4242 4242 4242, new group overview                                         | test-admin                       | `-e STRIPE_E2E=1` and Stripe **test** keys on the e2e callables; Google Places reachable             | yes: a new group + Stripe test customer, PaymentMethod, subscription          | both         |
+| `stripe-donation-test-card.yaml`     | Donate tile -> card -> PaymentSheet with 4242...; "Thank You!"                                                     | test-admin                       | `-e STRIPE_E2E=1`; `groups/e2e-admin-group.stripeConnectAccountId` = a test connected account        | yes: a donation doc + a $10 test PaymentIntent                                | both         |
+| `meeting-finder-map.yaml`            | Meetings tab chips (type, day), list, map toggle                                                                   | test-admin                       | none (optional `MEETING_LAT`/`MEETING_LNG`)                                                          | no                                                                            | both         |
+| `qr-screen-renders.yaml`             | QR check-in screen: header, well-formed check-in URL, date line                                                    | test-admin                       | none                                                                                                 | no                                                                            | both         |
+| `android-notification-prompt.yaml`   | Android 13+ "Allow RecoveryConnect to send you notifications?" after sign-in; taps Allow                           | test-admin                       | none (adb reset commands in the header if the prompt does not show)                                  | FCM token in `users/{uid}.fcmTokens` (the Task 12 "push token written" check) | Android only |
+| `nav-meetings-tab-detail.yaml`       | Meetings tab -> meeting card -> Meeting Details -> Back                                                            | test-admin                       | a meeting card near the device location (seeded meeting has no lat/lng): `MEETING_LAT`/`MEETING_LNG` | no                                                                            | both         |
+| `nav-onboarding-seeker.yaml`         | Onboarding "Find Meetings" (anonymous) -> Main; optional signed-in seeker -> Meetings tab                          | none; part 2 `SEEKER_EMAIL`      | part 2: a persona with `onboardingData.intent == 'seeker'`                                           | no                                                                            | both         |
+| `nav-onboarding-member-join.yaml`    | Onboarding "Find My Group" -> search -> Join -> sign in -> that group's overview -> Back to list                   | test-filler (`ONBOARDING_EMAIL`) | **reset the persona's onboarding fields before every run** (below)                                   | yes: membership + `onboardingComplete`/`onboardingData`                       | both         |
+| `nav-onboarding-admin-claim.yaml`    | Onboarding "Set Up My Group" -> value prop -> unclaimed group -> Claim -> sign in -> overview                      | test-filler                      | reset onboarding fields; target group unclaimed (seeded E2E Unclaimed Group is)                      | yes: membership + onboarding fields                                           | both         |
+| `nav-onboarding-create.yaml`         | Onboarding "Set Up My Group" -> no results -> "Create This Group" -> sign in -> CreateGroup                        | test-filler                      | reset onboarding fields                                                                              | yes: onboarding fields (no group is created)                                  | both         |
+| `nav-group-link.yaml`                | `homegroups-app://group-overview?groupId=` warm and cold -> overview -> one Back to the list                       | test-admin                       | none; optional `INVITE_CODE` for the join link                                                       | no; part 3 (`INVITE_CODE`) adds a membership                                  | both         |
+| `nav-chat-info-back.yaml`            | Chat -> chat info -> "View Group Profile" (popTo) -> overview -> Back -> group list                                | test-admin                       | none                                                                                                 | marks chat read only                                                          | both         |
+| `nav-handoff-back.yaml`              | Handoff completion -> popTo treasury -> Back -> overview                                                           | test-filler, then test-treasurer | `treasurer-handoff-completion.yaml` run first; `-e HANDOFF_SETUP=1` lets the filler accept           | yes, **destructive**: completes the handoff; re-run `seed-e2e.js` after       | both         |
+| `hermes-dates.yaml`                  | Meeting time, chat timestamp, treasury report dates, sobriety counter; no "Invalid Date"/NaN                       | test-admin                       | `users/{test-admin}.recoveryDate` = e.g. `"2020-01-15T00:00:00.000Z"`                                | yes: one chat message                                                         | both         |
+| `layout-open-items.yaml`             | Screenshots: MeetingModal with keyboard; milestone and sobriety medallion horizontal rows                          | test-admin                       | `recoveryDate` as above (sobriety step)                                                              | no                                                                            | both         |
+
+Tags: every flow has `upgrade`; plus `read-only`, `writes-data`, `stripe`, `navigation`, `android-only`.
+
+## Shared subflows (new, in `maestro/subflows/`)
+
+- `upgrade-login.yaml`: cross-platform sign-in. The existing `login.yaml` hardcodes the iOS `appId` and keeps the iOS Keychain session, so on iOS a flow asking for one persona can run as whichever persona signed in last. This copy clears the Keychain on its first launch.
+- `upgrade-open-group.yaml` (`GROUP_NAME`), `upgrade-open-tile.yaml` (`TILE`), `upgrade-back.yaml` (header back by its "Go back" label), `upgrade-meetings-tab.yaml`, `upgrade-onboarding-start.yaml` (`INTENT`), `upgrade-onboarding-auth.yaml`.
+
+## Validation status (2026-12-09, Debug builds on homegroups-e2e)
+
+Run on an iPhone 17 Pro simulator (iOS 27) and a Pixel 7 emulator (API 36, 3-button navigation).
+
+| Flow                    | iOS               | Android API 36                                                 |
+| ----------------------- | ----------------- | -------------------------------------------------------------- |
+| meeting-finder-map      | pass              | pass                                                           |
+| qr-screen-renders       | pass              | not yet (emulator bundle download too slow)                    |
+| nav-chat-info-back      | pass              | pass                                                           |
+| nav-meetings-tab-detail | pass              | detail screen reached (screenshot); assertion fixed afterwards |
+| nav-onboarding-seeker   | pass              | pass                                                           |
+| everything else         | not yet validated | not yet validated                                              |
+
+Treasury flows are blocked by a pre-existing rules gap: opening Treasury shows a Firestore
+permission-denied alert (collection-group query on `treasurerHandoffs` with no `{path=**}` rule).
+On Android, a fresh launch downloads the whole dev bundle from Metro over the emulator's host
+link; when that link degrades (seen after a host disk-full restart) launches take minutes and
+flows time out at "Skip". Cold-boot the emulator (`-no-snapshot-load`) before a run.
+
+## Run
+
+Before any run: `npm run e2e:guard -- ios` (or `android`) from `homegroups/mobile`. Export the password first (`export E2E_TEST_PASSWORD=...`); it is never written into a file.
+
+iOS simulator:
+
+```bash
+cd homegroups/mobile
+npm run e2e:guard -- ios
+maestro test \
+  -e APP_ID=org.recoveryconnect \
+  -e EMAIL=test-admin@homegroups-e2e.com \
+  -e E2E_TEST_PASSWORD="$E2E_TEST_PASSWORD" \
+  --exclude-tags android-only,stripe \
+  maestro/flows/upgrade/
+```
+
+Android emulator (once per API level; pick the device with `--device`, see `adb devices`):
+
+```bash
+cd homegroups/mobile
+npm run e2e:guard -- android
+maestro --device emulator-5554 test \
+  -e APP_ID=com.recoveryconnect \
+  -e EMAIL=test-admin@homegroups-e2e.com \
+  -e E2E_TEST_PASSWORD="$E2E_TEST_PASSWORD" \
+  --exclude-tags stripe \
+  maestro/flows/upgrade/
+```
+
+A single flow: `maestro test -e APP_ID=... -e E2E_TEST_PASSWORD="$E2E_TEST_PASSWORD" maestro/flows/upgrade/qr-screen-renders.yaml`.
+
+Stripe flows, only when the e2e callables use Stripe test keys: add `-e STRIPE_E2E=1` and drop `stripe` from `--exclude-tags`. Without the flag they fail at the first step on purpose.
+
+Optional inputs: `GROUP_NAME`, `MEETING_LAT`/`MEETING_LNG`, `ONBOARDING_EMAIL`, `ONBOARDING_GROUP_NAME`/`ONBOARDING_GROUP_ID`, `SEEKER_EMAIL`, `GROUP_ID`, `INVITE_CODE`, `FILLER_EMAIL`, `TREASURER_EMAIL`, `HANDOFF_SETUP=1`.
+
+### Controller setup and order
+
+1. Seed: `homegroups/scripts/seed-e2e.js` (restores roles after `nav-handoff-back.yaml`).
+2. Gallery photo for `chat-send-photo.yaml`: `xcrun simctl addmedia booted photo.jpg`; Android: `adb push photo.jpg /sdcard/Pictures/` then a media scan (command in the flow header).
+3. Sobriety date for `hermes-dates.yaml` and `layout-open-items.yaml`: `users/{test-admin uid}.recoveryDate` = `"2020-01-15T00:00:00.000Z"`. Use the same value on the main-build run.
+4. Before **each** onboarding flow: delete `onboardingComplete` and `onboardingData` from the onboarding persona's `users/{uid}` doc.
+5. Run order: read-only flows first, then `writes-data`, then the onboarding flows, then `nav-handoff-back.yaml` last (it consumes the handoff state), then re-seed.
+6. Hermes comparison: run `hermes-dates.yaml` (and `smoke-signed-in-tour.yaml`) on a `main` iOS build with the same seed and compare the `hermes-*.png` screenshots pairwise.
+
+## Needs live verification
+
+Selectors or behaviour read from source but not seen on a device:
+
+- Regex `id` matching (`group-overview-screen-.*`, `meeting-item-.*`, `meeting-qr-button-.*`, `meeting-card-.*`, `group-chat-screen-.*` and similar): the same open question as the existing flows.
+- `upgrade-back.yaml`: Maestro matches the header back button's accessibility label ("Go back") on both platforms.
+- `upgrade-meetings-tab.yaml`: iOS tab label "Meetings, tab, 2 of 5" (bottom-tabs 7.21) matches; otherwise the fallback point (30%, 94%).
+- `chat-send-photo.yaml`: iOS PHPicker cell label ("Photo, <date>"); Android Photo Picker content-desc ("Photo taken on <date>"), and whether Android needs an "Add"/"Done" confirm.
+- `stripe-create-group-test-card.yaml`: Google Places suggestion at index 1; CardForm card-number selector; focus auto-advance through expiry, CVC and ZIP; ZIP presence on Android.
+- `stripe-donation-test-card.yaml`: every PaymentSheet selector ("Card number", "MM / YY", "CVC", "ZIP"/"Postal code", "Pay $10.00"); a saved-card list for a returning test customer.
+- `nav-chat-info-back.yaml`: the header info button point (93%, 9%).
+- `nav-handoff-back.yaml`: "Review Request" and "has accepted" card taps; "Complete Handoff" button at index 1 (the header title is index 0).
+- `nav-onboarding-*`: the onboarding text search returns the seeded group by full name; `group-not-found-button` appears for a no-result search; Back from the routed overview reaches the group list.
+- `nav-group-link.yaml`: one Back from a linked overview reaches the group list (two handlers see the same URL; see the flow header); the iOS 'Open in "Homegroups"?' alert text.
+- `layout-open-items.yaml`: MeetingForm placeholders are matchable; the backdrop point (50%, 8%) closes the MeetingModal.
+- `treasury-add-entry.yaml`: tapping the "Date" label leaves the save button reachable with the keyboard up.
+- `meeting-finder-map.yaml`: the horizontal swipe reaches `type-chip-Religious` and `day-chip-Sat`.
+
+## Needs testID (app code not changed here)
+
+| File:line                                                       | Element                              | Proposed testID                                                                          |
+| --------------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `src/navigation/MainTabNavigator.tsx:407-415`                   | Meetings tab                         | `tab-meetings` (`tabBarButtonTestID`; also Groups `tab-groups`, Messages `tab-messages`) |
+| `src/screens/homegroup/GroupChatScreen.tsx:304`                 | Chat header info button              | `group-chat-info-button`                                                                 |
+| `src/screens/homegroup/GroupScheduleScreen.tsx:691` (root View) | Schedule screen root                 | `group-schedule-screen-${groupId}`                                                       |
+| `src/screens/homegroup/GroupScheduleScreen.tsx:707-709`         | "Add Meeting" button                 | `schedule-add-meeting-button`                                                            |
+| `src/screens/homegroup/GroupSponsorsScreen.tsx:321` (root View) | Sponsors screen root                 | `group-sponsors-screen-${groupId}`                                                       |
+| `src/screens/meetings/MeetingDetailScreen.tsx:183`              | Meeting detail root SafeAreaView     | `meeting-detail-screen`                                                                  |
+| `src/screens/homegroup/MeetingQRCodeScreen.tsx:122`             | QR image container (`qrPlaceholder`) | `qr-code-image`                                                                          |
+| `src/components/meetings/MeetingForm.tsx:94,122,159`            | Name, format, location-name inputs   | `meeting-form-name-input`, `meeting-form-format-input`, `meeting-form-location-input`    |
+| `src/components/meetings/MeetingForm.tsx:132`                   | Online meeting Switch                | `meeting-form-online-switch`                                                             |
+| `src/screens/homegroup/HandoffConfirmationScreen.tsx:470-472`   | Complete Handoff button              | `handoff-complete-button`                                                                |
+| `src/screens/homegroup/HandoffRequestScreen.tsx:334-336`        | Accept Role button                   | `handoff-accept-button`                                                                  |
+| `src/screens/homegroup/GroupTreasuryScreen.tsx:522,557`         | Pending / accepted handoff cards     | `handoff-pending-card-${id}`, `handoff-accepted-card-${id}`                              |
+| `src/components/chat/ChatMediaPickerScreen.tsx:412-414`         | Media options                        | `media-option-camera`, `media-option-library`, `media-option-document`                   |
+| `src/components/chat/ChatMediaPickerScreen.tsx:382-384`         | Preview Send button                  | `media-preview-send-button`                                                              |
+| `src/screens/homegroup/GroupChatScreen.tsx:952-959`             | Message timestamp Text               | `chat-message-time-${item.id}`                                                           |

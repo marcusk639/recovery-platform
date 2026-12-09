@@ -1,0 +1,19 @@
+# On a group overview, scroll to the nav tile TILE and tap it.
+# Input: TILE (runFlow env), the key in NavTilesGrid.tsx: members, announcements, treasury,
+# donation, schedule, chat, invite, sponsors, service-positions, business-meetings, phone-list,
+# milestones, conscience, secretary-toolkit, moderation, minutes-archive. testID is
+# group-overview-${TILE}-tile (NavTilesGrid.tsx:41).
+#
+# announcements and treasury go through goToPremium (useGroupOverviewNavigation.ts): an admin of a
+# group with no active subscription or trial lands on SubscriptionUpgrade instead. The seeded
+# E2E Admin Group and E2E Treasurer Group have subscriptionStatus 'active'.
+appId: ${APP_ID}
+---
+- scrollUntilVisible:
+    element:
+      id: "group-overview-${TILE}-tile"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 60
+- tapOn:
+    id: "group-overview-${TILE}-tile"

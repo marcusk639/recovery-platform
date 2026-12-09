@@ -1,0 +1,84 @@
+# Flow: group deep link opens the group overview, warm and cold (decision record §9.2 "group link";
+# §10 risk "iOS SceneDelegate deep links": RCTLinkingManager now runs in the scene delegate, cold
+# start included).
+#
+# Link: homegroups-app://group-overview?groupId=<id>. Registered schemes: homegroups-app (iOS
+#   Info.plist CFBundleURLSchemes, Android manifest). https://homegroups-app.com links are App Links
+#   for /join only on Android and need domain verification, so the custom scheme is used here.
+# Two handlers see the same URL: the NavigationContainer `linking` config (App.tsx:57-100, path
+#   'group-overview') and App.tsx handleDeepLink (path === 'group-overview', navigate to
+#   Main > Home > GroupOverview with groupName 'Group'). Under React Navigation 7, navigate no longer
+#   returns to an existing route, so the two can push TWO overviews. The flow checks that one
+#   header Back returns to the group list. If it does not, compare with a main build before calling
+#   it a regression.
+# Persona: EMAIL, default test-admin@homegroups-e2e.com. GROUP_ID default e2e-admin-group (seeded).
+# Optional part 3: -e INVITE_CODE=<code> also opens homegroups-app://join?code=<code>, which calls
+#   joinGroupByInviteCode (App.tsx:316-375) and routes to the joined group. Seeded code: ABC123 for
+#   "ZZZ E2E Invite Target Group". WRITES a membership when the persona is not yet a member.
+# Writes data: parts 1-2 no; part 3 yes (see above).
+# Platforms: iOS and Android. On iOS, openLink with a custom scheme can raise a system
+#   'Open in "Homegroups"?' alert; the flow taps "Open" when it appears.
+# Cold-start race: on a signed-in cold start MainTabNavigator also routes by the persona's stored
+#   onboardingData 100 ms after mount (MainTabNavigator.tsx:266-299; intent 'seeker' -> Meetings
+#   tab). If part 2 lands on the Meetings tab instead of the overview, that redirect won the race:
+#   check users/{uid}.onboardingData and compare with main before calling it a regression.
+# NEEDS LIVE VERIFICATION: the expected Back target (group list); the iOS "Open" alert wording.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - navigation
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+
+# Part 1: warm link (app running on the group list).
+- openLink: ${'homegroups-app://group-overview?groupId=' + (GROUP_ID || 'e2e-admin-group')}
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: ${'group-overview-screen-' + (GROUP_ID || 'e2e-admin-group')}
+    timeout: 20000
+- takeScreenshot: link-01-warm-overview
+- runFlow: ../../subflows/upgrade-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "group-list-screen"
+    timeout: 10000
+- takeScreenshot: link-02-warm-back
+
+# Part 2: cold link (app stopped; the URL launches it). Keeps state, so the session survives.
+- stopApp
+- openLink: ${'homegroups-app://group-overview?groupId=' + (GROUP_ID || 'e2e-admin-group')}
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: ${'group-overview-screen-' + (GROUP_ID || 'e2e-admin-group')}
+    timeout: 45000
+- takeScreenshot: link-03-cold-overview
+- runFlow: ../../subflows/upgrade-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "group-list-screen"
+    timeout: 10000
+
+# Part 3 (optional): invite link.
+- runFlow:
+    when:
+      true: ${(INVITE_CODE || '') !== ''}
+    commands:
+      - openLink: ${'homegroups-app://join?code=' + INVITE_CODE}
+      - tapOn:
+          text: "Open"
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: "group-overview-screen-.*"
+          timeout: 30000
+      - assertNotVisible: "Unable to Join|Could not join.*"
+      - takeScreenshot: link-04-invite-overview

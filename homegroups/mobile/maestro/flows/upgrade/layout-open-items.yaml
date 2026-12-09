@@ -1,0 +1,153 @@
+# Flow: screenshots for the open items of the RN 0.88 layout audit
+# (docs/upgrade/react-native-0.88-layout-audit.md "Open items"). Visual checks: the flow asserts
+# that each surface opens and records a screenshot; a person judges the screenshots (Maestro's
+# visibility check does not account for the keyboard covering a view).
+#
+#   1. MeetingModal (fixed 80% sheet, bottom inset, no keyboard avoidance): keyboard up on the
+#      last text fields (Location Name, then the Address search field).
+#   2. Horizontal ScrollView rows that may stretch like the Meetings-tab chips did:
+#      - GroupMilestones: the "Milestone" threshold row in the Record Milestone Chip modal
+#        (GroupMilestonesScreen.tsx:390-405).
+#      - SobrietyTracker: the medallion row (sobriety-medallion-scrollview, :506-508).
+#      NOT COVERED, cannot be reached in the app:
+#      - MeetingTypeSelector: imported by CreateGroupScreen.tsx:22 but never rendered anywhere in
+#        src (no <MeetingTypeSelector> element). Nothing to check on a device; the audit item can be
+#        closed or the dead import removed.
+#      - MyRecoveryJourney: its only entry, ProfileScreen.tsx:782-789, is behind
+#        FEATURE_FLAGS.SHOW_V4_ANALYTICS_MY_RECOVERY_JOURNEY = false (config/featureFlags.ts:21).
+#
+# Persona: EMAIL, default test-admin@homegroups-e2e.com. Admin rights are needed for "Add Meeting"
+#   (GroupScheduleScreen.tsx:706) and the milestones FAB (GroupMilestonesScreen.tsx:361).
+# Prerequisites: seeded homegroups-e2e; for 2b, users/{uid}.recoveryDate set (see hermes-dates.yaml),
+#   or the Sobriety Journey card is not rendered and that step fails with a label.
+# Writes data: no. The MeetingModal and the milestone modal are closed without saving.
+# Platforms: iOS and Android.
+# MeetingForm inputs have no testIDs (MeetingForm.tsx:94-165): matched by placeholder.
+#   Needs testIDs: meeting-form-name-input, meeting-form-format-input, meeting-form-location-input.
+#   NEEDS LIVE VERIFICATION: placeholder matching on both platforms; the backdrop point (50%, 8%)
+#   lies above the 80%-high sheet and closes it (MeetingModal handleBackdropPress).
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+
+# 1. MeetingModal with the keyboard up
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: schedule
+- extendedWaitUntil:
+    visible:
+      text: ".*Add Meeting"
+    timeout: 15000
+- tapOn: ".*Add Meeting"
+- extendedWaitUntil:
+    visible:
+      text: "Enter meeting name"
+    timeout: 10000
+- takeScreenshot: layout-01-meetingmodal-open
+- tapOn: "Enter meeting name"
+- inputText: "E2E Layout Check"
+- tapOn: "Enter meeting format"
+- inputText: "Open"
+- scrollUntilVisible:
+    element:
+      text: "Enter location name"
+    direction: DOWN
+    timeout: 10000
+- tapOn: "Enter location name"
+- inputText: "Community Center"
+- takeScreenshot: layout-02-meetingmodal-keyboard-location-name
+- scrollUntilVisible:
+    element:
+      text: "Search for a location"
+    direction: DOWN
+    timeout: 10000
+- tapOn: "Search for a location"
+- takeScreenshot: layout-03-meetingmodal-keyboard-address
+# Close without saving: tap the dimmed backdrop above the sheet (dismisses the keyboard too).
+- tapOn:
+    point: "50%,8%"
+- extendedWaitUntil:
+    notVisible:
+      text: "E2E Layout Check"
+    timeout: 10000
+- runFlow: ../../subflows/upgrade-back.yaml
+
+# 2a. GroupMilestones: Record Milestone Chip modal, threshold row
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: milestones
+- extendedWaitUntil:
+    visible:
+      id: "milestones-fab"
+    timeout: 15000
+- tapOn:
+    id: "milestones-fab"
+- extendedWaitUntil:
+    visible:
+      text: "Record Milestone Chip"
+    timeout: 10000
+- takeScreenshot: layout-04-milestones-threshold-row
+# Chips read "30 Days" ... "5 Years" (getDaysLabel, GroupMilestonesScreen.tsx:130-136).
+- swipe:
+    from:
+      text: "60 Days"
+    direction: LEFT
+    duration: 400
+- extendedWaitUntil:
+    visible:
+      text: "5 Years"
+    timeout: 5000
+- takeScreenshot: layout-05-milestones-threshold-row-scrolled
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible:
+      text: "Record Milestone Chip"
+    timeout: 10000
+
+# 2b. SobrietyTracker medallion row
+- tapOn:
+    id: "tab-profile"
+- extendedWaitUntil:
+    visible:
+      id: "profile-screen"
+    timeout: 15000
+- tapOn:
+    text: "OK"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "profile-sobriety-tracker-button"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 50
+    label: "No Sobriety Journey card: set users/{uid}.recoveryDate (see header)"
+- tapOn:
+    id: "profile-sobriety-tracker-button"
+- extendedWaitUntil:
+    visible:
+      id: "sobriety-tracker-screen"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "sobriety-medallion-scrollview"
+    direction: DOWN
+    timeout: 15000
+- takeScreenshot: layout-06-sobriety-medallion-row
+- swipe:
+    from:
+      id: "sobriety-medallion-scrollview"
+    direction: LEFT
+    duration: 400
+- takeScreenshot: layout-07-sobriety-medallion-row-scrolled

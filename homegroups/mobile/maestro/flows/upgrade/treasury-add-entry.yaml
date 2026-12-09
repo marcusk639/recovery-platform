@@ -1,0 +1,100 @@
+# Flow: add an income transaction in the treasury and see it listed (Task 12 Step 2: "treasury
+# entry").
+#
+# Persona: EMAIL, default test-admin@homegroups-e2e.com (admin of "E2E Admin Group"; admins and
+#   treasurers both see treasury-add-transaction-button, GroupTreasuryScreen.tsx:409). To run it as
+#   the treasurer instead: -e EMAIL=test-treasurer@homegroups-e2e.com -e GROUP_NAME="E2E Treasurer Group".
+# Prerequisites: seeded homegroups-e2e; the group's subscription active or on trial, or
+#   handleAddTransaction (GroupTreasuryScreen.tsx:165) routes to SubscriptionUpgrade. Seed: active.
+# Writes data: YES, to homegroups-e2e: one income transaction ($12.34, first income category,
+#   today's date) with the unique description "E2E upgrade income <epoch ms>". It changes the
+#   group's treasury balance; delete it from the treasury screen if the balance matters.
+# Platforms: iOS and Android.
+# Quirks handled: the premium FeatureTooltip over Treasury on a fresh install; AddTransactionScreen
+#   writes through TreasuryModel.createTransaction directly (AddTransactionScreen.tsx:115), not the
+#   transactions slice, so the list on return may be stale: the flow pulls to refresh when the new
+#   row is not visible. Success raises Alert('Success', ...) whose OK triggers goBack().
+#   The description field is multiline; tapping the "Date" label (not an input) moves focus off it
+#   without hideKeyboard. The row text is matched as ".*<desc>.*" because iOS merges a
+#   TouchableOpacity's children into one accessibility label. NEEDS LIVE VERIFICATION: the keyboard does not cover
+#   add-tx-save-button after that tap (scrollUntilVisible is the fallback).
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - writes-data
+---
+- evalScript: ${output.txDesc = 'E2E upgrade income ' + Date.now()}
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: treasury
+- extendedWaitUntil:
+    visible:
+      id: "treasury-summary-section"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      text: "Premium Feature: Treasury"
+    timeout: 3000
+    optional: true
+- tapOn:
+    text: "Premium Feature: Treasury"
+    optional: true
+- tapOn:
+    id: "treasury-add-transaction-button"
+- extendedWaitUntil:
+    visible:
+      id: "add-transaction-screen-.*"
+    timeout: 15000
+- tapOn:
+    id: "add-tx-type-income-button"
+- tapOn:
+    id: "add-tx-amount-input"
+- inputText: "12.34"
+- tapOn:
+    id: "add-tx-description-input"
+- inputText: ${output.txDesc}
+- tapOn: "Date"
+- takeScreenshot: treasury-01-add-form
+- scrollUntilVisible:
+    element:
+      id: "add-tx-save-button"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "add-tx-save-button"
+- extendedWaitUntil:
+    visible:
+      text: "Transaction added successfully.*"
+    timeout: 20000
+- tapOn: "OK"
+- extendedWaitUntil:
+    visible:
+      id: "treasury-summary-section"
+    timeout: 15000
+- runFlow:
+    when:
+      notVisible:
+        text: ${'.*' + output.txDesc + '.*'}
+    commands:
+      - swipe:
+          direction: DOWN
+          duration: 500
+      - waitForAnimationToEnd:
+          timeout: 5000
+- scrollUntilVisible:
+    element:
+      text: ${'.*' + output.txDesc + '.*'}
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: "transaction-item-.*"
+- takeScreenshot: treasury-02-listed
