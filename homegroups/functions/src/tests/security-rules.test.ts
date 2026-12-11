@@ -1264,4 +1264,102 @@ describe("User Bans Collection", () => {
   });
 });
 
+// The mobile Treasury screen runs these two collection-group queries
+// (TreasurerHandoffModel.getPendingHandoffsForUser / getAcceptedHandoffsForUser).
+describe("Treasurer Handoffs collection-group queries", () => {
+  const groupId = "handoffGroup";
+  const previousTreasurerId = "oldTreasurer";
+  const newTreasurerId = "newTreasurer";
+  const otherUserId = "someoneElse";
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const handoffs = context
+        .firestore()
+        .collection("groups")
+        .doc(groupId)
+        .collection("treasurerHandoffs");
+      await handoffs.doc("pendingHandoff").set({
+        groupId,
+        previousTreasurerId,
+        newTreasurerId,
+        status: "pending",
+      });
+      await handoffs.doc("acceptedHandoff").set({
+        groupId,
+        previousTreasurerId,
+        newTreasurerId,
+        status: "accepted",
+      });
+    });
+  });
+
+  function pendingFor(db: any, uid: string) {
+    return db
+      .collectionGroup("treasurerHandoffs")
+      .where("newTreasurerId", "==", uid)
+      .where("status", "==", "pending")
+      .get();
+  }
+
+  function acceptedFor(db: any, uid: string) {
+    return db
+      .collectionGroup("treasurerHandoffs")
+      .where("previousTreasurerId", "==", uid)
+      .where("status", "==", "accepted")
+      .get();
+  }
+
+  test("new treasurer can list their pending handoffs", async () => {
+    const db = getAuthenticatedContext(newTreasurerId).firestore();
+    const snap = await assertSucceeds(pendingFor(db, newTreasurerId));
+    expect((snap as any).size).toBe(1);
+  });
+
+  test("previous treasurer can list their accepted handoffs", async () => {
+    const db = getAuthenticatedContext(previousTreasurerId).firestore();
+    const snap = await assertSucceeds(acceptedFor(db, previousTreasurerId));
+    expect((snap as any).size).toBe(1);
+  });
+
+  test("another user cannot list someone else's pending handoffs", async () => {
+    const db = getAuthenticatedContext(otherUserId).firestore();
+    await assertFails(pendingFor(db, newTreasurerId));
+  });
+
+  test("another user cannot list someone else's accepted handoffs", async () => {
+    const db = getAuthenticatedContext(otherUserId).firestore();
+    await assertFails(acceptedFor(db, previousTreasurerId));
+  });
+
+  test("unauthenticated user cannot run either handoff query", async () => {
+    const db = getUnauthenticatedContext().firestore();
+    await assertFails(pendingFor(db, newTreasurerId));
+    await assertFails(acceptedFor(db, previousTreasurerId));
+  });
+
+  test("signed-in user cannot list handoffs without filtering on their uid", async () => {
+    const db = getAuthenticatedContext(newTreasurerId).firestore();
+    await assertFails(
+      db
+        .collectionGroup("treasurerHandoffs")
+        .where("status", "==", "pending")
+        .get(),
+    );
+    await assertFails(db.collectionGroup("treasurerHandoffs").get());
+  });
+
+  test("new treasurer still cannot complete a handoff (no new write access)", async () => {
+    const db = getAuthenticatedContext(newTreasurerId).firestore();
+    await assertFails(
+      db
+        .collection("groups")
+        .doc(groupId)
+        .collection("treasurerHandoffs")
+        .doc("acceptedHandoff")
+        .update({ status: "completed" }),
+    );
+  });
+});
+
 console.log("Security rules tests completed!");
