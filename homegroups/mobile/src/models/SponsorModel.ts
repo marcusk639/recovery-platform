@@ -14,6 +14,7 @@ import {
   updateDoc,
   where,
 } from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
 import type {
   DocumentSnapshot,
   QueryDocumentSnapshot,
@@ -147,19 +148,44 @@ class SponsorModel {
     };
   }
 
+  /**
+   * The signed-in user's own sponsorships in a group, as sponsor or as
+   * sponsee. The rules let a user read only sponsorships they are part of,
+   * so a groupId-only query is denied. The two results are merged,
+   * de-duplicated by id and sorted by id, the order a single equality query
+   * returned before.
+   */
   async getGroupSponsorships(groupId: string): Promise<Sponsorship[]> {
     try {
-      const snapshot = await getDocs(
-        query(
-          collection(getFirestore(), 'sponsorships'),
-          where('groupId', '==', groupId),
+      const uid = getAuth().currentUser?.uid;
+      if (!uid) throw new Error('User not authenticated');
+
+      const ownAs = (field: 'sponsorId' | 'sponseeId') =>
+        getDocs(
+          query(
+            collection(getFirestore(), 'sponsorships'),
+            where('groupId', '==', groupId),
+            where(field, '==', uid),
+          ),
+        );
+      const snapshots = await Promise.all([
+        ownAs('sponsorId'),
+        ownAs('sponseeId'),
+      ]);
+
+      const byId = new Map<string, Sponsorship>();
+      snapshots.forEach(snapshot =>
+        snapshot.docs.forEach(snap =>
+          byId.set(
+            snap.id,
+            SponsorModel.sponsorshipFromFirestore(
+              snap as DocumentSnapshot<SponsorshipDocument>,
+            ),
+          ),
         ),
       );
-
-      return snapshot.docs.map(snap =>
-        SponsorModel.sponsorshipFromFirestore(
-          snap as DocumentSnapshot<SponsorshipDocument>,
-        ),
+      return [...byId.values()].sort((a, b) =>
+        a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
       );
     } catch (error) {
       console.error('Error fetching group sponsorships:', error);

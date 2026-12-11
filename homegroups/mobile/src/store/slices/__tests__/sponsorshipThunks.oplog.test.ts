@@ -19,12 +19,14 @@ jest.mock('../../../models/MemberModel', () => ({
 }));
 
 import {setCurrentUser} from '../../../../__mocks__/firebase-modular/auth';
+import {configureStore} from '@reduxjs/toolkit';
 import {
+  Timestamp,
   getOpLog,
   resetOpLog,
   seedDoc,
 } from '../../../../__mocks__/firebase-modular/log';
-import {
+import sponsorshipReducer, {
   acceptSponsorshipRequest,
   createNewSponsorship,
   fetchGroupSponsorships,
@@ -45,13 +47,91 @@ beforeEach(() => {
   setCurrentUser({uid: 'u1', displayName: 'Pat'});
 });
 
-it('fetchGroupSponsorships and fetchSponsorshipAnalytics read the group', async () => {
-  await run(fetchGroupSponsorships('g1'));
+/**
+ * The rules let a user read only sponsorships where they are sponsorId or
+ * sponseeId, so a groupId-only query is denied to everyone but super admins.
+ * fetchGroupSponsorships reads only the signed-in user's own sponsorships in
+ * the group: one query as sponsor, one as sponsee.
+ */
+describe('fetchGroupSponsorships', () => {
+  const sponsorship = (extra: Record<string, unknown>) => ({
+    groupId: 'g1',
+    sponsorId: 's9',
+    sponseeId: 'u9',
+    sponsorName: 'S',
+    sponseeName: 'P',
+    status: 'active',
+    startDate: Timestamp.fromMillis(1000),
+    createdAt: Timestamp.fromMillis(2000),
+    updatedAt: Timestamp.fromMillis(3000),
+    ...extra,
+  });
+
+  it("queries the signed-in user's sponsorships in the group, as sponsor and as sponsee", async () => {
+    await run(fetchGroupSponsorships('g1'));
+
+    expect(getOpLog()).toEqual([
+      {
+        op: 'getDocs',
+        path: 'sponsorships',
+        constraints: [
+          ['where', 'groupId', '==', 'g1'],
+          ['where', 'sponsorId', '==', 'u1'],
+        ],
+      },
+      {
+        op: 'getDocs',
+        path: 'sponsorships',
+        constraints: [
+          ['where', 'groupId', '==', 'g1'],
+          ['where', 'sponseeId', '==', 'u1'],
+        ],
+      },
+    ]);
+  });
+
+  it('merges both, de-duplicated by id, in document id order, with dates', async () => {
+    seedDoc('sponsorships/sp3', sponsorship({sponsorId: 'u1'}));
+    seedDoc('sponsorships/sp1', sponsorship({sponseeId: 'u1'}));
+    seedDoc(
+      'sponsorships/sp2',
+      sponsorship({sponsorId: 'u1', sponseeId: 'u1'}),
+    );
+    seedDoc('sponsorships/sp0', sponsorship({})); // someone else's
+    seedDoc('sponsorships/sp4', sponsorship({groupId: 'g2', sponsorId: 'u1'}));
+
+    const store = configureStore({reducer: {sponsorship: sponsorshipReducer}});
+    const action = await store.dispatch(fetchGroupSponsorships('g1'));
+
+    expect(action.type).toBe('sponsorship/fetchGroupSponsorships/fulfilled');
+    const payload = action.payload as Array<{id: string; startDate: Date}>;
+    expect(payload.map(s => s.id)).toEqual(['sp1', 'sp2', 'sp3']);
+    expect(payload[0].startDate).toEqual(new Date(1000));
+    expect(store.getState().sponsorship.sponsorships.ids).toEqual([
+      'sp1',
+      'sp2',
+      'sp3',
+    ]);
+    expect(
+      store.getState().sponsorship.sponsorships.entities.sp1?.startDate,
+    ).toBe(new Date(1000).toISOString());
+  });
+
+  it('refuses when signed out, reading nothing', async () => {
+    setCurrentUser(null);
+
+    const action = await run(fetchGroupSponsorships('g1'));
+
+    expect(action.payload).toBe('User not authenticated');
+    expect(getOpLog()).toEqual([]);
+  });
+});
+
+it('fetchSponsorshipAnalytics reads the whole group (unchanged; see report)', async () => {
   await run(fetchSponsorshipAnalytics('g1'));
 
   const byGroup = [['where', 'groupId', '==', 'g1']];
   expect(getOpLog()).toEqual([
-    {op: 'getDocs', path: 'sponsorships', constraints: byGroup},
     {op: 'getDocs', path: 'sponsorships', constraints: byGroup},
     {op: 'getDocs', path: 'groups/g1/challenges', constraints: []},
     {op: 'getDocs', path: 'groups/g1/solutions', constraints: []},

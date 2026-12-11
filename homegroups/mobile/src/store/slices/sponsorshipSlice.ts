@@ -6,6 +6,7 @@ import {
 } from '@reduxjs/toolkit';
 import {addUserScopeReset} from '../userScope';
 import {MemberModel} from '../../models/MemberModel';
+import SponsorModel from '../../models/SponsorModel';
 import {
   Sponsorship,
   SponsorshipAnalytics,
@@ -125,8 +126,8 @@ const convertToSponsorshipEntity = (
     sponsorship.status === 'completed'
       ? 'ended'
       : sponsorship.status === 'terminated'
-      ? 'ended'
-      : sponsorship.status,
+        ? 'ended'
+        : sponsorship.status,
   createdAt: sponsorship.createdAt.toISOString(),
   updatedAt: sponsorship.updatedAt.toISOString(),
 });
@@ -137,17 +138,10 @@ export const fetchGroupSponsorships = createAsyncThunk<
   {rejectValue: string}
 >('sponsorship/fetchGroupSponsorships', async (groupId, {rejectWithValue}) => {
   try {
-    const snapshot = await getDocs(
-      query(
-        collection(getFirestore(), 'sponsorships'),
-        where('groupId', '==', groupId),
-      ),
-    );
-
-    return snapshot.docs.map(sponsorship => ({
-      id: sponsorship.id,
-      ...sponsorship.data(),
-    })) as Sponsorship[];
+    // Only the signed-in user's own sponsorships: the rules deny the rest.
+    // The model also converts Timestamps to Dates, which the fulfilled
+    // reducer's toISOString() calls need.
+    return await SponsorModel.getInstance().getGroupSponsorships(groupId);
   } catch (error: unknown) {
     return rejectWithValue(extractError(error, 'Failed to fetch sponsorships'));
   }
@@ -679,8 +673,8 @@ const sponsorshipSlice = createSlice({
             status === 'completed'
               ? 'ended'
               : status === 'terminated'
-              ? 'ended'
-              : status;
+                ? 'ended'
+                : status;
           if (status !== 'active') {
             sponsorship.endDate = new Date().toISOString();
           }

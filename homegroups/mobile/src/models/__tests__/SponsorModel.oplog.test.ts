@@ -8,6 +8,9 @@
 jest.mock('@react-native-firebase/firestore', () =>
   require('../../../__mocks__/firebase-modular/firestore'),
 );
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../../__mocks__/firebase-modular/auth'),
+);
 jest.mock('../UserModel', () => ({
   UserModel: {
     getCurrentUser: jest.fn(),
@@ -16,6 +19,7 @@ jest.mock('../UserModel', () => ({
 }));
 jest.mock('../GroupModel', () => ({GroupModel: {getMembers: jest.fn()}}));
 
+import {setCurrentUser} from '../../../__mocks__/firebase-modular/auth';
 import {
   Timestamp,
   getOpLog,
@@ -51,15 +55,64 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it('getGroupSponsorships and getSponsorshipAnalytics read the group', async () => {
-  seedDoc('sponsorships/sp1', sponsorship());
+/**
+ * The rules let a user read only sponsorships where they are sponsorId or
+ * sponseeId, so getGroupSponsorships reads only the signed-in user's own.
+ */
+describe('getGroupSponsorships', () => {
+  beforeEach(() => {
+    setCurrentUser({uid: 'u1'});
+  });
 
-  expect(await model.getGroupSponsorships('g1')).toHaveLength(1);
+  afterEach(() => {
+    setCurrentUser(null);
+  });
+
+  it('queries own sponsorships as sponsor and as sponsee, merged by id in id order', async () => {
+    seedDoc('sponsorships/sp3', sponsorship({sponsorId: 'u1', sponseeId: 'x'}));
+    seedDoc('sponsorships/sp1', sponsorship());
+    seedDoc('sponsorships/sp2', sponsorship({sponsorId: 'u1'}));
+    seedDoc('sponsorships/sp0', sponsorship({sponseeId: 'x'}));
+
+    const result = await model.getGroupSponsorships('g1');
+
+    expect(result.map(s => s.id)).toEqual(['sp1', 'sp2', 'sp3']);
+    expect(result[0].startDate).toBeInstanceOf(Date);
+    expect(getOpLog()).toEqual([
+      {
+        op: 'getDocs',
+        path: 'sponsorships',
+        constraints: [
+          ['where', 'groupId', '==', 'g1'],
+          ['where', 'sponsorId', '==', 'u1'],
+        ],
+      },
+      {
+        op: 'getDocs',
+        path: 'sponsorships',
+        constraints: [
+          ['where', 'groupId', '==', 'g1'],
+          ['where', 'sponseeId', '==', 'u1'],
+        ],
+      },
+    ]);
+  });
+
+  it('refuses when signed out, reading nothing', async () => {
+    setCurrentUser(null);
+
+    await expect(model.getGroupSponsorships('g1')).rejects.toThrow(
+      'User not authenticated',
+    );
+    expect(getOpLog()).toEqual([]);
+  });
+});
+
+it('getSponsorshipAnalytics reads the whole group (unchanged; see report)', async () => {
   await model.getSponsorshipAnalytics('g1');
 
   const byGroup = [['where', 'groupId', '==', 'g1']];
   expect(getOpLog()).toEqual([
-    {op: 'getDocs', path: 'sponsorships', constraints: byGroup},
     {op: 'getDocs', path: 'sponsorships', constraints: byGroup},
     {op: 'getDocs', path: 'groups/g1/challenges', constraints: []},
     {op: 'getDocs', path: 'groups/g1/solutions', constraints: []},
