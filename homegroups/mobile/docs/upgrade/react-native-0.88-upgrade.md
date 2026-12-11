@@ -281,13 +281,29 @@ rated "check on device" were not walked one by one.
 
 ### 9.2 Simulator/emulator checkpoint and device runbook (Task 12)
 
-**Not yet run.** Task 12 runs the 8 Maestro flows on the iPhone simulator and Android emulators (API 34 and 36)
-against `homegroups-e2e` after `npm run e2e:guard`, compared with a `main` build; the signed-in smoke (email, Google
-and Apple sign-in, chat photo, treasury, Stripe test-card create-group and donation, maps, QR, FCM token, Android
-notification prompt); the React Navigation 7 walks (Meetings tab → meeting detail; onboarding with each intent: seeker, group
-link, admin claim, create; treasurer handoff completion → back; chat info → group overview → back); and the Hermes date and time comparison against a `main` iOS build. The owner device runbook
-goes in `homegroups/docs/operations/manual-tasks/`, with a named owner and target date. Results and the runbook link go
-here.
+**Automated (2026-12-09 to 12-11), Debug builds on `homegroups-e2e`, iPhone 17 Pro simulator (iOS 27) and Pixel 7
+emulator (API 36):**
+
+- The 8 existing Maestro flows had never run on a device. Harness fixes: `subflows/login.yaml` waits for the app,
+  allows ~40 s after sign-in and returns to Home (a user who skipped onboarding is routed to the Meetings tab); `tapOn:
+"Home"` text taps became the `tab-home` testID. `smoke-app-boot` and `qr-meeting-checkin` pass on iOS; the rest fail
+  on flow selectors and test data, not app behaviour.
+- New flows for the Task 12 checks: `maestro/flows/upgrade/` (README has the validation table). Passing: meeting
+  finder map (both), QR screen (iOS), Meetings tab → meeting detail (both), onboarding as a seeker (both), chat info
+  → group overview → back (both). These confirm the React Navigation 7 fixes on devices.
+- Found and fixed on the way: the Login tab's password showed in clear text on Android (React reused Sign Up's Email
+  input and flipped `secureTextEntry`; ac525b00).
+- Pre-existing, fixed in separate PRs: Treasury permission-denied (missing `treasurerHandoffs` collection-group rule),
+  chat send failing for every non-super-admin (client read of `user_bans`), chat/DM images denied (no Storage rule),
+  group overview "Failed to load group data" (group-wide sponsorship read): PR #405 (rules, `getMyBanStatus`) and PR
+  #406 (client). `homegroups-e2e` has no Firebase Storage set up.
+- Not run: the comparison against a `main` build (an RN 0.72 build under Xcode 27), the date, layout, chat-photo,
+  treasury-entry and group-link flows; Android runs were slowed by the emulator's host link degrading.
+
+**Device runbook:** `homegroups/docs/operations/manual-tasks/2026-12-11-rn-0.88-device-pass.md` (owner Marcus Klein,
+target 2026-12-18): real-device push, Google/Apple sign-in through the new SceneDelegate, scheme and universal links
+cold and warm, camera/photo/document pickers and PDF export, maps, the React Navigation walks, layout and keyboard,
+and the Hermes date comparison. Results go there or on PR #385.
 
 ## 10. Risks
 
