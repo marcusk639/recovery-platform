@@ -4,7 +4,6 @@ import {
   getDoc,
   getDocs,
   getFirestore,
-  limit,
   onSnapshot,
   orderBy,
   query,
@@ -14,6 +13,7 @@ import {
   where,
 } from '@react-native-firebase/firestore';
 import {getAuth} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {
   COLLECTION_PATHS,
   ReportDocument,
@@ -25,6 +25,13 @@ import {
   ReportContentType,
 } from '../types/schema';
 import {UserModel} from './UserModel';
+import {logger} from '../utils/logger';
+
+/** The getMyBanStatus callable's response; expiresAt is an ISO string. */
+interface MyBanStatus {
+  isBanned: boolean;
+  expiresAt: string | null;
+}
 
 /**
  * Report type for app representation
@@ -451,63 +458,52 @@ export class ReportModel {
   }
 
   /**
-   * Check if a user is banned from a group or platform-wide
+   * Whether the signed-in user is banned from `groupId` (a group ban) or from
+   * the platform, asked of the getMyBanStatus callable. The rules deny
+   * user_bans reads to plain members, so the client never reads user_bans
+   * for this. The callable answers only for the caller, so `userId` must be
+   * the signed-in user.
+   *
+   * A callable failure (offline, or the function not deployed yet) counts as
+   * not banned and is logged. The check is a client-side courtesy: the chat
+   * message rules do not consult user_bans, so failing closed would block
+   * every member's chat on an infrastructure fault without stopping a banned
+   * user who writes to Firestore directly.
    */
   static async isUserBanned(
     userId: string,
-    groupId?: string,
-  ): Promise<{isBanned: boolean; ban?: UserBan}> {
-    const now = new Date();
-
-    // Check for platform-wide ban first
-    const platformBanSnapshot = await getDocs(
-      query(
-        collection(getFirestore(), COLLECTION_PATHS.USER_BANS),
-        where('userId', '==', userId),
-        where('isActive', '==', true),
-        where('groupId', '==', null),
-        limit(1),
-      ),
-    );
-
-    if (!platformBanSnapshot.empty) {
-      const ban = this.banFromFirestore({
-        id: platformBanSnapshot.docs[0].id,
-        data: () => platformBanSnapshot.docs[0].data() as UserBanDocument,
-      });
-
-      // Check if ban has expired
-      if (!ban.expiresAt || ban.expiresAt > now) {
-        return {isBanned: true, ban};
-      }
+    groupId: string,
+  ): Promise<{isBanned: boolean; ban?: Pick<UserBan, 'expiresAt'>}> {
+    const currentUser = getAuth().currentUser;
+    if (!currentUser) {
+      throw new Error('User not authenticated');
+    }
+    if (currentUser.uid !== userId) {
+      throw new Error('isUserBanned can only check the signed-in user');
     }
 
-    // If groupId provided, check for group-specific ban
-    if (groupId) {
-      const groupBanSnapshot = await getDocs(
-        query(
-          collection(getFirestore(), COLLECTION_PATHS.USER_BANS),
-          where('userId', '==', userId),
-          where('groupId', '==', groupId),
-          where('isActive', '==', true),
-          limit(1),
-        ),
-      );
-
-      if (!groupBanSnapshot.empty) {
-        const ban = this.banFromFirestore({
-          id: groupBanSnapshot.docs[0].id,
-          data: () => groupBanSnapshot.docs[0].data() as UserBanDocument,
-        });
-
-        // Check if ban has expired
-        if (!ban.expiresAt || ban.expiresAt > now) {
-          return {isBanned: true, ban};
-        }
-      }
+    let status: MyBanStatus | undefined;
+    try {
+      const result = await httpsCallable<{groupId: string}, MyBanStatus>(
+        getFunctions(),
+        'getMyBanStatus',
+      )({groupId});
+      status = result.data;
+    } catch (error) {
+      logger.error('Checking ban status', error);
+      return {isBanned: false};
     }
 
-    return {isBanned: false};
+    if (status?.isBanned !== true) {
+      return {isBanned: false};
+    }
+    const expiresAt =
+      typeof status.expiresAt === 'string'
+        ? new Date(status.expiresAt)
+        : undefined;
+    return expiresAt && !Number.isNaN(expiresAt.getTime())
+      ? {isBanned: true, ban: {expiresAt}}
+      : {isBanned: true};
   }
 
   /**
