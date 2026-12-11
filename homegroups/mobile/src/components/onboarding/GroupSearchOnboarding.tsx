@@ -10,7 +10,7 @@ import {
   Platform,
   PermissionsAndroid,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import Geolocation from '@react-native-community/geolocation';
 import {PERMISSIONS, request, RESULTS} from 'react-native-permissions';
 import {HomeGroup} from '../../types';

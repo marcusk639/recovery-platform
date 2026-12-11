@@ -1,4 +1,11 @@
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  getFirestore,
+  limit,
+  onSnapshot,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
 import {startOfDay, endOfDay} from 'date-fns';
 
 /**
@@ -39,35 +46,36 @@ export class MeetingInstanceModel {
     const dayStart = startOfDay(now);
     const dayEnd = endOfDay(now);
 
-    return firestore()
-      .collection('meetingInstances')
-      .where('meetingId', '==', meetingId)
-      .where('scheduledAt', '>=', dayStart)
-      .where('scheduledAt', '<=', dayEnd)
-      .limit(1)
-      .onSnapshot(
-        snapshot => {
-          if (snapshot.empty) {
-            onData(null);
-            return;
-          }
-          const doc = snapshot.docs[0];
-          const data = doc.data() as any;
-          const scheduledAt =
-            data.scheduledAt && typeof data.scheduledAt.toDate === 'function'
-              ? data.scheduledAt.toDate()
-              : new Date();
-          onData({
-            id: doc.id,
-            meetingId: data.meetingId,
-            groupId: data.groupId,
-            scheduledAt,
-            attendeeCount: data.attendeeCount ?? 0,
-          });
-        },
-        err => {
-          onError(err instanceof Error ? err : new Error(String(err)));
-        },
-      );
+    return onSnapshot(
+      query(
+        collection(getFirestore(), 'meetingInstances'),
+        where('meetingId', '==', meetingId),
+        where('scheduledAt', '>=', dayStart),
+        where('scheduledAt', '<=', dayEnd),
+        limit(1),
+      ),
+      snapshot => {
+        if (snapshot.empty) {
+          onData(null);
+          return;
+        }
+        const instanceDoc = snapshot.docs[0];
+        const data = instanceDoc.data() as any;
+        const scheduledAt =
+          data.scheduledAt && typeof data.scheduledAt.toDate === 'function'
+            ? data.scheduledAt.toDate()
+            : new Date();
+        onData({
+          id: instanceDoc.id,
+          meetingId: data.meetingId,
+          groupId: data.groupId,
+          scheduledAt,
+          attendeeCount: data.attendeeCount ?? 0,
+        });
+      },
+      err => {
+        onError(err instanceof Error ? err : new Error(String(err)));
+      },
+    );
   }
 }

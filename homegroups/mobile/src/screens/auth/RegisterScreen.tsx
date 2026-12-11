@@ -20,7 +20,6 @@ import {registerWithEmail} from '../../services/firebase/auth';
 import {
   signInWithGoogle,
   signInWithApple,
-  signInWithFacebook,
 } from '../../services/firebase/auth';
 import {AuthStackParamList} from '../../types';
 import {Button} from '../../components/common/Button';
@@ -28,7 +27,7 @@ import {Input} from '../../components/common/Input';
 import SocialSignInButton from '../../components/common/SocialSignInButton';
 import DatePicker from '../../components/common/DatePicker';
 import {validateEmail, validatePassword} from '../../utils/validation';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 // Define RegisterScreen props
 type RegisterScreenProps = {
@@ -201,7 +200,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({navigation}) => {
 
   // Handle social sign-in
   const handleSocialSignIn = async (
-    provider: 'google' | 'apple' | 'facebook',
+    provider: 'google' | 'apple',
   ): Promise<void> => {
     setLoading(true);
     try {
@@ -211,9 +210,6 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({navigation}) => {
           break;
         case 'apple':
           await signInWithApple();
-          break;
-        case 'facebook':
-          await signInWithFacebook();
           break;
       }
       // Navigation will be handled by auth state listener
@@ -310,11 +306,6 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({navigation}) => {
             disabled={loading}
           />
         )}
-        {/* <SocialSignInButton
-          provider="facebook"
-          onPress={() => handleSocialSignIn('facebook')}
-          disabled={loading}
-        /> */}
       </View>
 
       <Button

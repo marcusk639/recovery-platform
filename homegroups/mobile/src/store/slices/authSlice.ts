@@ -5,7 +5,13 @@ import {
   createEntityAdapter,
   createSelector,
 } from '@reduxjs/toolkit';
-import auth, {FirebaseAuthTypes} from '@react-native-firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut as firebaseSignOut,
+} from '@react-native-firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {RootState} from '../types';
 import {UserModel} from '../../models/UserModel';
@@ -13,6 +19,7 @@ import {MemberModel} from '../../models/MemberModel';
 import {GroupModel} from '../../models/GroupModel';
 // Note: UserModel now handles onboarding methods
 import {UserDocument, Timestamp} from '../../types/schema';
+import type {AuthUser} from '../../types/firebaseAuth';
 import {
   Location,
   User,
@@ -98,7 +105,7 @@ interface UpdateUserPhoneNumberPayload {
 }
 
 export interface AuthState {
-  user: FirebaseAuthTypes.User | null;
+  user: AuthUser | null;
   onboardingComplete: boolean | null; // null = not checked yet
   onboardingData: OnboardingData | null;
   users: ReturnType<typeof usersAdapter.getInitialState>;
@@ -196,8 +203,10 @@ const mapUserToSliceData = (
 export const checkAuthState = createAsyncThunk(
   'auth/checkAuthState',
   async (_, {dispatch}) => {
-    return new Promise<FirebaseAuthTypes.User | null>(resolve => {
-      const subscriber = auth().onAuthStateChanged(user => {
+    return new Promise<AuthUser | null>(resolve => {
+      const subscriber = onAuthStateChanged(getAuth(), authUser => {
+        // Type-only cast: the same native User object as before.
+        const user = authUser as AuthUser | null;
         dispatch(setUser(user));
         if (user) {
           dispatch(fetchUserData(user.uid));
@@ -394,7 +403,8 @@ export const signIn = createAsyncThunk(
     {dispatch, rejectWithValue},
   ) => {
     try {
-      const userCredential = await auth().signInWithEmailAndPassword(
+      const userCredential = await signInWithEmailAndPassword(
+        getAuth(),
         email,
         password,
       );
@@ -417,12 +427,13 @@ export const signUp = createAsyncThunk(
     {dispatch, rejectWithValue},
   ) => {
     try {
-      const userCredential = await auth().createUserWithEmailAndPassword(
+      const userCredential = await createUserWithEmailAndPassword(
+        getAuth(),
         email,
         password,
       );
 
-      await userCredential.user.updateProfile({
+      await (userCredential.user as unknown as AuthUser).updateProfile({
         displayName,
       });
 
@@ -459,7 +470,7 @@ export const signOut = createAsyncThunk<
     }
 
     // Sign out from Firebase
-    await auth().signOut();
+    await firebaseSignOut(getAuth());
     return null;
   } catch (error: any) {
     return rejectWithValue(error.message || 'Failed to sign out');
@@ -608,12 +619,13 @@ export const signUpAndCompleteOnboarding = createAsyncThunk<
   ) => {
     try {
       // Step 1: Create user account
-      const userCredential = await auth().createUserWithEmailAndPassword(
+      const userCredential = await createUserWithEmailAndPassword(
+        getAuth(),
         email,
         password,
       );
 
-      await userCredential.user.updateProfile({
+      await (userCredential.user as unknown as AuthUser).updateProfile({
         displayName,
       });
 
@@ -772,7 +784,7 @@ const authSlice = createSlice({
     clearError: state => {
       state.error = null;
     },
-    setUser: (state, action: PayloadAction<FirebaseAuthTypes.User | null>) => {
+    setUser: (state, action: PayloadAction<AuthUser | null>) => {
       state.user = action.payload;
       state.isAuthenticated = !!action.payload;
     },

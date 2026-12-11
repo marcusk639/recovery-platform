@@ -24,7 +24,7 @@ import {
   selectIsLiteratureSaved,
 } from '../../store/slices/literatureSlice';
 import {LiteratureIndexDocument} from '../../types/schema';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Icon from '@react-native-vector-icons/ionicons/static';
 import {RootState} from '../../store/types';
 import {useAppSelector as useSelector} from '../../store';
 

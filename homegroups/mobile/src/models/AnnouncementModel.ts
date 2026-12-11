@@ -5,10 +5,27 @@ import {
   COLLECTION_PATHS,
   Timestamp,
 } from '../types/schema';
-import firestore, {
-  FirebaseFirestoreTypes,
+import {
+  addDoc,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  increment,
+  limit as queryLimit,
+  orderBy,
+  query,
+  runTransaction,
+  setDoc,
+  Timestamp as FirestoreTimestamp,
+  updateDoc,
+  where,
 } from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import type {DocumentSnapshot} from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
 import {GroupModel} from './GroupModel'; // For permission checks
 
 /**
@@ -18,9 +35,7 @@ export class AnnouncementModel {
   /**
    * Convert Firestore Document to Announcement app type
    */
-  static fromFirestore(
-    snapshot: FirebaseFirestoreTypes.DocumentSnapshot,
-  ): Announcement {
+  static fromFirestore(snapshot: DocumentSnapshot): Announcement {
     const data = snapshot.data() as AnnouncementDocument | undefined; // Get data
     if (!data) {
       throw new Error(`Announcement data missing for doc ${snapshot.id}`);
@@ -64,17 +79,21 @@ export class AnnouncementModel {
   static async getByGroup(groupId: string): Promise<Announcement[]> {
     try {
       // Query the top-level announcements collection filtering by groupId
-      const snapshot = await firestore()
-        .collection(COLLECTION_PATHS.ANNOUNCEMENTS)
-        .where('groupId', '==', groupId)
-        .orderBy('createdAt', 'desc')
-        .get();
+      const snapshot = await getDocs(
+        query(
+          collection(getFirestore(), COLLECTION_PATHS.ANNOUNCEMENTS),
+          where('groupId', '==', groupId),
+          orderBy('createdAt', 'desc'),
+        ),
+      );
 
       if (snapshot.empty) {
         return [];
       }
 
-      const announcements = snapshot.docs.map(doc => this.fromFirestore(doc));
+      const announcements = snapshot.docs.map(announcementDoc =>
+        this.fromFirestore(announcementDoc),
+      );
       return announcements;
     } catch (error) {
       console.error('Error getting announcements for group', error);
@@ -89,7 +108,7 @@ export class AnnouncementModel {
     announcement: Partial<Announcement>,
   ): Promise<Announcement> {
     try {
-      const now = firestore.Timestamp.now();
+      const now = FirestoreTimestamp.now();
       const data = {
         ...this.toFirestore(announcement),
         createdAt: now,
@@ -97,9 +116,10 @@ export class AnnouncementModel {
       };
 
       // Add announcement to top-level collection
-      const docRef = await firestore()
-        .collection(COLLECTION_PATHS.ANNOUNCEMENTS)
-        .add(data);
+      const docRef = await addDoc(
+        collection(getFirestore(), COLLECTION_PATHS.ANNOUNCEMENTS),
+        data,
+      );
 
       // If the announcement is pinned, manage the pinned announcements
       if (announcement.isPinned) {
@@ -126,30 +146,28 @@ export class AnnouncementModel {
     updateData: Partial<Announcement>,
   ): Promise<void> {
     try {
-      const now = firestore.Timestamp.now();
+      const now = FirestoreTimestamp.now();
       const data = {
         ...this.toFirestore(updateData),
         updatedAt: now,
       };
 
       // Get the current document to check if isPinned status is changing
-      const docRef = firestore()
-        .collection(COLLECTION_PATHS.ANNOUNCEMENTS)
-        .doc(id);
-      const doc = await docRef.get();
+      const docRef = doc(getFirestore(), COLLECTION_PATHS.ANNOUNCEMENTS, id);
+      const snapshot = await getDoc(docRef);
 
-      if (!doc.exists) {
+      if (!snapshot.exists()) {
         throw new Error('Announcement not found');
       }
 
-      const currentData = doc.data() as AnnouncementDocument;
+      const currentData = snapshot.data() as AnnouncementDocument;
 
       // If pinned status is changing to true, manage pinned announcements
       if (updateData.isPinned === true && !currentData.isPinned) {
         await this.managePinnedAnnouncements(currentData.groupId, id);
       }
 
-      await docRef.update(data);
+      await updateDoc(docRef, data);
     } catch (error) {
       console.error('Error updating announcement', error);
       throw error;
@@ -161,10 +179,7 @@ export class AnnouncementModel {
    */
   static async delete(id: string): Promise<void> {
     try {
-      await firestore()
-        .collection(COLLECTION_PATHS.ANNOUNCEMENTS)
-        .doc(id)
-        .delete();
+      await deleteDoc(doc(getFirestore(), COLLECTION_PATHS.ANNOUNCEMENTS, id));
     } catch (error) {
       console.error('Error deleting announcement', error);
       throw error;
@@ -180,26 +195,35 @@ export class AnnouncementModel {
   ): Promise<void> {
     try {
       // Get current pinned announcements
-      const snapshot = await firestore()
-        .collection(COLLECTION_PATHS.ANNOUNCEMENTS)
-        .where('groupId', '==', groupId)
-        .where('isPinned', '==', true)
-        .orderBy('createdAt', 'asc')
-        .get();
+      const snapshot = await getDocs(
+        query(
+          collection(getFirestore(), COLLECTION_PATHS.ANNOUNCEMENTS),
+          where('groupId', '==', groupId),
+          where('isPinned', '==', true),
+          orderBy('createdAt', 'asc'),
+        ),
+      );
 
       // If there are already 3 pinned announcements, unpin the oldest one
       if (snapshot.size >= 3) {
         // Skip the one we just pinned
         const announcements = snapshot.docs
-          .map(doc => ({id: doc.id, ...(doc.data() as AnnouncementDocument)}))
-          .filter(doc => doc.id !== newPinnedId);
+          .map(pinnedDoc => ({
+            id: pinnedDoc.id,
+            ...(pinnedDoc.data() as AnnouncementDocument),
+          }))
+          .filter(pinned => pinned.id !== newPinnedId);
 
         if (announcements.length >= 3) {
           // Unpin the oldest one (first in the list since we ordered by createdAt asc)
-          await firestore()
-            .collection(COLLECTION_PATHS.ANNOUNCEMENTS)
-            .doc(announcements[0].id)
-            .update({isPinned: false});
+          await updateDoc(
+            doc(
+              getFirestore(),
+              COLLECTION_PATHS.ANNOUNCEMENTS,
+              announcements[0].id,
+            ),
+            {isPinned: false},
+          );
         }
       }
     } catch (error) {
@@ -230,14 +254,18 @@ export class AnnouncementModel {
       // Firestore does not support "field != value" combined with orderBy on a
       // different field without a composite index, so we fetch and filter
       // client-side for the non-admin path.
-      const snapshot = await firestore()
-        .collection(COLLECTION_PATHS.ANNOUNCEMENTS)
-        .where('groupId', '==', groupId)
-        .orderBy('createdAt', 'desc')
-        .limit(limit)
-        .get();
+      const snapshot = await getDocs(
+        query(
+          collection(getFirestore(), COLLECTION_PATHS.ANNOUNCEMENTS),
+          where('groupId', '==', groupId),
+          orderBy('createdAt', 'desc'),
+          queryLimit(limit),
+        ),
+      );
 
-      const announcements = snapshot.docs.map(doc => this.fromFirestore(doc));
+      const announcements = snapshot.docs.map(announcementDoc =>
+        this.fromFirestore(announcementDoc),
+      );
 
       if (!includeScheduled) {
         // Exclude scheduled announcements; treat undefined status as 'published'
@@ -268,7 +296,7 @@ export class AnnouncementModel {
       scheduledFor?: Date;
     },
   ): Promise<Announcement> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('Authentication required.');
     }
@@ -281,9 +309,9 @@ export class AnnouncementModel {
 
     const now = new Date();
     const isScheduled = !!data.scheduledFor && data.scheduledFor > now;
-    const newDocRef = firestore()
-      .collection(COLLECTION_PATHS.ANNOUNCEMENTS)
-      .doc();
+    const newDocRef = doc(
+      collection(getFirestore(), COLLECTION_PATHS.ANNOUNCEMENTS),
+    );
 
     const announcementData: AnnouncementDocument = {
       groupId: groupId,
@@ -292,24 +320,24 @@ export class AnnouncementModel {
       title: data.title,
       content: data.content,
       isPinned: data.isPinned ?? false,
-      createdAt: firestore.Timestamp.fromDate(now),
-      updatedAt: firestore.Timestamp.fromDate(now),
+      createdAt: FirestoreTimestamp.fromDate(now),
+      updatedAt: FirestoreTimestamp.fromDate(now),
       createdBy: currentUser.uid,
       authorName: currentUser.displayName || 'Admin', // Use display name
       ...(data.expiresAt && {
-        expiresAt: firestore.Timestamp.fromDate(data.expiresAt),
+        expiresAt: FirestoreTimestamp.fromDate(data.expiresAt),
       }),
       status: isScheduled ? 'scheduled' : 'published',
       ...(data.scheduledFor && {
-        scheduledFor: firestore.Timestamp.fromDate(data.scheduledFor),
+        scheduledFor: FirestoreTimestamp.fromDate(data.scheduledFor),
       }),
       ...(!isScheduled && {
-        publishedAt: firestore.Timestamp.now(),
+        publishedAt: FirestoreTimestamp.now(),
       }),
     };
 
     try {
-      await newDocRef.set(announcementData);
+      await setDoc(newDocRef, announcementData);
       // Construct the returned Announcement from known data (avoids extra read)
       return {
         id: newDocRef.id,
@@ -346,24 +374,26 @@ export class AnnouncementModel {
     announcementId: string,
     userId: string,
   ): Promise<void> {
-    const ref = firestore()
-      .collection(COLLECTION_PATHS.ANNOUNCEMENTS)
-      .doc(announcementId);
-    await firestore().runTransaction(async transaction => {
-      const doc = await transaction.get(ref);
-      if (!doc.exists) {
+    const ref = doc(
+      getFirestore(),
+      COLLECTION_PATHS.ANNOUNCEMENTS,
+      announcementId,
+    );
+    await runTransaction(getFirestore(), async transaction => {
+      const snapshot = await transaction.get(ref);
+      if (!snapshot.exists()) {
         return;
       }
-      const existing = (doc.data() as AnnouncementDocument).readBy ?? [];
+      const existing = (snapshot.data() as AnnouncementDocument).readBy ?? [];
       if (existing.includes(userId)) {
         // Already marked as read — update readBy idempotently but skip count
         transaction.update(ref, {
-          readBy: firestore.FieldValue.arrayUnion(userId),
+          readBy: arrayUnion(userId),
         });
       } else {
         transaction.update(ref, {
-          readBy: firestore.FieldValue.arrayUnion(userId),
-          readCount: firestore.FieldValue.increment(1),
+          readBy: arrayUnion(userId),
+          readCount: increment(1),
         });
       }
     });
@@ -376,7 +406,7 @@ export class AnnouncementModel {
     groupId: string,
     announcementId: string,
   ): Promise<void> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('Authentication required.');
     }
@@ -384,7 +414,7 @@ export class AnnouncementModel {
     // Permission check
     const isAdmin = await GroupModel.isGroupAdmin(groupId, currentUser.uid);
     // Optional: Allow creator to delete?
-    // const announcementDoc = await firestore().collection(COLLECTION_PATHS.ANNOUNCEMENTS).doc(announcementId).get();
+    // const announcementDoc = await getDoc(doc(getFirestore(), COLLECTION_PATHS.ANNOUNCEMENTS, announcementId));
     // const isCreator = announcementDoc.data()?.createdBy === currentUser.uid;
     // if (!isAdmin && !isCreator) { ... }
     if (!isAdmin) {
@@ -394,10 +424,12 @@ export class AnnouncementModel {
     }
 
     try {
-      const docRef = firestore()
-        .collection(COLLECTION_PATHS.ANNOUNCEMENTS)
-        .doc(announcementId);
-      await docRef.delete();
+      const docRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.ANNOUNCEMENTS,
+        announcementId,
+      );
+      await deleteDoc(docRef);
     } catch (error) {
       console.error('Error deleting announcement:', announcementId, error);
       throw new Error('Failed to delete announcement.');

@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {Alert} from 'react-native';
-import type {FirebaseAuthTypes} from '@react-native-firebase/auth';
+import type {User} from '@react-native-firebase/auth';
 import {useAppDispatch} from '../../../store';
 import {joinGroup, leaveGroup} from '../../../store/slices/groupsSlice';
 import {fetchUserData} from '../../../store/slices/authSlice';
@@ -10,7 +10,7 @@ import {logger} from '../../../utils/logger';
 type Options = {
   groupId: string;
   groupName: string;
-  currentUser: FirebaseAuthTypes.User | null;
+  currentUser: User | null;
   hasPendingRequest: boolean;
   reload: () => void | Promise<void>;
   onLeft: () => void;

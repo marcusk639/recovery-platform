@@ -8,7 +8,7 @@ import {
   Linking,
 } from 'react-native';
 import FastImage from 'react-native-fast-image';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {DirectMessage, ChatAttachment, GroupMember} from '../../types';
 import {ChatMessage} from '../../models/ChatModel';
 import {
@@ -84,7 +84,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
                   <FastImage
                     source={{uri: attachment.url}}
                     style={styles.imageAttachment}
-                    resizeMode={FastImage.resizeMode.contain}
+                    objectFit="contain"
                   />
                   <View style={styles.imageOverlay}>
                     <Icon

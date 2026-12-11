@@ -12,8 +12,8 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {WebView} from 'react-native-webview';
 import type {WebViewNavigation} from 'react-native-webview';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import functions from '@react-native-firebase/functions';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 
 // Types for WebView events
 interface WebViewErrorEvent {
@@ -69,7 +69,6 @@ const SubscriptionWebView: React.FC<SubscriptionWebViewProps> = ({
   groupName,
   requestMessage,
 }) => {
-  const webViewRef = useRef<WebView>(null);
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState('Subscribe');
   const [authToken, setAuthToken] = useState<string | null>(null);
@@ -81,8 +80,10 @@ const SubscriptionWebView: React.FC<SubscriptionWebViewProps> = ({
       const fetchAuthToken = async () => {
         try {
           setTokenError(null);
-          const createWebAuthToken =
-            functions().httpsCallable('createWebAuthToken');
+          const createWebAuthToken = httpsCallable(
+            getFunctions(),
+            'createWebAuthToken',
+          );
           const result = await createWebAuthToken();
           const {token} = result.data as {token: string};
           setAuthToken(token);
@@ -280,7 +281,6 @@ const SubscriptionWebView: React.FC<SubscriptionWebViewProps> = ({
         {/* WebView - only render when we have auth token */}
         {authToken && !tokenError && (
           <WebView
-            ref={webViewRef}
             source={{uri: paymentUrl}}
             style={styles.webView}
             onLoadStart={() => setLoading(true)}
@@ -410,7 +410,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',

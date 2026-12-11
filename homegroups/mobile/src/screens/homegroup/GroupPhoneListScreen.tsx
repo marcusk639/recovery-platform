@@ -14,9 +14,15 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import firestore from '@react-native-firebase/firestore';
-import RNHTMLtoPDF from 'react-native-html-to-pdf';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {
+  collection,
+  getDocs,
+  getFirestore,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
+import {generatePDF} from 'react-native-html-to-pdf';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {GroupStackParamList} from '../../types/navigation';
 
 type GroupPhoneListRouteProp = RouteProp<GroupStackParamList, 'GroupPhoneList'>;
@@ -44,11 +50,13 @@ const GroupPhoneListScreen: React.FC = () => {
   const loadMembers = useCallback(async () => {
     setLoading(true);
     try {
-      const snapshot = await firestore()
-        .collection('group_members')
-        .where('groupId', '==', groupId)
-        .where('showPhoneNumber', '==', true)
-        .get();
+      const snapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'group_members'),
+          where('groupId', '==', groupId),
+          where('showPhoneNumber', '==', true),
+        ),
+      );
 
       const loaded: PhoneMember[] = snapshot.docs
         .map(doc => {
@@ -158,7 +166,7 @@ const GroupPhoneListScreen: React.FC = () => {
         fileName: `${groupName.replace(/[^a-z0-9]/gi, '_')}_phone_list`,
         directory: Platform.OS === 'ios' ? 'Documents' : 'Downloads',
       };
-      const pdf = await RNHTMLtoPDF.convert(options);
+      const pdf = await generatePDF(options);
       if (pdf?.filePath) {
         await Share.share({
           title: `${groupName} Phone List`,
@@ -244,7 +252,7 @@ const GroupPhoneListScreen: React.FC = () => {
     <View style={styles.container} testID="phone-list-screen">
       {/* Summary header */}
       <View style={styles.summaryHeader}>
-        <Icon name="phone-multiple" size={20} color="#2196F3" />
+        <Icon name="phone" size={20} color="#2196F3" />
         <Text style={styles.summaryText}>
           {members.length} member{members.length !== 1 ? 's' : ''} sharing phone
           number

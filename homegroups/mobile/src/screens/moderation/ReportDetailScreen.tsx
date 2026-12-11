@@ -1,4 +1,5 @@
 import React, {useState, useEffect} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -13,7 +14,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format, formatDistanceToNow} from 'date-fns';
 import {showMessage} from 'react-native-flash-message';
 import {GroupStackParamList} from '../../types/navigation';
@@ -83,6 +84,7 @@ const getStatusColor = (status: ReportStatus): string => {
 };
 
 const ReportDetailScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<ReportDetailScreenRouteProp>();
   const navigation = useNavigation<ReportDetailScreenNavigationProp>();
   const {reportId, groupId, groupName} = route.params;
@@ -500,7 +502,12 @@ const ReportDetailScreen: React.FC = () => {
         transparent
         onRequestClose={() => setBanModalVisible(false)}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 40 + modalInsets.bottom,
+              },
+            ]}>
             <Text style={styles.modalTitle}>Ban User</Text>
             <Text style={styles.modalSubtitle}>
               How long should {report?.reportedUserName} be banned?
@@ -787,7 +794,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   processingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0, 0, 0, 0.7)',
     justifyContent: 'center',
     alignItems: 'center',

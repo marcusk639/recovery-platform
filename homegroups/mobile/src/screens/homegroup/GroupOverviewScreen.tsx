@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import {RouteProp, useRoute} from '@react-navigation/native';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import SubscriptionWebView from '../../components/payments/SubscriptionWebView';
 import AdminValuePropModal from '../../components/payments/AdminValuePropModal';
 import TrialStatusBanner from '../../components/subscription/TrialStatusBanner';
@@ -47,7 +47,7 @@ type GroupOverviewRoute = RouteProp<GroupStackParamList, 'GroupOverview'>;
 const GroupOverviewScreen: React.FC = () => {
   const {groupId, groupName, showClaimBanner} =
     useRoute<GroupOverviewRoute>().params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
   const uid = currentUser?.uid;
 
   const data = useGroupOverviewData(groupId, uid || '');

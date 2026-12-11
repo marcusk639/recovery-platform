@@ -9,7 +9,8 @@ appId: org.recoveryconnect
     env:
       EMAIL: test-admin@homegroups-e2e.com
       PASSWORD: ${E2E_TEST_PASSWORD}
-- tapOn: "Home"
+- tapOn:
+    id: "tab-home"
 - extendedWaitUntil:
     visible:
       id: "group-list-screen"

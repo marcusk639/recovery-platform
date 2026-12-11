@@ -13,8 +13,14 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
+import {
+  doc,
+  getDoc,
+  getFirestore,
+  setDoc,
+} from '@react-native-firebase/firestore';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {GroupStackParamList} from '../../types/navigation';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {
@@ -23,7 +29,7 @@ import {
   fetchUpcomingMeetingInstances,
 } from '../../store/slices/meetingsSlice';
 import {MeetingInstance} from '../../types';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import moment from 'moment';
 
@@ -82,7 +88,7 @@ const EditMeetingInstanceScreen: React.FC = () => {
   const [isCheckingIn, setIsCheckingIn] = useState(false);
   const [checkedIn, setCheckedIn] = useState(false);
 
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   // Determine check-in window based on scheduled time
   const inCheckInWindow = useMemo(
@@ -105,12 +111,15 @@ const EditMeetingInstanceScreen: React.FC = () => {
       return;
     }
     let cancelled = false;
-    firestore()
-      .doc(`users/${currentUser.uid}/meetingAttendance/${instance.id}`)
-      .get()
+    getDoc(
+      doc(
+        getFirestore(),
+        `users/${currentUser.uid}/meetingAttendance/${instance.id}`,
+      ),
+    )
       .then(snap => {
         if (!cancelled) {
-          setCheckedIn(snap.exists);
+          setCheckedIn(snap.exists());
         }
       })
       .catch(() => {
@@ -130,11 +139,13 @@ const EditMeetingInstanceScreen: React.FC = () => {
     }
     setIsCheckingIn(true);
     try {
-      const functions = require('@react-native-firebase/functions').default;
       // groupId is required by the callable (it throws invalid-argument without
       // it) and is used to verify group membership before recording attendance.
       // Omitting it made every check-in from this screen fail.
-      const result = await functions().httpsCallable('checkInToMeeting')({
+      const result = await httpsCallable(
+        getFunctions(),
+        'checkInToMeeting',
+      )({
         instanceId,
         groupId,
       });
@@ -248,10 +259,11 @@ const EditMeetingInstanceScreen: React.FC = () => {
       if (instance.format === 'step_study' && instance.meetingId) {
         const stepNum = parseInt(currentStep, 10);
         if (!isNaN(stepNum) && stepNum >= 1 && stepNum <= 12) {
-          await firestore()
-            .collection('meetings')
-            .doc(instance.meetingId)
-            .set({currentStep: stepNum}, {merge: true});
+          await setDoc(
+            doc(getFirestore(), 'meetings', instance.meetingId),
+            {currentStep: stepNum},
+            {merge: true},
+          );
         }
       }
 

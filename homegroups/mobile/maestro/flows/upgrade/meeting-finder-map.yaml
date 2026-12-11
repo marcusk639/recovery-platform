@@ -1,0 +1,94 @@
+# Flow: Meetings tab renders its filter chips, list and map (Task 12 Step 2: "meeting finder
+# map"; also the Task 10 Yoga fix for the chip rows: flexGrow 0 rows, chips not stretched).
+#
+# Persona: EMAIL, default test-admin@homegroups-e2e.com (signed in, so the Meetings tab is the full
+#   MeetingFinderScreen; it is the tab's component in both modes, MainTabNavigator.tsx:22,407).
+# Prerequisites: none for the render checks. For a populated map, set the device location to an
+#   area with meetings: -e MEETING_LAT=... -e MEETING_LNG=... (default Springfield, IL, the seed's
+#   group location). The seeded meeting has no lat/lng, so it never shows as a marker.
+# Writes data: no. (Toggling chips is local state.)
+# Platforms: iOS and Android. setLocation needs Android API 31+ (the Task 12 emulators are 34/36).
+# Location permission: launchApp grants all permissions by default, so neither the Android
+#   PermissionsAndroid prompt (MeetingFinderScreen.tsx:178-194) nor the iOS prompt appears.
+# Checks: the "Find Meetings" header, type chips (TYPE_CHIPS, MeetingFinderScreen.tsx:83-90:
+#   All, AA, NA, Celebrate Recovery, IOP, Religious), day chips (DAY_CHIPS:59, Today and Sun-Sat),
+#   list (meeting-finder-list, or the empty state), map (meeting-finder-map), back to list.
+# Visual check (screenshots): chips are pill-height, not tall boxes, and the map fills the area
+#   below the toggles. Compare against a main build.
+# NEEDS LIVE VERIFICATION: chips far right of the horizontal row (Religious, Sat) may be off-screen;
+#   they are asserted only after a horizontal swipe on the row.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+---
+- setLocation:
+    latitude: ${MEETING_LAT || 39.7817}
+    longitude: ${MEETING_LNG || -89.6501}
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow: ../../subflows/upgrade-meetings-tab.yaml
+- assertVisible: "Find Meetings"
+- extendedWaitUntil:
+    notVisible:
+      id: "meeting-finder-loader"
+    timeout: 30000
+- assertVisible:
+    id: "type-chip-All"
+- assertVisible:
+    id: "type-chip-AA"
+- assertVisible:
+    id: "type-chip-NA"
+- assertVisible:
+    id: "day-chip-Today"
+- assertVisible:
+    id: "day-chip-Sun"
+- assertVisible:
+    id: "toggle-list"
+- assertVisible:
+    id: "toggle-map"
+- extendedWaitUntil:
+    visible:
+      id: "meeting-finder-list|meeting-card-.*"
+    timeout: 15000
+    optional: true
+- takeScreenshot: meetings-01-list-and-chips
+# Scroll each chip row sideways to reach the last chips.
+- swipe:
+    from:
+      id: "type-chip-AA"
+    direction: LEFT
+    duration: 400
+- extendedWaitUntil:
+    visible:
+      id: "type-chip-Religious"
+    timeout: 5000
+- swipe:
+    from:
+      id: "day-chip-Mon"
+    direction: LEFT
+    duration: 400
+- extendedWaitUntil:
+    visible:
+      id: "day-chip-Sat"
+    timeout: 5000
+- takeScreenshot: meetings-02-chips-scrolled
+# Map
+- tapOn:
+    id: "toggle-map"
+- extendedWaitUntil:
+    visible:
+      id: "meeting-finder-map"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: meetings-03-map
+- tapOn:
+    id: "toggle-list"
+- extendedWaitUntil:
+    notVisible:
+      id: "meeting-finder-map"
+    timeout: 10000
+- takeScreenshot: meetings-04-back-to-list

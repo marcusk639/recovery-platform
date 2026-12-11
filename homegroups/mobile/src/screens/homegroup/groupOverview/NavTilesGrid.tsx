@@ -5,6 +5,7 @@ import {FEATURE_FLAGS} from '../../../config/featureFlags';
 import {NavTile, type NavTileProps} from './NavTile';
 import type {GoTo} from './useGroupOverviewNavigation';
 import type {GroupScopedRoute} from './useGroupOverviewNavigation';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 
 export type NavTilesGridProps = {
   isMember: boolean;
@@ -40,7 +41,11 @@ function buildTiles(p: NavTilesGridProps): TileSpec[] {
     testID: `group-overview-${key}-tile`,
     ...extra,
   });
-  const mdi = (name: string, color: string, background: string) => ({
+  const mdi = (
+    name: MaterialDesignIconsIconName,
+    color: string,
+    background: string,
+  ) => ({
     name,
     color,
     background,

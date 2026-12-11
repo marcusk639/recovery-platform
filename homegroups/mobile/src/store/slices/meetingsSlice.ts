@@ -5,7 +5,7 @@ import {
   createEntityAdapter,
 } from '@reduxjs/toolkit';
 import {RootState} from '../types';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import * as hashUtils from '../../utils/hashUtils';
 import {
   Meeting,
@@ -128,9 +128,10 @@ export const fetchMeetings = createAsyncThunk(
         criteria,
       };
 
-      const meetingsResult = await functions().httpsCallable('findMeetings')(
-        searchInput,
-      );
+      const meetingsResult = await httpsCallable(
+        getFunctions(),
+        'findMeetings',
+      )(searchInput);
       if (meetingsResult.data && Array.isArray(meetingsResult.data)) {
         const meetings = meetingsResult.data.map((meeting: any) => ({
           ...meeting,

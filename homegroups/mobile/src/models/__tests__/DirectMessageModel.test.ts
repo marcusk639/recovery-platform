@@ -22,7 +22,7 @@ const SENDER_ID = 'userA';
 // Build a minimal message document that looks unread for CURRENT_USER_ID.
 function makeMockMessageDoc(overrides: Record<string, any> = {}) {
   return {
-    exists: true,
+    exists: () => true,
     data: () => ({
       senderId: SENDER_ID,
       sentAt: {isEqual: (other: any) => other === 'sentinel-ts'},
@@ -35,7 +35,7 @@ function makeMockMessageDoc(overrides: Record<string, any> = {}) {
 // Build a minimal thread document.
 function makeMockThreadDoc(unreadCounts: Record<string, number> = {[CURRENT_USER_ID]: 1}) {
   return {
-    exists: true,
+    exists: () => true,
     data: () => ({
       participants: [SENDER_ID, CURRENT_USER_ID],
       lastMessage: {
@@ -68,7 +68,11 @@ jest.mock('@react-native-firebase/firestore', () => {
 
   const mockCollectionFn = jest.fn(() => ({doc: mockDocFn}));
 
-  const mockFirestore = () => ({collection: mockCollectionFn});
+  // doc(db, path) reaches db.doc(path) through the modular adapter.
+  const mockFirestore = () => ({
+    collection: mockCollectionFn,
+    doc: (path: string) => mockDocFn(path.split('/').pop() as string),
+  });
   mockFirestore.Timestamp = {
     now: jest.fn(() => ({toDate: () => new Date(), toMillis: () => Date.now()})),
     fromDate: jest.fn((d: Date) => ({toDate: () => d, toMillis: () => d.getTime()})),
@@ -81,7 +85,7 @@ jest.mock('@react-native-firebase/firestore', () => {
     delete: jest.fn(() => ({})),
   };
 
-  return mockFirestore;
+  return require('../../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(mockFirestore);
 });
 
 jest.mock('@react-native-firebase/auth', () => {
@@ -89,7 +93,7 @@ jest.mock('@react-native-firebase/auth', () => {
     currentUser: {uid: CURRENT_USER_ID},
     onAuthStateChanged: jest.fn(() => jest.fn()),
   };
-  return () => mockAuth;
+  return require('../../../__mocks__/firebase-modular/namespaced-packages').authPackage(() => mockAuth);
 });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -171,7 +175,7 @@ describe('DirectMessageModel.markMessageAsRead — field name (C-4)', () => {
     const firestoreMock = getFirestoreMock();
     const docMock = firestoreMock.collection('').doc;
 
-    (docMock(MESSAGE_ID) as any).get.mockResolvedValue({exists: false, data: () => null});
+    (docMock(MESSAGE_ID) as any).get.mockResolvedValue({exists: () => false, data: () => null});
 
     await expect(
       DirectMessageModel.markMessageAsRead(THREAD_ID, MESSAGE_ID),

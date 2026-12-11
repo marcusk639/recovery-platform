@@ -1,4 +1,5 @@
 import React, {useState} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -11,7 +12,8 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import {showMessage} from 'react-native-flash-message';
 import {useAppDispatch} from '../../store';
 import {submitReport} from '../../store/slices/reportsSlice';
@@ -78,6 +80,7 @@ const ReportContentModal: React.FC<ReportContentModalProps> = ({
   reportedUserName,
   groupId,
 }) => {
+  const modalInsets = useModalInsets();
   const dispatch = useAppDispatch();
   const [selectedReason, setSelectedReason] = useState<ReportReason | null>(
     null,
@@ -162,7 +165,11 @@ const ReportContentModal: React.FC<ReportContentModalProps> = ({
       onRequestClose={handleClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.container}>
+        style={[
+          styles.container,
+          // Android draws this full-screen modal under the system bars.
+          {paddingTop: modalInsets.top, paddingBottom: modalInsets.bottom},
+        ]}>
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity
@@ -207,7 +214,7 @@ const ReportContentModal: React.FC<ReportContentModalProps> = ({
                 activeOpacity={0.7}>
                 <View style={styles.reasonIconContainer}>
                   <Icon
-                    name={reason.icon}
+                    name={reason.icon as MaterialDesignIconsIconName}
                     size={24}
                     color={selectedReason === reason.value ? '#007AFF' : '#666'}
                   />

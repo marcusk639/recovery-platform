@@ -18,7 +18,7 @@ import {
   fetchGroupMembers,
 } from '../../store/slices/membersSlice';
 import {GroupMember} from '../../types';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {MeetingModel} from '../../models/MeetingModel'; // Direct model call for now
 
 type ScreenRouteProp = RouteProp<GroupStackParamList, 'AssignChairperson'>;

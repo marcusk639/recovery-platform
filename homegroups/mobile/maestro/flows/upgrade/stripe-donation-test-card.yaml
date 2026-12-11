@@ -1,0 +1,98 @@
+# Flow: donate to a group through the Stripe PaymentSheet with the TEST card 4242 4242 4242 4242
+# (Task 12 Step 2: "donation PaymentSheet with a test card").
+#
+# GATED: runs only with -e STRIPE_E2E=1 and fails at the first step otherwise. Set it ONLY when
+#   homegroups-e2e has createStripePaymentIntent deployed with Stripe TEST-mode keys.
+# Persona: EMAIL, default test-admin@homegroups-e2e.com.
+# Prerequisites (NOT in the seed, homegroups/scripts/seed-e2e-data.js):
+#   - The group (GROUP_NAME, default "E2E Admin Group") needs groups/{id}.stripeConnectAccountId set
+#     to a TEST-mode connected account (acct_...) with card payments enabled. Without it the Donate
+#     tile is disabled ("Not available", NavTilesGrid.tsx:62-72) and the card option is hidden
+#     (GroupDonationScreen.tsx:151 hasStripe).
+#   - STRIPE_E2E=1 (above).
+# Writes data: YES. A donation document on homegroups-e2e (completeDonation) and a $10 test-mode
+#   PaymentIntent on the connected account.
+# Platforms: iOS and Android.
+# Path (source): overview "Donate" tile -> GroupDonationScreen -> "Pay with Credit Card"
+#   (stripe-option-button) -> amount (donation-amount-input, default 10) -> stripe-payment-button
+#   ("Pay $10") -> createStripePaymentIntent -> initPaymentSheet + presentPaymentSheet ->
+#   "Thank You!" success view, then goBack() after 2 s (GroupDonationScreen.tsx:339-360).
+# PaymentSheet: native Stripe UI, outside the app's view tree. Field labels in stripe-ios/android
+#   PaymentSheet: "Card number", "MM / YY", "CVC", and "ZIP"/"ZIP Code"/"Postal code" (US); the
+#   confirm button reads "Pay $10.00". Link may add an email field above the card form; it is left
+#   empty. NEEDS LIVE VERIFICATION: every PaymentSheet selector below, and whether the sheet opens
+#   on a saved-card list when the test customer already has a card (then tap "+ Add").
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - stripe
+  - writes-data
+---
+- assertTrue:
+    condition: ${(STRIPE_E2E || '0') == '1'}
+    label: "Set -e STRIPE_E2E=1 only when homegroups-e2e callables use Stripe TEST keys"
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+- scrollUntilVisible:
+    element:
+      id: "group-overview-donation-tile"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 60
+# The disabled tile renders "Not available" under its label (NavTilesGrid.tsx:69-72).
+- assertNotVisible:
+    text: ".*Not available.*"
+    label: "Donations are disabled for this group: set stripeConnectAccountId (see header)"
+- tapOn:
+    id: "group-overview-donation-tile"
+- extendedWaitUntil:
+    visible:
+      id: "stripe-option-button"
+    timeout: 15000
+- tapOn:
+    id: "stripe-option-button"
+- extendedWaitUntil:
+    visible:
+      id: "donation-amount-input"
+    timeout: 10000
+- takeScreenshot: stripe-donation-01-amount
+- tapOn:
+    id: "stripe-payment-button"
+
+# --- Stripe PaymentSheet (NEEDS LIVE VERIFICATION)
+- extendedWaitUntil:
+    visible:
+      text: "Card number"
+    timeout: 30000
+- tapOn:
+    text: "\\+ Add|Add new card|New card"
+    optional: true
+- tapOn: "Card number"
+- inputText: "4242424242424242"
+- tapOn:
+    text: "MM / YY|MM/YY|Expiration.*"
+    optional: true
+- inputText: "1234"
+- tapOn:
+    text: "CVC"
+    optional: true
+- inputText: "123"
+- tapOn:
+    text: "ZIP|ZIP [Cc]ode|Postal code"
+    optional: true
+- inputText: "12345"
+- takeScreenshot: stripe-donation-02-paymentsheet-filled
+# "Pay $10.00" (sheet) and not the app's own "Pay $10" button behind it.
+- tapOn:
+    text: "Pay \\$\\d+\\.\\d{2}"
+- extendedWaitUntil:
+    visible:
+      text: "Thank You!"
+    timeout: 60000
+- takeScreenshot: stripe-donation-03-thank-you

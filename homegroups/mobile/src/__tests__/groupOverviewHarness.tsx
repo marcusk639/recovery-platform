@@ -31,9 +31,13 @@ jest.mock('../hooks/useTrialStatus', () => () => ({
   daysRemaining: 0,
 }));
 
-jest.mock('@react-native-firebase/auth', () => () => ({
-  currentUser: {uid: 'user1', email: 'u@test.com'},
-}));
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').authPackage(
+    () => ({
+      currentUser: {uid: 'user1', email: 'u@test.com'},
+    }),
+  ),
+);
 
 export type MockState = {
   group: Record<string, unknown> | undefined;
@@ -95,10 +99,19 @@ jest.mock('../store/slices/chatSlice', () => ({
   selectUnreadCount: () => 0,
   fetchUnreadCount: jest.fn(() => ({type: 'chat/fetchUnread'})),
 }));
-jest.mock('@react-native-firebase/firestore', () => () => ({
-  collection: () => ({doc: () => ({onSnapshot: jest.fn(() => jest.fn())})}),
-}));
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock('@react-native-firebase/firestore', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(
+    () => ({
+      collection: () => ({
+        doc: () => ({onSnapshot: jest.fn(() => jest.fn())}),
+      }),
+    }),
+  ),
+);
+jest.mock(
+  '@react-native-vector-icons/material-design-icons/static',
+  () => 'Icon',
+);
 jest.mock(
   '../components/payments/SubscriptionWebView',
   () => (props: Record<string, any>) => {

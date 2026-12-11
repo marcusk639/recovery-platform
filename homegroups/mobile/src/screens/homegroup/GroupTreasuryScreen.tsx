@@ -15,8 +15,8 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRoute, RouteProp, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getAuth} from '@react-native-firebase/auth';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 import {GroupStackParamList} from '../../types/navigation';
 import {HomeGroup} from '../../types';
@@ -84,7 +84,7 @@ const GroupTreasuryScreen: React.FC = () => {
   const navigation = useNavigation<GroupTreasuryScreenNavigationProp>();
   const {groupId, groupName} = route.params;
   const dispatch = useAppDispatch();
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   // Get data from Redux store
   const group = useAppSelector(state => selectGroupById(state, groupId));

@@ -1,4 +1,5 @@
 import React, {useState, useEffect} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -13,7 +14,7 @@ import {
   Alert,
   Dimensions,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {
   registerWithEmail,
   signInWithGoogle,
@@ -42,6 +43,7 @@ const AuthModal: React.FC<AuthModalProps> = ({
   title = 'Create Your Account',
   subtitle = 'Sign up to continue with your action',
 }) => {
+  const modalInsets = useModalInsets();
   const [activeTab, setActiveTab] = useState<AuthTab>('signup');
   const [loading, setLoading] = useState(false);
 
@@ -211,7 +213,9 @@ const AuthModal: React.FC<AuthModalProps> = ({
   const renderTabContent = () => {
     if (activeTab === 'signup') {
       return (
-        <>
+        // Keyed per tab so switching remounts the inputs: reusing Sign Up's
+        // Email field for the Login password left it unmasked on Android.
+        <React.Fragment key="signup">
           <View style={styles.inputContainer}>
             <Text style={styles.label}>First Name</Text>
             <TextInput
@@ -297,13 +301,13 @@ const AuthModal: React.FC<AuthModalProps> = ({
               <Text style={styles.primaryButtonText}>Create Account</Text>
             )}
           </TouchableOpacity>
-        </>
+        </React.Fragment>
       );
     }
 
     // Login tab
     return (
-      <>
+      <React.Fragment key="login">
         <View style={styles.inputContainer}>
           <Text style={styles.label}>Email</Text>
           <TextInput
@@ -349,7 +353,7 @@ const AuthModal: React.FC<AuthModalProps> = ({
             <Text style={styles.primaryButtonText}>Sign In</Text>
           )}
         </TouchableOpacity>
-      </>
+      </React.Fragment>
     );
   };
 
@@ -361,7 +365,11 @@ const AuthModal: React.FC<AuthModalProps> = ({
       onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.container}>
+        style={[
+          styles.container,
+          // Android draws this full-screen modal under the system bars.
+          {paddingTop: modalInsets.top, paddingBottom: modalInsets.bottom},
+        ]}>
         <View style={styles.header}>
           <TouchableOpacity
             style={styles.closeButton}

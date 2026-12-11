@@ -10,13 +10,13 @@ import {
   Alert,
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {GroupStackParamList} from '../../types/navigation';
-import functions from '@react-native-firebase/functions';
-import Icon from 'react-native-vector-icons/Ionicons';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import Icon from '@react-native-vector-icons/ionicons/static';
+import {useKeyboardAvoidance} from '../../hooks/useKeyboardAvoidance';
 
 type PostGroupDailyThoughtRouteProp = RouteProp<
   GroupStackParamList,
@@ -26,6 +26,7 @@ type PostGroupDailyThoughtRouteProp = RouteProp<
 const MAX_CHARS = 500;
 
 const PostGroupDailyThoughtScreen: React.FC = () => {
+  const keyboardAvoidance = useKeyboardAvoidance();
   const route = useRoute<PostGroupDailyThoughtRouteProp>();
   const navigation = useNavigation();
   const {groupId, groupName} = route.params;
@@ -55,7 +56,7 @@ const PostGroupDailyThoughtScreen: React.FC = () => {
 
     setSaving(true);
     try {
-      const fn = functions().httpsCallable('postGroupDailyThought');
+      const fn = httpsCallable(getFunctions(), 'postGroupDailyThought');
       await fn({groupId, content: content.trim(), date: today});
       Alert.alert(
         'Posted!',
@@ -75,7 +76,7 @@ const PostGroupDailyThoughtScreen: React.FC = () => {
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView
         style={{flex: 1}}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {...keyboardAvoidance}>
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.headerCard}>
             <Icon name="sunny-outline" size={24} color="#F9A825" />

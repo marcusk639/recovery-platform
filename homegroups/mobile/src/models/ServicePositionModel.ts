@@ -1,7 +1,18 @@
-import firestore, {
-  FirebaseFirestoreTypes,
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+  setDoc,
+  Timestamp,
+  updateDoc,
 } from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import type {DocumentSnapshot} from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
 import {ServicePosition} from '../types';
 import {ServicePositionDocument, COLLECTION_PATHS} from '../types/schema';
 import {GroupModel} from './GroupModel'; // For permission checks
@@ -10,14 +21,12 @@ export class ServicePositionModel {
   /**
    * Convert Firestore doc to ServicePosition app type
    */
-  static fromFirestore(
-    doc: FirebaseFirestoreTypes.DocumentSnapshot,
-  ): ServicePosition {
-    const data = doc.data() as ServicePositionDocument | undefined;
+  static fromFirestore(snapshot: DocumentSnapshot): ServicePosition {
+    const data = snapshot.data() as ServicePositionDocument | undefined;
     if (!data)
-      throw new Error(`Service position data missing for doc ${doc.id}`);
+      throw new Error(`Service position data missing for doc ${snapshot.id}`);
     return {
-      id: doc.id,
+      id: snapshot.id,
       groupId: data.groupId,
       name: data.name,
       description: data.description,
@@ -39,17 +48,22 @@ export class ServicePositionModel {
     groupId: string,
   ): Promise<ServicePosition[]> {
     try {
-      const snapshot = await firestore()
-        .collection(COLLECTION_PATHS.SERVICE_POSITIONS(groupId))
-        .orderBy('name', 'asc') // Order alphabetically by name
-        .get();
+      const snapshot = await getDocs(
+        query(
+          collection(
+            getFirestore(),
+            COLLECTION_PATHS.SERVICE_POSITIONS(groupId),
+          ),
+          orderBy('name', 'asc'), // Order alphabetically by name
+        ),
+      );
 
       if (!snapshot) {
         console.warn(`No snapshot returned for group ${groupId}`);
         return [];
       }
 
-      return snapshot.docs.map(doc => this.fromFirestore(doc));
+      return snapshot.docs.map(positionDoc => this.fromFirestore(positionDoc));
     } catch (error) {
       console.error(
         `Error getting service positions for group ${groupId}:`,
@@ -73,7 +87,7 @@ export class ServicePositionModel {
       termEndDate?: Date;
     },
   ): Promise<ServicePosition> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (
       !currentUser ||
       !(await GroupModel.isGroupAdmin(groupId, currentUser.uid))
@@ -82,9 +96,9 @@ export class ServicePositionModel {
     }
 
     const now = new Date();
-    const positionRef = firestore()
-      .collection(COLLECTION_PATHS.SERVICE_POSITIONS(groupId))
-      .doc();
+    const positionRef = doc(
+      collection(getFirestore(), COLLECTION_PATHS.SERVICE_POSITIONS(groupId)),
+    );
 
     const positionData: Omit<ServicePositionDocument, 'id'> = {
       groupId,
@@ -94,18 +108,18 @@ export class ServicePositionModel {
       currentHolderId: null,
       currentHolderName: null,
       termStartDate: data.termStartDate
-        ? firestore.Timestamp.fromDate(data.termStartDate)
+        ? Timestamp.fromDate(data.termStartDate)
         : null,
       termEndDate: data.termEndDate
-        ? firestore.Timestamp.fromDate(data.termEndDate)
+        ? Timestamp.fromDate(data.termEndDate)
         : null,
-      createdAt: firestore.Timestamp.fromDate(now),
-      updatedAt: firestore.Timestamp.fromDate(now),
+      createdAt: Timestamp.fromDate(now),
+      updatedAt: Timestamp.fromDate(now),
     };
 
     try {
-      await positionRef.set(positionData);
-      const createdDoc = await positionRef.get();
+      await setDoc(positionRef, positionData);
+      const createdDoc = await getDoc(positionRef);
       return this.fromFirestore(createdDoc);
     } catch (error) {
       console.error(`Error creating position in group ${groupId}:`, error);
@@ -121,7 +135,7 @@ export class ServicePositionModel {
     positionId: string,
     updateData: Partial<Omit<ServicePosition, 'id' | 'groupId' | 'createdAt'>>,
   ): Promise<ServicePosition> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (
       !currentUser ||
       !(await GroupModel.isGroupAdmin(groupId, currentUser.uid))
@@ -129,13 +143,14 @@ export class ServicePositionModel {
       throw new Error('Permission denied: Only admins can update positions.');
     }
 
-    const positionRef = firestore()
-      .collection(COLLECTION_PATHS.SERVICE_POSITIONS(groupId))
-      .doc(positionId);
+    const positionRef = doc(
+      collection(getFirestore(), COLLECTION_PATHS.SERVICE_POSITIONS(groupId)),
+      positionId,
+    );
 
     // Prepare Firestore update data
     const firestoreUpdate: Partial<ServicePositionDocument> = {
-      updatedAt: firestore.Timestamp.now(),
+      updatedAt: Timestamp.now(),
     };
     if (updateData.name !== undefined) firestoreUpdate.name = updateData.name;
     if (updateData.description !== undefined)
@@ -148,16 +163,16 @@ export class ServicePositionModel {
       firestoreUpdate.currentHolderName = updateData.currentHolderName; // Can be null
     if (updateData.termStartDate !== undefined)
       firestoreUpdate.termStartDate = updateData.termStartDate
-        ? firestore.Timestamp.fromDate(updateData.termStartDate)
+        ? Timestamp.fromDate(updateData.termStartDate)
         : null;
     if (updateData.termEndDate !== undefined)
       firestoreUpdate.termEndDate = updateData.termEndDate
-        ? firestore.Timestamp.fromDate(updateData.termEndDate)
+        ? Timestamp.fromDate(updateData.termEndDate)
         : null;
 
     try {
-      await positionRef.update(firestoreUpdate);
-      const updatedDoc = await positionRef.get();
+      await updateDoc(positionRef, firestoreUpdate);
+      const updatedDoc = await getDoc(positionRef);
       return this.fromFirestore(updatedDoc);
     } catch (error) {
       console.error(
@@ -175,7 +190,7 @@ export class ServicePositionModel {
     groupId: string,
     positionId: string,
   ): Promise<void> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (
       !currentUser ||
       !(await GroupModel.isGroupAdmin(groupId, currentUser.uid))
@@ -184,10 +199,11 @@ export class ServicePositionModel {
     }
 
     try {
-      const positionRef = firestore()
-        .collection(COLLECTION_PATHS.SERVICE_POSITIONS(groupId))
-        .doc(positionId);
-      await positionRef.delete();
+      const positionRef = doc(
+        collection(getFirestore(), COLLECTION_PATHS.SERVICE_POSITIONS(groupId)),
+        positionId,
+      );
+      await deleteDoc(positionRef);
     } catch (error) {
       console.error(
         `Error deleting position ${positionId} in group ${groupId}:`,

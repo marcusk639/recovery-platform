@@ -1,4 +1,4 @@
-import RNHTMLtoPDF from 'react-native-html-to-pdf';
+import {generatePDF} from 'react-native-html-to-pdf';
 import {Share, Platform} from 'react-native';
 import {IntergroupReportDocument} from '../../types/schema';
 import {format} from 'date-fns';
@@ -195,7 +195,7 @@ export class IntergroupReportService {
       directory: Platform.OS === 'ios' ? 'Documents' : 'Download',
     };
 
-    const file = await RNHTMLtoPDF.convert(options);
+    const file = await generatePDF(options);
 
     if (!file.filePath) {
       throw new Error('Failed to generate PDF');

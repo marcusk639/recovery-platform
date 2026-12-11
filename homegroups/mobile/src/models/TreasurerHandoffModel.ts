@@ -1,7 +1,20 @@
-import firestore, {
-  FirebaseFirestoreTypes,
+import {
+  collection,
+  collectionGroup,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
 } from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import type {DocumentSnapshot} from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
 import {
   TreasurerHandoff,
   InitiateHandoffData,
@@ -19,14 +32,12 @@ export class TreasurerHandoffModel {
   /**
    * Convert Firestore document to TreasurerHandoff app type
    */
-  static fromFirestore(
-    doc: FirebaseFirestoreTypes.DocumentSnapshot,
-  ): TreasurerHandoff {
-    const data = doc.data() as TreasurerHandoffDocument | undefined;
-    if (!data) throw new Error(`Handoff data missing for doc ${doc.id}`);
+  static fromFirestore(snapshot: DocumentSnapshot): TreasurerHandoff {
+    const data = snapshot.data() as TreasurerHandoffDocument | undefined;
+    if (!data) throw new Error(`Handoff data missing for doc ${snapshot.id}`);
 
     return {
-      id: doc.id,
+      id: snapshot.id,
       groupId: data.groupId,
       positionId: data.positionId,
       previousTreasurerId: data.previousTreasurerId,
@@ -53,7 +64,7 @@ export class TreasurerHandoffModel {
   static async initiateHandoff(
     data: InitiateHandoffData,
   ): Promise<TreasurerHandoff> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('You must be logged in to initiate a handoff');
     }
@@ -93,11 +104,11 @@ export class TreasurerHandoffModel {
     }
 
     // Create the handoff document
-    const handoffRef = firestore()
-      .collection(COLLECTION_PATHS.TREASURER_HANDOFFS(groupId))
-      .doc();
+    const handoffRef = doc(
+      collection(getFirestore(), COLLECTION_PATHS.TREASURER_HANDOFFS(groupId)),
+    );
 
-    const now = firestore.Timestamp.now();
+    const now = Timestamp.now();
     const handoffData: Omit<TreasurerHandoffDocument, 'id'> = {
       groupId,
       positionId,
@@ -112,9 +123,9 @@ export class TreasurerHandoffModel {
       createdAt: now,
     };
 
-    await handoffRef.set(handoffData);
+    await setDoc(handoffRef, handoffData);
 
-    const createdDoc = await handoffRef.get();
+    const createdDoc = await getDoc(handoffRef);
     return this.fromFirestore(createdDoc);
   }
 
@@ -126,17 +137,18 @@ export class TreasurerHandoffModel {
     groupId: string,
     handoffId: string,
   ): Promise<TreasurerHandoff> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('You must be logged in to accept a handoff');
     }
 
-    const handoffRef = firestore()
-      .collection(COLLECTION_PATHS.TREASURER_HANDOFFS(groupId))
-      .doc(handoffId);
+    const handoffRef = doc(
+      collection(getFirestore(), COLLECTION_PATHS.TREASURER_HANDOFFS(groupId)),
+      handoffId,
+    );
 
-    const handoffDoc = await handoffRef.get();
-    if (!handoffDoc.exists) {
+    const handoffDoc = await getDoc(handoffRef);
+    if (!handoffDoc.exists()) {
       throw new Error('Handoff not found');
     }
 
@@ -152,12 +164,12 @@ export class TreasurerHandoffModel {
       throw new Error(`Cannot accept a handoff with status: ${handoff.status}`);
     }
 
-    await handoffRef.update({
+    await updateDoc(handoffRef, {
       status: 'accepted',
-      acceptedAt: firestore.Timestamp.now(),
+      acceptedAt: Timestamp.now(),
     });
 
-    const updatedDoc = await handoffRef.get();
+    const updatedDoc = await getDoc(handoffRef);
     return this.fromFirestore(updatedDoc);
   }
 
@@ -170,17 +182,18 @@ export class TreasurerHandoffModel {
     handoffId: string,
     reason?: string,
   ): Promise<TreasurerHandoff> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('You must be logged in to reject a handoff');
     }
 
-    const handoffRef = firestore()
-      .collection(COLLECTION_PATHS.TREASURER_HANDOFFS(groupId))
-      .doc(handoffId);
+    const handoffRef = doc(
+      collection(getFirestore(), COLLECTION_PATHS.TREASURER_HANDOFFS(groupId)),
+      handoffId,
+    );
 
-    const handoffDoc = await handoffRef.get();
-    if (!handoffDoc.exists) {
+    const handoffDoc = await getDoc(handoffRef);
+    if (!handoffDoc.exists()) {
       throw new Error('Handoff not found');
     }
 
@@ -196,13 +209,13 @@ export class TreasurerHandoffModel {
       throw new Error(`Cannot reject a handoff with status: ${handoff.status}`);
     }
 
-    await handoffRef.update({
+    await updateDoc(handoffRef, {
       status: 'rejected',
-      rejectedAt: firestore.Timestamp.now(),
+      rejectedAt: Timestamp.now(),
       rejectionReason: reason,
     });
 
-    const updatedDoc = await handoffRef.get();
+    const updatedDoc = await getDoc(handoffRef);
     return this.fromFirestore(updatedDoc);
   }
 
@@ -214,17 +227,18 @@ export class TreasurerHandoffModel {
     groupId: string,
     handoffId: string,
   ): Promise<TreasurerHandoff> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('You must be logged in to complete a handoff');
     }
 
-    const handoffRef = firestore()
-      .collection(COLLECTION_PATHS.TREASURER_HANDOFFS(groupId))
-      .doc(handoffId);
+    const handoffRef = doc(
+      collection(getFirestore(), COLLECTION_PATHS.TREASURER_HANDOFFS(groupId)),
+      handoffId,
+    );
 
-    const handoffDoc = await handoffRef.get();
-    if (!handoffDoc.exists) {
+    const handoffDoc = await getDoc(handoffRef);
+    if (!handoffDoc.exists()) {
       throw new Error('Handoff not found');
     }
 
@@ -241,29 +255,30 @@ export class TreasurerHandoffModel {
     }
 
     // Use a batch to update both the handoff and the service position atomically
-    const batch = firestore().batch();
+    const batch = writeBatch(getFirestore());
 
     // Update handoff status
     batch.update(handoffRef, {
       status: 'completed',
-      completedAt: firestore.Timestamp.now(),
+      completedAt: Timestamp.now(),
     });
 
     // Update the service position with new holder
-    const positionRef = firestore()
-      .collection(COLLECTION_PATHS.SERVICE_POSITIONS(groupId))
-      .doc(handoff.positionId);
+    const positionRef = doc(
+      collection(getFirestore(), COLLECTION_PATHS.SERVICE_POSITIONS(groupId)),
+      handoff.positionId,
+    );
 
     batch.update(positionRef, {
       currentHolderId: handoff.newTreasurerId,
       currentHolderName: handoff.newTreasurerName,
-      termStartDate: firestore.Timestamp.now(),
-      updatedAt: firestore.Timestamp.now(),
+      termStartDate: Timestamp.now(),
+      updatedAt: Timestamp.now(),
     });
 
     await batch.commit();
 
-    const updatedDoc = await handoffRef.get();
+    const updatedDoc = await getDoc(handoffRef);
     return this.fromFirestore(updatedDoc);
   }
 
@@ -275,17 +290,18 @@ export class TreasurerHandoffModel {
     groupId: string,
     handoffId: string,
   ): Promise<TreasurerHandoff> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('You must be logged in to cancel a handoff');
     }
 
-    const handoffRef = firestore()
-      .collection(COLLECTION_PATHS.TREASURER_HANDOFFS(groupId))
-      .doc(handoffId);
+    const handoffRef = doc(
+      collection(getFirestore(), COLLECTION_PATHS.TREASURER_HANDOFFS(groupId)),
+      handoffId,
+    );
 
-    const handoffDoc = await handoffRef.get();
-    if (!handoffDoc.exists) {
+    const handoffDoc = await getDoc(handoffRef);
+    if (!handoffDoc.exists()) {
       throw new Error('Handoff not found');
     }
 
@@ -299,12 +315,12 @@ export class TreasurerHandoffModel {
       throw new Error('Cannot cancel a completed handoff');
     }
 
-    await handoffRef.update({
+    await updateDoc(handoffRef, {
       status: 'cancelled',
-      cancelledAt: firestore.Timestamp.now(),
+      cancelledAt: Timestamp.now(),
     });
 
-    const updatedDoc = await handoffRef.get();
+    const updatedDoc = await getDoc(handoffRef);
     return this.fromFirestore(updatedDoc);
   }
 
@@ -315,12 +331,17 @@ export class TreasurerHandoffModel {
     groupId: string,
     handoffId: string,
   ): Promise<TreasurerHandoff | null> {
-    const handoffDoc = await firestore()
-      .collection(COLLECTION_PATHS.TREASURER_HANDOFFS(groupId))
-      .doc(handoffId)
-      .get();
+    const handoffDoc = await getDoc(
+      doc(
+        collection(
+          getFirestore(),
+          COLLECTION_PATHS.TREASURER_HANDOFFS(groupId),
+        ),
+        handoffId,
+      ),
+    );
 
-    if (!handoffDoc.exists) {
+    if (!handoffDoc.exists()) {
       return null;
     }
 
@@ -331,12 +352,17 @@ export class TreasurerHandoffModel {
    * Get handoff history for a group
    */
   static async getHandoffHistory(groupId: string): Promise<TreasurerHandoff[]> {
-    const snapshot = await firestore()
-      .collection(COLLECTION_PATHS.TREASURER_HANDOFFS(groupId))
-      .orderBy('createdAt', 'desc')
-      .get();
+    const snapshot = await getDocs(
+      query(
+        collection(
+          getFirestore(),
+          COLLECTION_PATHS.TREASURER_HANDOFFS(groupId),
+        ),
+        orderBy('createdAt', 'desc'),
+      ),
+    );
 
-    return snapshot.docs.map(doc => this.fromFirestore(doc));
+    return snapshot.docs.map(snap => this.fromFirestore(snap));
   }
 
   /**
@@ -346,13 +372,18 @@ export class TreasurerHandoffModel {
     groupId: string,
     positionId: string,
   ): Promise<TreasurerHandoff[]> {
-    const snapshot = await firestore()
-      .collection(COLLECTION_PATHS.TREASURER_HANDOFFS(groupId))
-      .where('positionId', '==', positionId)
-      .where('status', 'in', ['pending', 'accepted'])
-      .get();
+    const snapshot = await getDocs(
+      query(
+        collection(
+          getFirestore(),
+          COLLECTION_PATHS.TREASURER_HANDOFFS(groupId),
+        ),
+        where('positionId', '==', positionId),
+        where('status', 'in', ['pending', 'accepted']),
+      ),
+    );
 
-    return snapshot.docs.map(doc => this.fromFirestore(doc));
+    return snapshot.docs.map(snap => this.fromFirestore(snap));
   }
 
   /**
@@ -364,13 +395,15 @@ export class TreasurerHandoffModel {
   ): Promise<TreasurerHandoff[]> {
     // Note: This requires querying across all groups, which may need a different approach
     // For now, we'll use a collection group query
-    const snapshot = await firestore()
-      .collectionGroup('treasurerHandoffs')
-      .where('newTreasurerId', '==', userId)
-      .where('status', '==', 'pending')
-      .get();
+    const snapshot = await getDocs(
+      query(
+        collectionGroup(getFirestore(), 'treasurerHandoffs'),
+        where('newTreasurerId', '==', userId),
+        where('status', '==', 'pending'),
+      ),
+    );
 
-    return snapshot.docs.map(doc => this.fromFirestore(doc));
+    return snapshot.docs.map(snap => this.fromFirestore(snap));
   }
 
   /**
@@ -379,12 +412,14 @@ export class TreasurerHandoffModel {
   static async getAcceptedHandoffsForUser(
     userId: string,
   ): Promise<TreasurerHandoff[]> {
-    const snapshot = await firestore()
-      .collectionGroup('treasurerHandoffs')
-      .where('previousTreasurerId', '==', userId)
-      .where('status', '==', 'accepted')
-      .get();
+    const snapshot = await getDocs(
+      query(
+        collectionGroup(getFirestore(), 'treasurerHandoffs'),
+        where('previousTreasurerId', '==', userId),
+        where('status', '==', 'accepted'),
+      ),
+    );
 
-    return snapshot.docs.map(doc => this.fromFirestore(doc));
+    return snapshot.docs.map(snap => this.fromFirestore(snap));
   }
 }

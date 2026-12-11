@@ -50,6 +50,12 @@ appId: org.recoveryconnect
 # matchable by testID, added 2026-07-17.) Let the post-skip screen settle before branching.
 - waitForAnimationToEnd:
     timeout: 6000
+# The settle wait alone races app start-up (onboarding completion runs async after Skip): wait
+# until either the limited-mode CTA or the group list is actually on screen before branching.
+- extendedWaitUntil:
+    visible:
+      id: "limited-mode-create-account-button|group-list-screen"
+    timeout: 30000
 - runFlow:
     when:
       visible:
@@ -87,6 +93,15 @@ appId: org.recoveryconnect
     commands:
       - tapOn:
           text: "Not Now"
+          optional: true
+      # Each iteration also waits, so the loop gives sign-in ~40s before the relaunch fallback
+      # below (on Android a clearState relaunch signs the user out again).
+      - waitForAnimationToEnd:
+          timeout: 2000
+      # A user who skipped onboarding is routed to the Meetings tab after sign-in (seeker
+      # intent, MainTabNavigator), where group-list-screen never appears: go back to Home.
+      - tapOn:
+          id: "tab-home"
           optional: true
 # The login ALWAYS persists the session to the iOS Keychain, but the immediate UI transition to
 # the group list can lag behind the Save-Password dialog (occasionally past the poll above). If

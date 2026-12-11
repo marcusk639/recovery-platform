@@ -1,4 +1,5 @@
 import React, {useState, useEffect} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -13,7 +14,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useRoute, RouteProp, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 
 import {GroupStackParamList} from '../../types/navigation';
@@ -45,6 +46,7 @@ type HandoffConfirmationScreenNavigationProp = StackNavigationProp<
 >;
 
 const HandoffConfirmationScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<HandoffConfirmationScreenRouteProp>();
   const navigation = useNavigation<HandoffConfirmationScreenNavigationProp>();
   const dispatch = useAppDispatch();
@@ -117,7 +119,7 @@ const HandoffConfirmationScreen: React.FC = () => {
                           return;
                         }
                       }
-                      navigation.navigate('GroupTreasury', {groupId, groupName});
+                      navigation.popTo('GroupTreasury', {groupId, groupName});
                     },
                   },
                 ],
@@ -408,7 +410,12 @@ const HandoffConfirmationScreen: React.FC = () => {
         animationType="slide"
         onRequestClose={() => {}}>
         <View style={styles.upsellOverlay}>
-          <View style={styles.upsellCard}>
+          <View style={[
+              styles.upsellCard,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 40 + modalInsets.bottom,
+              },
+            ]}>
             <Text style={styles.upsellTitle}>
               Great work completing your handoff!
             </Text>
@@ -436,7 +443,7 @@ const HandoffConfirmationScreen: React.FC = () => {
                 );
                 setShowUpsell(false);
                 if (pendingNavigation) {
-                  navigation.navigate('GroupTreasury', {groupId, groupName});
+                  navigation.popTo('GroupTreasury', {groupId, groupName});
                 }
               }}>
               <Text style={styles.upsellDismissText}>Maybe Later</Text>

@@ -12,8 +12,8 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getAuth} from '@react-native-firebase/auth';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 import {GroupStackParamList} from '../../types/navigation';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -61,7 +61,7 @@ const BusinessMeetingsListScreen: React.FC = () => {
   }, [groupId]);
 
   const checkAdminStatus = () => {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) return;
     const isUserAdmin = group?.admins?.includes(currentUser.uid) || false;
     setIsAdmin(isUserAdmin);

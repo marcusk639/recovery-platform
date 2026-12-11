@@ -12,16 +12,16 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import functions from '@react-native-firebase/functions';
-import firestore from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {doc, getDoc, getFirestore} from '@react-native-firebase/firestore';
 import {GroupStackParamList} from '../../types/navigation';
 import {
   MeetingMinutesDocument,
   MinutesAgendaEntry,
   MinutesDecisionEntry,
 } from '../../types/schema';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 
 type EditMeetingMinutesRouteProp = RouteProp<
@@ -42,7 +42,7 @@ const EditMeetingMinutesScreen: React.FC = () => {
   const route = useRoute<EditMeetingMinutesRouteProp>();
   const navigation = useNavigation<EditMeetingMinutesNavigationProp>();
   const {groupId, groupName, businessMeetingId, meetingDate} = route.params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -74,15 +74,18 @@ const EditMeetingMinutesScreen: React.FC = () => {
 
   const loadExistingMinutes = useCallback(async () => {
     try {
-      const doc = await firestore()
-        .collection('business_meetings')
-        .doc(businessMeetingId)
-        .collection('minutes')
-        .doc('record')
-        .get();
+      const snap = await getDoc(
+        doc(
+          getFirestore(),
+          'business_meetings',
+          businessMeetingId,
+          'minutes',
+          'record',
+        ),
+      );
 
-      if (doc.exists) {
-        const data = doc.data() as MeetingMinutesDocument;
+      if (snap.exists()) {
+        const data = snap.data() as MeetingMinutesDocument;
         setChair(data.chair || '');
         setSecretary(data.secretary || '');
         setAttendanceCount(String(data.attendanceCount || 0));
@@ -108,9 +111,9 @@ const EditMeetingMinutesScreen: React.FC = () => {
       } else {
         // Pre-fill secretary with current user name
         const userDoc = currentUser
-          ? await firestore().collection('users').doc(currentUser.uid).get()
+          ? await getDoc(doc(getFirestore(), 'users', currentUser.uid))
           : null;
-        if (userDoc?.exists) {
+        if (userDoc?.exists()) {
           setSecretary(userDoc.data()?.displayName || '');
         }
       }
@@ -147,7 +150,7 @@ const EditMeetingMinutesScreen: React.FC = () => {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const saveFn = functions().httpsCallable('saveMeetingMinutes');
+      const saveFn = httpsCallable(getFunctions(), 'saveMeetingMinutes');
 
       const hasTreasury =
         openingBalance || collection7th || expenses || closingBalance;

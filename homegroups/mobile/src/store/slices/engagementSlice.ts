@@ -5,8 +5,21 @@ import {
   PayloadAction,
 } from '@reduxjs/toolkit';
 import {addUserScopeReset} from '../userScope';
-import firestore from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import {
+  collection,
+  doc,
+  documentId,
+  getDoc,
+  getDocs,
+  getFirestore,
+  limit as queryLimit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+} from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
 
 // ---------------------------------------------------------------------------
@@ -116,22 +129,19 @@ export const fetchTodayGratitude = createAsyncThunk(
   'engagement/fetchTodayGratitude',
   async (_, {rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
       const dateStr = todayUTC();
-      const doc = await firestore()
-        .collection('users')
-        .doc(user.uid)
-        .collection('gratitudeEntries')
-        .doc(dateStr)
-        .get();
+      const entryDoc = await getDoc(
+        doc(getFirestore(), 'users', user.uid, 'gratitudeEntries', dateStr),
+      );
 
-      if (!doc.exists) return null;
+      if (!entryDoc.exists()) return null;
 
-      const data = doc.data()!;
+      const data = entryDoc.data()!;
       return {
-        date: doc.id,
+        date: entryDoc.id,
         entries: (data.entries as string[]) ?? [],
         createdAt:
           typeof data.createdAt?.toMillis === 'function'
@@ -148,21 +158,21 @@ export const fetchPastGratitudeEntries = createAsyncThunk(
   'engagement/fetchPastGratitudeEntries',
   async (limit: number = 30, {rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
-      const snapshot = await firestore()
-        .collection('users')
-        .doc(user.uid)
-        .collection('gratitudeEntries')
-        .orderBy(firestore.FieldPath.documentId(), 'desc')
-        .limit(limit)
-        .get();
+      const snapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'users', user.uid, 'gratitudeEntries'),
+          orderBy(documentId(), 'desc'),
+          queryLimit(limit),
+        ),
+      );
 
-      return snapshot.docs.map(doc => {
-        const data = doc.data();
+      return snapshot.docs.map(entryDoc => {
+        const data = entryDoc.data();
         return {
-          date: doc.id,
+          date: entryDoc.id,
           entries: (data.entries as string[]) ?? [],
           createdAt:
             typeof data.createdAt?.toMillis === 'function'
@@ -182,7 +192,7 @@ export const saveGratitudeEntry = createAsyncThunk(
   'engagement/saveGratitudeEntry',
   async (entries: string[], {rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
       // Enforce max 3 entries (model-level guard)
@@ -196,15 +206,17 @@ export const saveGratitudeEntry = createAsyncThunk(
       }
 
       const dateStr = todayUTC();
-      const docRef = firestore()
-        .collection('users')
-        .doc(user.uid)
-        .collection('gratitudeEntries')
-        .doc(dateStr);
+      const docRef = doc(
+        getFirestore(),
+        'users',
+        user.uid,
+        'gratitudeEntries',
+        dateStr,
+      );
 
-      await docRef.set({
+      await setDoc(docRef, {
         entries: sanitised,
-        createdAt: firestore.FieldValue.serverTimestamp(),
+        createdAt: serverTimestamp(),
       });
 
       const entry: GratitudeEntry = {
@@ -227,13 +239,13 @@ export const fetchStreak = createAsyncThunk(
   'engagement/fetchStreak',
   async (_, {rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
-      const doc = await firestore().collection('users').doc(user.uid).get();
-      if (!doc.exists) return null;
+      const userDoc = await getDoc(doc(getFirestore(), 'users', user.uid));
+      if (!userDoc.exists()) return null;
 
-      const data = doc.data()!;
+      const data = userDoc.data()!;
       if (!data.streakData) return null;
 
       return data.streakData as StreakData;
@@ -247,7 +259,7 @@ export const recordCheckIn = createAsyncThunk(
   'engagement/recordCheckIn',
   async (_, {getState, rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
       const state = getState() as RootState;
@@ -256,7 +268,7 @@ export const recordCheckIn = createAsyncThunk(
 
       const newStreakData = computeStreak(currentStreak, dateStr);
 
-      await firestore().collection('users').doc(user.uid).update({
+      await updateDoc(doc(getFirestore(), 'users', user.uid), {
         streakData: newStreakData,
       });
 

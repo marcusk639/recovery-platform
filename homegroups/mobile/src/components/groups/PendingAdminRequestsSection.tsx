@@ -7,8 +7,14 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import firestore from '@react-native-firebase/firestore';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
+import {
+  collection,
+  doc,
+  getDoc,
+  getFirestore,
+} from '@react-native-firebase/firestore';
 import {GroupModel} from '../../models/GroupModel';
 import {HomeGroup, AdminRequestEscalationLevel} from '../../types';
 
@@ -53,10 +59,9 @@ const PendingAdminRequestsSection: React.FC<
       const requestsWithNames = await Promise.all(
         pendingRequests.map(async (req: any) => {
           try {
-            const userDoc = await firestore()
-              .collection('users')
-              .doc(req.uid)
-              .get();
+            const userDoc = await getDoc(
+              doc(collection(getFirestore(), 'users'), req.uid),
+            );
             const userData = userDoc.data();
             return {
               uid: req.uid,
@@ -264,7 +269,7 @@ const PendingAdminRequestsSection: React.FC<
                       {backgroundColor: escalationBadge.color},
                     ]}>
                     <Icon
-                      name={escalationBadge.icon}
+                      name={escalationBadge.icon as MaterialDesignIconsIconName}
                       size={10}
                       color="#FFFFFF"
                     />

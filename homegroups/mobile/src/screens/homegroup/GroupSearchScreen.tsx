@@ -1,4 +1,5 @@
 import React, {useState, useEffect} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -14,13 +15,13 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {HomeGroup, MeetingType} from '../../types';
 import Geolocation from '@react-native-community/geolocation';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {selectUserData, fetchUserData} from '../../store/slices/authSlice';
 import {selectGroupsError, joinGroup} from '../../store/slices/groupsSlice';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {
   PERMISSIONS,
   request,
@@ -64,6 +65,7 @@ type GroupSearchScreenNavigationProp = StackNavigationProp<
 >;
 
 const GroupSearchScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const navigation = useNavigation<GroupSearchScreenNavigationProp>();
   const dispatch = useAppDispatch();
 
@@ -282,7 +284,7 @@ const GroupSearchScreen: React.FC = () => {
   const handleJoinGroup = async (group: HomeGroup) => {
     if (!group.id) return;
 
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       // Store the group and show auth modal
       setPendingJoinGroup(group);
@@ -298,7 +300,7 @@ const GroupSearchScreen: React.FC = () => {
     try {
       setJoining(group.id);
 
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         return;
       }
@@ -592,7 +594,12 @@ const GroupSearchScreen: React.FC = () => {
           style={styles.modalOverlay}
           activeOpacity={1}
           onPress={() => setShowTypeFilterModal(false)}>
-          <View style={styles.filterModalContainer}>
+          <View style={[
+              styles.filterModalContainer,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 34 + modalInsets.bottom,
+              },
+            ]}>
             <View style={styles.pullIndicator} />
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Group Type</Text>
@@ -700,7 +707,12 @@ const GroupSearchScreen: React.FC = () => {
           style={styles.modalOverlay}
           activeOpacity={1}
           onPress={() => setShowRadiusFilterModal(false)}>
-          <View style={styles.filterModalContainer}>
+          <View style={[
+              styles.filterModalContainer,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 34 + modalInsets.bottom,
+              },
+            ]}>
             <View style={styles.pullIndicator} />
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Search Radius</Text>

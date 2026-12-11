@@ -1,5 +1,5 @@
 import {createSlice, createAsyncThunk} from '@reduxjs/toolkit';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {RootState} from '../types';
 
 // ==================== Types ====================
@@ -39,7 +39,10 @@ export const fetchGroupHealth = createAsyncThunk(
     {rejectWithValue},
   ) => {
     try {
-      const callable = functions().httpsCallable('getGroupHealthTimeSeries');
+      const callable = httpsCallable(
+        getFunctions(),
+        'getGroupHealthTimeSeries',
+      );
       const result = await callable({groupId, months});
       const data = result.data as GetGroupHealthTimeSeriesResult;
       return data;

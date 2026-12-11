@@ -15,7 +15,7 @@ import {ProfileStackParamList} from '../../types/navigation';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {selectUserData, updateSobrietyDate} from '../../store/slices/authSlice';
 import DateTimePickerModal from 'react-native-modal-datetime-picker';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Icon from '@react-native-vector-icons/ionicons/static';
 import {
   calculateSobrietyStats,
   formatChipLabel,

@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useCallback} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -11,15 +12,15 @@ import {
   ActivityIndicator,
   RefreshControl,
   ScrollView,
+  KeyboardAvoidingView,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
-import functions from '@react-native-firebase/functions';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getAuth} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 import {GroupStackParamList} from '../../types/navigation';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -49,6 +50,7 @@ type GroupAnnouncementsScreenNavigationProp =
   StackNavigationProp<GroupStackParamList>;
 
 const GroupAnnouncementsScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<GroupAnnouncementsScreenRouteProp>();
   const navigation = useNavigation<GroupAnnouncementsScreenNavigationProp>();
   const {groupId, groupName} = route.params;
@@ -121,7 +123,7 @@ const GroupAnnouncementsScreen: React.FC = () => {
   const checkAdminStatus = async () => {
     try {
       // Get the current user
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         return;
       }
@@ -175,7 +177,7 @@ const GroupAnnouncementsScreen: React.FC = () => {
       return;
     }
 
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       Alert.alert('Error', 'Please sign in to create an announcement.');
       return;
@@ -246,7 +248,8 @@ const GroupAnnouncementsScreen: React.FC = () => {
 
     setMultiGroupSubmitting(true);
     try {
-      const callable = functions().httpsCallable(
+      const callable = httpsCallable(
+        getFunctions(),
         'createMultiGroupAnnouncement',
       );
       const result = await callable({
@@ -362,8 +365,13 @@ const GroupAnnouncementsScreen: React.FC = () => {
         setModalVisible(false);
         resetForm();
       }}>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+      <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+        <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 0 + modalInsets.bottom,
+              },
+            ]}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Create Announcement</Text>
             <TouchableOpacity
@@ -503,7 +511,7 @@ const GroupAnnouncementsScreen: React.FC = () => {
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 
@@ -513,8 +521,13 @@ const GroupAnnouncementsScreen: React.FC = () => {
       animationType="slide"
       transparent={true}
       onRequestClose={() => setMultiGroupModalVisible(false)}>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+      <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+        <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 0 + modalInsets.bottom,
+              },
+            ]}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Post to Multiple Groups</Text>
             <TouchableOpacity
@@ -616,7 +629,7 @@ const GroupAnnouncementsScreen: React.FC = () => {
             </TouchableOpacity>
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 

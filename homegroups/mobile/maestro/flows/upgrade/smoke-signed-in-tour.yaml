@@ -1,0 +1,174 @@
+# Flow: signed-in smoke tour (RN 0.88 upgrade, Task 12 Step 2: email sign-in, group list,
+# group overview, and every main tile a member/admin reaches).
+#
+# Persona: EMAIL, default test-admin@homegroups-e2e.com (admin of "E2E Admin Group").
+# Prerequisites: homegroups-e2e seeded (homegroups/scripts/seed-e2e.js). The group needs
+#   subscriptionStatus 'active' or a trial, or the announcements and treasury tiles route an admin
+#   to SubscriptionUpgrade (useGroupOverviewNavigation.ts goToPremium); the seed sets 'active'.
+# Writes data: no (read-only walk; FeatureTooltip dismissals write only device AsyncStorage).
+# Platforms: iOS and Android.
+# Quirks handled: cross-platform login (subflows/upgrade-login.yaml), header back via its
+#   accessibility label (subflows/upgrade-back.yaml), the premium FeatureTooltip modal that opens
+#   1 s after Announcements/Treasury mount on a fresh install (FeatureTooltip.tsx:30-44).
+# Screen markers: root testIDs where they exist. GroupScheduleScreen and GroupSponsorsScreen have
+#   no root testID, so the header title is asserted ("<group> - Meetings", "<group> - Sponsors",
+#   GroupStackNavigator.tsx:299,395). Needs testID: see maestro/flows/upgrade/README.md.
+# Screenshots: tour-NN-*.png in Maestro's output dir.
+#
+# Run: maestro test -e APP_ID=org.recoveryconnect -e E2E_TEST_PASSWORD="$E2E_TEST_PASSWORD" \
+#   homegroups/mobile/maestro/flows/upgrade/smoke-signed-in-tour.yaml
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- takeScreenshot: tour-01-group-list
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+- takeScreenshot: tour-02-group-overview
+
+# --- Members
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: members
+- extendedWaitUntil:
+    visible:
+      id: "group-members-screen-.*"
+    timeout: 15000
+- takeScreenshot: tour-03-members
+- runFlow: ../../subflows/upgrade-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "group-overview-screen-.*"
+    timeout: 10000
+
+# --- Announcements (premium)
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: announcements
+- extendedWaitUntil:
+    visible:
+      id: "group-announcements-screen-.*"
+    timeout: 15000
+# FeatureTooltip shows 1 s after mount until dismissed; tapping its backdrop dismisses it.
+- extendedWaitUntil:
+    visible:
+      text: "Premium Feature: Announcements"
+    timeout: 3000
+    optional: true
+- tapOn:
+    text: "Premium Feature: Announcements"
+    optional: true
+- takeScreenshot: tour-04-announcements
+- runFlow: ../../subflows/upgrade-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "group-overview-screen-.*"
+    timeout: 10000
+
+# --- Treasury (premium)
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: treasury
+- extendedWaitUntil:
+    visible:
+      id: "group-treasury-screen-.*"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      text: "Premium Feature: Treasury"
+    timeout: 3000
+    optional: true
+- tapOn:
+    text: "Premium Feature: Treasury"
+    optional: true
+- assertVisible:
+    id: "treasury-summary-section"
+- takeScreenshot: tour-05-treasury
+- runFlow: ../../subflows/upgrade-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "group-overview-screen-.*"
+    timeout: 10000
+
+# --- Meetings / schedule (no root testID: header title)
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: schedule
+- extendedWaitUntil:
+    visible:
+      text: ".* - Meetings"
+    timeout: 15000
+- takeScreenshot: tour-06-schedule
+- runFlow: ../../subflows/upgrade-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "group-overview-screen-.*"
+    timeout: 10000
+
+# --- Chat (members only)
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: chat
+- extendedWaitUntil:
+    visible:
+      id: "group-chat-screen-.*"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "chat-message-input"
+    timeout: 15000
+- takeScreenshot: tour-07-chat
+- runFlow: ../../subflows/upgrade-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "group-overview-screen-.*"
+    timeout: 10000
+
+# --- Sponsors (no root testID: header title, then list or empty state)
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: sponsors
+- extendedWaitUntil:
+    visible:
+      text: ".* - Sponsors"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "sponsors-list|sponsors-empty-state"
+    timeout: 15000
+- takeScreenshot: tour-08-sponsors
+- runFlow: ../../subflows/upgrade-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "group-overview-screen-.*"
+    timeout: 10000
+
+# --- Service positions
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: service-positions
+- extendedWaitUntil:
+    visible:
+      id: "group-service-positions-screen-.*"
+    timeout: 15000
+- takeScreenshot: tour-09-service-positions
+- runFlow: ../../subflows/upgrade-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "group-overview-screen-.*"
+    timeout: 10000
+- takeScreenshot: tour-10-back-on-overview

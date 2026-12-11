@@ -6,7 +6,7 @@ This is the **Homegroups** product directory within the `recovery-platform` mono
 
 **Homegroups** is a React Native mobile app (iOS + Android) for 12-step recovery homegroups. Core concerns: anonymity, group autonomy, and simplicity.
 
-Stack: React Native (TypeScript) · Firebase (Auth, Firestore, Functions, FCM, Storage, Hosting) · Redux Toolkit · Stripe
+Stack: React Native 0.88 (TypeScript, New Architecture, Hermes) · Firebase (Auth, Firestore, Functions, FCM, Storage, Hosting; RNFirebase 26.4.1, modular API) · Redux Toolkit · Stripe (`@stripe/stripe-react-native` pinned at 0.83.0, see `mobile/CLAUDE.md`)
 
 ## Firebase Projects
 
@@ -72,7 +72,7 @@ firestore.rules  # Firestore security rules (CRITICAL — test before deploying)
 
 Each subproject documents its own architecture in its CLAUDE.md (see [Subproject Memory](#subproject-memory) above). Cross-area summary:
 
-- Mobile (Redux Toolkit + models layer → Firestore) calls Functions callables via `firebase.functions().httpsCallable()`.
+- Mobile (Redux Toolkit + models layer → Firestore) calls Functions callables via `httpsCallable(getFunctions(), name)` (RNFirebase modular API; the namespaced `functions().httpsCallable()` form is gone from app code).
 - Functions (callables + triggers + HTTP) own all server-side mutations and Stripe state.
 - Web (React) is a thin admin/landing surface plus the facility dashboard.
 
@@ -101,7 +101,8 @@ Each subproject documents its own architecture in its CLAUDE.md (see [Subproject
 
 See `mobile/CLAUDE.md` and `functions/CLAUDE.md` for test commands.
 
-- Android CI: the `homegroups-maestro-smoke` job (`.github/workflows/ci.yml`, Java 17) builds the debug APK, then runs only `invite-code-join.yaml`, with `continue-on-error: true`. A green job proves the build, not the flow. The Android build depends on RN 0.72 holding actions (Java 17 for `@react-native-firebase`, exact native pins); see `mobile/CLAUDE.md`. Flows live in `mobile/maestro/flows/`.
+- Mobile CI: the `homegroups-mobile` job installs with `npm ci --ignore-scripts && npx patch-package`, then runs `tsc --noEmit` (0 errors), the ESLint ratchet (`mobile/scripts/eslint-ratchet.js`) and Jest. See `mobile/CLAUDE.md`.
+- Android CI: the `homegroups-maestro-smoke` job (`.github/workflows/ci.yml`, JDK 17) validates the Gradle wrapper, builds the debug APK (RN 0.88, Gradle 9.4.1), then runs only `invite-code-join.yaml`, with `continue-on-error: true`. A green job proves the build, not the flow. Flows live in `mobile/maestro/flows/`.
 
 ---
 

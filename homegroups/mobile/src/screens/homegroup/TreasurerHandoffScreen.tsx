@@ -13,10 +13,19 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRoute, RouteProp, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
-import functions from '@react-native-firebase/functions';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import {getAuth} from '@react-native-firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  onSnapshot,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 
 import {GroupStackParamList} from '../../types/navigation';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -53,7 +62,7 @@ const TreasurerHandoffScreen: React.FC = () => {
   const dispatch = useAppDispatch();
   const {groupId, groupName} = route.params;
 
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
   const group = useAppSelector(state => selectGroupById(state, groupId));
 
   const [members, setMembers] = useState<Member[]>([]);
@@ -92,24 +101,25 @@ const TreasurerHandoffScreen: React.FC = () => {
       }
 
       // Fetch members
-      const membersSnap = await firestore()
-        .collection('members')
-        .where('groupId', '==', groupId)
-        .get();
+      const membersSnap = await getDocs(
+        query(
+          collection(getFirestore(), 'members'),
+          where('groupId', '==', groupId),
+        ),
+      );
 
       const membersList: Member[] = [];
-      for (const doc of membersSnap.docs) {
-        const data = doc.data();
+      for (const memberDoc of membersSnap.docs) {
+        const data = memberDoc.data();
         if (data.userId && data.userId !== currentUser?.uid) {
           // Get user display name
-          const userSnap = await firestore()
-            .collection('users')
-            .doc(data.userId)
-            .get();
+          const userSnap = await getDoc(
+            doc(collection(getFirestore(), 'users'), data.userId),
+          );
           const userData = userSnap.data();
 
           membersList.push({
-            id: doc.id,
+            id: memberDoc.id,
             userId: data.userId,
             displayName: userData?.displayName || data.name || 'Unknown Member',
             role: data.role,
@@ -128,26 +138,24 @@ const TreasurerHandoffScreen: React.FC = () => {
 
   const subscribeToHandoffChanges = () => {
     // Subscribe to group changes to monitor pending handoff
-    const unsubscribe = firestore()
-      .collection('groups')
-      .doc(groupId)
-      .onSnapshot(
-        snapshot => {
-          const data = snapshot.data();
-          setPendingHandoff(data?.pendingTreasurerHandoff || null);
-        },
-        error => {
-          console.error('Error subscribing to handoff changes:', error);
-        },
-      );
+    const unsubscribe = onSnapshot(
+      doc(collection(getFirestore(), 'groups'), groupId),
+      snapshot => {
+        const data = snapshot.data();
+        setPendingHandoff(data?.pendingTreasurerHandoff || null);
+      },
+      error => {
+        console.error('Error subscribing to handoff changes:', error);
+      },
+    );
 
     return () => unsubscribe();
   };
 
   const filteredMembers = useMemo(() => {
     if (!searchQuery) return members;
-    const query = searchQuery.toLowerCase();
-    return members.filter(m => m.displayName.toLowerCase().includes(query));
+    const needle = searchQuery.toLowerCase();
+    return members.filter(m => m.displayName.toLowerCase().includes(needle));
   }, [members, searchQuery]);
 
   const handleInitiateHandoff = async () => {
@@ -169,7 +177,8 @@ const TreasurerHandoffScreen: React.FC = () => {
           onPress: async () => {
             setIsSubmitting(true);
             try {
-              const initiate = functions().httpsCallable(
+              const initiate = httpsCallable(
+                getFunctions(),
                 'initiateTreasurerHandoff',
               );
               await initiate({
@@ -210,7 +219,8 @@ const TreasurerHandoffScreen: React.FC = () => {
           onPress: async () => {
             setIsSubmitting(true);
             try {
-              const complete = functions().httpsCallable(
+              const complete = httpsCallable(
+                getFunctions(),
                 'completeTreasurerHandoff',
               );
               await complete({groupId});
@@ -247,7 +257,8 @@ const TreasurerHandoffScreen: React.FC = () => {
           onPress: async () => {
             setIsSubmitting(true);
             try {
-              const cancel = functions().httpsCallable(
+              const cancel = httpsCallable(
+                getFunctions(),
                 'cancelTreasurerHandoff',
               );
               await cancel({groupId});
@@ -280,7 +291,8 @@ const TreasurerHandoffScreen: React.FC = () => {
           onPress: async () => {
             setIsSubmitting(true);
             try {
-              const cancel = functions().httpsCallable(
+              const cancel = httpsCallable(
+                getFunctions(),
                 'cancelTreasurerHandoff',
               );
               await cancel({groupId});

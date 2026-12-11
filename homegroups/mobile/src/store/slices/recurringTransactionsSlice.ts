@@ -5,8 +5,20 @@ import {
   createEntityAdapter,
   createSelector,
 } from '@reduxjs/toolkit';
-import firestore from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+} from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
 import {
   RecurringTransaction,
@@ -31,8 +43,8 @@ const initialState: RecurringTransactionsState = {
   error: null,
 };
 
-function docToRecurring(doc: any, id: string): RecurringTransaction {
-  const d = doc;
+function docToRecurring(data: any, id: string): RecurringTransaction {
+  const d = data;
   return {
     id,
     groupId: d.groupId,
@@ -54,12 +66,14 @@ export const fetchRecurringTransactions = createAsyncThunk(
   'recurringTransactions/fetch',
   async (groupId: string, {rejectWithValue}) => {
     try {
-      const snap = await firestore()
-        .collection('recurring_transactions')
-        .where('groupId', '==', groupId)
-        .orderBy('nextDate', 'asc')
-        .get();
-      const items = snap.docs.map(doc => docToRecurring(doc.data(), doc.id));
+      const snap = await getDocs(
+        query(
+          collection(getFirestore(), 'recurring_transactions'),
+          where('groupId', '==', groupId),
+          orderBy('nextDate', 'asc'),
+        ),
+      );
+      const items = snap.docs.map(item => docToRecurring(item.data(), item.id));
       return {groupId, items};
     } catch (error: any) {
       return rejectWithValue(
@@ -84,12 +98,12 @@ export const createRecurringTransaction = createAsyncThunk(
     {rejectWithValue},
   ) => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) throw new Error('Not authenticated');
 
-      const ref = firestore().collection('recurring_transactions').doc();
-      const now = firestore.Timestamp.now();
-      await ref.set({
+      const ref = doc(collection(getFirestore(), 'recurring_transactions'));
+      const now = Timestamp.now();
+      await setDoc(ref, {
         id: ref.id,
         groupId: params.groupId,
         type: params.type,
@@ -97,7 +111,7 @@ export const createRecurringTransaction = createAsyncThunk(
         description: params.description,
         category: params.category,
         frequency: params.frequency,
-        nextDate: firestore.Timestamp.fromDate(params.startDate),
+        nextDate: Timestamp.fromDate(params.startDate),
         isActive: true,
         createdBy: currentUser.uid,
         createdAt: now,
@@ -129,10 +143,10 @@ export const toggleRecurringActive = createAsyncThunk(
     {rejectWithValue},
   ) => {
     try {
-      await firestore()
-        .collection('recurring_transactions')
-        .doc(id)
-        .update({isActive, updatedAt: firestore.Timestamp.now()});
+      await updateDoc(
+        doc(collection(getFirestore(), 'recurring_transactions'), id),
+        {isActive, updatedAt: Timestamp.now()},
+      );
       return {id, isActive};
     } catch (error: any) {
       return rejectWithValue(
@@ -146,7 +160,9 @@ export const deleteRecurringTransaction = createAsyncThunk(
   'recurringTransactions/delete',
   async (id: string, {rejectWithValue}) => {
     try {
-      await firestore().collection('recurring_transactions').doc(id).delete();
+      await deleteDoc(
+        doc(collection(getFirestore(), 'recurring_transactions'), id),
+      );
       return id;
     } catch (error: any) {
       return rejectWithValue(

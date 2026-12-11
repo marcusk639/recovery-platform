@@ -1,0 +1,76 @@
+# Flow: React Navigation 7 walk, onboarding with intent "admin" ("Set Up My Group"): value prop ->
+# find an UNCLAIMED group -> "Claim This Group" -> sign in -> lands on that group's overview with
+# showClaimBanner (decision record §9.2 "admin claim").
+#
+# Route under test: completeOnboarding({intent: 'admin', groupId, action: 'claim'}) ->
+#   MainTabNavigator.tsx:279-288 navigate('Home', {screen: 'GroupOverview',
+#   params: {groupId, showClaimBanner: true}}).
+# Persona: ONBOARDING_EMAIL, default test-filler@homegroups-e2e.com (seeded).
+# Prerequisites (controller, BEFORE EVERY RUN): delete users/{uid}.onboardingComplete and
+#   users/{uid}.onboardingData for the persona (see subflows/upgrade-onboarding-auth.yaml).
+#   The target group must be unclaimed (isClaimed false) so the preview offers "Claim This Group"
+#   (GroupPreviewCard.tsx:43-47); the seeded "E2E Unclaimed Group" is.
+# Writes data: YES. members/{groupId}_{uid} (membership, not admin: this path calls joinGroup only;
+#   the admin request is made by the claim UI on the overview, not here), and
+#   users/{uid}.onboardingComplete + onboardingData {intent: 'admin', groupId, action: 'claim'}.
+#   NOTE: adding the persona to E2E Unclaimed Group does not change its claim state, so
+#   group-admin-claim-and-pay.yaml (test-unclaimed-member) is unaffected.
+# Platforms: iOS and Android.
+# The claim banner itself (ClaimSetupBanner.tsx) has no testID; the screenshot records it.
+# NEEDS LIVE VERIFICATION: the text search returns the seeded group; Back from the routed overview
+#   reaches the group list (expected when the Home stack was already mounted at GroupsList).
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - navigation
+  - writes-data
+---
+- runFlow:
+    file: ../../subflows/upgrade-onboarding-start.yaml
+    env:
+      INTENT: admin
+- extendedWaitUntil:
+    visible:
+      id: "admin-value-prop-slide"
+    timeout: 10000
+- takeScreenshot: onboarding-admin-01-value-prop
+- tapOn:
+    id: "value-prop-continue-button"
+- tapOn:
+    id: "com.android.permissioncontroller:id/permission_deny_button"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      text: "Find Your Group to Manage"
+    timeout: 15000
+- tapOn:
+    id: "group-search-name-input"
+- inputText: ${ONBOARDING_GROUP_NAME || "E2E Unclaimed Group"}
+- extendedWaitUntil:
+    visible:
+      id: ${'group-search-item-' + (ONBOARDING_GROUP_ID || 'e2e-unclaimed-group')}
+    timeout: 20000
+- tapOn:
+    id: ${'group-search-item-' + (ONBOARDING_GROUP_ID || 'e2e-unclaimed-group')}
+- extendedWaitUntil:
+    visible:
+      id: "group-preview-join-button"
+    timeout: 10000
+- assertVisible: ".*Claim This Group.*"
+- takeScreenshot: onboarding-admin-02-preview
+- tapOn:
+    id: "group-preview-join-button"
+- runFlow:
+    file: ../../subflows/upgrade-onboarding-auth.yaml
+    env:
+      EMAIL: ${ONBOARDING_EMAIL || "test-filler@homegroups-e2e.com"}
+- extendedWaitUntil:
+    visible:
+      id: ${'group-overview-screen-' + (ONBOARDING_GROUP_ID || 'e2e-unclaimed-group')}
+    timeout: 30000
+- takeScreenshot: onboarding-admin-03-overview-claim-banner
+- runFlow: ../../subflows/upgrade-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "group-list-screen"
+    timeout: 10000

@@ -4,7 +4,6 @@ import {
   Text,
   FlatList,
   KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
   Alert,
   StatusBar,
@@ -19,12 +18,20 @@ import {
   GroupStackParamList,
   MessagesStackParamList,
 } from '../../types/navigation';
+import {useKeyboardAvoidance} from '../../hooks/useKeyboardAvoidance';
 
 // Support both navigation contexts (from Group stack or Messages stack)
 type DirectMessageParamList = GroupStackParamList | MessagesStackParamList;
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getAuth} from '@react-native-firebase/auth';
+import {
+  arrayRemove,
+  arrayUnion,
+  doc,
+  getDoc,
+  getFirestore,
+  updateDoc,
+} from '@react-native-firebase/firestore';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {showMessage} from 'react-native-flash-message';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {
@@ -60,6 +67,7 @@ type DirectMessageScreenNavigationProp = StackNavigationProp<
 >;
 
 const DirectMessageScreen: React.FC = () => {
+  const keyboardAvoidance = useKeyboardAvoidance(88);
   const route = useRoute<DirectMessageScreenRouteProp>();
   const navigation = useNavigation<DirectMessageScreenNavigationProp>();
   const {
@@ -93,17 +101,14 @@ const DirectMessageScreen: React.FC = () => {
   const [isMuted, setIsMuted] = useState(false);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   // Load mute state on mount
   useEffect(() => {
     if (!currentUser || !actualThreadId) return;
-    firestore()
-      .collection('users')
-      .doc(currentUser.uid)
-      .get()
-      .then(doc => {
-        const mutedThreads: string[] = doc.data()?.mutedThreads || [];
+    getDoc(doc(getFirestore(), 'users', currentUser.uid))
+      .then(userDoc => {
+        const mutedThreads: string[] = userDoc.data()?.mutedThreads || [];
         setIsMuted(mutedThreads.includes(actualThreadId));
       })
       .catch(() => {});
@@ -112,16 +117,16 @@ const DirectMessageScreen: React.FC = () => {
   // Toggle mute for this thread
   const handleToggleMute = useCallback(async () => {
     if (!currentUser || !actualThreadId) return;
-    const userRef = firestore().collection('users').doc(currentUser.uid);
+    const userRef = doc(getFirestore(), 'users', currentUser.uid);
     try {
       if (isMuted) {
-        await userRef.update({
-          mutedThreads: firestore.FieldValue.arrayRemove(actualThreadId),
+        await updateDoc(userRef, {
+          mutedThreads: arrayRemove(actualThreadId),
         });
         setIsMuted(false);
       } else {
-        await userRef.update({
-          mutedThreads: firestore.FieldValue.arrayUnion(actualThreadId),
+        await updateDoc(userRef, {
+          mutedThreads: arrayUnion(actualThreadId),
         });
         setIsMuted(true);
       }
@@ -477,7 +482,7 @@ const DirectMessageScreen: React.FC = () => {
   if (status === 'loading' && messages.length === 0) {
     return (
       <SafeAreaView style={{flex: 1, backgroundColor: '#FFFFFF'}}>
-        <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+        <StatusBar barStyle="dark-content" />
         <View
           style={{
             flex: 1,
@@ -492,11 +497,10 @@ const DirectMessageScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={{flex: 1, backgroundColor: '#FFFFFF'}} testID="direct-message-screen">
-      <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+      <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView
         style={{flex: 1}}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}>
+        {...keyboardAvoidance}>
         <FlatList
           testID="dm-message-list"
           ref={flatListRef}
@@ -516,7 +520,7 @@ const DirectMessageScreen: React.FC = () => {
               <View style={{padding: 12, alignItems: 'center'}}>
                 <ActivityIndicator size="small" color="#2196F3" />
               </View>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>

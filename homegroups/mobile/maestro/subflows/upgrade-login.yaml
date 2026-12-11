@@ -1,0 +1,121 @@
+# Cross-platform login subflow for the RN 0.88 upgrade flows (maestro/flows/upgrade/).
+#
+# Why not subflows/login.yaml: that file hardcodes `appId: org.recoveryconnect` (the iOS bundle
+# id; Android is com.recoveryconnect), takes the password as PASSWORD, and keeps the iOS Keychain
+# session across launches. Keeping the session means a flow that asks for persona B can silently
+# run as persona A when A signed in last (the "already authenticated" branch skips the login).
+# This copy clears the Keychain on the first launch, so the persona in EMAIL is always the one
+# signed in. login.yaml is left unchanged for the 8 existing flows.
+#
+# Inputs (CLI -e or runFlow env): APP_ID, EMAIL, E2E_TEST_PASSWORD.
+# Ends on the Home tab with group-list-screen visible.
+#
+# Permissions: launchApp grants every permission by default, so the notification and location
+# prompts do not appear here. android-notification-prompt.yaml signs in inline instead, because
+# it needs the notification permission unset.
+appId: ${APP_ID}
+---
+- assertTrue:
+    condition: ${(E2E_TEST_PASSWORD || '') !== ''}
+    label: "E2E_TEST_PASSWORD must be passed with -e (never written into a flow)"
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- waitForAnimationToEnd:
+    timeout: 6000
+# Fresh install: onboarding welcome carousel. Skip completes onboarding as an anonymous seeker.
+# clearState always brings onboarding back; wait for it so the Skip loop doesn't race app start-up.
+- extendedWaitUntil:
+    visible:
+      text: "Skip"
+    timeout: 60000
+- repeat:
+    while:
+      visible:
+        text: "Skip"
+    times: 5
+    commands:
+      - tapOn:
+          text: "Skip"
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "limited-mode-create-account-button"
+    timeout: 30000
+- tapOn:
+    id: "limited-mode-create-account-button"
+# AuthModal opens on the Signup tab.
+- extendedWaitUntil:
+    visible:
+      text: "Login"
+    timeout: 10000
+- tapOn: "Login"
+# No hideKeyboard: on Android it sends Back, and predictive back closes AuthModal (targetSdk 36).
+# AuthModal's KeyboardAvoidingView keeps the fields and the button above the keyboard.
+- tapOn:
+    id: "auth-modal-login-email-input"
+- inputText: ${EMAIL}
+- tapOn:
+    id: "auth-modal-login-password-input"
+- inputText: ${E2E_TEST_PASSWORD}
+- tapOn:
+    id: "auth-modal-login-button"
+# Credential-save prompts: iOS "Save Password?" (Not Now), Android Autofill/Google Password
+# Manager ("Not now" / "No thanks" / "Never"). Poll until the group list is up.
+- repeat:
+    while:
+      notVisible:
+        id: "group-list-screen"
+    times: 20
+    commands:
+      - tapOn:
+          text: "Not [Nn]ow|No thanks|Never"
+          optional: true
+      # A persona whose users/{uid}.onboardingComplete is not true gets the onboarding carousel
+      # again after sign-in (AppNavigator.tsx:101-104, checkOnboardingStatus). Skip completes it
+      # as intent 'seeker' and WRITES users/{uid}.onboardingData (same as subflows/login.yaml).
+      - tapOn:
+          text: "Skip"
+          optional: true
+      # A signed-in launch routes by users/{uid}.onboardingData (MainTabNavigator.tsx:266-299):
+      # intent seeker -> Meetings tab, groupId -> GroupOverview, action create -> CreateGroup.
+      # tab-home resets the Home stack to GroupsList (MainTabNavigator.tsx:384-401).
+      # The Meetings tab asks for location on first open: allow it so the dialog doesn't cover Home.
+      - tapOn:
+          text: "While using the app|Allow While Using App|Only this time|Allow Once"
+          optional: true
+      - tapOn:
+          id: "tab-home"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 2000
+# First transition after login can lag behind the save-password sheet. The session is saved,
+# so a relaunch boots straight into the signed-in app. iOS keeps Firebase auth in the Keychain,
+# so clearState is safe there (and resets a persisted tab); on Android auth lives in app data,
+# so the relaunch must NOT clear state.
+- runFlow:
+    when:
+      notVisible:
+        id: "group-list-screen"
+      platform: iOS
+    commands:
+      - launchApp:
+          clearState: true
+- runFlow:
+    when:
+      notVisible:
+        id: "group-list-screen"
+      platform: Android
+    commands:
+      - launchApp:
+          clearState: false
+- tapOn:
+    text: "Skip"
+    optional: true
+- tapOn:
+    id: "tab-home"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "group-list-screen"
+    timeout: 30000

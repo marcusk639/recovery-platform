@@ -13,7 +13,7 @@ import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {CompositeNavigationProp} from '@react-navigation/native';
 import {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 import {useAppDispatch, useAppSelector} from '../../store';
 import {selectMemberGroups} from '../../store/slices/groupsSlice';
@@ -462,7 +462,7 @@ const UnifiedInboxScreen: React.FC = () => {
                 No messages or announcements yet.
               </Text>
             </View>
-          ) : null
+          ) : undefined
         }
         testID="unified-inbox-list"
       />

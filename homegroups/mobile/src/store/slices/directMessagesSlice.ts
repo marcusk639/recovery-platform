@@ -5,7 +5,7 @@ import {
   createEntityAdapter,
   createSelector,
 } from '@reduxjs/toolkit';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
 import {
   DirectMessageModel,
@@ -96,7 +96,7 @@ const initialState: DirectMessagesState = {
 };
 
 /** The uid Firebase currently considers signed in, or null if nobody is. */
-const signedInUid = (): string | null => auth().currentUser?.uid ?? null;
+const signedInUid = (): string | null => getAuth().currentUser?.uid ?? null;
 
 // Constants
 const CACHE_TTL = 2 * 60 * 1000; // 2 minutes cache TTL
@@ -215,7 +215,7 @@ export const sendMessage = createAsyncThunk(
       );
 
       // Track chat activity for admin inactivity detection
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (currentUser) {
         trackActivity(currentUser.uid, 'chat_message');
       }
@@ -234,7 +234,7 @@ export const markMessageAsRead = createAsyncThunk(
     {rejectWithValue},
   ) => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       await DirectMessageModel.markMessageAsRead(threadId, messageId);
       return {threadId, messageId, userId: currentUser?.uid};
     } catch (error: any) {
@@ -315,7 +315,7 @@ export const fetchConversations = createAsyncThunk(
     {rejectWithValue},
   ) => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         throw new Error('User not authenticated');
       }

@@ -16,7 +16,7 @@ import {RouteProp} from '@react-navigation/native';
 import {GroupStackParamList} from '../../types/navigation';
 import {GroupModel} from '../../models/GroupModel';
 import {Button} from '../../components/common/Button';
-import {auth} from '../../services/firebase/config';
+import {getAuth} from '@react-native-firebase/auth';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import LocationPicker, {
   LocationProps,
@@ -99,10 +99,11 @@ const GroupEditDetailsScreen: React.FC<GroupEditDetailsScreenProps> = ({
 
           // Check if current user is admin
           setIsAdmin(
-            groupData.admins?.includes(auth.currentUser?.uid || '') || false,
+            groupData.admins?.includes(getAuth().currentUser?.uid || '') ||
+              false,
           );
 
-          if (!groupData.admins?.includes(auth.currentUser?.uid || '')) {
+          if (!groupData.admins?.includes(getAuth().currentUser?.uid || '')) {
             Alert.alert(
               'Error',
               'You do not have permission to edit this group',

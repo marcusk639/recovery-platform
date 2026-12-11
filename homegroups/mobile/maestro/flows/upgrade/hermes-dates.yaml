@@ -1,0 +1,162 @@
+# Flow: Hermes date/time formatting check (Task 12 Step 2; decision record §10: iOS moved from JSC
+# to Hermes, and Jest runs on Node, so no unit test sees Intl/Date differences).
+# Asserts that each date renders as a real value (not "Invalid Date", "NaN" or empty) and takes a
+# clearly named screenshot of each, to compare side by side with the SAME flow on a main build
+# (iOS main = JSC). Any difference between the two screenshots is a regression.
+#
+# Persona: EMAIL, default test-admin@homegroups-e2e.com (admin of "E2E Admin Group").
+# Prerequisites:
+#   - Seeded meeting "E2E Weekly Meeting" (Wednesday 19:00) in E2E Admin Group.
+#   - SOBRIETY DATE (not in the seed): set users/{test-admin uid}.recoveryDate to an ISO string,
+#     e.g. "2020-01-15T00:00:00.000Z" (authSlice.ts:142-147 maps recoveryDate, or a
+#     sobrietyStartDate Timestamp, to sobrietyStartDate). Use the same value for the main-build
+#     run. Without it the Profile shows no "Sober Time" and no Sobriety Journey card, and the
+#     flow fails at that step with a label saying so.
+# Writes data: YES, one chat message "E2E hermes <epoch ms>" in E2E Admin Group's chat. Generating
+#   the treasury report is read-only (TreasuryModel.generateReport); the flow does not tap
+#   "Save Report".
+# Platforms: iOS and Android.
+# Format sources:
+#   meeting time   GroupScheduleScreen.tsx:265-267 moment 'h:mm A' ("7:00 PM")
+#   chat time      GroupChatScreen.tsx:691-695 toLocaleTimeString([], {hour:'2-digit',
+#                  minute:'2-digit'}) -> Hermes Intl ("07:45 PM"; newer ICU puts U+202F, a narrow
+#                  no-break space, before AM/PM, which Java's \s does not match, so the regex
+#                  allows any 0-2 characters there)
+#   treasury       TreasuryReportScreen.tsx:354 'MMMM yyyy', :545 'MMM d, yyyy h:mm a' (date-fns);
+#                  transaction rows GroupTreasuryScreen.tsx:293 toLocaleDateString()
+#   sobriety       ProfileScreen.tsx:625-627 "Sober Time:" calculateSobrietyTime;
+#                  SobrietyTrackerScreen.tsx:427 sobriety-days-count, :435 "Since <toLocaleDateString>"
+# Screenshots: hermes-NN-*.png.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - writes-data
+---
+- evalScript: ${output.msg = 'E2E hermes ' + Date.now()}
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+
+# 1. Meeting time (schedule row)
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: schedule
+- extendedWaitUntil:
+    visible:
+      id: "meeting-item-.*"
+    timeout: 15000
+- assertVisible:
+    text: ".*\\d{1,2}:\\d{2}.{0,2}[AP]M.*"
+- assertNotVisible:
+    text: ".*(Invalid [Dd]ate|NaN).*"
+- takeScreenshot: hermes-01-meeting-time-schedule
+- runFlow: ../../subflows/upgrade-back.yaml
+
+# 2. Chat timestamp (send a short text first)
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: chat
+- extendedWaitUntil:
+    visible:
+      id: "chat-message-input"
+    timeout: 15000
+- tapOn:
+    id: "chat-message-input"
+- inputText: ${output.msg}
+- tapOn:
+    id: "chat-send-button"
+- extendedWaitUntil:
+    visible:
+      text: ${'.*' + output.msg + '.*'}
+    timeout: 20000
+- assertVisible:
+    text: ".*\\d{1,2}:\\d{2}.{0,2}([AaPp]\\.? ?[Mm]\\.?)?.*"
+- assertNotVisible:
+    text: ".*(Invalid [Dd]ate|NaN).*"
+- takeScreenshot: hermes-02-chat-timestamp
+- runFlow: ../../subflows/upgrade-back.yaml
+
+# 3. Treasury: row dates (if any) and the report dates
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: treasury
+- extendedWaitUntil:
+    visible:
+      id: "treasury-summary-section"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      text: "Premium Feature: Treasury"
+    timeout: 3000
+    optional: true
+- tapOn:
+    text: "Premium Feature: Treasury"
+    optional: true
+- assertNotVisible:
+    text: ".*(Invalid [Dd]ate|NaN).*"
+- takeScreenshot: hermes-03-treasury-list
+- tapOn:
+    id: "treasury-generate-report-button"
+- extendedWaitUntil:
+    visible:
+      text: "[A-Z][a-z]+ \\d{4}"
+    timeout: 15000
+- tapOn: ".*Generate Report.*"
+- extendedWaitUntil:
+    visible:
+      text: "Report generated: [A-Z][a-z]{2} \\d{1,2}, \\d{4} \\d{1,2}:\\d{2} [AP]M"
+    timeout: 30000
+- assertNotVisible:
+    text: ".*(Invalid [Dd]ate|NaN).*"
+- takeScreenshot: hermes-04-treasury-report
+- runFlow: ../../subflows/upgrade-back.yaml
+- runFlow: ../../subflows/upgrade-back.yaml
+
+# 4. Sobriety: Profile "Sober Time" and the Sobriety Tracker counter
+- tapOn:
+    id: "tab-profile"
+- extendedWaitUntil:
+    visible:
+      id: "profile-screen"
+    timeout: 15000
+- tapOn:
+    text: "OK"
+    optional: true
+- assertVisible:
+    text: "Sober Time:"
+    label: "No sobriety date: set users/{uid}.recoveryDate (see header)"
+- assertVisible:
+    text: ".*\\d+ (year|years|month|months|day|days).*"
+- assertNotVisible:
+    text: ".*(Invalid [Dd]ate|NaN).*"
+- takeScreenshot: hermes-05-profile-sober-time
+- scrollUntilVisible:
+    element:
+      id: "profile-sobriety-tracker-button"
+    direction: DOWN
+    timeout: 15000
+    visibilityPercentage: 50
+- tapOn:
+    id: "profile-sobriety-tracker-button"
+- extendedWaitUntil:
+    visible:
+      id: "sobriety-days-count"
+    timeout: 15000
+- copyTextFrom:
+    id: "sobriety-days-count"
+- assertTrue:
+    condition: '${/^\d+$/.test(maestro.copiedText)}'
+    label: "sobriety-days-count is a whole number"
+- assertVisible:
+    text: "Since \\d{1,2}/\\d{1,2}/\\d{4}|Since .*\\d{4}.*"
+- assertNotVisible:
+    text: ".*(Invalid [Dd]ate|NaN).*"
+- takeScreenshot: hermes-06-sobriety-tracker

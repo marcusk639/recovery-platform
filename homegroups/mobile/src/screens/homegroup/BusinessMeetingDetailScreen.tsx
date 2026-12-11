@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useCallback} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -11,11 +12,12 @@ import {
   TextInput,
   Modal,
   Linking,
+  KeyboardAvoidingView,
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getAuth} from '@react-native-firebase/auth';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 import {GroupStackParamList} from '../../types/navigation';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -41,6 +43,7 @@ type BusinessMeetingDetailScreenNavigationProp =
   StackNavigationProp<GroupStackParamList>;
 
 const BusinessMeetingDetailScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<BusinessMeetingDetailScreenRouteProp>();
   const navigation = useNavigation<BusinessMeetingDetailScreenNavigationProp>();
   const {groupId, groupName, meetingId} = route.params;
@@ -76,7 +79,7 @@ const BusinessMeetingDetailScreen: React.FC = () => {
   }, [meetingId]);
 
   const checkAdminStatus = () => {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) return;
     const isUserAdmin = group?.admins?.includes(currentUser.uid) || false;
     setIsAdmin(isUserAdmin);
@@ -582,8 +585,13 @@ const BusinessMeetingDetailScreen: React.FC = () => {
         animationType="slide"
         transparent={true}
         onRequestClose={() => setMinutesModalVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+          <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 16 + modalInsets.bottom,
+              },
+            ]}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Meeting Minutes</Text>
               <TouchableOpacity
@@ -611,7 +619,7 @@ const BusinessMeetingDetailScreen: React.FC = () => {
               )}
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <View style={{height: 32}} />

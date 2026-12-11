@@ -1,0 +1,104 @@
+# Flow (ANDROID ONLY): the Android 13+ notification permission prompt appears after sign-in
+# (Task 12 Step 2: "notification permission prompt appears on Android 13+").
+#
+# Persona: EMAIL, default test-admin@homegroups-e2e.com.
+# Platforms: Android API 33+ only (Task 12 uses API 34 and 36). Fails at the first step on iOS;
+#   exclude it there with --exclude-tags android-only.
+# Writes data: no app data. Signing in runs NotificationService.initialize, which registers the FCM
+#   token (users/{uid}.fcmTokens on homegroups-e2e). That write is the "push token written" check of
+#   Task 12: confirm it in the Firestore console after this flow.
+# Source: App.tsx onAuthStateChanged -> NotificationService.initialize() ->
+#   NotificationService.requestPermission (NotificationService.ts:59-80): on Android with
+#   Platform.Version >= 33, PermissionsAndroid.request(POST_NOTIFICATIONS). The manifest keeps
+#   POST_NOTIFICATIONS declared (pinned by scripts/android-manifest.test.js).
+# Why it signs in inline: launchApp grants every permission by default, which would suppress the
+#   prompt. Here launchApp sets notifications to `unset`, and the login steps are inlined because
+#   subflows/upgrade-login.yaml relaunches with the default (all granted).
+# Controller, if the prompt still does not appear (permission state can survive on some images):
+#     adb shell pm clear com.recoveryconnect
+#     adb shell pm revoke com.recoveryconnect android.permission.POST_NOTIFICATIONS
+#     adb shell pm clear-permission-flags com.recoveryconnect \
+#       android.permission.POST_NOTIFICATIONS user-set user-fixed
+#   A denied-twice permission is "user-fixed" and Android stops showing the dialog until the flags
+#   are cleared or the app is reinstalled.
+# Dialog: com.android.permissioncontroller, text "Allow RecoveryConnect to send you notifications?"
+#   (the Android app label is "RecoveryConnect", res/values/strings.xml). The flow taps Allow so later
+#   flows on the same install are unaffected.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - android-only
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertTrue:
+          condition: ${false}
+          label: "android-notification-prompt is Android only (use --exclude-tags android-only)"
+- assertTrue:
+    condition: ${(E2E_TEST_PASSWORD || '') !== ''}
+    label: "E2E_TEST_PASSWORD must be passed with -e"
+- launchApp:
+    clearState: true
+    permissions:
+      notifications: unset
+      android.permission.POST_NOTIFICATIONS: unset
+- waitForAnimationToEnd:
+    timeout: 6000
+# The prompt must NOT appear before sign-in (initialize runs only for a signed-in user).
+- assertNotVisible:
+    text: ".*send you notifications.*"
+- repeat:
+    while:
+      visible:
+        text: "Skip"
+    times: 5
+    commands:
+      - tapOn:
+          text: "Skip"
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "limited-mode-create-account-button"
+    timeout: 30000
+- tapOn:
+    id: "limited-mode-create-account-button"
+- extendedWaitUntil:
+    visible:
+      text: "Login"
+    timeout: 10000
+- tapOn: "Login"
+- tapOn:
+    id: "auth-modal-login-email-input"
+- inputText: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- tapOn:
+    id: "auth-modal-login-password-input"
+- inputText: ${E2E_TEST_PASSWORD}
+- tapOn:
+    id: "auth-modal-login-button"
+# Google Password Manager / Autofill save sheet can come first.
+- tapOn:
+    text: "Not [Nn]ow|No thanks|Never"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      text: ".*send you notifications.*"
+    timeout: 30000
+- assertVisible:
+    id: "com.android.permissioncontroller:id/permission_allow_button"
+- takeScreenshot: android-notification-01-prompt
+- tapOn:
+    id: "com.android.permissioncontroller:id/permission_allow_button"
+- extendedWaitUntil:
+    notVisible:
+      text: ".*send you notifications.*"
+    timeout: 10000
+- tapOn:
+    id: "tab-home"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "group-list-screen"
+    timeout: 30000
+- takeScreenshot: android-notification-02-signed-in

@@ -1,0 +1,73 @@
+# Flow: React Navigation 7 walk, onboarding with intent "seeker" ("Find Meetings").
+#
+# What the code does (read before judging a failure):
+#   Seeker has no sign-in step. handleIntentContinue -> handleCompleteOnboarding('seeker', null)
+#   with no user (OnboardingScreen.tsx:156-158, 321-328) only stores the anonymous flag and marks
+#   onboarding complete; onboardingData stays null, so MainTabNavigator's intent routing
+#   (MainTabNavigator.tsx:266-299) does NOT run and the app lands on the Home tab in limited mode.
+#   The "seeker -> Meetings tab" route runs only for a SIGNED-IN user whose stored
+#   users/{uid}.onboardingData.intent is 'seeker', the first time MainTabNavigator sees it.
+#   Part 1 checks the anonymous path; part 2 (optional) checks the signed-in route.
+#
+# Persona: none for part 1. Part 2 runs only with -e SEEKER_EMAIL=<persona> whose
+#   users/{uid}.onboardingComplete is true and onboardingData.intent is 'seeker'. Every persona that
+#   has gone through subflows/login.yaml's "Skip" has exactly that (Skip while signed in completes
+#   onboarding as 'seeker'), e.g. test-admin after a login.yaml run; check the doc first.
+# Writes data: part 1 none (device AsyncStorage only). Part 2 none.
+# Platforms: iOS and Android.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - navigation
+---
+- runFlow:
+    file: ../../subflows/upgrade-onboarding-start.yaml
+    env:
+      INTENT: seeker
+# Part 1: anonymous seeker lands in Main, Home tab, limited mode.
+- extendedWaitUntil:
+    visible:
+      id: "limited-mode-create-account-button"
+    timeout: 20000
+- assertNotVisible: "What brings you here\\?"
+- takeScreenshot: onboarding-seeker-01-landing
+# The Meetings tab must work for an anonymous seeker.
+- runFlow: ../../subflows/upgrade-meetings-tab.yaml
+- takeScreenshot: onboarding-seeker-02-meetings-tab
+
+# Part 2 (optional): signed-in seeker routes to the Meetings tab on sign-in.
+- runFlow:
+    when:
+      true: ${(SEEKER_EMAIL || '') !== ''}
+    commands:
+      - tapOn:
+          id: "tab-home"
+      # Start from Home so that landing on Meetings proves the redirect.
+      - assertNotVisible:
+          id: "meeting-finder-screen"
+      - tapOn:
+          id: "limited-mode-create-account-button"
+      - extendedWaitUntil:
+          visible:
+            text: "Login"
+          timeout: 10000
+      - tapOn: "Login"
+      - tapOn:
+          id: "auth-modal-login-email-input"
+      - inputText: ${SEEKER_EMAIL}
+      - tapOn:
+          id: "auth-modal-login-password-input"
+      - inputText: ${E2E_TEST_PASSWORD}
+      - tapOn:
+          id: "auth-modal-login-button"
+      - tapOn:
+          text: "Not [Nn]ow|No thanks|Never"
+          optional: true
+      # MainTabNavigator navigates to 'Meetings' 100 ms after onboardingData arrives.
+      - extendedWaitUntil:
+          visible:
+            id: "meeting-finder-screen"
+          timeout: 30000
+      - assertNotVisible:
+          id: "group-list-screen"
+      - takeScreenshot: onboarding-seeker-03-signed-in-meetings

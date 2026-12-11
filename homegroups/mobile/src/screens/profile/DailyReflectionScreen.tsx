@@ -22,7 +22,7 @@ import {
   selectReflectionsStatus,
 } from '../../store/slices/reflectionsSlice';
 import {selectUserData} from '../../store/slices/authSlice';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Icon from '@react-native-vector-icons/ionicons/static';
 
 type DailyReflectionRouteProp = RouteProp<ProfileStackParamList, 'DailyReflection'>;
 type DailyReflectionNavProp = StackNavigationProp<ProfileStackParamList>;

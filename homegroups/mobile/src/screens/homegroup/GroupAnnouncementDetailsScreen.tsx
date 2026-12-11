@@ -13,8 +13,8 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import firestore from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import {doc, getDoc, getFirestore} from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
 
 import {GroupStackParamList} from '../../types/navigation';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -76,7 +76,7 @@ const GroupAnnouncementDetailsScreen: React.FC = () => {
       setIsPinned(announcement.isPinned);
 
       // Check if current user is admin or author
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (currentUser) {
         // Check if user is the author
         setIsAuthor(announcement.createdBy === currentUser.uid);
@@ -93,7 +93,7 @@ const GroupAnnouncementDetailsScreen: React.FC = () => {
     if (!announcement) {
       return;
     }
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       return;
     }
@@ -116,11 +116,8 @@ const GroupAnnouncementDetailsScreen: React.FC = () => {
 
   const checkIfUserIsAdmin = async (groupId: string, userId: string) => {
     try {
-      const groupDoc = await firestore()
-        .collection('groups')
-        .doc(groupId)
-        .get();
-      if (groupDoc.exists) {
+      const groupDoc = await getDoc(doc(getFirestore(), 'groups', groupId));
+      if (groupDoc.exists()) {
         const groupData = groupDoc.data();
         setIsAdmin(groupData?.admins?.includes(userId) || false);
       }

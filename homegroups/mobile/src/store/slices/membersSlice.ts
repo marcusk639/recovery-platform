@@ -6,7 +6,7 @@ import {
   createSelector,
 } from '@reduxjs/toolkit';
 import {RootState} from '../types';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {GroupModel} from '../../models/GroupModel';
 import {UserModel} from '../../models/UserModel';
 import {MemberModel} from '../../models/MemberModel';
@@ -257,7 +257,7 @@ export const updatePhoneNumberVisibility = createAsyncThunk(
     {getState, rejectWithValue},
   ) => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         return rejectWithValue('User not authenticated');
       }

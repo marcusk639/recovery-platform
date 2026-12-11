@@ -12,7 +12,7 @@ import {
 import {Button} from '../common/Button';
 import {useAppSelector} from '../../store';
 import {selectServicePositionsByMember} from '../../store/slices/servicePositionsSlice';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 interface GroupMember {
   id: string;

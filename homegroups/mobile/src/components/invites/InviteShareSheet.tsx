@@ -26,10 +26,21 @@ import {
   Platform,
   ScrollView,
 } from 'react-native';
-import functions from '@react-native-firebase/functions';
-import firestore from '@react-native-firebase/firestore';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {
+  collection,
+  doc,
+  getDocs,
+  getFirestore,
+  increment,
+  limit,
+  query,
+  updateDoc,
+  where,
+} from '@react-native-firebase/firestore';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {theme} from '../../theme/theme';
+import {useModalInsets} from '../../hooks/useModalInsets';
 
 const JOIN_BASE_URL = 'https://recovery-connect-cad4b.web.app/join';
 
@@ -48,6 +59,7 @@ const InviteShareSheet: React.FC<InviteShareSheetProps> = ({
   groupId,
   groupName,
 }) => {
+  const modalInsets = useModalInsets();
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [inviteDocId, setInviteDocId] = useState<string | null>(null);
   const [deepLink, setDeepLink] = useState<string | null>(null);
@@ -75,7 +87,8 @@ const InviteShareSheet: React.FC<InviteShareSheetProps> = ({
   const generateInvite = async () => {
     setLoading(true);
     try {
-      const generateGroupInvite = functions().httpsCallable(
+      const generateGroupInvite = httpsCallable(
+        getFunctions(),
         'generateGroupInvite',
       );
       const result = await generateGroupInvite({groupId});
@@ -86,11 +99,13 @@ const InviteShareSheet: React.FC<InviteShareSheetProps> = ({
       setDeepLink(`${JOIN_BASE_URL}/${code}`);
 
       // Find the invite doc ID so we can update analytics
-      const snap = await firestore()
-        .collection('groupInvites')
-        .where('code', '==', code)
-        .limit(1)
-        .get();
+      const snap = await getDocs(
+        query(
+          collection(getFirestore(), 'groupInvites'),
+          where('code', '==', code),
+          limit(1),
+        ),
+      );
       if (!snap.empty) {
         setInviteDocId(snap.docs[0].id);
       }
@@ -109,13 +124,13 @@ const InviteShareSheet: React.FC<InviteShareSheetProps> = ({
     async (method: ShareMethod) => {
       if (!inviteDocId) return;
       try {
-        await firestore()
-          .collection('groupInvites')
-          .doc(inviteDocId)
-          .update({
-            shareCount: firestore.FieldValue.increment(1),
-            [`shareMethods.${method}`]: firestore.FieldValue.increment(1),
-          });
+        await updateDoc(
+          doc(collection(getFirestore(), 'groupInvites'), inviteDocId),
+          {
+            shareCount: increment(1),
+            [`shareMethods.${method}`]: increment(1),
+          },
+        );
       } catch (err) {
         // Analytics failure should not interrupt UX
         console.warn('Failed to track share analytics:', err);
@@ -195,7 +210,11 @@ const InviteShareSheet: React.FC<InviteShareSheetProps> = ({
       transparent={true}
       onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.sheet}>
+        <View
+          style={[
+            styles.sheet,
+            {paddingBottom: styles.sheet.paddingBottom + modalInsets.bottom},
+          ]}>
           {/* Header */}
           <View style={styles.header}>
             <Text style={styles.title}>Invite to {groupName}</Text>
@@ -374,8 +393,10 @@ const styles = StyleSheet.create({
     color: theme.colors.neutral.grey600,
     lineHeight: 22,
   },
+  // Not flex: 1. The sheet has only a maxHeight, so flex-basis 0 sized the
+  // body to nothing under RN 0.88's Yoga; shrink from content height instead.
   body: {
-    flex: 1,
+    flexShrink: 1,
   },
   bodyContent: {
     padding: theme.spacing.md,

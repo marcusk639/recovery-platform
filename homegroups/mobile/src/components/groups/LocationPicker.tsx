@@ -16,7 +16,7 @@ import MapView, {Marker, PROVIDER_GOOGLE} from 'react-native-maps';
 import {GooglePlacesAutocomplete} from 'react-native-google-places-autocomplete';
 import {PERMISSIONS, request, RESULTS} from 'react-native-permissions';
 import theme from '../../theme';
-import {functions} from '../../services/firebase/config';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 
 // Google Maps web-service calls are proxied server-side so no web-services key
 // ships in the app bundle:
@@ -140,7 +140,8 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
 
         // Reverse geocode to get address (proxied via Cloud Function)
         try {
-          const response = await functions.httpsCallable(
+          const response = await httpsCallable(
+            getFunctions(),
             'reverseGeocodeLocation',
           )({latitude, longitude});
           const data = response.data as {results?: any[]};
@@ -204,7 +205,10 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
 
     // Reverse geocode to get address (proxied via Cloud Function)
     try {
-      const response = await functions.httpsCallable('reverseGeocodeLocation')({
+      const response = await httpsCallable(
+        getFunctions(),
+        'reverseGeocodeLocation',
+      )({
         latitude,
         longitude,
       });
@@ -470,7 +474,7 @@ const styles = StyleSheet.create({
     borderColor: '#E0E0E0',
   },
   map: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   locationDetailsContainer: {
     backgroundColor: '#F5F5F5',

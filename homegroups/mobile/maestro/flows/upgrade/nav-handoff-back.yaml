@@ -1,0 +1,125 @@
+# Flow: React Navigation 7 walk, treasurer handoff completion -> treasury -> Back
+# (decision record §9.2 "treasurer handoff completion -> back").
+#
+# What the code does: after "Complete Transfer" succeeds, HandoffConfirmationScreen calls
+#   navigation.popTo('GroupTreasury') (HandoffConfirmationScreen.tsx:122, or :446 after the upsell
+#   for an unclaimed group). popTo returns to the EXISTING treasury and removes the confirmation
+#   screen, so Back from that treasury must reach the group OVERVIEW (not the confirmation screen
+#   and not a second treasury).
+#
+# STATE THIS FLOW NEEDS (a two-account handoff; cannot come from the seed alone):
+#   1. test-treasurer (Treasurer of "E2E Treasurer Group") initiated a handoff to test-filler:
+#      run flows/treasurer-handoff-completion.yaml (the only other member of that group is
+#      test-filler, so its "pick a member" tap lands on the filler).
+#   2. test-filler ACCEPTED it. Part 1 of this flow does that when run with -e HANDOFF_SETUP=1:
+#      sign in as FILLER_EMAIL -> E2E Treasurer Group -> Treasury -> "Review Request" ->
+#      "Accept Role" -> Alert "Accept" -> Alert "OK" (HandoffRequestScreen.tsx:66-90, 337-345).
+#   3. Part 2 signs in as TREASURER_EMAIL; the treasury shows "Ready to Complete Handoff"
+#      (GroupTreasuryScreen.tsx:546-575, acceptedHandoffs for this user).
+# Personas: FILLER_EMAIL (default test-filler@homegroups-e2e.com), TREASURER_EMAIL (default
+#   test-treasurer@homegroups-e2e.com); both seeded by homegroups/scripts/seed-e2e.js.
+# Writes data: YES, and it is destructive to the seed: the handoff is accepted and completed, so
+#   test-filler becomes the group's treasurer and test-treasurer loses the role. Re-run
+#   homegroups/scripts/seed-e2e.js afterwards (treasurer-handoff-completion.yaml needs the original
+#   roles).
+# Platforms: iOS and Android.
+# HandoffConfirmationScreen has no testIDs: text only. "Complete Handoff" is both the header title
+#   (GroupStackNavigator.tsx:207) and the bottom button, so the button is index 1.
+#   NEEDS LIVE VERIFICATION: that index, and the "Review Request" / "has accepted" card taps.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - navigation
+  - writes-data
+---
+# Part 1 (optional): the new treasurer accepts.
+- runFlow:
+    when:
+      true: ${(HANDOFF_SETUP || '0') == '1'}
+    commands:
+      - runFlow:
+          file: ../../subflows/upgrade-login.yaml
+          env:
+            EMAIL: ${FILLER_EMAIL || "test-filler@homegroups-e2e.com"}
+      - runFlow:
+          file: ../../subflows/upgrade-open-group.yaml
+          env:
+            GROUP_NAME: "E2E Treasurer Group"
+      - runFlow:
+          file: ../../subflows/upgrade-open-tile.yaml
+          env:
+            TILE: treasury
+      - tapOn:
+          text: "Premium Feature: Treasury"
+          optional: true
+      - scrollUntilVisible:
+          element:
+            text: ".*Review Request.*"
+          direction: DOWN
+          timeout: 15000
+      - tapOn: ".*Review Request.*"
+      - tapOn: ".*Accept Role.*"
+      - tapOn: "Accept"
+      - extendedWaitUntil:
+          visible:
+            text: "Handoff Accepted"
+          timeout: 20000
+      - tapOn: "OK"
+
+# Part 2: the original treasurer completes, then Back.
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${TREASURER_EMAIL || "test-treasurer@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: "E2E Treasurer Group"
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: treasury
+- extendedWaitUntil:
+    visible:
+      id: "treasury-summary-section"
+    timeout: 15000
+- tapOn:
+    text: "Premium Feature: Treasury"
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: ".*has accepted.*"
+    direction: DOWN
+    timeout: 15000
+- takeScreenshot: nav-handoff-01-ready-to-complete
+- tapOn: ".*has accepted.*"
+- extendedWaitUntil:
+    visible:
+      text: ".*Complete Handoff"
+    timeout: 15000
+- takeScreenshot: nav-handoff-02-confirmation
+- tapOn:
+    text: ".*Complete Handoff"
+    index: 1
+- tapOn: "Complete Transfer"
+- extendedWaitUntil:
+    visible:
+      text: "Handoff Complete!"
+    timeout: 30000
+- tapOn: "OK"
+# popTo('GroupTreasury')
+- extendedWaitUntil:
+    visible:
+      id: "treasury-summary-section"
+    timeout: 15000
+- assertNotVisible: "Complete Transfer"
+- takeScreenshot: nav-handoff-03-treasury
+# One Back: the overview, not the confirmation screen, not another treasury.
+- runFlow: ../../subflows/upgrade-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "group-overview-screen-.*"
+    timeout: 10000
+- assertNotVisible:
+    id: "treasury-summary-section"
+- takeScreenshot: nav-handoff-04-back-to-overview

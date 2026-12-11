@@ -1,4 +1,5 @@
 import React, {useState, useEffect} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -29,7 +30,7 @@ import {
 } from '../../store/slices/servicePositionsSlice';
 import {ServicePosition} from '../../types';
 import DateTimePickerModal from 'react-native-modal-datetime-picker';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 type ScreenRouteProp = RouteProp<GroupStackParamList, 'AddEditServicePosition'>;
 type ScreenNavigationProp = StackNavigationProp<
@@ -45,6 +46,7 @@ interface AddEditServicePositionScreenProps {
 const AddEditServicePositionScreen: React.FC<
   AddEditServicePositionScreenProps
 > = ({route, navigation}) => {
+  const modalInsets = useModalInsets();
   const {groupId, positionId, position} = route.params;
   const dispatch = useAppDispatch();
   const [loading, setLoading] = useState(false);
@@ -218,7 +220,12 @@ const AddEditServicePositionScreen: React.FC<
           animationType="slide"
           onRequestClose={() => setShowTermPicker(false)}>
           <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
+            <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 16 + modalInsets.bottom,
+              },
+            ]}>
               <Text style={styles.modalTitle}>Select Term Length</Text>
               <FlatList
                 data={TERM_OPTIONS}

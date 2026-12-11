@@ -5,7 +5,7 @@ import {
   createEntityAdapter,
   createSelector,
 } from '@reduxjs/toolkit';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
 import {ChatModel, GroupChat, ChatMessage} from '../../models/ChatModel';
 import {trackActivity} from '../../services/activityTracker';
@@ -173,7 +173,7 @@ export const sendMessage = createAsyncThunk(
       );
 
       // Track chat activity for admin inactivity detection
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (currentUser) {
         trackActivity(currentUser.uid, 'chat_message', groupId);
       }
@@ -221,7 +221,7 @@ export const markMessageAsRead = createAsyncThunk(
     {rejectWithValue},
   ) => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       await ChatModel.markMessageAsRead(groupId, messageId);
       return {groupId, messageId, userId: currentUser?.uid};
     } catch (error: any) {
@@ -255,7 +255,7 @@ export const fetchUnreadCount = createAsyncThunk(
   'chat/fetchUnreadCount',
   async (groupId: string, {rejectWithValue}) => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         throw new Error('Not authenticated');
       }
@@ -286,7 +286,7 @@ export const fetchAllUnreadCounts = createAsyncThunk(
   'chat/fetchAllUnreadCounts',
   async (groupIds: string[], {rejectWithValue}) => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         return [];
       }

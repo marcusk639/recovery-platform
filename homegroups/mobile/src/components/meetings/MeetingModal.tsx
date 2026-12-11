@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useCallback} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   StyleSheet,
@@ -13,7 +14,7 @@ import {
   StyleProp,
   ViewStyle,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {Meeting} from '../../types';
 import MeetingForm from './MeetingForm';
 import LoadingOverlay from '../common/LoadingOverlay';
@@ -43,6 +44,7 @@ const MeetingModal: React.FC<MeetingModalProps> = ({
   errors,
   formContainerStyle,
 }) => {
+  const modalInsets = useModalInsets();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleBackdropPress = useCallback(() => {
@@ -69,7 +71,8 @@ const MeetingModal: React.FC<MeetingModalProps> = ({
         <TouchableWithoutFeedback onPress={handleBackdropPress}>
           <View style={styles.backdrop} />
         </TouchableWithoutFeedback>
-        <View style={styles.modalContent}>
+        <View
+          style={[styles.modalContent, {paddingBottom: modalInsets.bottom}]}>
           <View style={styles.header}>
             <Text style={styles.title}>
               {initialMeeting ? 'Edit Meeting' : 'Add Meeting'}
@@ -111,7 +114,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
   },
   modalContent: {

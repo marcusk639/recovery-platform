@@ -7,7 +7,8 @@ import {
   TextInputProps,
   ViewStyle,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 
 export interface SearchInputProps extends Omit<TextInputProps, 'style'> {
   /** Current value of the input */
@@ -45,7 +46,7 @@ const SearchInput: React.FC<SearchInputProps> = ({
 
   return (
     <View style={[styles.container, containerStyle]}>
-      <Icon name={iconName} size={20} color="#757575" style={styles.icon} />
+      <Icon name={iconName as MaterialDesignIconsIconName} size={20} color="#757575" style={styles.icon} />
       <TextInput
         style={styles.input}
         value={value}

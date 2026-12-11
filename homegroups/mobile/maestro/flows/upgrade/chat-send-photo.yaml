@@ -1,0 +1,111 @@
+# Flow: send a photo in group chat (Task 12 Step 2: "chat send with a photo").
+#
+# Persona: EMAIL, default test-admin@homegroups-e2e.com, a member of "E2E Admin Group".
+# Prerequisites (controller):
+#   - At least one photo in the device gallery BEFORE the run:
+#       iOS simulator:     xcrun simctl addmedia booted /path/to/photo.jpg
+#       Android emulator:  adb push photo.jpg /sdcard/Pictures/ && adb shell am broadcast \
+#                            -a android.intent.action.MEDIA_SCANNER_SCAN_FILE \
+#                            -d file:///sdcard/Pictures/photo.jpg
+#     (Maestro's `addMedia` command does the same from inside a flow; not used here so the flow
+#     carries no binary fixture.)
+#   - homegroups-e2e Storage rules must allow the upload ChatMediaPickerScreen.uploadAndSendImage
+#     makes for a group member.
+# Writes data: YES. One chat message ("📷 Image" with an image attachment) in E2E Admin Group's
+#   chat and one Storage object on homegroups-e2e.
+# Platforms: iOS and Android.
+# Path (source): GroupChatScreen.tsx:1228-1235 chat-attach-button -> ChatMediaPicker
+#   ("Choose Media", GroupStackNavigator.tsx:346) -> "Photo Library" option
+#   (ChatMediaPickerScreen.tsx:~336) -> react-native-image-picker launchImageLibrary
+#   (selectionLimit 1) -> preview -> "Send" -> ChatModel.sendMessage('📷 Image', [image])
+#   -> navigation.goBack() to the chat.
+# System picker:
+#   iOS 14+: launchImageLibrary opens PHPickerViewController (no permission prompt). Grid cells
+#     are labelled "Photo, <date>" in recent iOS versions. Tapping one returns immediately
+#     (selectionLimit 1).
+#   Android 13+: the system Photo Picker; thumbnails carry content-desc "Photo taken on <date>"
+#     (older builds of the picker: "Photo"). Older Android shows the DocumentsUI picker.
+#   NEEDS LIVE VERIFICATION: both picker selectors below are guesses; confirm in the hierarchy
+#   (maestro hierarchy) on each OS image and tighten them.
+# Known limit: "📷 Image" from an earlier run also satisfies the final assertion. The chat list
+#   is inverted/newest-last; the screenshot is the evidence for this run.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - writes-data
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: chat
+- extendedWaitUntil:
+    visible:
+      id: "chat-attach-button"
+    timeout: 15000
+- tapOn:
+    id: "chat-attach-button"
+- extendedWaitUntil:
+    visible:
+      text: ".*Photo Library"
+    timeout: 10000
+- takeScreenshot: chat-photo-01-media-picker
+# ".*" prefix: on iOS the option's touchable can merge the icon glyph into its label.
+- tapOn: ".*Photo Library"
+
+# --- System photo picker (NEEDS LIVE VERIFICATION)
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible:
+            text: "Photo,.*|Photo"
+          timeout: 15000
+      - takeScreenshot: chat-photo-02-ios-picker
+      - tapOn:
+          text: "Photo,.*|Photo"
+          index: 0
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            text: "Photo taken on.*|Photo"
+          timeout: 15000
+      - takeScreenshot: chat-photo-02-android-picker
+      - tapOn:
+          text: "Photo taken on.*|Photo"
+          index: 0
+      # Some Photo Picker versions need an explicit confirm even with a single selection.
+      - tapOn:
+          text: "Add|Done"
+          optional: true
+
+# --- In-app preview (ChatMediaPickerScreen preview: Cancel / Send)
+- extendedWaitUntil:
+    visible:
+      text: ".*Send"
+    timeout: 15000
+- takeScreenshot: chat-photo-03-preview
+- tapOn: ".*Send"
+# Upload + send, then goBack() to the chat. An upload failure raises
+# Alert('Error', 'Failed to upload image. Please try again.') and leaves the preview up.
+- extendedWaitUntil:
+    visible:
+      id: "chat-message-input"
+    timeout: 45000
+- assertNotVisible: "Failed to upload image.*"
+- extendedWaitUntil:
+    visible:
+      text: ".*📷 Image.*"
+    timeout: 20000
+- takeScreenshot: chat-photo-04-sent

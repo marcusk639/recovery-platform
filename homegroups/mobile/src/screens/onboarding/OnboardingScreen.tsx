@@ -13,9 +13,9 @@ import {
   Share,
   Alert,
 } from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 // Local storage key for anonymous/seeker onboarding completion
 const ANONYMOUS_ONBOARDING_KEY = '@onboarding_complete_anonymous';
@@ -85,6 +85,10 @@ const slides: OnboardingSlideData[] = [
 
 const OnboardingScreen: React.FC = () => {
   const dispatch = useAppDispatch();
+  const insets = useSafeAreaInsets();
+  // Absolute children are offset from the SafeAreaView's outer edge, not its
+  // inset padding (Yoga 3), so the corner buttons add the top inset themselves.
+  const cornerTop = {top: insets.top + 8};
   const user = useAppSelector(state => state.auth.user);
 
   // Navigation state
@@ -481,11 +485,13 @@ const OnboardingScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+      <StatusBar barStyle="dark-content" />
 
       {/* Skip Button */}
       {showSkipButton && (
-        <TouchableOpacity style={styles.skipButton} onPress={skipOnboarding}>
+        <TouchableOpacity
+          style={[styles.skipButton, cornerTop]}
+          onPress={skipOnboarding}>
           <Text style={styles.skipText}>Skip</Text>
         </TouchableOpacity>
       )}
@@ -495,7 +501,7 @@ const OnboardingScreen: React.FC = () => {
         currentStep === 'admin-value-prop' ||
         currentStep === 'intent') && (
         <TouchableOpacity
-          style={styles.backButton}
+          style={[styles.backButton, cornerTop]}
           onPress={() => {
             if (currentStep === 'group-search') {
               // Go back to value prop for admins, intent for members
@@ -558,7 +564,6 @@ const styles = StyleSheet.create({
   },
   skipButton: {
     position: 'absolute',
-    top: Platform.OS === 'ios' ? 60 : 20,
     right: 20,
     zIndex: 10,
     padding: 8,
@@ -570,7 +575,6 @@ const styles = StyleSheet.create({
   },
   backButton: {
     position: 'absolute',
-    top: Platform.OS === 'ios' ? 60 : 20,
     left: 16,
     zIndex: 10,
     padding: 8,

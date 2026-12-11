@@ -20,9 +20,14 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {useNavigation} from '@react-navigation/native';
-import auth from '@react-native-firebase/auth';
-import storage from '@react-native-firebase/storage';
-import functions from '@react-native-firebase/functions';
+import {getAuth, signOut} from '@react-native-firebase/auth';
+import {
+  getDownloadURL,
+  getStorage,
+  putFile,
+  ref,
+} from '@react-native-firebase/storage';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {launchImageLibrary} from 'react-native-image-picker';
 import {RootStackParamList} from '../../types';
 import {Button} from '../../components/common/Button';
@@ -106,7 +111,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
   // Load user data from Redux store and initialize local state
   useEffect(() => {
     // Get current user
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
 
     if (!currentUser) {
       rootNavigation.navigate('Auth');
@@ -192,18 +197,19 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
   const uploadPhoto = async (uri: string) => {
     try {
       setUploadingPhoto(true);
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
 
       if (!currentUser) {
         throw new Error('No authenticated user');
       }
 
-      const storageRef = storage().ref(
+      const storageRef = ref(
+        getStorage(),
         `users/${currentUser.uid}/images/profileImage`,
       );
 
-      await storageRef.putFile(uri);
-      const downloadUrl = await storageRef.getDownloadURL();
+      await putFile(storageRef, uri);
+      const downloadUrl = await getDownloadURL(storageRef);
 
       // Dispatch action to update user photo in Redux and Firestore
       await dispatch(updateUserPhoto(downloadUrl)).unwrap();
@@ -394,7 +400,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
 
   // Handle account deletion
   const handleDeleteAccount = async () => {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser?.email) {
       Alert.alert(
         'Error',
@@ -416,7 +422,10 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
 
     try {
       // Call the Cloud Function to delete account
-      const deleteAccountFn = functions().httpsCallable('deleteUserAccount');
+      const deleteAccountFn = httpsCallable(
+        getFunctions(),
+        'deleteUserAccount',
+      );
       const result = await deleteAccountFn({confirmEmail: deleteConfirmEmail});
 
       // Close modal
@@ -433,7 +442,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
             onPress: async () => {
               // Sign out the user
               try {
-                await auth().signOut();
+                await signOut(getAuth());
               } catch (signOutError) {
                 // User is already deleted, navigation will handle it
               }
@@ -845,8 +854,10 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
                       onPress: async () => {
                         setExportingData(true);
                         try {
-                          const exportUserData =
-                            functions().httpsCallable('exportUserData');
+                          const exportUserData = httpsCallable(
+                            getFunctions(),
+                            'exportUserData',
+                          );
                           const result = await exportUserData({});
                           const {success, data} = result.data as {
                             success: boolean;
@@ -1002,7 +1013,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
               To confirm, please enter your email address:
             </Text>
             <Text style={styles.modalEmailHint}>
-              {auth().currentUser?.email}
+              {getAuth().currentUser?.email}
             </Text>
             <TextInput
               style={styles.modalInput}

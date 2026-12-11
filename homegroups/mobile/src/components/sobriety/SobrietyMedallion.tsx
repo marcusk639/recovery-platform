@@ -7,7 +7,8 @@ import {
   Text,
   Platform,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 
 interface SobrietyMedallionProps {
   sobrietyDays: number;
@@ -165,7 +166,7 @@ const SobrietyMedallion: React.FC<SobrietyMedallionProps> = ({
         <View
           style={[styles.medallion, {backgroundColor: medallionConfig.color}]}>
           <Icon
-            name={medallionConfig.icon}
+            name={medallionConfig.icon as MaterialDesignIconsIconName}
             size={60}
             color="#FFFFFF"
             style={styles.icon}

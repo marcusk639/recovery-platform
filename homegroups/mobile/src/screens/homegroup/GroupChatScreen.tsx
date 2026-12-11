@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useRef, useCallback} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -7,7 +8,6 @@ import {
   TouchableOpacity,
   FlatList,
   KeyboardAvoidingView,
-  Platform,
   ActivityIndicator,
   Alert,
   Image,
@@ -19,6 +19,7 @@ import {
   Modal,
   Dimensions,
 } from 'react-native';
+import type {TextInputInstance} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {
   RouteProp,
@@ -28,9 +29,17 @@ import {
 } from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList} from '../../types/navigation';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getAuth} from '@react-native-firebase/auth';
+import {
+  deleteField,
+  doc,
+  getFirestore,
+  onSnapshot,
+  setDoc,
+  Timestamp,
+  updateDoc,
+} from '@react-native-firebase/firestore';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import FastImage from 'react-native-fast-image';
 import {ChatModel, ChatMessage, ChatAttachment} from '../../models/ChatModel';
 import {GroupModel} from '../../models/GroupModel';
@@ -62,6 +71,7 @@ import {
   fetchGroupById,
 } from '../../store/slices/groupsSlice';
 import ReportContentModal from '../../components/moderation/ReportContentModal';
+import {useKeyboardAvoidance} from '../../hooks/useKeyboardAvoidance';
 
 type GroupChatScreenRouteProp = RouteProp<GroupStackParamList, 'GroupChat'>;
 type GroupChatScreenNavigationProp = StackNavigationProp<GroupStackParamList>;
@@ -77,11 +87,13 @@ const REACTIONS = [
 ];
 
 const GroupChatScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
+  const keyboardAvoidance = useKeyboardAvoidance(88);
   const route = useRoute<GroupChatScreenRouteProp>();
   const navigation = useNavigation<GroupChatScreenNavigationProp>();
   const {groupId, groupName} = route.params;
   const flatListRef = useRef<FlatList>(null);
-  const messageInputRef = useRef<TextInput>(null);
+  const messageInputRef = useRef<TextInputInstance>(null);
   const initializationAttempted = useRef(false);
   const membershipChecked = useRef(false);
 
@@ -106,7 +118,7 @@ const GroupChatScreen: React.FC = () => {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [isTyping, setIsTyping] = useState(false);
   const [otherTypers, setOtherTypers] = useState<string[]>([]); // names of others currently typing
-  const typingTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingWriteRef = useRef<number>(0);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [reportModalVisible, setReportModalVisible] = useState(false);
@@ -119,7 +131,7 @@ const GroupChatScreen: React.FC = () => {
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   // Define currentUser at component scope
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   // Mark chat as read when screen is focused
   useFocusEffect(
@@ -132,10 +144,11 @@ const GroupChatScreen: React.FC = () => {
   useEffect(() => {
     if (!groupId || !currentUser) return;
 
-    const chatRef = firestore().collection('group_chats').doc(groupId);
-    const unsubscribe = chatRef.onSnapshot(
+    const chatRef = doc(getFirestore(), 'group_chats', groupId);
+    const unsubscribe = onSnapshot(
+      chatRef,
       snap => {
-        if (!snap.exists) return;
+        if (!snap.exists()) return;
         const typingMap: Record<string, {name: string; at: any}> =
           snap.data()?.typing || {};
         const now = Date.now();
@@ -158,13 +171,9 @@ const GroupChatScreen: React.FC = () => {
       unsubscribe();
       // Clear own typing entry on unmount
       if (currentUser) {
-        firestore()
-          .collection('group_chats')
-          .doc(groupId)
-          .update({
-            [`typing.${currentUser.uid}`]: firestore.FieldValue.delete(),
-          })
-          .catch(() => {});
+        updateDoc(doc(getFirestore(), 'group_chats', groupId), {
+          [`typing.${currentUser.uid}`]: deleteField(),
+        }).catch(() => {});
       }
       if (typingTimerRef.current) {
         clearTimeout(typingTimerRef.current);
@@ -335,11 +344,9 @@ const GroupChatScreen: React.FC = () => {
 
     // Clear typing indicator on send
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
-    firestore()
-      .collection('group_chats')
-      .doc(groupId)
-      .update({[`typing.${currentUser.uid}`]: firestore.FieldValue.delete()})
-      .catch(() => {});
+    updateDoc(doc(getFirestore(), 'group_chats', groupId), {
+      [`typing.${currentUser.uid}`]: deleteField(),
+    }).catch(() => {});
 
     // --- Mention Processing ---
     const mentionedUserIds: string[] = [];
@@ -637,21 +644,18 @@ const GroupChatScreen: React.FC = () => {
     const now = Date.now();
     if (now - lastTypingWriteRef.current >= 1500) {
       lastTypingWriteRef.current = now;
-      firestore()
-        .collection('group_chats')
-        .doc(groupId)
-        .set(
-          {
-            typing: {
-              [currentUser.uid]: {
-                name: currentUser.displayName || 'Someone',
-                at: firestore.Timestamp.now(),
-              },
+      setDoc(
+        doc(getFirestore(), 'group_chats', groupId),
+        {
+          typing: {
+            [currentUser.uid]: {
+              name: currentUser.displayName || 'Someone',
+              at: Timestamp.now(),
             },
           },
-          {merge: true},
-        )
-        .catch(() => {});
+        },
+        {merge: true},
+      ).catch(() => {});
     }
 
     // Clear own typing entry after 5s of inactivity
@@ -659,11 +663,9 @@ const GroupChatScreen: React.FC = () => {
       clearTimeout(typingTimerRef.current);
     }
     typingTimerRef.current = setTimeout(() => {
-      firestore()
-        .collection('group_chats')
-        .doc(groupId)
-        .update({[`typing.${currentUser.uid}`]: firestore.FieldValue.delete()})
-        .catch(() => {});
+      updateDoc(doc(getFirestore(), 'group_chats', groupId), {
+        [`typing.${currentUser.uid}`]: deleteField(),
+      }).catch(() => {});
     }, 5000);
   };
 
@@ -674,17 +676,15 @@ const GroupChatScreen: React.FC = () => {
       typingTimerRef.current = null;
     }
     if (currentUser && groupId) {
-      firestore()
-        .collection('group_chats')
-        .doc(groupId)
-        .update({[`typing.${currentUser.uid}`]: firestore.FieldValue.delete()})
-        .catch(() => {});
+      updateDoc(doc(getFirestore(), 'group_chats', groupId), {
+        [`typing.${currentUser.uid}`]: deleteField(),
+      }).catch(() => {});
     }
   };
 
   // Render message bubble
   const renderMessageBubble = ({item}: {item: ChatMessage}) => {
-    const isCurrentUser = item.senderId === auth().currentUser?.uid;
+    const isCurrentUser = item.senderId === getAuth().currentUser?.uid;
     const isSystem = item.senderId === 'system';
 
     // Format timestamp
@@ -775,7 +775,7 @@ const GroupChatScreen: React.FC = () => {
                   <FastImage
                     source={{uri: attachment.url}}
                     style={styles.imageAttachment}
-                    resizeMode={FastImage.resizeMode.contain}
+                    objectFit="contain"
                   />
                   <View style={styles.imageOverlay}>
                     <Icon
@@ -1080,7 +1080,7 @@ const GroupChatScreen: React.FC = () => {
         onRequestClose={closeImageViewer}>
         <View style={styles.imageViewerContainer}>
           <TouchableOpacity
-            style={styles.imageViewerCloseButton}
+            style={[styles.imageViewerCloseButton, {top: 40 + modalInsets.top}]}
             onPress={closeImageViewer}>
             <Icon name="close" size={24} color="#FFFFFF" />
           </TouchableOpacity>
@@ -1092,12 +1092,15 @@ const GroupChatScreen: React.FC = () => {
             <FastImage
               source={{uri: selectedImage}}
               style={styles.imageViewerImage}
-              resizeMode={FastImage.resizeMode.contain}
+              objectFit="contain"
             />
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.imageViewerDownloadButton}
+            style={[
+              styles.imageViewerDownloadButton,
+              {bottom: 40 + modalInsets.bottom},
+            ]}
             onPress={() => Linking.openURL(selectedImage)}>
             <Icon name="download" size={24} color="#FFFFFF" />
           </TouchableOpacity>
@@ -1112,7 +1115,7 @@ const GroupChatScreen: React.FC = () => {
       <SafeAreaView
         style={styles.safeArea}
         testID={`group-chat-screen-${groupId}`}>
-        <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+        <StatusBar barStyle="dark-content" />
         <View style={styles.loadingContainer}>
           <Icon name="lock" size={48} color="#9E9E9E" />
           <Text style={styles.loadingText}>Access Restricted</Text>
@@ -1129,11 +1132,8 @@ const GroupChatScreen: React.FC = () => {
     <SafeAreaView
       style={styles.safeArea}
       testID={`group-chat-screen-${groupId}`}>
-      <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}>
+      <StatusBar barStyle="dark-content" />
+      <KeyboardAvoidingView style={styles.container} {...keyboardAvoidance}>
         {status === 'loading' && messages.length === 0 ? (
           <View style={styles.loadingContainer} testID="chat-loader">
             <ActivityIndicator size="large" color="#2196F3" />
@@ -1174,7 +1174,7 @@ const GroupChatScreen: React.FC = () => {
                     Load earlier messages
                   </Text>
                 </TouchableOpacity>
-              ) : null
+              ) : undefined
             }
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
@@ -1574,7 +1574,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   reactionPickerContainer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-end',
     zIndex: 1000,

@@ -1,0 +1,20 @@
+# Tap the stack header's back button (one screen back), the same control on both platforms.
+#
+# @react-navigation/elements HeaderBackButton.tsx:35 sets accessibilityLabel to "Go back" when the
+# label is "Back" (GroupStackNavigator.tsx:122 sets headerBackTitle 'Back') and to
+# "<label>, back" otherwise. Android exposes it as content-desc, iOS as the accessibility label.
+# The header button is used instead of Android's system Back so both platforms exercise the
+# same navigation action (system Back is covered separately where a flow needs it).
+# NEEDS LIVE VERIFICATION: that Maestro matches the label on both platforms.
+appId: ${APP_ID}
+---
+# A premium FeatureTooltip modal (e.g. on Announcements) covers the header; its overlay
+# dismisses it on any tap.
+- tapOn:
+    text: "Premium Feature.*"
+    optional: true
+- tapOn:
+    text: "Go back|.*, back"
+    index: 0
+- waitForAnimationToEnd:
+    timeout: 3000

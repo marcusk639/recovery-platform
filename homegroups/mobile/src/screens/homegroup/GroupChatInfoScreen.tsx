@@ -14,10 +14,10 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList} from '../../types/navigation';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {GroupMember} from '../../types';
 import {GroupModel} from '../../models/GroupModel';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 
 type GroupChatInfoScreenRouteProp = RouteProp<
   GroupStackParamList,
@@ -46,7 +46,7 @@ const GroupChatInfoScreen: React.FC = () => {
         setMembers(groupMembers);
 
         // Check if current user is admin
-        const currentUser = auth().currentUser;
+        const currentUser = getAuth().currentUser;
         if (currentUser) {
           const isAdminUser = await GroupModel.isGroupAdmin(
             groupId,
@@ -89,7 +89,7 @@ const GroupChatInfoScreen: React.FC = () => {
 
   // Render member item
   const renderMemberItem = ({item}: {item: GroupMember}) => {
-    const isCurrentUser = item.id === auth().currentUser?.uid;
+    const isCurrentUser = item.id === getAuth().currentUser?.uid;
 
     return (
       <TouchableOpacity
@@ -134,7 +134,7 @@ const GroupChatInfoScreen: React.FC = () => {
 
   // Navigate to main group overview
   const navigateToGroupOverview = () => {
-    navigation.navigate('GroupOverview', {
+    navigation.popTo('GroupOverview', {
       groupId,
       groupName,
     });
@@ -145,7 +145,7 @@ const GroupChatInfoScreen: React.FC = () => {
     <SafeAreaView
       style={styles.safeArea}
       testID={`group-chat-info-screen-${groupId}`}>
-      <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+      <StatusBar barStyle="dark-content" />
 
       <View style={styles.container}>
         {isLoading ? (

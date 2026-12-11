@@ -14,7 +14,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
+import {getAuth, sendPasswordResetEmail} from '@react-native-firebase/auth';
 
 // Import types
 import {AuthStackParamList} from '../../types/navigation';
@@ -48,7 +48,7 @@ const ForgotPasswordScreen: React.FC = () => {
     setLoading(true);
 
     try {
-      await auth().sendPasswordResetEmail(email);
+      await sendPasswordResetEmail(getAuth(), email);
       setEmailSent(true);
     } catch (error: any) {
       console.error('Password reset error:', error);

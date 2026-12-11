@@ -37,7 +37,7 @@ const mockFirestoreCollection = jest.fn(() => ({
   limit: jest.fn().mockReturnThis(),
   get: mockFirestoreGet,
   doc: jest.fn(() => ({
-    get: jest.fn(() => Promise.resolve({exists: false, data: () => null})),
+    get: jest.fn(() => Promise.resolve({exists: () => false, data: () => null})),
     set: jest.fn(() => Promise.resolve()),
   })),
 }));
@@ -57,7 +57,7 @@ jest.mock('@react-native-firebase/firestore', () => {
   };
   fn.CACHE_SIZE_UNLIMITED = -1;
   fn.settings = jest.fn();
-  return fn;
+  return require('../../../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(fn);
 });
 
 // Functions mock — the callable mock is captured here so individual tests
@@ -69,7 +69,9 @@ const mockFunctionsInstance = {
 };
 
 jest.mock('@react-native-firebase/functions', () => {
-  return () => mockFunctionsInstance;
+  return require('../../../../__mocks__/firebase-modular/namespaced-packages').functionsPackage(
+    () => mockFunctionsInstance,
+  );
 });
 
 jest.mock('@react-native-firebase/auth', () => {
@@ -77,7 +79,7 @@ jest.mock('@react-native-firebase/auth', () => {
     currentUser: {uid: 'test-uid'},
     onAuthStateChanged: jest.fn(() => jest.fn()),
   };
-  return () => mockAuth;
+  return require('../../../../__mocks__/firebase-modular/namespaced-packages').authPackage(() => mockAuth);
 });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

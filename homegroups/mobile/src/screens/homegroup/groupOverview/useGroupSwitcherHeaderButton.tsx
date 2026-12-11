@@ -1,7 +1,7 @@
 import React, {useEffect} from 'react';
 import {StyleSheet, TouchableOpacity} from 'react-native';
 import type {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import type {GroupStackParamList} from '../../../types/navigation';
 
 const HIT_SLOP = {top: 8, bottom: 8, left: 8, right: 8};

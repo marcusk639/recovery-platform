@@ -1,0 +1,60 @@
+# Flow: the meeting QR check-in screen renders (Task 12 Step 2: "QR code screen renders").
+#
+# Persona: EMAIL, default test-admin@homegroups-e2e.com. Must be a group ADMIN: the QR button
+#   renders only for admins (GroupScheduleScreen.tsx:372).
+# Prerequisites: seeded homegroups-e2e; "E2E Admin Group" has meeting e2e-admin-meeting-1
+#   ("E2E Weekly Meeting", seed-e2e-data.js:130-144).
+# Writes data: no. (The screen subscribes to today's meetingInstances doc; it does not create it.)
+# Platforms: iOS and Android.
+# Path: same as flows/qr-meeting-checkin.yaml (overview -> schedule tile -> meeting-qr-button-*),
+#   with the cross-platform login and appId. That flow already asserts the share/copy buttons;
+#   this one checks what the RN 0.88 build renders:
+#   - header "QR Check-In: <meeting name>" (GroupStackNavigator.tsx:537),
+#   - checkin-url is a well-formed recoveryconnect://checkin?groupId=..&meetingId=..&date=YYYY-MM-DD
+#     (buildCheckInUrl, MeetingQRCodeScreen.tsx:41-50; date from date-fns),
+#   - the date line "EEEE, MMMM d, yyyy" (MeetingQRCodeScreen.tsx:132-134).
+# The QR image itself (react-native-qrcode-svg, MeetingQRCodeScreen.tsx:123-128) has no testID,
+#   so its rendering is checked by the screenshot only. Needs testID: "qr-code-image" on the
+#   qrPlaceholder View (MeetingQRCodeScreen.tsx:122).
+# NEEDS LIVE VERIFICATION: regex `id` matching (meeting-qr-button-.*), as in the existing flows.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: schedule
+- extendedWaitUntil:
+    visible:
+      id: "meeting-item-.*"
+    timeout: 15000
+- tapOn:
+    id: "meeting-qr-button-.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "qr-code-screen"
+    timeout: 15000
+- assertVisible:
+    text: "QR Check-In: .*"
+- copyTextFrom:
+    id: "checkin-url"
+# No `{n}` quantifiers inside ${...}: a `}` would end the script block early.
+- assertTrue:
+    condition: '${/^recoveryconnect:\/\/checkin\?groupId=[^&]+&meetingId=[^&]+&date=\d\d\d\d-\d\d-\d\d$/.test(maestro.copiedText)}'
+    label: "checkin-url is recoveryconnect://checkin?groupId=..&meetingId=..&date=YYYY-MM-DD"
+- assertVisible:
+    text: "[A-Z][a-z]+day, [A-Z][a-z]+ \\d{1,2}, \\d{4}"
+- assertNotVisible:
+    text: ".*Invalid [Dd]ate.*"
+- takeScreenshot: qr-01-screen

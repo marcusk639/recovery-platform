@@ -13,9 +13,9 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation, useRoute} from '@react-navigation/native';
-import functions from '@react-native-firebase/functions';
-import auth from '@react-native-firebase/auth';
-import Icon from 'react-native-vector-icons/Ionicons';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {getAuth} from '@react-native-firebase/auth';
+import Icon from '@react-native-vector-icons/ionicons/static';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {
   loadStepProgress,
@@ -65,7 +65,7 @@ const StepTrackerScreen: React.FC = () => {
   const sponseeName = params.sponseeName;
   const isReadOnly = !!viewUserId;
 
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
   const targetUserId = viewUserId ?? currentUser?.uid;
 
   // Redux state
@@ -182,7 +182,7 @@ const StepTrackerScreen: React.FC = () => {
 
     setTogglingAccess(true);
     try {
-      const fn = functions().httpsCallable('grantSponsorStepAccess');
+      const fn = httpsCallable(getFunctions(), 'grantSponsorStepAccess');
       await fn({sponsorId: sponsorId ?? '', allow: value});
       setAllowSponsorAccess(value);
       // Reload to sync

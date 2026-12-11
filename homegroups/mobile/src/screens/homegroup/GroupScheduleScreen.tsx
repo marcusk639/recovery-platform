@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useCallback} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -14,11 +15,11 @@ import {
   Linking,
   Share,
 } from 'react-native';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {useNavigation, useRoute, RouteProp} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getAuth} from '@react-native-firebase/auth';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import LoadingOverlay from '../../components/common/LoadingOverlay';
 import moment from 'moment';
 
@@ -55,10 +56,11 @@ type GroupScheduleScreenNavigationProp = StackNavigationProp<
 >;
 
 const GroupScheduleScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<GroupScheduleScreenRouteProp>();
   const navigation = useNavigation<GroupScheduleScreenNavigationProp>();
   const {groupId, groupName} = route.params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   const daysOfWeek = [
     'Sunday',
@@ -113,7 +115,8 @@ const GroupScheduleScreen: React.FC = () => {
         'Export for Meeting Guide',
         'Generating CSV and JSON for your intergroup or district...',
       );
-      const result = await functions().httpsCallable(
+      const result = await httpsCallable(
+        getFunctions(),
         'exportMeetingGuideFormat',
       )({
         groupId,
@@ -514,7 +517,12 @@ const GroupScheduleScreen: React.FC = () => {
       {selectedMeeting && (
         <View style={styles.modalOverlay}>
           <View
-            style={styles.detailsModalContent}
+            style={[
+              styles.detailsModalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 24 + modalInsets.bottom,
+              },
+            ]}
             testID={`meeting-details-modal-${selectedMeeting.id}`}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Meeting Details</Text>

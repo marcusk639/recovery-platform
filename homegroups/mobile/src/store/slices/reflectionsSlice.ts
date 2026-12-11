@@ -1,6 +1,6 @@
 // mobile/src/store/slices/reflectionsSlice.ts
 import {createSlice, createAsyncThunk, PayloadAction} from '@reduxjs/toolkit';
-import firestore from '@react-native-firebase/firestore';
+import {doc, getDoc, getFirestore} from '@react-native-firebase/firestore';
 import {RootState} from '../types';
 import {DailyReflectionDocument, GroupDailyThoughtDocument} from '../../types/schema';
 
@@ -43,12 +43,9 @@ export const loadTodayReflection = createAsyncThunk<
     }
 
     const docId = dayOfYear.toString().padStart(3, '0');
-    const snap = await firestore()
-      .collection('daily_reflections')
-      .doc(docId)
-      .get();
+    const snap = await getDoc(doc(getFirestore(), 'daily_reflections', docId));
 
-    if (!snap.exists) {
+    if (!snap.exists()) {
       return null;
     }
 
@@ -76,14 +73,11 @@ export const loadGroupDailyThought = createAsyncThunk<
 >('reflections/loadGroupThought', async ({groupId, date}, {rejectWithValue}) => {
   try {
     const today = date || new Date().toISOString().split('T')[0];
-    const snap = await firestore()
-      .collection('groups')
-      .doc(groupId)
-      .collection('dailyThoughts')
-      .doc(today)
-      .get();
+    const snap = await getDoc(
+      doc(getFirestore(), 'groups', groupId, 'dailyThoughts', today),
+    );
 
-    if (!snap.exists) {
+    if (!snap.exists()) {
       return null;
     }
 

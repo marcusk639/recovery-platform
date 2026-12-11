@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {CommonActions, useNavigation} from '@react-navigation/native';
 
 // Import types
@@ -339,7 +339,7 @@ const MainTabNavigator: React.FC = () => {
         <TouchableOpacity
           style={[
             bannerStyles.container,
-            {paddingTop: Platform.OS === 'ios' ? insets.top : 8},
+            {paddingTop: Platform.OS === 'ios' ? insets.top : insets.top + 8},
           ]}
           onPress={showAuthPrompt}
           activeOpacity={0.9}>
@@ -360,8 +360,10 @@ const MainTabNavigator: React.FC = () => {
           tabBarStyle: {
             borderTopWidth: 1,
             borderTopColor: '#EEEEEE',
-            height: Platform.OS === 'ios' ? 60 + insets.bottom : 60,
-            paddingBottom: Platform.OS === 'ios' ? insets.bottom : 8,
+            // Android is edge-to-edge too, so both platforms add the inset.
+            height: 60 + insets.bottom,
+            paddingBottom:
+              Platform.OS === 'ios' ? insets.bottom : insets.bottom + 8,
             paddingTop: 8,
           },
         }}>
@@ -372,7 +374,7 @@ const MainTabNavigator: React.FC = () => {
             tabBarLabel: 'Home',
             // Stable testID so E2E can reach the Home tab — bottom-tab labels are not matchable
             // text on iOS, and an authenticated session can land on a different tab (e.g. Meetings).
-            tabBarTestID: 'tab-home',
+            tabBarButtonTestID: 'tab-home',
             tabBarIcon: ({focused}) => <HomeIcon focused={focused} />,
             headerShown: false,
           }}
@@ -440,9 +442,9 @@ const MainTabNavigator: React.FC = () => {
           options={{
             tabBarLabel: 'Profile',
             // Bottom-tab labels are not matchable text nodes on iOS; expose a stable testID so
-            // E2E (logout subflow) can reach the Profile tab. tabBarTestID is honored by
-            // @react-navigation/bottom-tabs v6 (BottomTabBar renders testID={options.tabBarTestID}).
-            tabBarTestID: 'tab-profile',
+            // E2E (logout subflow) can reach the Profile tab. bottom-tabs v7 renamed v6's
+            // tabBarTestID to tabBarButtonTestID; the button still renders it as testID.
+            tabBarButtonTestID: 'tab-profile',
             tabBarIcon: ({focused}) => <ProfileIcon focused={focused} />,
             headerTitle: 'Profile',
             headerShown: false,

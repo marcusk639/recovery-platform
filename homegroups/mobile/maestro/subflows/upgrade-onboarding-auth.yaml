@@ -1,0 +1,40 @@
+# Sign in through the AuthModal that OnboardingScreen opens for a pending join/claim/create action
+# (OnboardingScreen.tsx:533-555). It opens on the Signup tab; switch to Login.
+# Inputs: EMAIL, E2E_TEST_PASSWORD.
+#
+# The persona must NOT have users/{uid}.onboardingComplete == true. If it has, AppNavigator's
+# onAuthStateChanged -> checkOnboardingStatus marks onboarding complete and unmounts the onboarding
+# screen while handleAuthSuccess is still running, and MainTabNavigator routes by the persona's OLD
+# onboardingData (first value wins, hasHandledOnboarding ref, MainTabNavigator.tsx:266-272), so the
+# walk would test stale data. Reset both fields before each run (see flows/upgrade/README.md).
+appId: ${APP_ID}
+---
+- assertTrue:
+    condition: ${(E2E_TEST_PASSWORD || '') !== ''}
+    label: "E2E_TEST_PASSWORD must be passed with -e"
+- extendedWaitUntil:
+    visible:
+      id: "auth-modal-name-input"
+    timeout: 15000
+- tapOn: "Login"
+- extendedWaitUntil:
+    visible:
+      id: "auth-modal-login-email-input"
+    timeout: 10000
+- tapOn:
+    id: "auth-modal-login-email-input"
+- inputText: ${EMAIL}
+- tapOn:
+    id: "auth-modal-login-password-input"
+- inputText: ${E2E_TEST_PASSWORD}
+- tapOn:
+    id: "auth-modal-login-button"
+- repeat:
+    while:
+      visible:
+        text: "Not [Nn]ow|No thanks|Never"
+    times: 5
+    commands:
+      - tapOn:
+          text: "Not [Nn]ow|No thanks|Never"
+          optional: true
