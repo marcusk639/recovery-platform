@@ -66,6 +66,47 @@ service firebase.storage {
         && request.resource.size < 5 * 1024 * 1024;
     }
 
+    // ============================================================
+    // CHAT AND DM MEDIA
+    // Images attached to group chat and direct messages
+    // (mobile ChatMediaPickerScreen: chat_media/{groupId}/{uid}_{ts}.jpg and
+    // dm_media/{threadId}/{uid}_{ts}.jpg). Members or participants only;
+    // create-only (Storage treats an overwrite as a create, hence
+    // resource == null); no client deletes.
+    // ============================================================
+
+    // Group membership from claims, falling back to the members/{groupId}_{uid}
+    // document when claims are missing or stale (one cross-service read).
+    function isGroupMemberOrMemberDoc(groupId) {
+      return isGroupMember(groupId) || (isSignedIn() &&
+        firestore.exists(/databases/(default)/documents/members/$(groupId + '_' + request.auth.uid)));
+    }
+
+    function isDmParticipant(threadId) {
+      return isSignedIn() &&
+        request.auth.uid in firestore.get(/databases/(default)/documents/direct_message_threads/$(threadId)).data.participants;
+    }
+
+    // New image object, named {uid}_..., under 15 MB.
+    function isNewOwnImage(fileName) {
+      return resource == null
+        // Prefix check without a regex built from the uid: fails closed.
+        && fileName.split('_').size() > 1
+        && fileName.split('_')[0] == request.auth.uid
+        && request.resource.size < 15 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    match /chat_media/{groupId}/{fileName} {
+      allow get: if isGroupMemberOrMemberDoc(groupId);
+      allow create: if isGroupMemberOrMemberDoc(groupId) && isNewOwnImage(fileName);
+    }
+
+    match /dm_media/{threadId}/{fileName} {
+      allow get: if isDmParticipant(threadId);
+      allow create: if isDmParticipant(threadId) && isNewOwnImage(fileName);
+    }
+
     // Deny all other paths by default.
     match /{allPaths=**} {
       allow read, write: if false;
