@@ -14,6 +14,9 @@ jest.mock('@react-native-firebase/firestore', () =>
 jest.mock('@react-native-firebase/auth', () =>
   require('../../../../__mocks__/firebase-modular/auth'),
 );
+jest.mock('@react-native-firebase/functions', () =>
+  require('../../../../__mocks__/firebase-modular/functions'),
+);
 jest.mock('../../../models/MemberModel', () => ({
   MemberModel: {getGroupMembers: jest.fn(async () => [])},
 }));
@@ -22,8 +25,10 @@ import {setCurrentUser} from '../../../../__mocks__/firebase-modular/auth';
 import {configureStore} from '@reduxjs/toolkit';
 import {
   Timestamp,
+  failNext,
   getOpLog,
   resetOpLog,
+  seedCall,
   seedDoc,
 } from '../../../../__mocks__/firebase-modular/log';
 import sponsorshipReducer, {
@@ -127,15 +132,43 @@ describe('fetchGroupSponsorships', () => {
   });
 });
 
-it('fetchSponsorshipAnalytics reads the whole group (unchanged; see report)', async () => {
-  await run(fetchSponsorshipAnalytics('g1'));
+/**
+ * Group-wide analytics need every sponsorship in the group, which the rules
+ * deny to the client, so they come from the getGroupSponsorshipAnalytics
+ * callable (group admins only), which returns the SponsorshipAnalytics shape.
+ */
+describe('fetchSponsorshipAnalytics', () => {
+  const analytics = {
+    successRate: 50,
+    averageDuration: 42.5,
+    commonChallenges: [{challenge: 'time', count: 2}],
+    solutions: [{solution: 'calls', successRate: 75}],
+  };
 
-  const byGroup = [['where', 'groupId', '==', 'g1']];
-  expect(getOpLog()).toEqual([
-    {op: 'getDocs', path: 'sponsorships', constraints: byGroup},
-    {op: 'getDocs', path: 'groups/g1/challenges', constraints: []},
-    {op: 'getDocs', path: 'groups/g1/solutions', constraints: []},
-  ]);
+  it('calls getGroupSponsorshipAnalytics with the group and reads nothing', async () => {
+    seedDoc('sponsorships/sp1', {groupId: 'g1', status: 'completed'});
+    seedCall('getGroupSponsorshipAnalytics', analytics);
+
+    const action = await run(fetchSponsorshipAnalytics('g1'));
+
+    expect(getOpLog()).toEqual([
+      {op: 'call', path: 'getGroupSponsorshipAnalytics', data: {groupId: 'g1'}},
+    ]);
+    expect(action.type).toBe('sponsorship/fetchAnalytics/fulfilled');
+    expect(action.payload).toEqual(analytics);
+  });
+
+  it('rejects with the error message when the callable fails', async () => {
+    const error = Object.assign(new Error('Only group admins'), {
+      code: 'functions/permission-denied',
+    });
+    failNext('call', error, 'getGroupSponsorshipAnalytics');
+
+    const action = await run(fetchSponsorshipAnalytics('g1'));
+
+    expect(action.type).toBe('sponsorship/fetchAnalytics/rejected');
+    expect(action.payload).toBe('Only group admins');
+  });
 });
 
 it('createNewSponsorship adds and updateSponsorshipStatus updates', async () => {

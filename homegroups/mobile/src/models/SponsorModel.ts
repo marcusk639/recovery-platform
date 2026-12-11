@@ -15,6 +15,7 @@ import {
   where,
 } from '@react-native-firebase/firestore';
 import {getAuth} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import type {
   DocumentSnapshot,
   QueryDocumentSnapshot,
@@ -193,84 +194,24 @@ class SponsorModel {
     }
   }
 
+  /**
+   * A group's sponsorship analytics from the getGroupSponsorshipAnalytics
+   * callable (group admins only). They need every sponsorship in the group,
+   * which the rules deny to the client. The callable returns the
+   * SponsorshipAnalytics shape as is: no dates, nothing to convert.
+   */
   async getSponsorshipAnalytics(
     groupId: string,
   ): Promise<SponsorshipAnalytics> {
     try {
-      const sponsorshipsRef = query(
-        collection(getFirestore(), 'sponsorships'),
-        where('groupId', '==', groupId),
-      );
-
-      // Get all sponsorships
-      const sponsorshipsSnapshot = await getDocs(sponsorshipsRef);
-      const sponsorships = sponsorshipsSnapshot.docs.map(snap =>
-        SponsorModel.sponsorshipFromFirestore(
-          snap as DocumentSnapshot<SponsorshipDocument>,
-        ),
-      );
-
-      // Calculate success rate
-      const successfulSponsorships = sponsorships.filter(
-        s => s.status === 'completed',
-      ).length;
-      const successRate =
-        sponsorships.length > 0
-          ? (successfulSponsorships / sponsorships.length) * 100
-          : 0;
-
-      // Calculate average duration for completed sponsorships only
-      const completedSponsorships = sponsorships.filter(
-        s => s.status === 'completed' && s.endDate,
-      );
-      const durations = completedSponsorships.map(s => {
-        const start = s.startDate.getTime();
-        const end = s.endDate!.getTime();
-        return (end - start) / (1000 * 60 * 60 * 24); // Duration in days
-      });
-      const averageDuration =
-        durations.length > 0
-          ? durations.reduce((a, b) => a + b, 0) / durations.length
-          : 0;
-
-      // Get common challenges
-      const challengesRef = collection(
-        getFirestore(),
-        'groups',
-        groupId,
-        'challenges',
-      );
-      const challengesSnapshot = await getDocs(challengesRef);
-      const challenges = challengesSnapshot.docs.map(snap => snap.data());
-      const challengeCounts = challenges.reduce((acc, challenge) => {
-        acc[challenge.type] = (acc[challenge.type] || 0) + 1;
-        return acc;
-      }, {});
-      const commonChallenges = Object.entries(challengeCounts)
-        .map(([challenge, count]) => ({challenge, count}))
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 5);
-
-      // Get solutions
-      const solutionsRef = collection(
-        getFirestore(),
-        'groups',
-        groupId,
-        'solutions',
-      );
-      const solutionsSnapshot = await getDocs(solutionsRef);
-      const solutions = solutionsSnapshot.docs.map(snap => snap.data());
-      const solutionSuccessRates = solutions.map(solution => ({
-        solution: solution.description,
-        successRate: solution.successRate,
-      }));
-
-      return {
-        successRate,
-        averageDuration,
-        commonChallenges,
-        solutions: solutionSuccessRates,
-      };
+      const result = await httpsCallable<
+        {groupId: string},
+        SponsorshipAnalytics
+      >(
+        getFunctions(),
+        'getGroupSponsorshipAnalytics',
+      )({groupId});
+      return result.data;
     } catch (error) {
       console.error('Error fetching sponsorship analytics:', error);
       throw error;
