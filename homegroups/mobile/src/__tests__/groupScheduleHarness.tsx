@@ -1,9 +1,8 @@
 /**
- * Shared harness for the GroupScheduleScreen characterization suites.
- *
- * The jest.mock calls live here so the suites cannot drift apart on what is
- * stubbed. Test files import ONLY from this module, which guarantees the mocks
- * are registered before the screen is evaluated.
+ * Shared harness for the GroupScheduleScreen characterization suites. The
+ * jest.mock calls live here so the suites cannot drift apart on what is
+ * stubbed; test files import ONLY from this module, so the mocks are
+ * registered before the screen is evaluated.
  */
 import React from 'react';
 import {Alert, Linking, Share} from 'react-native';
@@ -12,11 +11,10 @@ import renderer, {act, ReactTestInstance} from 'react-test-renderer';
 export const mockNavigate = jest.fn();
 export const mockSetOptions = jest.fn();
 export const mockRouteParams: Record<string, unknown> = {};
+// One stable object, as React Navigation gives, so effect deps stay testable.
+const mockNavigation = {navigate: mockNavigate, setOptions: mockSetOptions};
 jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({
-    navigate: mockNavigate,
-    setOptions: mockSetOptions,
-  }),
+  useNavigation: () => mockNavigation,
   useRoute: () => ({params: mockRouteParams}),
 }));
 
@@ -44,33 +42,35 @@ jest.mock('../store', () => ({
   useAppSelector: (selector: (s: object) => unknown) => selector({}),
   useAppDispatch: () => mockDispatch,
 }));
+// Function declarations (hoisted for the mock factories). Group-scoped
+// selectors answer only for the route's group, so a wrong id shows up.
+function mockForRouteGroup<T>(id: unknown, value: T, fallback: T): T {
+  return id === mockRouteParams.groupId ? value : fallback;
+}
+function mockThunk(type: string, key: string) {
+  return jest.fn((value: unknown) => ({type, [key]: value}));
+}
 jest.mock('../store/slices/groupsSlice', () => ({
-  selectGroupById: () => mockState.group,
+  selectGroupById: (_s: object, id: string) =>
+    mockForRouteGroup(id, mockState.group, undefined),
   selectGroupsStatus: () => mockState.groupsStatus,
   fetchGroupById: jest.fn((id: string) => ({type: 'groups/fetchById', id})),
 }));
 jest.mock('../store/slices/meetingsSlice', () => ({
-  selectGroupMeetings: () => mockState.meetings,
+  selectGroupMeetings: (_s: object, id: string) =>
+    mockForRouteGroup(id, mockState.meetings, []),
   selectMeetingsStatus: () => mockState.meetingsStatus,
   selectMeetingById: () => undefined,
-  selectGroupMeetingInstanceIds: () => mockState.instanceIds,
+  selectGroupMeetingInstanceIds: (_s: object, id: string) =>
+    mockForRouteGroup(id, mockState.instanceIds, undefined),
   selectAllMeetingInstances: () => mockState.instanceEntities,
-  fetchGroupMeetings: jest.fn((arg: unknown) => ({
-    type: 'meetings/fetchGroupMeetings',
-    arg,
-  })),
-  fetchUpcomingMeetingInstances: jest.fn((id: string) => ({
-    type: 'meetings/fetchUpcomingInstances',
-    id,
-  })),
-  createMeeting: jest.fn((arg: unknown) => ({
-    type: 'meetings/createMeeting',
-    arg,
-  })),
-  updateMeeting: jest.fn((arg: unknown) => ({
-    type: 'meetings/updateMeeting',
-    arg,
-  })),
+  fetchGroupMeetings: mockThunk('meetings/fetchGroupMeetings', 'arg'),
+  fetchUpcomingMeetingInstances: mockThunk(
+    'meetings/fetchUpcomingInstances',
+    'id',
+  ),
+  createMeeting: mockThunk('meetings/createMeeting', 'arg'),
+  updateMeeting: mockThunk('meetings/updateMeeting', 'arg'),
 }));
 jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
 
@@ -149,8 +149,7 @@ export const asAdmin = (overrides: Partial<MockState> = {}) =>
     ...overrides,
   });
 
-// A suite's first full-screen render can pass Jest's 5s default on a loaded
-// CI runner.
+// A suite's first full render can pass Jest's 5s default on a loaded CI runner.
 jest.setTimeout(20000);
 
 export const flush = () => new Promise(resolve => setImmediate(resolve));
