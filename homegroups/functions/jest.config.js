@@ -17,6 +17,10 @@ module.exports = {
     '/lib/',
     ...(process.env.FIRESTORE_EMULATOR_HOST ? [] : ['security-rules.test.ts']), // requires Firestore emulator on port 8080
     ...(process.env.FIREBASE_STORAGE_EMULATOR_HOST ? [] : ['security-rules-storage.test.ts']), // requires Storage emulator on port 9199
+    // chat/DM media rules read Firestore cross-service: need both emulators
+    ...(process.env.FIREBASE_STORAGE_EMULATOR_HOST && process.env.FIRESTORE_EMULATOR_HOST
+      ? []
+      : ['security-rules-storage-media.test.ts']),
   ],
   // Ratchet floor — measured 79/60/70/80 on 2026-07-15. Raise as coverage grows; never lower.
   coverageThreshold: {

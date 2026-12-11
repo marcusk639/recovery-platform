@@ -891,6 +891,85 @@ describe("Sponsorships Collection", () => {
   });
 });
 
+// The group overview lists a member's own sponsorships in a group with
+// groupId == G plus sponsorId == uid or sponseeId == uid. Sponsorship
+// pairings are private to the pair, so a groupId-only listing stays denied
+// even for the group's members and admins.
+describe("Sponsorships group-scoped queries", () => {
+  const groupId = "sponsorGroup";
+  const sponsorId = "groupSponsor";
+  const sponseeId = "groupSponsee";
+  const memberId = "groupMemberOnly";
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await context.firestore().collection("sponsorships").doc("gs1").set({
+        groupId,
+        sponsorId,
+        sponseeId,
+        status: "active",
+      });
+    });
+  });
+
+  function member(uid: string, admin = false) {
+    return getAuthenticatedContext(uid, {
+      memberGroups: [groupId],
+      ...(admin ? { adminGroups: [groupId] } : {}),
+    }).firestore();
+  }
+
+  test("a member can list sponsorships in the group where they are the sponsor", async () => {
+    const snap = await assertSucceeds(
+      member(sponsorId)
+        .collection("sponsorships")
+        .where("groupId", "==", groupId)
+        .where("sponsorId", "==", sponsorId)
+        .get(),
+    );
+    expect((snap as any).size).toBe(1);
+  });
+
+  test("a member can list sponsorships in the group where they are the sponsee", async () => {
+    const snap = await assertSucceeds(
+      member(sponseeId)
+        .collection("sponsorships")
+        .where("groupId", "==", groupId)
+        .where("sponseeId", "==", sponseeId)
+        .get(),
+    );
+    expect((snap as any).size).toBe(1);
+  });
+
+  test("a member cannot list a group's sponsorships by groupId alone", async () => {
+    await assertFails(
+      member(memberId)
+        .collection("sponsorships")
+        .where("groupId", "==", groupId)
+        .get(),
+    );
+  });
+
+  test("a group admin cannot list a group's sponsorships by groupId alone", async () => {
+    await assertFails(
+      member("groupAdminOnly", true)
+        .collection("sponsorships")
+        .where("groupId", "==", groupId)
+        .get(),
+    );
+  });
+
+  test("a member cannot list someone else's sponsorships in the group", async () => {
+    await assertFails(
+      member(memberId)
+        .collection("sponsorships")
+        .where("groupId", "==", groupId)
+        .where("sponsorId", "==", sponsorId)
+        .get(),
+    );
+  });
+});
+
 describe("Group Invites Collection", () => {
   const inviteId = "invite123";
 
@@ -1261,6 +1340,104 @@ describe("User Bans Collection", () => {
       superAdmin: true,
     }).firestore();
     await assertFails(db.collection("user_bans").doc(banId).delete());
+  });
+});
+
+// The mobile Treasury screen runs these two collection-group queries
+// (TreasurerHandoffModel.getPendingHandoffsForUser / getAcceptedHandoffsForUser).
+describe("Treasurer Handoffs collection-group queries", () => {
+  const groupId = "handoffGroup";
+  const previousTreasurerId = "oldTreasurer";
+  const newTreasurerId = "newTreasurer";
+  const otherUserId = "someoneElse";
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const handoffs = context
+        .firestore()
+        .collection("groups")
+        .doc(groupId)
+        .collection("treasurerHandoffs");
+      await handoffs.doc("pendingHandoff").set({
+        groupId,
+        previousTreasurerId,
+        newTreasurerId,
+        status: "pending",
+      });
+      await handoffs.doc("acceptedHandoff").set({
+        groupId,
+        previousTreasurerId,
+        newTreasurerId,
+        status: "accepted",
+      });
+    });
+  });
+
+  function pendingFor(db: any, uid: string) {
+    return db
+      .collectionGroup("treasurerHandoffs")
+      .where("newTreasurerId", "==", uid)
+      .where("status", "==", "pending")
+      .get();
+  }
+
+  function acceptedFor(db: any, uid: string) {
+    return db
+      .collectionGroup("treasurerHandoffs")
+      .where("previousTreasurerId", "==", uid)
+      .where("status", "==", "accepted")
+      .get();
+  }
+
+  test("new treasurer can list their pending handoffs", async () => {
+    const db = getAuthenticatedContext(newTreasurerId).firestore();
+    const snap = await assertSucceeds(pendingFor(db, newTreasurerId));
+    expect((snap as any).size).toBe(1);
+  });
+
+  test("previous treasurer can list their accepted handoffs", async () => {
+    const db = getAuthenticatedContext(previousTreasurerId).firestore();
+    const snap = await assertSucceeds(acceptedFor(db, previousTreasurerId));
+    expect((snap as any).size).toBe(1);
+  });
+
+  test("another user cannot list someone else's pending handoffs", async () => {
+    const db = getAuthenticatedContext(otherUserId).firestore();
+    await assertFails(pendingFor(db, newTreasurerId));
+  });
+
+  test("another user cannot list someone else's accepted handoffs", async () => {
+    const db = getAuthenticatedContext(otherUserId).firestore();
+    await assertFails(acceptedFor(db, previousTreasurerId));
+  });
+
+  test("unauthenticated user cannot run either handoff query", async () => {
+    const db = getUnauthenticatedContext().firestore();
+    await assertFails(pendingFor(db, newTreasurerId));
+    await assertFails(acceptedFor(db, previousTreasurerId));
+  });
+
+  test("signed-in user cannot list handoffs without filtering on their uid", async () => {
+    const db = getAuthenticatedContext(newTreasurerId).firestore();
+    await assertFails(
+      db
+        .collectionGroup("treasurerHandoffs")
+        .where("status", "==", "pending")
+        .get(),
+    );
+    await assertFails(db.collectionGroup("treasurerHandoffs").get());
+  });
+
+  test("new treasurer still cannot complete a handoff (no new write access)", async () => {
+    const db = getAuthenticatedContext(newTreasurerId).firestore();
+    await assertFails(
+      db
+        .collection("groups")
+        .doc(groupId)
+        .collection("treasurerHandoffs")
+        .doc("acceptedHandoff")
+        .update({ status: "completed" }),
+    );
   });
 });
 

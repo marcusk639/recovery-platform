@@ -957,6 +957,20 @@ service cloud.firestore {
     }
 
     // ============================================
+    // TREASURER HANDOFFS (collection-group reads)
+    // The mobile Treasury screen lists a user's own handoffs across all
+    // groups with collectionGroup('treasurerHandoffs') filtered on
+    // newTreasurerId or previousTreasurerId == uid. Read-only: writes still
+    // go through /groups/{groupId}/treasurerHandoffs/{handoffId} above.
+    // ============================================
+    match /{path=**}/treasurerHandoffs/{handoffId} {
+      allow read: if isSignedIn() && (
+        resource.data.newTreasurerId == request.auth.uid ||
+        resource.data.previousTreasurerId == request.auth.uid
+      );
+    }
+
+    // ============================================
     // CATCH-ALL DENY RULE
     // Any collection not explicitly defined is denied
     // ============================================
