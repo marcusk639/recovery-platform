@@ -891,6 +891,85 @@ describe("Sponsorships Collection", () => {
   });
 });
 
+// The group overview lists a member's own sponsorships in a group with
+// groupId == G plus sponsorId == uid or sponseeId == uid. Sponsorship
+// pairings are private to the pair, so a groupId-only listing stays denied
+// even for the group's members and admins.
+describe("Sponsorships group-scoped queries", () => {
+  const groupId = "sponsorGroup";
+  const sponsorId = "groupSponsor";
+  const sponseeId = "groupSponsee";
+  const memberId = "groupMemberOnly";
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await context.firestore().collection("sponsorships").doc("gs1").set({
+        groupId,
+        sponsorId,
+        sponseeId,
+        status: "active",
+      });
+    });
+  });
+
+  function member(uid: string, admin = false) {
+    return getAuthenticatedContext(uid, {
+      memberGroups: [groupId],
+      ...(admin ? { adminGroups: [groupId] } : {}),
+    }).firestore();
+  }
+
+  test("a member can list sponsorships in the group where they are the sponsor", async () => {
+    const snap = await assertSucceeds(
+      member(sponsorId)
+        .collection("sponsorships")
+        .where("groupId", "==", groupId)
+        .where("sponsorId", "==", sponsorId)
+        .get(),
+    );
+    expect((snap as any).size).toBe(1);
+  });
+
+  test("a member can list sponsorships in the group where they are the sponsee", async () => {
+    const snap = await assertSucceeds(
+      member(sponseeId)
+        .collection("sponsorships")
+        .where("groupId", "==", groupId)
+        .where("sponseeId", "==", sponseeId)
+        .get(),
+    );
+    expect((snap as any).size).toBe(1);
+  });
+
+  test("a member cannot list a group's sponsorships by groupId alone", async () => {
+    await assertFails(
+      member(memberId)
+        .collection("sponsorships")
+        .where("groupId", "==", groupId)
+        .get(),
+    );
+  });
+
+  test("a group admin cannot list a group's sponsorships by groupId alone", async () => {
+    await assertFails(
+      member("groupAdminOnly", true)
+        .collection("sponsorships")
+        .where("groupId", "==", groupId)
+        .get(),
+    );
+  });
+
+  test("a member cannot list someone else's sponsorships in the group", async () => {
+    await assertFails(
+      member(memberId)
+        .collection("sponsorships")
+        .where("groupId", "==", groupId)
+        .where("sponsorId", "==", sponsorId)
+        .get(),
+    );
+  });
+});
+
 describe("Group Invites Collection", () => {
   const inviteId = "invite123";
 
