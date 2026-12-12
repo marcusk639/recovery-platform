@@ -275,4 +275,5 @@ export function setUp() {
 }
 
 export {act};
+export {logger} from '../utils/logger';
 export * from './createGroupQueries';
