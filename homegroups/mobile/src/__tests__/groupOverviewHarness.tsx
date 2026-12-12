@@ -7,6 +7,8 @@
  */
 import React from 'react';
 import renderer, {act, ReactTestInstance} from 'react-test-renderer';
+// Mocked in jest.setup.js; the harness only re-points httpsCallable.
+import functions from '@react-native-firebase/functions';
 
 export const mockNavigate = jest.fn();
 export const mockGoBack = jest.fn();
@@ -58,6 +60,7 @@ jest.mock('../store/slices/groupsSlice', () => ({
   leaveGroup: jest.fn(() => ({type: 'groups/leave'})),
   requestGroupAdminAccess: jest.fn(() => ({type: 'groups/requestAdmin'})),
   joinGroup: jest.fn(() => ({type: 'groups/join'})),
+  refreshGroupById: jest.fn(() => ({type: 'groups/refresh'})),
 }));
 jest.mock('../store/slices/announcementsSlice', () => ({
   selectAnnouncementsByGroupId: () => [],
@@ -132,10 +135,29 @@ import GroupOverviewScreen from '../screens/homegroup/GroupOverviewScreen';
 export {
   joinGroup,
   leaveGroup,
+  refreshGroupById,
   requestGroupAdminAccess,
 } from '../store/slices/groupsSlice';
 
 export const ok = {unwrap: () => Promise.resolve()};
+
+/**
+ * Routes dispatched thunks by action type to an unwrap result, so a suite can
+ * make one thunk fail; unlisted types succeed with undefined.
+ */
+export function routeDispatch(
+  results: Record<string, (call: number) => Promise<unknown>>,
+) {
+  const calls: Record<string, number> = {};
+  mockDispatch.mockImplementation((action: {type?: string}) => {
+    const route = action?.type ? results[action.type] : undefined;
+    if (!route) {
+      return ok;
+    }
+    const call = (calls[action.type!] = (calls[action.type!] ?? 0) + 1);
+    return {unwrap: () => route(call)};
+  });
+}
 
 export function resetState(overrides: Partial<MockState> = {}) {
   Object.keys(mockRouteParams).forEach(k => delete mockRouteParams[k]);
@@ -184,10 +206,49 @@ export const texts = (root: ReactTestInstance) =>
     .findAll(n => n.type === 'Text')
     .map(n => [n.props.children].flat(Infinity).join(''));
 
+export const press = (root: ReactTestInstance, id: string) =>
+  act(() => byTestID(root, id)[0].props.onPress());
+
+export const visible = (root: ReactTestInstance, id: string) =>
+  byTestID(root, id)[0].props.visible;
+
+/** Renders an unclaimed group and opens the claim modal with a message. */
+export async function openClaimWithMessage(message: string) {
+  resetState({group: {id: 'g1', admins: []}});
+  const root = await render();
+  await act(async () => {
+    byTestID(root, 'group-overview-claim-button')[0].props.onPress();
+    await flush();
+  });
+  act(() =>
+    byTestID(root, 'group-claim-message-input')[0].props.onChangeText(message),
+  );
+  return root;
+}
+
+/** The payment page is only reachable through the claim and value prop steps. */
+export async function reachPayment(message: string) {
+  const root = await openClaimWithMessage(message);
+  press(root, 'group-claim-submit-button');
+  act(() => mockChildProps.AdminValuePropModal.onContinue());
+  expect(mockChildProps.SubscriptionWebView.visible).toBe(true);
+  return root;
+}
+
+type CallableStub = (data: unknown) => Promise<{data: unknown}>;
+
+/** Routes httpsCallable(name) to a stub; unknown names resolve to {data: {}}. */
+export function stubCallables(stubs: Record<string, CallableStub>) {
+  (functions().httpsCallable as jest.Mock).mockImplementation(
+    (name: string) => stubs[name] ?? (() => Promise.resolve({data: {}})),
+  );
+}
+
 export function setUp() {
   beforeEach(() => {
     jest.clearAllMocks();
     mockDispatch.mockReturnValue(ok);
+    stubCallables({});
     resetState();
   });
   afterEach(() => {

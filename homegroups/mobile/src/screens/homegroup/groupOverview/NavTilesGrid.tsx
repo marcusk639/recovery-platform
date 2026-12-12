@@ -78,7 +78,10 @@ function buildTiles(p: NavTilesGridProps): TileSpec[] {
       {emoji: '📚'},
       () => p.goTo('GroupLiterature'),
       true,
-      {disabled: true},
+      {
+        disabled: true,
+        children: <Text style={styles.subtext}>Coming soon</Text>,
+      },
     ),
     tile('sponsors', 'Sponsors', {emoji: '🤝'}, () => p.goTo('GroupSponsors')),
     tile('service-positions', 'Service Positions', {emoji: '🧑‍🤝‍🧑'}, () =>

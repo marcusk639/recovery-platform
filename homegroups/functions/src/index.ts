@@ -81,6 +81,7 @@ export { generateReferralCode } from "./callable/generateReferralCode";
 export { getReferralStats } from "./callable/getReferralStats";
 export { applyReferralCode } from "./callable/applyReferralCode";
 export { getMultiGroupPricing } from "./callable/getMultiGroupPricing";
+export { getGroupSubscriptionPrice } from "./callable/getGroupSubscriptionPrice";
 export { notifyAdminUpgradeRequest } from "./callable/notifyAdminUpgradeRequest";
 export { getCrossGroupSponsors } from "./callable/getCrossGroupSponsors";
 export { createMultiGroupAnnouncement } from "./callable/createMultiGroupAnnouncement";

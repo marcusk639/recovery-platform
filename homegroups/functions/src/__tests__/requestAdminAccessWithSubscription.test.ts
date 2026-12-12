@@ -90,6 +90,7 @@ const mockStripePaymentMethodsAttach = jest.fn();
 const mockGetDefaultPriceForProduct = jest
   .fn()
   .mockResolvedValue("price_group_test");
+const mockStripePricesRetrieve = jest.fn();
 
 jest.mock("../utils/stripe", () => ({
   stripe: {
@@ -105,9 +106,18 @@ jest.mock("../utils/stripe", () => ({
     paymentMethods: {
       attach: mockStripePaymentMethodsAttach,
     },
+    prices: {
+      retrieve: mockStripePricesRetrieve,
+    },
   },
   productIdGroup: "prod_test_group",
   getDefaultPriceForProduct: mockGetDefaultPriceForProduct,
+  // Mirrors utils/stripe's guard without loading the real module.
+  assertGroupPriceIsAnnual: (price: { recurring?: { interval?: string } }) => {
+    if (price.recurring?.interval !== "year") {
+      throw new Error("Stripe price must be annual");
+    }
+  },
   TRIAL_PERIOD_DAYS: 7,
 }));
 
@@ -258,6 +268,10 @@ function setupDefaults() {
   mockStripeCustomersUpdate.mockResolvedValue({});
   mockStripePaymentMethodsAttach.mockResolvedValue({});
   mockGetDefaultPriceForProduct.mockResolvedValue("price_group_test");
+  mockStripePricesRetrieve.mockResolvedValue({
+    id: "price_group_test",
+    recurring: { interval: "year" },
+  });
 
   // Default: a "successful" trialing subscription WITH a card attached.
   // (Individual tests override this where the scenario requires it.)
@@ -281,6 +295,7 @@ function setupDefaults() {
 
 import { requestAdminAccessWithSubscription } from "../callable/requestAdminAccessWithSubscription";
 import { HttpsError } from "firebase-functions/v2/https";
+import * as logger from "firebase-functions/logger";
 
 // ============================================================
 // TESTS
@@ -306,6 +321,33 @@ describe("requestAdminAccessWithSubscription — payment method requirement", ()
 
     // The vulnerability this guards against: no subscription should ever
     // be created for a caller who supplied no payment method.
+    expect(mockStripeSubscriptionsCreate).not.toHaveBeenCalled();
+  });
+
+  it("refuses to subscribe a group at a non-annual default price", async () => {
+    mockStripePricesRetrieve.mockResolvedValue({
+      id: "price_group_monthly",
+      recurring: { interval: "month" },
+    });
+    const request = makeRequest(USER_ID, {
+      groupId: GROUP_ID,
+      paymentMethodId: PAYMENT_METHOD_ID,
+    });
+
+    await expect(
+      (requestAdminAccessWithSubscription as any)(request), // eslint-disable-line @typescript-eslint/no-explicit-any
+    ).rejects.toMatchObject({
+      code: "internal",
+      message: "Failed to process admin access request with subscription.",
+    });
+    // Refused by the annual-price guard, not by some earlier failure.
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ message: "Stripe price must be annual" }),
+    );
+
+    // Same guard as checkout: the claim path must never charge what the
+    // claim modal refuses to show.
     expect(mockStripeSubscriptionsCreate).not.toHaveBeenCalled();
   });
 
@@ -348,6 +390,68 @@ describe("requestAdminAccessWithSubscription — payment method requirement", ()
 
     // Confirms this path truly skips new-subscription creation.
     expect(mockStripeSubscriptionsCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("requestAdminAccessWithSubscription — app's grant after the web page already claimed", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    docStore = {};
+    mockDb = buildMockDb();
+    setupDefaults();
+  });
+
+  function seedClaimedByUser(stripeSubscriptionId: string) {
+    seedUnclaimedGroup({
+      isClaimed: true,
+      admins: [USER_ID],
+      stripeSubscriptionId,
+      subscriptionStatus: "trialing",
+    });
+  }
+
+  it("returns success when the caller is already admin via the SAME subscription id (the page claimed first)", async () => {
+    seedClaimedByUser("sub_web");
+
+    const result = await (requestAdminAccessWithSubscription as any)( // eslint-disable-line @typescript-eslint/no-explicit-any
+      makeRequest(USER_ID, { groupId: GROUP_ID, subscriptionId: "sub_web" }),
+    );
+
+    expect(result).toMatchObject({
+      success: true,
+      groupId: GROUP_ID,
+      subscriptionId: "sub_web",
+    });
+    expect(mockStripeSubscriptionsCreate).not.toHaveBeenCalled();
+    expect(docStore[`members/${GROUP_ID}_${USER_ID}`]).toMatchObject({
+      isAdmin: true,
+    });
+  });
+
+  it("still rejects already-exists when the caller is admin via a DIFFERENT subscription id", async () => {
+    seedClaimedByUser("sub_web");
+
+    await expect(
+      (requestAdminAccessWithSubscription as any)( // eslint-disable-line @typescript-eslint/no-explicit-any
+        makeRequest(USER_ID, {
+          groupId: GROUP_ID,
+          subscriptionId: "sub_other",
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "already-exists" });
+  });
+
+  it("still rejects already-exists when no subscription id is supplied", async () => {
+    seedClaimedByUser("sub_web");
+
+    await expect(
+      (requestAdminAccessWithSubscription as any)( // eslint-disable-line @typescript-eslint/no-explicit-any
+        makeRequest(USER_ID, {
+          groupId: GROUP_ID,
+          paymentMethodId: PAYMENT_METHOD_ID,
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "already-exists" });
   });
 });
 
