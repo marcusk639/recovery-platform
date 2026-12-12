@@ -8,6 +8,12 @@
 jest.mock('@react-native-firebase/firestore', () =>
   require('../../../__mocks__/firebase-modular/firestore'),
 );
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../../__mocks__/firebase-modular/auth'),
+);
+jest.mock('@react-native-firebase/functions', () =>
+  require('../../../__mocks__/firebase-modular/functions'),
+);
 jest.mock('../UserModel', () => ({
   UserModel: {
     getCurrentUser: jest.fn(),
@@ -16,10 +22,13 @@ jest.mock('../UserModel', () => ({
 }));
 jest.mock('../GroupModel', () => ({GroupModel: {getMembers: jest.fn()}}));
 
+import {setCurrentUser} from '../../../__mocks__/firebase-modular/auth';
 import {
   Timestamp,
+  failNext,
   getOpLog,
   resetOpLog,
+  seedCall,
   seedDoc,
 } from '../../../__mocks__/firebase-modular/log';
 import SponsorModel from '../SponsorModel';
@@ -51,19 +60,89 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it('getGroupSponsorships and getSponsorshipAnalytics read the group', async () => {
-  seedDoc('sponsorships/sp1', sponsorship());
+/**
+ * The rules let a user read only sponsorships where they are sponsorId or
+ * sponseeId, so getGroupSponsorships reads only the signed-in user's own.
+ */
+describe('getGroupSponsorships', () => {
+  beforeEach(() => {
+    setCurrentUser({uid: 'u1'});
+  });
 
-  expect(await model.getGroupSponsorships('g1')).toHaveLength(1);
-  await model.getSponsorshipAnalytics('g1');
+  afterEach(() => {
+    setCurrentUser(null);
+  });
 
-  const byGroup = [['where', 'groupId', '==', 'g1']];
-  expect(getOpLog()).toEqual([
-    {op: 'getDocs', path: 'sponsorships', constraints: byGroup},
-    {op: 'getDocs', path: 'sponsorships', constraints: byGroup},
-    {op: 'getDocs', path: 'groups/g1/challenges', constraints: []},
-    {op: 'getDocs', path: 'groups/g1/solutions', constraints: []},
-  ]);
+  it('queries own sponsorships as sponsor and as sponsee, merged by id in id order', async () => {
+    seedDoc('sponsorships/sp3', sponsorship({sponsorId: 'u1', sponseeId: 'x'}));
+    seedDoc('sponsorships/sp1', sponsorship());
+    seedDoc('sponsorships/sp2', sponsorship({sponsorId: 'u1'}));
+    seedDoc('sponsorships/sp0', sponsorship({sponseeId: 'x'}));
+
+    const result = await model.getGroupSponsorships('g1');
+
+    expect(result.map(s => s.id)).toEqual(['sp1', 'sp2', 'sp3']);
+    expect(result[0].startDate).toBeInstanceOf(Date);
+    expect(getOpLog()).toEqual([
+      {
+        op: 'getDocs',
+        path: 'sponsorships',
+        constraints: [
+          ['where', 'groupId', '==', 'g1'],
+          ['where', 'sponsorId', '==', 'u1'],
+        ],
+      },
+      {
+        op: 'getDocs',
+        path: 'sponsorships',
+        constraints: [
+          ['where', 'groupId', '==', 'g1'],
+          ['where', 'sponseeId', '==', 'u1'],
+        ],
+      },
+    ]);
+  });
+
+  it('refuses when signed out, reading nothing', async () => {
+    setCurrentUser(null);
+
+    await expect(model.getGroupSponsorships('g1')).rejects.toThrow(
+      'User not authenticated',
+    );
+    expect(getOpLog()).toEqual([]);
+  });
+});
+
+/**
+ * Group-wide analytics need every sponsorship in the group, which the rules
+ * deny to the client: they come from the getGroupSponsorshipAnalytics
+ * callable, which returns the SponsorshipAnalytics shape.
+ */
+describe('getSponsorshipAnalytics', () => {
+  it('calls getGroupSponsorshipAnalytics with the group, reads nothing, returns its result', async () => {
+    const analytics = {
+      successRate: 100,
+      averageDuration: 30,
+      commonChallenges: [],
+      solutions: [],
+    };
+    seedDoc('sponsorships/sp1', sponsorship({status: 'completed'}));
+    seedCall('getGroupSponsorshipAnalytics', analytics);
+
+    expect(await model.getSponsorshipAnalytics('g1')).toEqual(analytics);
+    expect(getOpLog()).toEqual([
+      {op: 'call', path: 'getGroupSponsorshipAnalytics', data: {groupId: 'g1'}},
+    ]);
+  });
+
+  it('rethrows a callable failure', async () => {
+    const error = Object.assign(new Error('denied'), {
+      code: 'functions/permission-denied',
+    });
+    failNext('call', error, 'getGroupSponsorshipAnalytics');
+
+    await expect(model.getSponsorshipAnalytics('g1')).rejects.toBe(error);
+  });
 });
 
 it('createSponsorship adds an active sponsorship with server timestamps', async () => {

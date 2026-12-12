@@ -135,6 +135,7 @@ const ChatMediaPickerScreen: React.FC = () => {
             type: 'image',
             uri: asset.uri,
             name: asset.fileName || `photo_${Date.now()}.jpg`,
+            fileType: asset.type,
           });
         }
       }
@@ -170,6 +171,7 @@ const ChatMediaPickerScreen: React.FC = () => {
             type: 'image',
             uri: asset.uri,
             name: asset.fileName || `image_${Date.now()}.jpg`,
+            fileType: asset.type,
           });
         }
       }
@@ -204,7 +206,7 @@ const ChatMediaPickerScreen: React.FC = () => {
     if (!selectedMedia) return;
 
     if (selectedMedia.type === 'image') {
-      await uploadAndSendImage(selectedMedia.uri);
+      await uploadAndSendImage(selectedMedia.uri, selectedMedia.fileType);
     } else {
       await uploadAndSendFile(
         selectedMedia.uri,
@@ -214,7 +216,7 @@ const ChatMediaPickerScreen: React.FC = () => {
     }
   };
 
-  const uploadAndSendImage = async (uri: string) => {
+  const uploadAndSendImage = async (uri: string, pickedType?: string) => {
     setLoading(true);
     try {
       const currentUser = getAuth().currentUser;
@@ -224,13 +226,16 @@ const ChatMediaPickerScreen: React.FC = () => {
         return;
       }
 
-      // Generate a unique file name
+      // The Storage rules require the name to start with `<uid>_` and an
+      // image/* contentType, which putFile does not send unless given.
       const fileName = `${currentUser.uid}_${Date.now()}.jpg`;
       const storagePath = getStoragePath();
       const reference = ref(getStorage(), `${storagePath}/${fileName}`);
+      const contentType = pickedType?.startsWith('image/')
+        ? pickedType
+        : 'image/jpeg';
 
-      // Upload the file
-      await putFile(reference, uri);
+      await putFile(reference, uri, {contentType});
 
       // Get the download URL
       const downloadURL = await getDownloadURL(reference);
@@ -417,7 +422,11 @@ const ChatMediaPickerScreen: React.FC = () => {
                       styles.optionIcon,
                       {backgroundColor: option.color},
                     ]}>
-                    <Icon name={option.icon as MaterialDesignIconsIconName} size={24} color="#FFFFFF" />
+                    <Icon
+                      name={option.icon as MaterialDesignIconsIconName}
+                      size={24}
+                      color="#FFFFFF"
+                    />
                   </View>
                   <Text style={styles.optionLabel}>{option.label}</Text>
                 </TouchableOpacity>

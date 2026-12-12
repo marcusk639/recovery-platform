@@ -259,7 +259,7 @@ export const revokeBan = createAsyncThunk(
 export const checkUserBan = createAsyncThunk(
   'reports/checkUserBan',
   async (
-    {userId, groupId}: {userId: string; groupId?: string},
+    {userId, groupId}: {userId: string; groupId: string},
     {rejectWithValue},
   ) => {
     try {

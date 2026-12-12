@@ -7,6 +7,7 @@
  */
 
 import {configureStore} from '@reduxjs/toolkit';
+import {failNext} from '../../../../__mocks__/firebase-modular/log';
 import sponsorshipReducer, {
   fetchGroupSponsorships,
   fetchSponsorshipAnalytics,
@@ -69,6 +70,10 @@ jest.mock('@react-native-firebase/auth', () => {
   );
 });
 
+jest.mock('@react-native-firebase/functions', () =>
+  require('../../../../__mocks__/firebase-modular/functions'),
+);
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function buildStore() {
@@ -105,8 +110,12 @@ describe('sponsorshipSlice thunks — rejectWithValue error contract', () => {
     expect(state.error).toBe('Firestore permission denied');
   });
 
-  it('fetchSponsorshipAnalytics: rejects with a payload string when Firestore throws', async () => {
-    mockGet.mockRejectedValueOnce(new Error('Analytics query failed'));
+  it('fetchSponsorshipAnalytics: rejects with a payload string when the callable throws', async () => {
+    failNext(
+      'call',
+      new Error('Analytics query failed'),
+      'getGroupSponsorshipAnalytics',
+    );
 
     const store = buildStore();
     const result = await store.dispatch(

@@ -1,4 +1,4 @@
-import React, {useState, useEffect, useRef, useCallback} from 'react';
+import React, {useState, useEffect, useCallback} from 'react';
 import {
   Platform,
   TouchableOpacity,
@@ -30,7 +30,10 @@ import {UserModel} from '../models/UserModel';
 
 // Redux
 import {useAppSelector, useAppDispatch} from '../store/index';
-import {selectOnboardingData} from '../store/slices/authSlice';
+import {
+  clearOnboardingRoute,
+  selectOnboardingRoute,
+} from '../store/slices/authSlice';
 import {
   fetchConversations,
   selectTotalUnreadCount,
@@ -209,11 +212,10 @@ const MainTabNavigator: React.FC = () => {
   const dispatch = useAppDispatch();
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const onboardingData = useAppSelector(selectOnboardingData);
+  const onboardingRoute = useAppSelector(selectOnboardingRoute);
   const isAuthenticated = useAppSelector(state => state.auth.isAuthenticated);
   const unreadMessageCount = useAppSelector(selectTotalUnreadCount);
   const memberGroupIds = useAppSelector(selectMemberGroupIds);
-  const hasHandledOnboarding = useRef(false);
 
   // Check if user is in limited mode (seeker without account)
   const isLimitedMode = !isAuthenticated;
@@ -262,18 +264,19 @@ const MainTabNavigator: React.FC = () => {
     setShowAuthModal(true);
   }, []);
 
-  // Handle initial navigation based on onboarding intent
+  // Route by onboarding intent only right after onboarding completed in this
+  // session (onboardingRoute), never on onboardingData reloaded from the
+  // user doc on a later launch. Consuming the route makes it fire once.
   useEffect(() => {
-    if (hasHandledOnboarding.current || !onboardingData) {
+    if (!onboardingRoute) {
       return;
     }
 
-    hasHandledOnboarding.current = true;
-
-    const {intent, groupId, action} = onboardingData;
+    const {intent, groupId, action} = onboardingRoute;
 
     // Delay navigation slightly to ensure tab navigator is ready
     const timer = setTimeout(() => {
+      dispatch(clearOnboardingRoute());
       if (intent === 'seeker') {
         // Navigate to Meetings tab
         navigation.navigate('Meetings');
@@ -296,7 +299,7 @@ const MainTabNavigator: React.FC = () => {
     }, 100);
 
     return () => clearTimeout(timer);
-  }, [onboardingData, navigation]);
+  }, [onboardingRoute, navigation, dispatch]);
 
   // Limited mode wrapper components
   const LimitedHomeScreen = useCallback(

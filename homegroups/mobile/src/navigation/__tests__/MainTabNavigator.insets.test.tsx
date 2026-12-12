@@ -24,7 +24,8 @@ jest.mock('../../store/index', () => ({
     }),
 }));
 jest.mock('../../store/slices/authSlice', () => ({
-  selectOnboardingData: () => null,
+  selectOnboardingRoute: () => null,
+  clearOnboardingRoute: () => ({type: 'auth/clearOnboardingRoute'}),
 }));
 jest.mock('../../store/slices/directMessagesSlice', () => ({
   fetchConversations: jest.fn(() => ({type: 'dm/fetch'})),

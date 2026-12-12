@@ -55,6 +55,7 @@ import {
 import {ChatModel} from '../../../models/ChatModel';
 import {DirectMessageModel} from '../../../models/DirectMessageModel';
 import ChatMediaPickerScreen from '../ChatMediaPickerScreen';
+import {launchCamera, launchImageLibrary} from 'react-native-image-picker';
 
 type Tree = renderer.ReactTestRenderer;
 const NOW = 1773154800000;
@@ -102,8 +103,16 @@ it('uploads a group image under chat_media/<groupId> and sends it to the group c
   await pressText(tree, 'Photo Library');
   await pressText(tree, 'Send');
 
+  // The Storage rules for chat_media require an image/* contentType and a
+  // file name starting with `<uid>_`; putFile sends no contentType unless
+  // given one.
   expect(getStorageLog()).toEqual([
-    {op: 'putFile', path, file: 'file:///photo.jpg'},
+    {
+      op: 'putFile',
+      path,
+      file: 'file:///photo.jpg',
+      metadata: {contentType: 'image/jpeg'},
+    },
     {op: 'getDownloadURL', path},
   ]);
   expect(ChatModel.sendMessage).toHaveBeenCalledWith(
@@ -120,6 +129,59 @@ it('uploads a group image under chat_media/<groupId> and sends it to the group c
     false,
   );
   expect(mockGoBack).toHaveBeenCalled();
+});
+
+it('uploads a DM image under dm_media/<threadId> as <uid>_..., with the picked image type', async () => {
+  (launchImageLibrary as jest.Mock).mockResolvedValueOnce({
+    assets: [
+      {uri: 'file:///shot.png', fileName: 'shot.png', type: 'image/png'},
+    ],
+  });
+  Object.assign(mockParams, {context: 'dm', threadId: 'u1_u2'});
+  const path = `dm_media/u1_u2/u1_${NOW}.jpg`;
+
+  const tree = await mount();
+  await pressText(tree, 'Photo Library');
+  await pressText(tree, 'Send');
+
+  expect(getStorageLog()).toEqual([
+    {
+      op: 'putFile',
+      path,
+      file: 'file:///shot.png',
+      metadata: {contentType: 'image/png'},
+    },
+    {op: 'getDownloadURL', path},
+  ]);
+  expect(DirectMessageModel.sendMessage).toHaveBeenCalledWith(
+    'u1_u2',
+    '📷 Image',
+    [
+      {
+        type: 'image',
+        url: `https://mock-storage/${path}`,
+        name: `u1_${NOW}.jpg`,
+      },
+    ],
+  );
+});
+
+it('sends image/jpeg for a camera photo whose type is not an image type', async () => {
+  (launchCamera as jest.Mock).mockResolvedValueOnce({
+    assets: [{uri: 'file:///cam.jpg', type: 'application/octet-stream'}],
+  });
+  Object.assign(mockParams, {context: 'group', groupId: 'g1'});
+
+  const tree = await mount();
+  await pressText(tree, 'Take Photo');
+  await pressText(tree, 'Send');
+
+  expect(getStorageLog()[0]).toEqual({
+    op: 'putFile',
+    path: `chat_media/g1/u1_${NOW}.jpg`,
+    file: 'file:///cam.jpg',
+    metadata: {contentType: 'image/jpeg'},
+  });
 });
 
 it('uploads a DM file under dm_media/<threadId>, keeping the extension', async () => {
