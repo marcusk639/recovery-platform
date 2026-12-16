@@ -1,7 +1,6 @@
 import React, {useEffect, useRef, useCallback, useState} from 'react';
 import {
   NavigationContainer,
-  LinkingOptions,
   NavigationContainerRef,
 } from '@react-navigation/native';
 import {Provider} from 'react-redux';
@@ -25,7 +24,7 @@ import {
   setCrashlyticsCollectionEnabled,
   setUserId,
 } from '@react-native-firebase/crashlytics';
-import {RootStackParamList} from './src/types/navigation';
+import {linking, type LinkingParams} from './src/navigation/linking';
 import {initStripe, StripeProvider} from '@stripe/stripe-react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {NAVIGATION_CONTAINER_PROPS} from './src/navigation/containerProps';
@@ -46,70 +45,6 @@ const rootStyle = {flex: 1} as const;
 // the bottom of the screen and overlap the bottom tab bar, intercepting taps meant for the tabs
 // (breaks E2E tab navigation, e.g. reaching the Profile tab to sign out). No production effect.
 require('react-native').LogBox.ignoreAllLogs();
-
-// Define the structure of expected deep link params - Simplified
-type LinkingParams = RootStackParamList & {
-  // Define only the routes handled by custom logic or needing specific paths
-  JoinGroupFlow: {code: string};
-  // Let React Navigation infer types for Main/Home/GroupOverview etc.
-};
-
-const linking: LinkingOptions<LinkingParams> = {
-  prefixes: ['homegroups-app://', 'https://homegroups-app.com'],
-  config: {
-    screens: {
-      JoinGroupFlow: 'join',
-      Main: {
-        screens: {
-          Home: {
-            screens: {
-              GroupOverview: {
-                path: 'group-overview',
-                parse: {
-                  groupId: (groupId: string) => {
-                    return groupId;
-                  },
-                },
-                stringify: {
-                  groupId: (groupId: string) => {
-                    return groupId;
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-  },
-  async getInitialURL() {
-    const url = await Linking.getInitialURL();
-    console.log('Initial URL:', url);
-    return url;
-  },
-  subscribe(listener) {
-    const subscription = Linking.addEventListener('url', ({url}) => {
-      console.log('Deep link URL received:', url);
-      listener(url);
-    });
-
-    // Also listen for universal links
-    const universalLinkSubscription = Linking.addEventListener(
-      'url',
-      ({url}) => {
-        console.log('Universal link received:', url);
-        if (url.startsWith('https://homegroups-app.com')) {
-          listener(url);
-        }
-      },
-    );
-
-    return () => {
-      subscription.remove();
-      universalLinkSubscription.remove();
-    };
-  },
-};
 
 // NEW: Create a component for the main app content
 const AppContent: React.FC = () => {
