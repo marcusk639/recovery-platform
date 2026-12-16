@@ -66,6 +66,15 @@ service firebase.storage {
         && request.resource.size < 5 * 1024 * 1024;
     }
 
+    // The path the app uses (ProfileScreen / ProfileManagementScreen:
+    // users/{uid}/images/profileImage). Same access as profile/ above.
+    match /users/{userId}/images/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.size < 5 * 1024 * 1024;
+    }
+
     // ============================================================
     // CHAT AND DM MEDIA
     // Images attached to group chat and direct messages
