@@ -1,11 +1,5 @@
 import React, {useState, useEffect} from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Modal,
-} from 'react-native';
+import {View, Text, StyleSheet, TouchableOpacity, Modal} from 'react-native';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -64,7 +58,8 @@ const FeatureTooltip: React.FC<FeatureTooltipProps> = ({
         <TouchableOpacity
           style={styles.overlay}
           activeOpacity={1}
-          onPress={dismiss}>
+          onPress={dismiss}
+          testID={`feature-tooltip-${featureId}`}>
           <View
             style={[
               styles.tooltip,
