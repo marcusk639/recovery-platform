@@ -15,5 +15,23 @@ appId: ${APP_ID}
     direction: DOWN
     timeout: 15000
     visibilityPercentage: 60
+    # The overview scrolls under the tab bar. Without centering, a tile in the last visible row
+    # counts as visible while its centre sits on a tab (Treasury's centre hit "Meetings").
+    centerElement: true
 - tapOn:
     id: "group-overview-${TILE}-tile"
+# Both screens show a one-time FeatureTooltip modal 1 s after mount (it returns on every
+# clearState run). While it is up, iOS exposes only the modal, so header Back and the screen
+# below can't be matched. Tapping its overlay dismisses it.
+- runFlow:
+    when:
+      true: ${TILE == 'announcements' || TILE == 'treasury'}
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "feature-tooltip-.*"
+          timeout: 5000
+          optional: true
+      - tapOn:
+          id: "feature-tooltip-.*"
+          optional: true

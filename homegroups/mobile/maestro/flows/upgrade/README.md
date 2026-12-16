@@ -27,7 +27,10 @@ Personas are seeded by `homegroups/scripts/seed-e2e.js` (`seed-e2e-data.js`): `t
 | `nav-chat-info-back.yaml`            | Chat -> chat info -> "View Group Profile" (popTo) -> overview -> Back -> group list                                | test-admin                       | none                                                                                                 | marks chat read only                                                          | both         |
 | `nav-handoff-back.yaml`              | Handoff completion -> popTo treasury -> Back -> overview                                                           | test-filler, then test-treasurer | `treasurer-handoff-completion.yaml` run first; `-e HANDOFF_SETUP=1` lets the filler accept           | yes, **destructive**: completes the handoff; re-run `seed-e2e.js` after       | both         |
 | `hermes-dates.yaml`                  | Meeting time, chat timestamp, treasury report dates, sobriety counter; no "Invalid Date"/NaN                       | test-admin                       | `users/{test-admin}.recoveryDate` = e.g. `"2020-01-15T00:00:00.000Z"`                                | yes: one chat message                                                         | both         |
-| `layout-open-items.yaml`             | Screenshots: MeetingModal with keyboard; milestone and sobriety medallion horizontal rows                          | test-admin                       | `recoveryDate` as above (sobriety step)                                                              | no                                                                            | both         |
+| `layout-open-items.yaml`             | Screenshots: MeetingModal with keyboard; milestone and sobriety medallion horizontal rows                          | test-admin                       | none (the seed sets test-admin's `sobrietyStartDate`)                                                | no                                                                            | both         |
+| `auth-password-masked.yaml`          | Sign Up and Login password fields hold bullets, not the typed text (fix ac525b00)                                  | none (signed out)                | none                                                                                                 | no                                                                            | both         |
+| `nav-sobriety-tracker-back.yaml`     | Profile -> Sobriety Tracker -> Back, twice; Profile has no header Back (no duplicate pushed)                       | test-admin                       | none (seeded `sobrietyStartDate`)                                                                    | no                                                                            | both         |
+| `layout-keyboard.yaml`               | Screenshots with the keyboard up: Enter Invite Code modal, group chat composer                                     | test-admin                       | none                                                                                                 | no (fields are focused, never typed into)                                     | both         |
 
 Tags: every flow has `upgrade`; plus `read-only`, `writes-data`, `stripe`, `navigation`, `android-only`.
 
@@ -35,6 +38,44 @@ Tags: every flow has `upgrade`; plus `read-only`, `writes-data`, `stripe`, `navi
 
 - `upgrade-login.yaml`: cross-platform sign-in. The existing `login.yaml` hardcodes the iOS `appId` and keeps the iOS Keychain session, so on iOS a flow asking for one persona can run as whichever persona signed in last. This copy clears the Keychain on its first launch.
 - `upgrade-open-group.yaml` (`GROUP_NAME`), `upgrade-open-tile.yaml` (`TILE`), `upgrade-back.yaml` (header back by its "Go back" label), `upgrade-meetings-tab.yaml`, `upgrade-onboarding-start.yaml` (`INTENT`), `upgrade-onboarding-auth.yaml`.
+- `upgrade-open-tile.yaml` centres the tile before tapping it: the overview scrolls under the tab bar, and an uncentred Treasury tile's centre landed on the Meetings tab. For `announcements` and `treasury` it then dismisses the one-time FeatureTooltip modal by its `feature-tooltip-<featureId>` testID. While that modal is up, iOS exposes nothing else on screen, and its title text never matches because the label starts with an icon glyph.
+
+## Validation status (2026-12-15, iOS, Debug build on homegroups-e2e)
+
+iPhone 17 Pro simulator (iOS 27.0 runtime, Xcode 27.3), the app at PR #406's tip (960e1b67, which
+includes this upgrade), read-only flows only. Android was not run.
+
+| Flow                      | iOS                                                                                          |
+| ------------------------- | -------------------------------------------------------------------------------------------- |
+| meeting-finder-map        | pass                                                                                         |
+| qr-screen-renders         | pass                                                                                         |
+| nav-chat-info-back        | pass                                                                                         |
+| nav-meetings-tab-detail   | pass (`-e MEETING_LAT=39.7817 -e MEETING_LNG=-89.6501`, Springfield IL)                      |
+| nav-onboarding-seeker     | pass                                                                                         |
+| layout-open-items         | pass; the screenshot shows the Add Meeting sheet's focused Address field under the keyboard  |
+| smoke-signed-in-tour      | every stop passes except Treasury: `treasury_overviews` permission-denied (below)            |
+| nav-group-link            | **fail**: the warm link opens the overview with no header Back (below)                       |
+| auth-password-masked      | pass                                                                                         |
+| nav-sobriety-tracker-back | pass                                                                                         |
+| layout-keyboard           | pass; both inputs sit above the keyboard                                                     |
+| writes-data, stripe flows | not run (they write to homegroups-e2e; run them with the owner's go-ahead and re-seed after) |
+
+Findings:
+
+- **Treasury, any group with no transactions:** opening it alerts `[firestore/permission-denied]`.
+  `TreasuryModel.getTreasuryStats` reads `treasury_overviews/{groupId}`, which doesn't exist until
+  the group's first transaction, and the read rule `isGroupMember(resource.data.groupId)` errors on
+  a missing doc. Same rule on `main` and in production; not caused by the upgrade. The rules fix is
+  on PR #405 and must be deployed to homegroups-e2e before the Treasury flows can pass.
+- **Group link (warm):** `homegroups-app://group-overview?groupId=` opens the overview as the only
+  screen in the Home stack, so there is no Back to the group list. The linking config
+  (`App.tsx` `linking`) sets no `initialRouteName` for the Home stack, and React Navigation 7's
+  `getActionFromState` then builds the action with `initial: true`. Likely an upgrade regression
+  (React Navigation 6 kept the existing stack), not yet compared with a `main` build.
+- **Sobriety tracker** reads "Since 1/14/2020" for a stored `2020-01-15T00:00:00Z` in US time
+  zones: the known day-early date-only bug, not caused by the upgrade.
+- Verified on iOS from the "Needs live verification" list: regex `id` matching, `upgrade-back.yaml`'s
+  "Go back" label, the Meetings tab label, the chat info button point and the meeting finder's chip swipes.
 
 ## Validation status (2026-12-09, Debug builds on homegroups-e2e)
 
@@ -49,8 +90,9 @@ Run on an iPhone 17 Pro simulator (iOS 27) and a Pixel 7 emulator (API 36, 3-but
 | nav-onboarding-seeker   | pass              | pass                                                           |
 | everything else         | not yet validated | not yet validated                                              |
 
-Treasury flows are blocked by a pre-existing rules gap: opening Treasury shows a Firestore
-permission-denied alert (collection-group query on `treasurerHandoffs` with no `{path=**}` rule).
+Treasury flows were blocked by a pre-existing rules gap: opening Treasury showed a Firestore
+permission-denied alert (collection-group query on `treasurerHandoffs` with no `{path=**}` rule;
+fixed by PR #405, deployed to homegroups-e2e).
 On Android, a fresh launch downloads the whole dev bundle from Metro over the emulator's host
 link; when that link degrades (seen after a host disk-full restart) launches take minutes and
 flows time out at "Skip". Cold-boot the emulator (`-no-snapshot-load`) before a run.
@@ -58,6 +100,10 @@ flows time out at "Skip". Cold-boot the emulator (`-no-snapshot-load`) before a 
 ## Run
 
 Before any run: `npm run e2e:guard -- ios` (or `android`) from `homegroups/mobile`. Export the password first (`export E2E_TEST_PASSWORD=...`); it is never written into a file.
+
+Maestro's debug output (`--test-output-dir`, and `~/.maestro/tests/`) stores every `-e` value, the password included, in plain text in `commands.json`. Keep it out of the repo and delete it after a run.
+
+Xcode 27 has no Simulator.app: simulators open in Device Hub (`Xcode.app/Contents/Applications/DeviceHub.app`). An Xcode update can remount the iOS runtime and shut a booted simulator down; Maestro then reports 0 devices. Boot it again (`xcrun simctl boot <udid>`).
 
 iOS simulator:
 

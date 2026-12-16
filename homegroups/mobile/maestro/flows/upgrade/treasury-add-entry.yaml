@@ -42,11 +42,11 @@ tags:
     timeout: 15000
 - extendedWaitUntil:
     visible:
-      text: "Premium Feature: Treasury"
+      id: "feature-tooltip-.*"
     timeout: 3000
     optional: true
 - tapOn:
-    text: "Premium Feature: Treasury"
+    id: "feature-tooltip-.*"
     optional: true
 - tapOn:
     id: "treasury-add-transaction-button"

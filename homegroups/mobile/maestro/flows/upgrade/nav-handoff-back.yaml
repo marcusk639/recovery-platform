@@ -50,7 +50,7 @@ tags:
           env:
             TILE: treasury
       - tapOn:
-          text: "Premium Feature: Treasury"
+          id: "feature-tooltip-.*"
           optional: true
       - scrollUntilVisible:
           element:
@@ -84,7 +84,7 @@ tags:
       id: "treasury-summary-section"
     timeout: 15000
 - tapOn:
-    text: "Premium Feature: Treasury"
+    id: "feature-tooltip-.*"
     optional: true
 - scrollUntilVisible:
     element:

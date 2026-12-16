@@ -11,7 +11,7 @@ appId: ${APP_ID}
 # A premium FeatureTooltip modal (e.g. on Announcements) covers the header; its overlay
 # dismisses it on any tap.
 - tapOn:
-    text: "Premium Feature.*"
+    id: "feature-tooltip-.*"
     optional: true
 - tapOn:
     text: "Go back|.*, back"

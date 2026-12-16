@@ -100,9 +100,21 @@ tags:
     timeout: 10000
 - takeScreenshot: layout-04-milestones-threshold-row
 # Chips read "30 Days" ... "5 Years" (getDaysLabel, GroupMilestonesScreen.tsx:130-136).
+# Ten chips (30, 60, 90, 180, 270 Days, 1-5 Years); about four fit. Swipe from a chip that is
+# fully on screen each time: one starting at the row's clipped edge barely moves it. A loop
+# on `notVisible: "5 Years"` stops early because the off-screen chip is in the hierarchy.
 - swipe:
     from:
-      text: "60 Days"
+      text: "90 Days"
+    direction: LEFT
+    duration: 400
+- extendedWaitUntil:
+    visible:
+      text: "1 Year"
+    timeout: 5000
+- swipe:
+    from:
+      text: "1 Year"
     direction: LEFT
     duration: 400
 - extendedWaitUntil:
