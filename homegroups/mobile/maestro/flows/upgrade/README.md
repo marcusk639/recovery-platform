@@ -43,39 +43,60 @@ Tags: every flow has `upgrade`; plus `read-only`, `writes-data`, `stripe`, `navi
 ## Validation status (2026-12-15, iOS, Debug build on homegroups-e2e)
 
 iPhone 17 Pro simulator (iOS 27.0 runtime, Xcode 27.3), the app at PR #406's tip (960e1b67, which
-includes this upgrade), read-only flows only. Android was not run.
+includes this upgrade) plus the group-link fix below, with #405's rules deployed to homegroups-e2e
+(including the `treasury_overviews` fix). homegroups-e2e was re-seeded afterwards. Android was not run.
 
-| Flow                      | iOS                                                                                          |
-| ------------------------- | -------------------------------------------------------------------------------------------- |
-| meeting-finder-map        | pass                                                                                         |
-| qr-screen-renders         | pass                                                                                         |
-| nav-chat-info-back        | pass                                                                                         |
-| nav-meetings-tab-detail   | pass (`-e MEETING_LAT=39.7817 -e MEETING_LNG=-89.6501`, Springfield IL)                      |
-| nav-onboarding-seeker     | pass                                                                                         |
-| layout-open-items         | pass; the screenshot shows the Add Meeting sheet's focused Address field under the keyboard  |
-| smoke-signed-in-tour      | every stop passes except Treasury: `treasury_overviews` permission-denied (below)            |
-| nav-group-link            | **fail**: the warm link opens the overview with no header Back (below)                       |
-| auth-password-masked      | pass                                                                                         |
-| nav-sobriety-tracker-back | pass                                                                                         |
-| layout-keyboard           | pass; both inputs sit above the keyboard                                                     |
-| writes-data, stripe flows | not run (they write to homegroups-e2e; run them with the owner's go-ahead and re-seed after) |
+| Flow                         | iOS                                                                                         |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| meeting-finder-map           | pass                                                                                        |
+| qr-screen-renders            | pass                                                                                        |
+| nav-chat-info-back           | pass                                                                                        |
+| nav-meetings-tab-detail      | pass (`-e MEETING_LAT=39.7817 -e MEETING_LNG=-89.6501`, Springfield IL)                     |
+| nav-onboarding-seeker        | pass                                                                                        |
+| layout-open-items            | pass; the screenshot shows the Add Meeting sheet's focused Address field under the keyboard |
+| smoke-signed-in-tour         | pass                                                                                        |
+| nav-group-link               | pass with the linking fix; fails without it (checked both ways on the simulator)            |
+| auth-password-masked         | pass                                                                                        |
+| nav-sobriety-tracker-back    | pass                                                                                        |
+| layout-keyboard              | pass; both inputs sit above the keyboard                                                    |
+| chat-send-photo              | pass (`xcrun simctl addmedia booted <photo.jpg>` first)                                     |
+| hermes-dates                 | pass; dates read correctly, with the two known date bugs below                              |
+| treasury-add-entry           | pass                                                                                        |
+| treasurer-handoff-completion | pass (setup for nav-handoff-back)                                                           |
+| nav-onboarding-member-join   | **blocked**: onboarding group search is denied before sign-in (below)                       |
+| nav-onboarding-admin-claim   | **blocked**: same                                                                           |
+| nav-onboarding-create        | **blocked**: same                                                                           |
+| nav-handoff-back             | **blocked**: a non-admin treasurer can't complete a handoff (below)                         |
+| stripe flows                 | not run (need Stripe test keys on the e2e callables)                                        |
 
-Findings:
+Findings (the last four are not caused by the upgrade: `main` has the same code and rules):
 
-- **Treasury, any group with no transactions:** opening it alerts `[firestore/permission-denied]`.
+- **Group link, fixed:** `homegroups-app://group-overview?groupId=` opened the overview as the only
+  screen in the Home stack, so there was no Back to the group list. The linking config set no
+  `initialRouteName` for the Home stack, and React Navigation 7's `getActionFromState` builds the
+  action with `initial: true`. Fixed on #385 by moving the config to `src/navigation/linking.ts`
+  with `initialRouteName: 'GroupsList'` (unit tests in `src/navigation/__tests__/linking.test.ts`).
+- **Treasury, any group with no transactions:** opening it alerted `[firestore/permission-denied]`.
   `TreasuryModel.getTreasuryStats` reads `treasury_overviews/{groupId}`, which doesn't exist until
   the group's first transaction, and the read rule `isGroupMember(resource.data.groupId)` errors on
-  a missing doc. Same rule on `main` and in production; not caused by the upgrade. The rules fix is
-  on PR #405 and must be deployed to homegroups-e2e before the Treasury flows can pass.
-- **Group link (warm):** `homegroups-app://group-overview?groupId=` opens the overview as the only
-  screen in the Home stack, so there is no Back to the group list. The linking config
-  (`App.tsx` `linking`) sets no `initialRouteName` for the Home stack, and React Navigation 7's
-  `getActionFromState` then builds the action with `initial: true`. Likely an upgrade regression
-  (React Navigation 6 kept the existing stack), not yet compared with a `main` build.
-- **Sobriety tracker** reads "Since 1/14/2020" for a stored `2020-01-15T00:00:00Z` in US time
-  zones: the known day-early date-only bug, not caused by the upgrade.
+  a missing doc. Fixed on PR #405; deployed to homegroups-e2e only.
+- **Onboarding group search never finds a group:** "Find My Group" and "Set Up My Group" run
+  `GroupModel.searchGroups` (a `groups` query) before sign-in, and the `groups` read rule requires
+  `request.auth != null`, so it fails with permission-denied and shows "No groups found". Needs an
+  owner decision (for example a callable that returns only public group fields).
+- **A non-admin treasurer can't complete a handoff:** `TreasurerHandoffModel.completeHandoff`
+  updates the handoff and `servicePositions/{positionId}` in one batch, and `servicePositions`
+  allows updates only to group admins, so the batch fails ("Failed to complete handoff"). Needs an
+  owner decision (a narrow rule for the outgoing treasurer, or a callable).
+- **Sobriety dates:** "Since 1/14/2020" for a stored `2020-01-15T00:00:00Z` in US time zones (the
+  known day-early date-only bug), and "6 years, 11 months, 7 days" where the day part is total days
+  mod 30.
+- Also seen in the app log: `Error getting admin activity status: [firestore/permission-denied]`
+  for test-treasurer. Not investigated.
 - Verified on iOS from the "Needs live verification" list: regex `id` matching, `upgrade-back.yaml`'s
-  "Go back" label, the Meetings tab label, the chat info button point and the meeting finder's chip swipes.
+  "Go back" label, the Meetings tab label, the chat info button point, the meeting finder's chip
+  swipes, the handoff "Review Request" and "has accepted" card taps, and that a linked overview's
+  Back reaches the group list (with the fix).
 
 ## Validation status (2026-12-09, Debug builds on homegroups-e2e)
 
