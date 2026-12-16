@@ -1441,4 +1441,97 @@ describe("Treasurer Handoffs collection-group queries", () => {
   });
 });
 
+// TreasuryModel.getTreasuryStats reads treasury_overviews/{groupId}. The doc
+// only exists after onTransactionWrite runs for the group's first transaction,
+// and the app treats a missing doc as "default stats".
+describe("Treasury overviews reads", () => {
+  const groupId = "treasuryGroup";
+  const otherGroupId = "otherTreasuryGroup";
+  const memberId = "treasuryMember";
+  const fallbackMemberId = "treasuryFallbackMember";
+  const outsiderId = "treasuryOutsider";
+
+  function overview(db: any, id: string) {
+    return db.collection("treasury_overviews").doc(id).get();
+  }
+
+  function seedOverview(id: string, storedGroupId: string) {
+    return testEnv.withSecurityRulesDisabled(async (context) => {
+      await context
+        .firestore()
+        .collection("treasury_overviews")
+        .doc(id)
+        .set({ groupId: storedGroupId, balance: 120 });
+    });
+  }
+
+  describe("before the group's first transaction (no overview doc)", () => {
+    test("member (claims) can get the missing overview and sees no doc", async () => {
+      const db = getAuthenticatedContext(memberId, {
+        memberGroups: [groupId],
+      }).firestore();
+      const snap = await assertSucceeds(overview(db, groupId));
+      expect((snap as any).exists).toBe(false);
+    });
+
+    test("member without claims (members doc fallback) can get the missing overview", async () => {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context
+          .firestore()
+          .collection("members")
+          .doc(`${groupId}_${fallbackMemberId}`)
+          .set({ groupId, userId: fallbackMemberId });
+      });
+      const db = getAuthenticatedContext(fallbackMemberId).firestore();
+      const snap = await assertSucceeds(overview(db, groupId));
+      expect((snap as any).exists).toBe(false);
+    });
+
+    test("non-member cannot get the missing overview", async () => {
+      const db = getAuthenticatedContext(outsiderId, {
+        memberGroups: [otherGroupId],
+      }).firestore();
+      await assertFails(overview(db, groupId));
+    });
+
+    test("unauthenticated user cannot get the missing overview", async () => {
+      const db = getUnauthenticatedContext().firestore();
+      await assertFails(overview(db, groupId));
+    });
+  });
+
+  describe("once the overview exists", () => {
+    test("member can read the group's overview", async () => {
+      await seedOverview(groupId, groupId);
+      const db = getAuthenticatedContext(memberId, {
+        memberGroups: [groupId],
+      }).firestore();
+      const snap = await assertSucceeds(overview(db, groupId));
+      expect((snap as any).data().balance).toBe(120);
+    });
+
+    test("non-member cannot read the group's overview", async () => {
+      await seedOverview(groupId, groupId);
+      const db = getAuthenticatedContext(outsiderId, {
+        memberGroups: [otherGroupId],
+      }).firestore();
+      await assertFails(overview(db, groupId));
+    });
+
+    test("an existing doc is judged by its stored groupId, not its doc id", async () => {
+      // Doc id names otherGroupId but the stored groupId is groupId.
+      await seedOverview(otherGroupId, groupId);
+      const docIdGroupMember = getAuthenticatedContext(outsiderId, {
+        memberGroups: [otherGroupId],
+      }).firestore();
+      await assertFails(overview(docIdGroupMember, otherGroupId));
+
+      const storedGroupMember = getAuthenticatedContext(memberId, {
+        memberGroups: [groupId],
+      }).firestore();
+      await assertSucceeds(overview(storedGroupMember, otherGroupId));
+    });
+  });
+});
+
 console.log("Security rules tests completed!");

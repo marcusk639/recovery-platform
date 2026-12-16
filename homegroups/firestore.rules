@@ -385,8 +385,14 @@ service cloud.firestore {
     // TREASURY OVERVIEWS COLLECTION
     // ============================================
     match /treasury_overviews/{overviewId} {
-      // Group members can read treasury overview
-      allow read: if isGroupMember(resource.data.groupId);
+      // Group members can read treasury overview. The doc id is the groupId
+      // (onTransactionWrite creates it on the group's first transaction), so a
+      // member reading a not-yet-created overview gets an empty snapshot
+      // instead of permission-denied. Existing docs are judged by their stored
+      // groupId.
+      allow read: if resource == null
+        ? isGroupMember(overviewId)
+        : isGroupMember(resource.data.groupId);
 
       // Treasury overview documents are maintained by the onTransactionWrite
       // Cloud Function trigger (Admin SDK) and the scheduledRecurringTransactions
