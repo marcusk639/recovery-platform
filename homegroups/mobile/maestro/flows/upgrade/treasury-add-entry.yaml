@@ -78,6 +78,9 @@ tags:
     direction: DOWN
     timeout: 10000
     centerElement: true
+    # On Android the form is short enough that Save is already fully on screen and can't be
+    # scrolled to the centre; the scroll then fails although Save is tappable.
+    optional: true
 - tapOn:
     id: "add-tx-save-button"
 - extendedWaitUntil:

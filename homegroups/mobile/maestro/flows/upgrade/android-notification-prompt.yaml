@@ -49,6 +49,12 @@ tags:
 # The prompt must NOT appear before sign-in (initialize runs only for a signed-in user).
 - assertNotVisible:
     text: ".*send you notifications.*"
+# The Debug bundle can take most of a minute to load from Metro on the emulator.
+- extendedWaitUntil:
+    visible:
+      text: "Skip"
+    timeout: 60000
+# No tap retry, and tolerate an open AuthModal: see subflows/upgrade-login.yaml.
 - repeat:
     while:
       visible:
@@ -58,12 +64,20 @@ tags:
       - tapOn:
           text: "Skip"
           optional: true
-- extendedWaitUntil:
-    visible:
-      id: "limited-mode-create-account-button"
-    timeout: 30000
-- tapOn:
-    id: "limited-mode-create-account-button"
+          retryTapIfNoChange: false
+      - waitForAnimationToEnd:
+          timeout: 3000
+- runFlow:
+    when:
+      notVisible:
+        text: "Create Your Account"
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "limited-mode-create-account-button"
+          timeout: 30000
+      - tapOn:
+          id: "limited-mode-create-account-button"
 - extendedWaitUntil:
     visible:
       text: "Login"

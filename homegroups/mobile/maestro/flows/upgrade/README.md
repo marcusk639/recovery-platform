@@ -31,6 +31,7 @@ Personas are seeded by `homegroups/scripts/seed-e2e.js` (`seed-e2e-data.js`): `t
 | `auth-password-masked.yaml`          | Sign Up and Login password fields hold bullets, not the typed text (fix ac525b00)                                  | none (signed out)                | none                                                                                                 | no                                                                            | both         |
 | `nav-sobriety-tracker-back.yaml`     | Profile -> Sobriety Tracker -> Back, twice; Profile has no header Back (no duplicate pushed)                       | test-admin                       | none (seeded `sobrietyStartDate`)                                                                    | no                                                                            | both         |
 | `layout-keyboard.yaml`               | Screenshots with the keyboard up: Enter Invite Code modal, group chat composer                                     | test-admin                       | none                                                                                                 | no (fields are focused, never typed into)                                     | both         |
+| `layout-keyboard-dm.yaml`            | Screenshot with the keyboard up: direct-message composer (Messages tab -> thread)                                  | test-treasurer (`DM_EMAIL`)      | a DM thread with test-filler (create before, delete after); **blocked**, see findings                | yes (the thread)                                                              | both         |
 
 Tags: every flow has `upgrade`; plus `read-only`, `writes-data`, `stripe`, `navigation`, `android-only`.
 
@@ -40,36 +41,60 @@ Tags: every flow has `upgrade`; plus `read-only`, `writes-data`, `stripe`, `navi
 - `upgrade-open-group.yaml` (`GROUP_NAME`), `upgrade-open-tile.yaml` (`TILE`), `upgrade-back.yaml` (header back by its "Go back" label), `upgrade-meetings-tab.yaml`, `upgrade-onboarding-start.yaml` (`INTENT`), `upgrade-onboarding-auth.yaml`.
 - `upgrade-open-tile.yaml` centres the tile before tapping it: the overview scrolls under the tab bar, and an uncentred Treasury tile's centre landed on the Meetings tab. For `announcements` and `treasury` it then dismisses the one-time FeatureTooltip modal by its `feature-tooltip-<featureId>` testID. While that modal is up, iOS exposes nothing else on screen, and its title text never matches because the label starts with an icon glyph.
 
-## Validation status (2026-12-15, iOS, Debug build on homegroups-e2e)
+## Validation status (iOS 2026-12-15, Android 2026-12-17, Debug builds on homegroups-e2e)
 
-iPhone 17 Pro simulator (iOS 27.0 runtime, Xcode 27.3), the app at PR #406's tip (960e1b67, which
-includes this upgrade) plus the group-link fix below, with #405's rules deployed to homegroups-e2e
-(including the `treasury_overviews` fix). homegroups-e2e was re-seeded afterwards. Android was not run.
+iOS: iPhone 17 Pro simulator (iOS 27.0 runtime, Xcode 27.3). Android: Pixel emulator `hg-e2e-api36`
+(API 36, 3-button navigation), the Debug APK from 2026-12-09 (no native change since; JS from
+Metro). The app at PR #406's tip (960e1b67, which includes this upgrade) plus the group-link fix
+below; on Android also the Treasury fix below. #405's rules deployed to homegroups-e2e (including
+the `treasury_overviews` fix). homegroups-e2e was re-seeded after each run.
 
-| Flow                         | iOS                                                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------- |
-| meeting-finder-map           | pass                                                                                        |
-| qr-screen-renders            | pass                                                                                        |
-| nav-chat-info-back           | pass                                                                                        |
-| nav-meetings-tab-detail      | pass (`-e MEETING_LAT=39.7817 -e MEETING_LNG=-89.6501`, Springfield IL)                     |
-| nav-onboarding-seeker        | pass                                                                                        |
-| layout-open-items            | pass; the screenshot shows the Add Meeting sheet's focused Address field under the keyboard |
-| smoke-signed-in-tour         | pass                                                                                        |
-| nav-group-link               | pass with the linking fix; fails without it (checked both ways on the simulator)            |
-| auth-password-masked         | pass                                                                                        |
-| nav-sobriety-tracker-back    | pass                                                                                        |
-| layout-keyboard              | pass; both inputs sit above the keyboard                                                    |
-| chat-send-photo              | pass (`xcrun simctl addmedia booted <photo.jpg>` first)                                     |
-| hermes-dates                 | pass; dates read correctly, with the two known date bugs below                              |
-| treasury-add-entry           | pass                                                                                        |
-| treasurer-handoff-completion | pass (setup for nav-handoff-back)                                                           |
-| nav-onboarding-member-join   | **blocked**: onboarding group search is denied before sign-in (below)                       |
-| nav-onboarding-admin-claim   | **blocked**: same                                                                           |
-| nav-onboarding-create        | **blocked**: same                                                                           |
-| nav-handoff-back             | **blocked**: a non-admin treasurer can't complete a handoff (below)                         |
-| stripe flows                 | not run (need Stripe test keys on the e2e callables)                                        |
+| Flow                         | iOS                                                                                         | Android API 36                                                                               |
+| ---------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| meeting-finder-map           | pass                                                                                        | pass                                                                                         |
+| qr-screen-renders            | pass                                                                                        | pass                                                                                         |
+| nav-chat-info-back           | pass                                                                                        | pass                                                                                         |
+| nav-meetings-tab-detail      | pass (`-e MEETING_LAT=39.7817 -e MEETING_LNG=-89.6501`, Springfield IL)                     | pass (same inputs)                                                                           |
+| nav-onboarding-seeker        | pass                                                                                        | pass                                                                                         |
+| layout-open-items            | pass; the screenshot shows the Add Meeting sheet's focused Address field under the keyboard | pass; same Address field under the keyboard                                                  |
+| smoke-signed-in-tour         | pass                                                                                        | pass with the Treasury fix; Treasury crashed without it (below)                              |
+| nav-group-link               | pass with the linking fix; fails without it (checked both ways on the simulator)            | pass                                                                                         |
+| auth-password-masked         | pass                                                                                        | pass                                                                                         |
+| nav-sobriety-tracker-back    | pass                                                                                        | pass                                                                                         |
+| layout-keyboard              | pass; both inputs sit above the keyboard                                                    | pass; the chat composer sits above the keyboard; the invite code input isn't focused (below) |
+| android-notification-prompt  | n/a                                                                                         | pass                                                                                         |
+| chat-send-photo              | pass (`xcrun simctl addmedia booted <photo.jpg>` first)                                     | pass (`adb push` and a media scan first)                                                     |
+| hermes-dates                 | pass; dates read correctly, with the two known date bugs below                              | pass                                                                                         |
+| treasury-add-entry           | pass                                                                                        | pass                                                                                         |
+| treasurer-handoff-completion | pass (setup for nav-handoff-back)                                                           | not run (it hardcodes the iOS app id, and the flow it sets up is blocked)                    |
+| nav-onboarding-member-join   | **blocked**: onboarding group search is denied before sign-in (below)                       | not run (same block)                                                                         |
+| nav-onboarding-admin-claim   | **blocked**: same                                                                           | not run (same block)                                                                         |
+| nav-onboarding-create        | **blocked**: same                                                                           | not run (same block)                                                                         |
+| nav-handoff-back             | **blocked**: a non-admin treasurer can't complete a handoff (below)                         | not run (same block)                                                                         |
+| layout-keyboard-dm           | **blocked**: DMs can't be opened (below)                                                    | **blocked**: same                                                                            |
+| stripe flows                 | not run (need Stripe test keys on the e2e callables)                                        | not run                                                                                      |
 
-Findings (the last four are not caused by the upgrade: `main` has the same code and rules):
+Findings. The blank band under headers is new with the upgrade; the group link was an upgrade
+regression, now fixed; the rest predate it (`main` has the same code and rules):
+
+- **Blank band under every stack header, both platforms:** screens under a navigation header show
+  an empty strip about the height of the status bar between the header and their content (seen on
+  Treasury, Members, group chat, QR Check-In, Add Transaction). 55 screens wrap their content in
+  `SafeAreaView` from `react-native-safe-area-context` with the default edges, so it adds the top
+  inset under a header that already sits below the status bar. Needs a per-screen fix (for
+  example `edges={['left', 'right', 'bottom']}` on screens that have a header).
+- **Treasury crashed after a group's first transaction, fixed on #406 (abf78c4d):**
+  `onTransactionWrite` creates `treasury_overviews/{groupId}` without `prudentReserve`, and
+  `GroupTreasuryScreen` called `prudentReserve.toFixed` on `undefined` (a render error). Seen on
+  Android because the iOS run had added e2e-admin-group's first transaction. A missing reserve now
+  reads as 600, the no-overview default.
+- **Direct messages can't be opened:** Member Details -> Message (`checkCanMessage`) and the
+  Messages inbox (`getConversationsForUser`) both read the other member's `users/{uid}` doc, which
+  the rules allow only to its owner or a super admin. Message shows "Cannot Message: Error checking
+  permissions", and the inbox lists no DM rows. Needs an owner decision (for example a callable or
+  a readable public profile subset).
+- **Android, Enter Invite Code:** the input has `autoFocus` but isn't focused when the modal opens,
+  so no keyboard comes up (iOS focuses it). Minor.
 
 - **Group link, fixed:** `homegroups-app://group-overview?groupId=` opened the overview as the only
   screen in the Home stack, so there was no Back to the group list. The linking config set no
@@ -126,6 +151,8 @@ Maestro's debug output (`--test-output-dir`, and `~/.maestro/tests/`) stores eve
 
 Xcode 27 has no Simulator.app: simulators open in Device Hub (`Xcode.app/Contents/Applications/DeviceHub.app`). An Xcode update can remount the iOS runtime and shut a booted simulator down; Maestro then reports 0 devices. Boot it again (`xcrun simctl boot <udid>`).
 
+With a simulator and an emulator both connected, Maestro picks one on its own: pass `--device <udid>` (iOS) or `--device emulator-5554` (Android) on every run.
+
 iOS simulator:
 
 ```bash
@@ -166,6 +193,10 @@ Optional inputs: `GROUP_NAME`, `MEETING_LAT`/`MEETING_LNG`, `ONBOARDING_EMAIL`, 
 4. Before **each** onboarding flow: delete `onboardingComplete` and `onboardingData` from the onboarding persona's `users/{uid}` doc.
 5. Run order: read-only flows first, then `writes-data`, then the onboarding flows, then `nav-handoff-back.yaml` last (it consumes the handoff state), then re-seed.
 6. Hermes comparison: run `hermes-dates.yaml` (and `smoke-signed-in-tour.yaml`) on a `main` iOS build with the same seed and compare the `hermes-*.png` screenshots pairwise.
+7. DM thread for `layout-keyboard-dm.yaml` (once the DM finding is fixed): create
+   `direct_message_threads/{uidA}_{uidB}` (the two uids sorted) for test-treasurer and test-filler,
+   with `participants`, `lastMessage`, `unreadCounts`, `createdAt` and `updatedAt` as
+   `DirectMessageModel.initializeOrGetThread` writes them, and delete it after the run.
 
 ## Needs live verification
 

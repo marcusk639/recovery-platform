@@ -22,6 +22,11 @@ appId: ${APP_ID}
     commands:
       - tapOn:
           point: "30%,94%"
+# Android's location prompt covers the finder on first use (the iOS-only `location: never`
+# launch setting doesn't apply there).
+- tapOn:
+    text: "While using the app|Only this time"
+    optional: true
 - extendedWaitUntil:
     visible:
       id: "meeting-finder-screen"

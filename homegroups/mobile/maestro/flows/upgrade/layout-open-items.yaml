@@ -57,6 +57,13 @@ tags:
 - takeScreenshot: layout-01-meetingmodal-open
 - tapOn: "Enter meeting name"
 - inputText: "E2E Layout Check"
+# On Android the format field can sit under the keyboard after the name is typed.
+- scrollUntilVisible:
+    element:
+      text: "Enter meeting format"
+    direction: DOWN
+    timeout: 10000
+    centerElement: true
 - tapOn: "Enter meeting format"
 - inputText: "Open"
 - scrollUntilVisible:
@@ -117,6 +124,18 @@ tags:
       text: "1 Year"
     direction: LEFT
     duration: 400
+# Android scrolls the row less per swipe (one swipe stopped with "4 Years" half shown).
+- repeat:
+    while:
+      notVisible:
+        text: "5 Years"
+    times: 3
+    commands:
+      - swipe:
+          from:
+            text: "[234] Years"
+          direction: LEFT
+          duration: 400
 - extendedWaitUntil:
     visible:
       text: "5 Years"
