@@ -116,7 +116,10 @@ describe('CreateGroupScreen — step 4, payment', () => {
     expect(isIDDisabled(root, 'create-group-next-button')).toBe(true);
   });
 
-  it('goes back to step 3 and forgets nothing', async () => {
+  // Bug kept: Back unmounts CardForm, but the wizard keeps the last
+  // cardDetails. Returning to step 4 shows a remounted, probably empty card
+  // form with Create Group already enabled. Pinned as current behavior.
+  it('BUG (pinned): returning to step 4 keeps card complete though CardForm remounted empty', async () => {
     const root = await render();
     await toStep4(root);
     await completeCard();
