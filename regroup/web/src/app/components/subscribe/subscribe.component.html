@@ -6,15 +6,18 @@
                     <h2>Subscribe to get updates</h2>
                     <p class="my-4">Subscribe to receive {{appName}} news, updates, and promotions.</p>
                     <!-- Subscribe Form -->
-                    <div *ngIf="showMessage" class="alert alert-success" role="alert">
-                        Subscription successful!
+                    <div *ngIf="showMessage" class="alert alert-success" role="alert" data-testid="subscribe-success">
+                        {{ subscribedMessage }}
+                    </div>
+                    <div *ngIf="error" class="alert alert-danger" role="alert" data-testid="subscribe-error">
+                        {{ error }}
                     </div>
                     <form [formGroup]="formGroup" class="subscribe-form">
                         <div class="form-group">
                             <mek-field [formGroup]="formGroup" formControlName="email" name="email" type="email"
                                 required="true" placeholder="Enter your email"></mek-field>
                         </div>
-                        <button (click)="submit()" [disabled]="!valid" class="btn btn-lg btn-block">Subscribe</button>
+                        <button (click)="submit()" [disabled]="!valid || submitting" class="btn btn-lg btn-block" data-testid="subscribe-submit">Subscribe</button>
                     </form>
                 </div>
             </div>
