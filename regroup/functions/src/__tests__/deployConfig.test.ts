@@ -2,6 +2,7 @@
 import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import { CONFIG_SOURCES, parseEnvText } from '../scripts/writeFunctionsEnv';
 
 const REGROUP_DIR = path.resolve(__dirname, '../../..');
 
@@ -16,12 +17,17 @@ describe('regroup/firebase.json functions upload', () => {
   // worktree with functions/.secret.local (regroup/CLAUDE.md says to copy it in) uploads it.
   // Untracked Claude Code session files (.claude/) and test coverage output
   // sit in functions/ in a working checkout and must not ship with the source.
-  it.each(['*.local', 'service-key.json', 'node_modules', '.git', '.claude', '**/.claude', 'coverage'])(
-    'never uploads %s',
-    (pattern) => {
-      expect(ignore).toContain(pattern);
-    },
-  );
+  it.each([
+    '*.local',
+    'service-key.json',
+    'node_modules',
+    '.git',
+    '.claude',
+    '**/.claude',
+    'coverage',
+  ])('never uploads %s', (pattern) => {
+    expect(ignore).toContain(pattern);
+  });
 
   it('still uploads the per-project .env files the deploy reads', () => {
     expect(ignore.some((p) => /\.env/.test(p))).toBe(false);
@@ -42,6 +48,109 @@ describe('preflight-billing with no deploy config', () => {
     expect(r.status).toBe(1);
     expect(r.stderr + r.stdout).toMatch(/no deploy config/i);
     expect(r.stderr + r.stdout).toMatch(/run env:write -- --project phoenix-cleanhouse/);
+  });
+});
+
+describe('emulator-only firebase configs', () => {
+  // They name no project and skip firebase.json's preflights: `firebase deploy
+  // --config <one>` would ship functions and rules to the .firebaserc default,
+  // production. Every deployable resource in them must refuse.
+  const refuse = path.join(REGROUP_DIR, 'scripts/refuse-emulator-deploy.js');
+
+  it.each(['firebase.e2e.json', 'firebase.portal.json', 'firebase.payments.json'])(
+    '%s refuses a deploy of every resource it declares',
+    (name) => {
+      const config = JSON.parse(fs.readFileSync(path.join(REGROUP_DIR, name), 'utf8'));
+      const functions = Array.isArray(config.functions) ? config.functions : [config.functions];
+      const resources = [...functions, config.firestore, config.storage].filter(Boolean);
+      expect(resources.length).toBe(functions.length + 2);
+      for (const resource of resources) {
+        expect(resource.predeploy).toEqual([
+          `node "$PROJECT_DIR/scripts/refuse-emulator-deploy.js" ${name}`,
+        ]);
+      }
+      const r = spawnSync('node', [refuse, name], { encoding: 'utf8', timeout: 30000 });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(
+        new RegExp(`${name.replace(/\./g, '\\.')} is for the emulators only`),
+      );
+    },
+  );
+});
+
+describe('preflight-billing against the committed production config', () => {
+  const modulePath = path.join(REGROUP_DIR, 'scripts/committed-deploy-config.js');
+  const committed = require(modulePath);
+  const source = parseEnvText(
+    fs.readFileSync(path.join(REGROUP_DIR, 'scripts/stripe-prices.env'), 'utf8'),
+  );
+
+  // Runs the preflight's refusal in a child, since it exits the process. The
+  // child's parser answers only for the committed source's path, with that file
+  // parsed as env:write parses it, so the test also pins which file is read.
+  const sourcePath = path.join(REGROUP_DIR, 'scripts/stripe-prices.env');
+  const check = (projectId: string, deployedEnv: Record<string, string>) =>
+    spawnSync(
+      'node',
+      [
+        '-e',
+        `const { refuseStaleDeployConfig } = require(${JSON.stringify(modulePath)});
+         const parse = (f) => (f === ${JSON.stringify(sourcePath)} ? JSON.parse(process.argv[3]) : {});
+         refuseStaleDeployConfig({ projectId: process.argv[1], regroupDir: ${JSON.stringify(REGROUP_DIR)},
+           deployedEnv: JSON.parse(process.argv[2]), parseEnvFile: parse });`,
+        projectId,
+        JSON.stringify(deployedEnv),
+        JSON.stringify(source),
+      ],
+      { encoding: 'utf8', timeout: 30000 },
+    );
+
+  it('names the same projects as env:write', () => {
+    expect(committed.COMMITTED_SOURCES).toEqual(CONFIG_SOURCES);
+  });
+
+  it('commits billing as on for production', () => {
+    expect(source.TIER_BILLING_ENABLED).toBe('true');
+  });
+
+  it('refuses a production config that dropped TIER_BILLING_ENABLED, instead of only warning', () => {
+    const { TIER_BILLING_ENABLED: _dropped, ...stale } = source;
+    const r = check('phoenix-cleanhouse', stale);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/differs from scripts\/stripe-prices\.env in: TIER_BILLING_ENABLED/);
+    expect(r.stderr).toMatch(/env:write -- --project phoenix-cleanhouse/);
+  });
+
+  it('refuses a production config with a changed price ID', () => {
+    const r = check('phoenix-cleanhouse', { ...source, STRIPE_PRICE_TRAD_STARTER: 'price_stale' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/in: STRIPE_PRICE_TRAD_STARTER\./);
+  });
+
+  it('allows a production config that matches the committed source', () => {
+    expect(check('phoenix-cleanhouse', { ...source }).status).toBe(0);
+  });
+
+  it('leaves projects without a committed source to the other checks', () => {
+    expect(check('regroup-e2e', {}).status).toBe(0);
+  });
+
+  it('runs in preflight-billing before the Secret Manager lookup', () => {
+    const preflight = fs.readFileSync(
+      path.join(REGROUP_DIR, 'scripts/preflight-billing.js'),
+      'utf8',
+    );
+    const main = preflight.slice(preflight.indexOf('function main()'));
+    expect(preflight).toMatch(/require\('\.\/committed-deploy-config'\)/);
+    expect(main.indexOf('refuseStaleDeployConfig(')).toBeGreaterThan(-1);
+    expect(main.indexOf('refuseStaleDeployConfig(')).toBeLessThan(main.indexOf('checkSecret('));
+  });
+
+  it('lists only the keys that differ', () => {
+    expect(committed.staleConfigKeys({ A: '1', B: '2' }, { A: '1', B: '3', C: '4' })).toEqual([
+      'B',
+      'C',
+    ]);
   });
 });
 
