@@ -1,5 +1,25 @@
-import firestore from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import {
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  increment,
+  limit as queryLimit,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+} from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
 import {
   COLLECTION_PATHS,
   DirectMessageThreadDocument,
@@ -9,7 +29,6 @@ import {
 import {UserModel} from './UserModel';
 import {GroupModel} from './GroupModel';
 import {ChatAttachment, DirectMessage, DirectConversation} from '../types';
-import {FirebaseFirestoreTypes} from '@react-native-firebase/firestore';
 
 /**
  * Generate a deterministic thread ID for two users
@@ -26,12 +45,12 @@ export class DirectMessageModel {
    * Convert a Firestore direct message document to a DirectMessage object
    */
   static messageFromFirestore(
-    doc: FirestoreDocument<DirectMessageDocument>,
+    snapshot: FirestoreDocument<DirectMessageDocument>,
     threadId: string,
   ): DirectMessage {
-    const data = doc.data();
+    const data = snapshot.data();
     return {
-      id: doc.id,
+      id: snapshot.id,
       threadId,
       senderId: data.senderId,
       senderName: data.senderName || 'Unknown',
@@ -55,10 +74,10 @@ export class DirectMessageModel {
    * Convert a Firestore thread document to a DirectConversation object
    */
   static conversationFromFirestore(
-    doc: FirestoreDocument<DirectMessageThreadDocument>,
+    snapshot: FirestoreDocument<DirectMessageThreadDocument>,
     currentUserId: string,
   ): DirectConversation | null {
-    const data = doc.data();
+    const data = snapshot.data();
     const participants = data.participants || [];
 
     // Find the other user (not the current user)
@@ -70,7 +89,7 @@ export class DirectMessageModel {
     // Get user info (we'll need to fetch this separately or store in thread)
     // For now, we'll use a placeholder and fetch in the slice
     return {
-      threadId: doc.id,
+      threadId: snapshot.id,
       otherUserId,
       otherUserName: 'Loading...', // Will be populated by fetching user data
       otherUserPhotoURL: undefined,
@@ -144,12 +163,14 @@ export class DirectMessageModel {
       const threadId = generateThreadId(userId1, userId2);
 
       // Check if thread already exists
-      const threadRef = firestore()
-        .collection(COLLECTION_PATHS.DIRECT_MESSAGE_THREADS)
-        .doc(threadId);
-      const threadDoc = await threadRef.get();
+      const threadRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.DIRECT_MESSAGE_THREADS,
+        threadId,
+      );
+      const threadDoc = await getDoc(threadRef);
 
-      if (threadDoc.exists) {
+      if (threadDoc.exists()) {
         return threadId;
       }
 
@@ -171,14 +192,14 @@ export class DirectMessageModel {
 
       // Create new thread using a transaction to handle race conditions
       // This ensures only one thread is created if both users try simultaneously
-      const timestamp = firestore.FieldValue.serverTimestamp();
+      const timestamp = serverTimestamp();
 
       try {
-        await firestore().runTransaction(async transaction => {
+        await runTransaction(getFirestore(), async transaction => {
           const threadSnapshot = await transaction.get(threadRef);
 
           // If thread was created by another process, just return
-          if (threadSnapshot.exists) {
+          if (threadSnapshot.exists()) {
             return;
           }
 
@@ -201,8 +222,8 @@ export class DirectMessageModel {
         });
       } catch (transactionError: any) {
         // If transaction fails due to contention, check if thread exists
-        const existingDoc = await threadRef.get();
-        if (existingDoc.exists) {
+        const existingDoc = await getDoc(threadRef);
+        if (existingDoc.exists()) {
           // Thread was created by another process, that's fine
           return threadId;
         }
@@ -226,18 +247,20 @@ export class DirectMessageModel {
     attachments?: ChatAttachment[],
     replyTo?: {messageId: string; senderName: string; text: string} | null,
   ): Promise<DirectMessage> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('User not authenticated');
     }
 
     // Verify thread exists and user is a participant
-    const threadRef = firestore()
-      .collection(COLLECTION_PATHS.DIRECT_MESSAGE_THREADS)
-      .doc(threadId);
-    const threadDoc = await threadRef.get();
+    const threadRef = doc(
+      getFirestore(),
+      COLLECTION_PATHS.DIRECT_MESSAGE_THREADS,
+      threadId,
+    );
+    const threadDoc = await getDoc(threadRef);
 
-    if (!threadDoc.exists) {
+    if (!threadDoc.exists()) {
       throw new Error('Thread not found');
     }
 
@@ -255,9 +278,9 @@ export class DirectMessageModel {
     }
 
     const now = new Date();
-    const messageRef = firestore()
-      .collection(COLLECTION_PATHS.DIRECT_MESSAGES(threadId))
-      .doc();
+    const messageRef = doc(
+      collection(getFirestore(), COLLECTION_PATHS.DIRECT_MESSAGES(threadId)),
+    );
 
     const messageData = {
       id: messageRef.id,
@@ -265,7 +288,7 @@ export class DirectMessageModel {
       senderName: currentUser.displayName || 'Anonymous',
       senderPhotoURL: currentUser.photoURL || undefined,
       text,
-      sentAt: firestore.Timestamp.fromDate(now),
+      sentAt: Timestamp.fromDate(now),
       read: {[currentUser.uid]: true}, // Sender has read their own message
       attachments:
         attachments && attachments.length > 0 ? attachments : undefined,
@@ -280,17 +303,17 @@ export class DirectMessageModel {
         delete (messageData as any)[key],
     );
 
-    await messageRef.set(messageData);
+    await setDoc(messageRef, messageData);
 
     // Update thread's lastMessage and increment recipient's unread count
     const updateData: any = {
       lastMessage: {
         text: text.substring(0, 100), // Truncate for preview
         senderId: currentUser.uid,
-        sentAt: firestore.Timestamp.fromDate(now),
+        sentAt: Timestamp.fromDate(now),
         read: {[currentUser.uid]: true},
       },
-      updatedAt: firestore.FieldValue.serverTimestamp(),
+      updatedAt: serverTimestamp(),
     };
 
     // Increment recipient's unread count atomically
@@ -301,11 +324,10 @@ export class DirectMessageModel {
         [recipientId]: 1,
       };
     } else {
-      updateData[`unreadCounts.${recipientId}`] =
-        firestore.FieldValue.increment(1);
+      updateData[`unreadCounts.${recipientId}`] = increment(1);
     }
 
-    await threadRef.update(updateData);
+    await updateDoc(threadRef, updateData);
 
     return {
       id: messageRef.id,
@@ -330,20 +352,20 @@ export class DirectMessageModel {
     limit: number = 20,
   ): Promise<DirectMessage[]> {
     try {
-      const messagesRef = firestore().collection(
+      const messagesRef = collection(
+        getFirestore(),
         COLLECTION_PATHS.DIRECT_MESSAGES(threadId),
       );
-      const messagesSnapshot = await messagesRef
-        .orderBy('sentAt', 'desc')
-        .limit(limit)
-        .get();
+      const messagesSnapshot = await getDocs(
+        query(messagesRef, orderBy('sentAt', 'desc'), queryLimit(limit)),
+      );
 
       return messagesSnapshot.docs
-        .map(doc =>
+        .map(messageDoc =>
           this.messageFromFirestore(
             {
-              id: doc.id,
-              data: () => doc.data() as any,
+              id: messageDoc.id,
+              data: () => messageDoc.data() as any,
             },
             threadId,
           ),
@@ -364,33 +386,39 @@ export class DirectMessageModel {
     limit: number = 20,
   ): Promise<DirectMessage[]> {
     try {
-      const beforeMessageRef = firestore()
-        .collection(COLLECTION_PATHS.DIRECT_MESSAGES(threadId))
-        .doc(beforeMessageId);
+      const beforeMessageRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.DIRECT_MESSAGES(threadId),
+        beforeMessageId,
+      );
 
-      const beforeMessageDoc = await beforeMessageRef.get();
-      if (!beforeMessageDoc.exists) {
+      const beforeMessageDoc = await getDoc(beforeMessageRef);
+      if (!beforeMessageDoc.exists()) {
         throw new Error('Reference message not found');
       }
 
       const beforeData = beforeMessageDoc.data() as any;
       const beforeSentAt = beforeData.sentAt;
 
-      const messagesRef = firestore().collection(
+      const messagesRef = collection(
+        getFirestore(),
         COLLECTION_PATHS.DIRECT_MESSAGES(threadId),
       );
-      const messagesSnapshot = await messagesRef
-        .orderBy('sentAt', 'desc')
-        .where('sentAt', '<', beforeSentAt)
-        .limit(limit)
-        .get();
+      const messagesSnapshot = await getDocs(
+        query(
+          messagesRef,
+          orderBy('sentAt', 'desc'),
+          where('sentAt', '<', beforeSentAt),
+          queryLimit(limit),
+        ),
+      );
 
       return messagesSnapshot.docs
-        .map(doc =>
+        .map(messageDoc =>
           this.messageFromFirestore(
             {
-              id: doc.id,
-              data: () => doc.data() as any,
+              id: messageDoc.id,
+              data: () => messageDoc.data() as any,
             },
             threadId,
           ),
@@ -410,18 +438,20 @@ export class DirectMessageModel {
     messageId: string,
   ): Promise<void> {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         throw new Error('User not authenticated');
       }
 
-      const messageRef = firestore()
-        .collection(COLLECTION_PATHS.DIRECT_MESSAGES(threadId))
-        .doc(messageId);
+      const messageRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.DIRECT_MESSAGES(threadId),
+        messageId,
+      );
 
       // Get message data first to check if it was previously unread
-      const messageDoc = await messageRef.get();
-      if (!messageDoc.exists) {
+      const messageDoc = await getDoc(messageRef);
+      if (!messageDoc.exists()) {
         throw new Error('Message not found');
       }
 
@@ -429,17 +459,19 @@ export class DirectMessageModel {
       const wasUnread = !messageData.read?.[currentUser.uid];
 
       // Update message read status
-      await messageRef.update({
+      await updateDoc(messageRef, {
         [`read.${currentUser.uid}`]: true,
       });
 
       // Update thread's lastMessage.read and decrement unread count if message was unread
-      const threadRef = firestore()
-        .collection(COLLECTION_PATHS.DIRECT_MESSAGE_THREADS)
-        .doc(threadId);
-      const threadDoc = await threadRef.get();
+      const threadRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.DIRECT_MESSAGE_THREADS,
+        threadId,
+      );
+      const threadDoc = await getDoc(threadRef);
 
-      if (threadDoc.exists) {
+      if (threadDoc.exists()) {
         const threadData = threadDoc.data() as DirectMessageThreadDocument;
         const updateData: any = {};
 
@@ -471,14 +503,13 @@ export class DirectMessageModel {
             // Use increment(-1) to decrement, but ensure it doesn't go below 0
             const currentCount = threadData.unreadCounts[currentUser.uid] || 0;
             if (currentCount > 0) {
-              updateData[`unreadCounts.${currentUser.uid}`] =
-                firestore.FieldValue.increment(-1);
+              updateData[`unreadCounts.${currentUser.uid}`] = increment(-1);
             }
           }
         }
 
         if (Object.keys(updateData).length > 0) {
-          await threadRef.update(updateData);
+          await updateDoc(threadRef, updateData);
         }
       }
     } catch (error) {
@@ -496,19 +527,19 @@ export class DirectMessageModel {
     reactionType: string,
   ): Promise<void> {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         throw new Error('User not authenticated');
       }
 
-      const messageRef = firestore()
-        .collection(COLLECTION_PATHS.DIRECT_MESSAGES(threadId))
-        .doc(messageId);
+      const messageRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.DIRECT_MESSAGES(threadId),
+        messageId,
+      );
 
-      await messageRef.update({
-        [`reactions.${reactionType}`]: firestore.FieldValue.arrayUnion(
-          currentUser.uid,
-        ),
+      await updateDoc(messageRef, {
+        [`reactions.${reactionType}`]: arrayUnion(currentUser.uid),
       });
     } catch (error) {
       console.error('Error adding reaction:', error);
@@ -525,19 +556,19 @@ export class DirectMessageModel {
     reactionType: string,
   ): Promise<void> {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         throw new Error('User not authenticated');
       }
 
-      const messageRef = firestore()
-        .collection(COLLECTION_PATHS.DIRECT_MESSAGES(threadId))
-        .doc(messageId);
+      const messageRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.DIRECT_MESSAGES(threadId),
+        messageId,
+      );
 
-      await messageRef.update({
-        [`reactions.${reactionType}`]: firestore.FieldValue.arrayRemove(
-          currentUser.uid,
-        ),
+      await updateDoc(messageRef, {
+        [`reactions.${reactionType}`]: arrayRemove(currentUser.uid),
       });
     } catch (error) {
       console.error('Error removing reaction:', error);
@@ -553,17 +584,19 @@ export class DirectMessageModel {
     messageId: string,
   ): Promise<void> {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         throw new Error('User not authenticated');
       }
 
-      const messageRef = firestore()
-        .collection(COLLECTION_PATHS.DIRECT_MESSAGES(threadId))
-        .doc(messageId);
+      const messageRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.DIRECT_MESSAGES(threadId),
+        messageId,
+      );
 
-      const messageDoc = await messageRef.get();
-      if (!messageDoc.exists) {
+      const messageDoc = await getDoc(messageRef);
+      if (!messageDoc.exists()) {
         throw new Error('Message not found');
       }
 
@@ -573,12 +606,14 @@ export class DirectMessageModel {
       }
 
       // Get thread data to check if this is the last message
-      const threadRef = firestore()
-        .collection(COLLECTION_PATHS.DIRECT_MESSAGE_THREADS)
-        .doc(threadId);
-      const threadDoc = await threadRef.get();
+      const threadRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.DIRECT_MESSAGE_THREADS,
+        threadId,
+      );
+      const threadDoc = await getDoc(threadRef);
 
-      if (!threadDoc.exists) {
+      if (!threadDoc.exists()) {
         throw new Error('Thread not found');
       }
 
@@ -598,49 +633,49 @@ export class DirectMessageModel {
         recipientId && !messageData.read?.[recipientId];
 
       // Delete the message
-      await messageRef.delete();
+      await deleteDoc(messageRef);
 
       // If the message was unread by recipient, decrement their unread count
       if (wasUnreadByRecipient && threadData.unreadCounts) {
         const currentCount = threadData.unreadCounts[recipientId] || 0;
         if (currentCount > 0) {
-          await threadRef.update({
-            [`unreadCounts.${recipientId}`]: firestore.FieldValue.increment(-1),
+          await updateDoc(threadRef, {
+            [`unreadCounts.${recipientId}`]: increment(-1),
           });
         }
       }
 
       // If this was the last message, update thread's lastMessage to the previous message
       if (isLastMessage) {
-        const messagesRef = firestore().collection(
+        const messagesRef = collection(
+          getFirestore(),
           COLLECTION_PATHS.DIRECT_MESSAGES(threadId),
         );
-        const previousMessages = await messagesRef
-          .orderBy('sentAt', 'desc')
-          .limit(1)
-          .get();
+        const previousMessages = await getDocs(
+          query(messagesRef, orderBy('sentAt', 'desc'), queryLimit(1)),
+        );
 
         if (previousMessages.docs.length > 0) {
           const prevMsg = previousMessages.docs[0].data() as any;
-          await threadRef.update({
+          await updateDoc(threadRef, {
             lastMessage: {
               text: prevMsg.text?.substring(0, 100) || '',
               senderId: prevMsg.senderId,
               sentAt: prevMsg.sentAt,
               read: prevMsg.read || {},
             },
-            updatedAt: firestore.FieldValue.serverTimestamp(),
+            updatedAt: serverTimestamp(),
           });
         } else {
           // No messages left, set default lastMessage
-          await threadRef.update({
+          await updateDoc(threadRef, {
             lastMessage: {
               text: 'Conversation started',
               senderId: currentUser.uid,
-              sentAt: firestore.FieldValue.serverTimestamp(),
+              sentAt: serverTimestamp(),
               read: {[currentUser.uid]: true},
             },
-            updatedAt: firestore.FieldValue.serverTimestamp(),
+            updatedAt: serverTimestamp(),
           });
         }
       }
@@ -659,33 +694,32 @@ export class DirectMessageModel {
     options?: {limit?: number},
   ): () => void {
     const limit = options?.limit || 30;
-    const messagesRef = firestore().collection(
+    const messagesRef = collection(
+      getFirestore(),
       COLLECTION_PATHS.DIRECT_MESSAGES(threadId),
     );
 
-    const unsubscribe = messagesRef
-      .orderBy('sentAt', 'desc')
-      .limit(limit)
-      .onSnapshot(
-        snapshot => {
-          const messages = snapshot.docs
-            .map(doc =>
-              this.messageFromFirestore(
-                {
-                  id: doc.id,
-                  data: () => doc.data() as any,
-                },
-                threadId,
-              ),
-            )
-            .reverse(); // Oldest first
+    const unsubscribe = onSnapshot(
+      query(messagesRef, orderBy('sentAt', 'desc'), queryLimit(limit)),
+      snapshot => {
+        const messages = snapshot.docs
+          .map(messageDoc =>
+            this.messageFromFirestore(
+              {
+                id: messageDoc.id,
+                data: () => messageDoc.data() as any,
+              },
+              threadId,
+            ),
+          )
+          .reverse(); // Oldest first
 
-          callback(messages);
-        },
-        error => {
-          console.error('Error listening for messages:', error);
-        },
-      );
+        callback(messages);
+      },
+      error => {
+        console.error('Error listening for messages:', error);
+      },
+    );
 
     return unsubscribe;
   }
@@ -702,21 +736,22 @@ export class DirectMessageModel {
   ): Promise<DirectConversation[]> {
     try {
       const limit = options?.limit || 20;
-      const threadsRef = firestore().collection(
+      const threadsRef = collection(
+        getFirestore(),
         COLLECTION_PATHS.DIRECT_MESSAGE_THREADS,
       );
 
       // Note: Pagination with orderBy requires a composite index on participants + updatedAt
       // For now, we'll fetch all and paginate/sort in memory
       // This can be optimized later when the index is created
-      const threadsSnapshot = await threadsRef
-        .where('participants', 'array-contains', userId)
-        .get();
+      const threadsSnapshot = await getDocs(
+        query(threadsRef, where('participants', 'array-contains', userId)),
+      );
 
       const conversations: DirectConversation[] = [];
 
-      for (const doc of threadsSnapshot.docs) {
-        const threadData = doc.data() as DirectMessageThreadDocument;
+      for (const threadDoc of threadsSnapshot.docs) {
+        const threadData = threadDoc.data() as DirectMessageThreadDocument;
         const otherUserId = threadData.participants.find(
           (id: string) => id !== userId,
         );
@@ -731,7 +766,7 @@ export class DirectMessageModel {
         const unreadCount = threadData.unreadCounts?.[userId] || 0;
 
         conversations.push({
-          threadId: doc.id,
+          threadId: threadDoc.id,
           otherUserId,
           otherUserName: otherUser?.displayName || 'Unknown',
           otherUserPhotoURL: otherUser?.photoUrl || undefined,
@@ -744,7 +779,7 @@ export class DirectMessageModel {
           unreadCount,
           updatedAt:
             threadData.lastMessage?.sentAt?.toDate() ||
-            doc.data().createdAt?.toDate() ||
+            threadDoc.data().createdAt?.toDate() ||
             new Date(),
         });
       }

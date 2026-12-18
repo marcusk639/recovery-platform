@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useRef} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -16,13 +17,14 @@ import {
   AppStateStatus,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList} from '../../types/navigation';
 import {useStripe} from '@stripe/stripe-react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
-import functions from '@react-native-firebase/functions';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {useSelector} from 'react-redux';
 import {selectUser, selectUserData} from '../../store/slices/authSlice';
 import {
@@ -33,7 +35,7 @@ import {addExternalDonation} from '../../store/slices/treasurySlice';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {parseDeepLinkUrl} from '../../utils/url';
 import {PaymentLinks} from '../../types';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 
 type ScreenRouteProp = RouteProp<GroupStackParamList, 'GroupDonation'>;
 type ScreenNavigationProp = StackNavigationProp<
@@ -110,6 +112,7 @@ const PAYMENT_METHODS = [
 ];
 
 const GroupDonationScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<ScreenRouteProp>();
   const navigation = useNavigation<ScreenNavigationProp>();
   const {groupId, groupName} = route.params;
@@ -154,7 +157,7 @@ const GroupDonationScreen: React.FC = () => {
       'change',
       (nextAppState: AppStateStatus) => {
         if (
-          appState.current.match(/inactive|background/) &&
+          appState.current?.match(/inactive|background/) &&
           nextAppState === 'active' &&
           openedExternalApp.current
         ) {
@@ -252,7 +255,7 @@ const GroupDonationScreen: React.FC = () => {
 
     setSavingDonation(true);
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       await dispatch(
         addExternalDonation({
           groupId,
@@ -306,10 +309,10 @@ const GroupDonationScreen: React.FC = () => {
         return null;
       }
 
-      const createPaymentIntent = functions().httpsCallable<
+      const createPaymentIntent = httpsCallable<
         unknown,
         {clientSecret?: string; donationId?: string}
-      >('createStripePaymentIntent');
+      >(getFunctions(), 'createStripePaymentIntent');
       const response = await createPaymentIntent({
         groupId,
         amount: amountInCents,
@@ -430,7 +433,7 @@ const GroupDonationScreen: React.FC = () => {
 
   if (success) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.safeArea}>
         <View style={styles.successContainer}>
           <Icon name="check-circle" size={80} color="#4CAF50" />
           <Text style={styles.successTitle}>Thank You!</Text>
@@ -445,7 +448,7 @@ const GroupDonationScreen: React.FC = () => {
   // If showing Stripe payment form
   if (showStripeOption && hasStripe) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.safeArea}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.container}>
@@ -506,7 +509,7 @@ const GroupDonationScreen: React.FC = () => {
 
   // Main screen with payment options
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.header}>
           <Text style={styles.headerEmoji}>💝</Text>
@@ -706,8 +709,13 @@ const GroupDonationScreen: React.FC = () => {
         animationType="slide"
         transparent={true}
         onRequestClose={handleSkipConfirmation}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+          <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 24 + modalInsets.bottom,
+              },
+            ]}>
             <View style={styles.modalHeader}>
               <Icon name="check-circle-outline" size={48} color="#4CAF50" />
               <Text style={styles.modalTitle}>
@@ -795,7 +803,7 @@ const GroupDonationScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

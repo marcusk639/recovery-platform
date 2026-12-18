@@ -11,11 +11,11 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import functions from '@react-native-firebase/functions';
-import auth from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {getAuth} from '@react-native-firebase/auth';
 import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {GroupStackParamList} from '../../types/navigation';
 
 interface EnterInviteCodeModalProps {
@@ -30,7 +30,7 @@ const EnterInviteCodeModal: React.FC<EnterInviteCodeModalProps> = ({
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const navigation = useNavigation<StackNavigationProp<GroupStackParamList>>();
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   const handleSubmit = async () => {
     const trimmedCode = code.trim().toUpperCase();
@@ -52,7 +52,8 @@ const EnterInviteCodeModal: React.FC<EnterInviteCodeModalProps> = ({
 
     setLoading(true);
     try {
-      const joinGroupFunction = functions().httpsCallable(
+      const joinGroupFunction = httpsCallable(
+        getFunctions(),
         'joinGroupByInviteCode',
       );
       const result = await joinGroupFunction({code: trimmedCode});

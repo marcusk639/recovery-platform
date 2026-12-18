@@ -5,9 +5,19 @@ import {
   createEntityAdapter,
   createSelector,
 } from '@reduxjs/toolkit';
-import firestore from '@react-native-firebase/firestore';
-import functions from '@react-native-firebase/functions';
-import auth from '@react-native-firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  limit,
+  orderBy,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
 import {
   LiteratureIndexDocument,
@@ -47,23 +57,27 @@ export const loadLiteratureIndex = createAsyncThunk<
   {rejectValue: string}
 >('literature/loadIndex', async (options, {rejectWithValue}) => {
   try {
-    let query: any = firestore()
-      .collection('literature_index')
-      .where('isApproved', '==', true)
-      .orderBy('saveCount', 'desc')
-      .limit(50);
+    let indexQuery = query(
+      collection(getFirestore(), 'literature_index'),
+      where('isApproved', '==', true),
+      orderBy('saveCount', 'desc'),
+      limit(50),
+    );
 
     if (options?.program) {
-      query = query.where('program', '==', options.program);
+      indexQuery = query(indexQuery, where('program', '==', options.program));
     }
     if (options?.tag) {
-      query = query.where('tags', 'array-contains', options.tag);
+      indexQuery = query(
+        indexQuery,
+        where('tags', 'array-contains', options.tag),
+      );
     }
 
-    const snap = await query.get();
-    const items = snap.docs.map((doc: any) => ({
-      ...doc.data(),
-      id: doc.id,
+    const snap = await getDocs(indexQuery);
+    const items = snap.docs.map((itemDoc: any) => ({
+      ...itemDoc.data(),
+      id: itemDoc.id,
     })) as LiteratureIndexDocument[];
 
     // Client-side search filter
@@ -90,10 +104,10 @@ export const loadSavedLiterature = createAsyncThunk<
   {rejectValue: string}
 >('literature/loadSaved', async (_, {rejectWithValue}) => {
   try {
-    const user = auth().currentUser;
+    const user = getAuth().currentUser;
     if (!user) throw new Error('Not authenticated');
 
-    const userDoc = await firestore().collection('users').doc(user.uid).get();
+    const userDoc = await getDoc(doc(getFirestore(), 'users', user.uid));
     const savedIds: string[] = userDoc.data()?.savedLiteratureIds || [];
 
     if (savedIds.length === 0) {
@@ -104,12 +118,17 @@ export const loadSavedLiterature = createAsyncThunk<
     const items: LiteratureIndexDocument[] = [];
     for (let i = 0; i < savedIds.length; i += 10) {
       const batch = savedIds.slice(i, i + 10);
-      const snap = await firestore()
-        .collection('literature_index')
-        .where('__name__', 'in', batch)
-        .get();
-      snap.docs.forEach((doc: any) => {
-        items.push({...doc.data(), id: doc.id} as LiteratureIndexDocument);
+      const snap = await getDocs(
+        query(
+          collection(getFirestore(), 'literature_index'),
+          where('__name__', 'in', batch),
+        ),
+      );
+      snap.docs.forEach((itemDoc: any) => {
+        items.push({
+          ...itemDoc.data(),
+          id: itemDoc.id,
+        } as LiteratureIndexDocument);
       });
     }
 
@@ -126,14 +145,12 @@ export const loadGroupBookmarks = createAsyncThunk<
   {rejectValue: string}
 >('literature/loadGroupBookmarks', async (groupId, {rejectWithValue}) => {
   try {
-    const snap = await firestore()
-      .collection('groups')
-      .doc(groupId)
-      .collection('literatureBookmarks')
-      .get();
+    const snap = await getDocs(
+      collection(getFirestore(), 'groups', groupId, 'literatureBookmarks'),
+    );
 
-    const bookmarks = snap.docs.map((doc: any) =>
-      doc.data(),
+    const bookmarks = snap.docs.map((bookmarkDoc: any) =>
+      bookmarkDoc.data(),
     ) as GroupLiteratureBookmarkDocument[];
 
     const literatureIds = bookmarks.map(b => b.literatureId);
@@ -142,12 +159,17 @@ export const loadGroupBookmarks = createAsyncThunk<
     for (let i = 0; i < literatureIds.length; i += 10) {
       const batch = literatureIds.slice(i, i + 10);
       if (batch.length === 0) continue;
-      const itemSnap = await firestore()
-        .collection('literature_index')
-        .where('__name__', 'in', batch)
-        .get();
-      itemSnap.docs.forEach((doc: any) => {
-        items.push({...doc.data(), id: doc.id} as LiteratureIndexDocument);
+      const itemSnap = await getDocs(
+        query(
+          collection(getFirestore(), 'literature_index'),
+          where('__name__', 'in', batch),
+        ),
+      );
+      itemSnap.docs.forEach((itemDoc: any) => {
+        items.push({
+          ...itemDoc.data(),
+          id: itemDoc.id,
+        } as LiteratureIndexDocument);
       });
     }
 
@@ -164,7 +186,7 @@ export const saveLiterature = createAsyncThunk<
   {rejectValue: string}
 >('literature/save', async ({literatureId, save}, {rejectWithValue}) => {
   try {
-    const fn = functions().httpsCallable('saveLiteratureItem');
+    const fn = httpsCallable(getFunctions(), 'saveLiteratureItem');
     const result = await fn({literatureId, save});
     const data = result.data as {saved: boolean; newCount: number};
     return {literatureId, saved: data.saved, newCount: data.newCount};
@@ -182,7 +204,7 @@ export const bookmarkForGroup = createAsyncThunk<
   'literature/bookmarkForGroup',
   async ({groupId, literatureId, note, remove}, {rejectWithValue}) => {
     try {
-      const fn = functions().httpsCallable('bookmarkLiteratureForGroup');
+      const fn = httpsCallable(getFunctions(), 'bookmarkLiteratureForGroup');
       const result = await fn({groupId, literatureId, note, remove});
       const data = result.data as {bookmarked: boolean};
       return {groupId, literatureId, bookmarked: data.bookmarked};

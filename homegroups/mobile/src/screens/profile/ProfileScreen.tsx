@@ -15,10 +15,16 @@ import {
   Platform,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
-import functions from '@react-native-firebase/functions';
-import storage from '@react-native-firebase/storage';
+import {TAB_ROOT_EDGES} from '../../navigation/safeAreaEdges';
+import {getAuth} from '@react-native-firebase/auth';
+import {doc, getDoc, getFirestore} from '@react-native-firebase/firestore';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {
+  getDownloadURL,
+  getStorage,
+  putFile,
+  ref,
+} from '@react-native-firebase/storage';
 import {launchImageLibrary} from 'react-native-image-picker';
 import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
@@ -39,7 +45,7 @@ import {
   updateSponsorSettings,
 } from '../../store/slices/authSlice';
 import DateTimePickerModal from 'react-native-modal-datetime-picker';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Icon from '@react-native-vector-icons/ionicons/static';
 import {Sponsorship, SponsorSettings} from '../../types/sponsorship';
 import UserImage from '../../components/UserImage';
 import {FEATURE_FLAGS} from '../../config/featureFlags';
@@ -219,15 +225,12 @@ const ProfileScreen: React.FC = () => {
 
   // Load check-in streak from Firestore on mount
   useEffect(() => {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) return;
-    firestore()
-      .collection('users')
-      .doc(currentUser.uid)
-      .get()
-      .then(doc => {
-        if (doc.data()?.checkInStreak) {
-          setStreakData(doc.data()!.checkInStreak);
+    getDoc(doc(getFirestore(), 'users', currentUser.uid))
+      .then(userSnap => {
+        if (userSnap.data()?.checkInStreak) {
+          setStreakData(userSnap.data()!.checkInStreak);
         }
       })
       .catch(() => {});
@@ -236,7 +239,7 @@ const ProfileScreen: React.FC = () => {
   const handleCheckIn = async () => {
     setCheckingIn(true);
     try {
-      const fn = functions().httpsCallable('recordCheckIn');
+      const fn = httpsCallable(getFunctions(), 'recordCheckIn');
       const result = await fn({});
       const data = result.data as {
         currentStreak: number;
@@ -320,18 +323,19 @@ const ProfileScreen: React.FC = () => {
   const uploadPhoto = async (uri: string) => {
     try {
       setUploadingPhoto(true);
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
 
       if (!currentUser) {
         throw new Error('No authenticated user');
       }
 
-      const storageRef = storage().ref(
+      const storageRef = ref(
+        getStorage(),
         `users/${currentUser.uid}/images/profileImage`,
       );
 
-      await storageRef.putFile(uri);
-      const downloadUrl = await storageRef.getDownloadURL();
+      await putFile(storageRef, uri);
+      const downloadUrl = await getDownloadURL(storageRef);
 
       // Dispatch action to update user photo in Redux and Firestore
       await dispatch(updateUserPhoto(downloadUrl)).unwrap();
@@ -579,7 +583,7 @@ const ProfileScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.container} testID="profile-screen">
+    <SafeAreaView edges={TAB_ROOT_EDGES} style={styles.container} testID="profile-screen">
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardContainer}>
@@ -872,7 +876,7 @@ const ProfileScreen: React.FC = () => {
             testID="profile-gratitude-journal-button">
             <View style={{flexDirection: 'row', alignItems: 'center'}}>
               <Icon
-                name="book-heart-outline"
+                name="book-outline"
                 size={24}
                 color="#2196F3"
                 style={{marginRight: 12}}
@@ -883,7 +887,7 @@ const ProfileScreen: React.FC = () => {
                   Record daily gratitudes
                 </Text>
               </View>
-              <Icon name="chevron-right" size={20} color="#9E9E9E" />
+              <Icon name="chevron-forward" size={20} color="#9E9E9E" />
             </View>
           </TouchableOpacity>
 

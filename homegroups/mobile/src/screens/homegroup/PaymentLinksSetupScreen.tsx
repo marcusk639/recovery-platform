@@ -20,7 +20,7 @@ import {
   selectGroupById,
   updateGroupPaymentLinks,
 } from '../../store/slices/groupsSlice';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {PaymentLinks} from '../../types';
 
 type ScreenRouteProp = RouteProp<GroupStackParamList, 'PaymentLinksSetup'>;

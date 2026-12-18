@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useMemo} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -11,12 +12,14 @@ import {
   Image,
   Modal,
   TextInput,
+  KeyboardAvoidingView,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getAuth} from '@react-native-firebase/auth';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 // Import types
 import {GroupStackParamList} from '../../types/navigation';
@@ -54,6 +57,7 @@ type GroupMembersScreenNavigationProp =
   StackNavigationProp<GroupStackParamList>;
 
 const GroupMembersScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<GroupMembersScreenRouteProp>();
   const navigation = useNavigation<GroupMembersScreenNavigationProp>();
   const {groupId} = route.params;
@@ -117,7 +121,7 @@ const GroupMembersScreen: React.FC = () => {
       setGroupName(group.name);
 
       // Check if current user is admin
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (currentUser) {
         setIsAdmin(group.admins?.includes(currentUser.uid) || false);
       }
@@ -275,7 +279,7 @@ const GroupMembersScreen: React.FC = () => {
             </TouchableOpacity>
           </View>
         )}
-        {!isAdmin && item.isAdmin && item.userId !== auth().currentUser?.uid && (
+        {!isAdmin && item.isAdmin && item.userId !== getAuth().currentUser?.uid && (
           <TouchableOpacity
             style={styles.removalBtn}
             onPress={() =>
@@ -330,6 +334,7 @@ const GroupMembersScreen: React.FC = () => {
 
   return (
     <SafeAreaView
+      edges={UNDER_HEADER_EDGES}
       style={styles.container}
       testID={`group-members-screen-${groupId}`}>
       <FlatList
@@ -402,9 +407,21 @@ const GroupMembersScreen: React.FC = () => {
       />
 
       {/* Admin Removal Initiation Modal */}
-      <Modal visible={!!removalTarget} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+      <Modal
+        visible={!!removalTarget}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          setRemovalTarget(null);
+          setRemovalReason('');
+        }}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+          <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 24 + modalInsets.bottom,
+              },
+            ]}>
             <Text style={styles.modalTitle}>
               Request Removal: {removalTarget?.name}
             </Text>
@@ -468,7 +485,7 @@ const GroupMembersScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

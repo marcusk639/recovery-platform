@@ -36,10 +36,12 @@ const mockTrialStatus = {
 jest.mock('../hooks/useTrialStatus', () => () => mockTrialStatus);
 
 // --- Firebase auth: user1 is logged in ---
-jest.mock('@react-native-firebase/auth', () => () => ({
-  currentUser: {uid: 'user1', email: 'admin@test.com'},
-  onAuthStateChanged: jest.fn(() => jest.fn()),
-}));
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').authPackage(() => ({
+    currentUser: {uid: 'user1', email: 'admin@test.com'},
+    onAuthStateChanged: jest.fn(() => jest.fn()),
+  })),
+);
 
 // --- Redux store: call selector with empty state; each slice returns mock data ---
 const mockDispatch = jest.fn(() => ({unwrap: () => Promise.resolve([])}));
@@ -125,11 +127,11 @@ jest.mock('@react-native-firebase/firestore', () => {
       doc: () => ({onSnapshot: mockOnSnapshot}),
     }),
   });
-  return fn;
+  return require('../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(fn);
 });
 
 // --- Native deps not covered by jest.setup.js ---
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock('@react-native-vector-icons/material-design-icons/static', () => 'Icon');
 
 // --- Child components with their own complex dependency trees ---
 jest.mock('../components/payments/SubscriptionWebView', () => () => null);
@@ -147,6 +149,11 @@ jest.mock('../models/GroupModel', () => ({
 }));
 
 import GroupOverviewScreen from '../screens/homegroup/GroupOverviewScreen';
+
+// The first render loads GroupOverviewScreen's lazily imported react-native
+// modules. With a cold transform cache (CI) that takes ~6 s, past Jest's 5 s
+// default; warm, the test takes under 1 s.
+jest.setTimeout(30000);
 
 describe('GroupOverviewScreen — subscription gate', () => {
   beforeEach(() => {
@@ -276,7 +283,7 @@ describe('GroupOverviewScreen — unread count listener', () => {
     // and should trigger the initial unread-count fetch.
     act(() => {
       snapshotCallback({
-        exists: true,
+        exists: () => true,
         data: () => ({
           lastMessageAt: {toMillis: () => fixedMillis},
         }),
@@ -292,7 +299,7 @@ describe('GroupOverviewScreen — unread count listener', () => {
     // unchanged, so no refetch should occur.
     act(() => {
       snapshotCallback({
-        exists: true,
+        exists: () => true,
         data: () => ({
           lastMessageAt: {toMillis: () => fixedMillis},
           typing: {user2: {name: 'Bob', at: {toMillis: () => Date.now()}}},

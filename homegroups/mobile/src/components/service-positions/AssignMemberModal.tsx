@@ -14,7 +14,7 @@ import {
   fetchGroupMembers,
 } from '../../store/slices/membersSlice';
 import {updateServicePosition} from '../../store/slices/servicePositionsSlice';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {GroupMember} from '../../types';
 
 interface AssignMemberModalProps {

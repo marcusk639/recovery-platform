@@ -1,5 +1,19 @@
-import firestore from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+} from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
 import {
   COLLECTION_PATHS,
   ReportDocument,
@@ -11,7 +25,6 @@ import {
   ReportContentType,
 } from '../types/schema';
 import {UserModel} from './UserModel';
-import {FirebaseFirestoreTypes} from '@react-native-firebase/firestore';
 
 /**
  * Report type for app representation
@@ -141,13 +154,13 @@ export class ReportModel {
    * Create a new report
    */
   static async createReport(input: CreateReportInput): Promise<Report> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('User not authenticated');
     }
 
-    const reportRef = firestore().collection(COLLECTION_PATHS.REPORTS).doc();
-    const now = firestore.Timestamp.now();
+    const reportRef = doc(collection(getFirestore(), COLLECTION_PATHS.REPORTS));
+    const now = Timestamp.now();
 
     const reportData: Omit<ReportDocument, 'id'> & {id: string} = {
       id: reportRef.id,
@@ -170,7 +183,7 @@ export class ReportModel {
       Object.entries(reportData).filter(([_, v]) => v !== undefined),
     );
 
-    await reportRef.set(cleanData);
+    await setDoc(reportRef, cleanData);
 
     return {
       id: reportRef.id,
@@ -193,11 +206,13 @@ export class ReportModel {
    * Get reports for a specific group (for group admins)
    */
   static async getReportsByGroup(groupId: string): Promise<Report[]> {
-    const snapshot = await firestore()
-      .collection(COLLECTION_PATHS.REPORTS)
-      .where('groupId', '==', groupId)
-      .orderBy('createdAt', 'desc')
-      .get();
+    const snapshot = await getDocs(
+      query(
+        collection(getFirestore(), COLLECTION_PATHS.REPORTS),
+        where('groupId', '==', groupId),
+        orderBy('createdAt', 'desc'),
+      ),
+    );
 
     return snapshot.docs.map(doc =>
       this.reportFromFirestore({
@@ -211,11 +226,13 @@ export class ReportModel {
    * Get all pending reports (for super admins)
    */
   static async getAllPendingReports(): Promise<Report[]> {
-    const snapshot = await firestore()
-      .collection(COLLECTION_PATHS.REPORTS)
-      .where('status', '==', 'pending')
-      .orderBy('createdAt', 'desc')
-      .get();
+    const snapshot = await getDocs(
+      query(
+        collection(getFirestore(), COLLECTION_PATHS.REPORTS),
+        where('status', '==', 'pending'),
+        orderBy('createdAt', 'desc'),
+      ),
+    );
 
     return snapshot.docs.map(doc =>
       this.reportFromFirestore({
@@ -229,18 +246,17 @@ export class ReportModel {
    * Get a single report by ID
    */
   static async getReportById(reportId: string): Promise<Report | null> {
-    const doc = await firestore()
-      .collection(COLLECTION_PATHS.REPORTS)
-      .doc(reportId)
-      .get();
+    const reportDoc = await getDoc(
+      doc(collection(getFirestore(), COLLECTION_PATHS.REPORTS), reportId),
+    );
 
-    if (!doc.exists) {
+    if (!reportDoc.exists()) {
       return null;
     }
 
     return this.reportFromFirestore({
-      id: doc.id,
-      data: () => doc.data() as ReportDocument,
+      id: reportDoc.id,
+      data: () => reportDoc.data() as ReportDocument,
     });
   }
 
@@ -253,7 +269,7 @@ export class ReportModel {
     action?: ReportAction,
     adminNotes?: string,
   ): Promise<void> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('User not authenticated');
     }
@@ -262,7 +278,7 @@ export class ReportModel {
       status,
       reviewedBy: currentUser.uid,
       reviewedByName: currentUser.displayName || 'Admin',
-      reviewedAt: firestore.Timestamp.now(),
+      reviewedAt: Timestamp.now(),
     };
 
     if (action) {
@@ -272,21 +288,23 @@ export class ReportModel {
       updateData.adminNotes = adminNotes;
     }
 
-    await firestore()
-      .collection(COLLECTION_PATHS.REPORTS)
-      .doc(reportId)
-      .update(updateData);
+    await updateDoc(
+      doc(collection(getFirestore(), COLLECTION_PATHS.REPORTS), reportId),
+      updateData,
+    );
   }
 
   /**
    * Get reports against a specific user
    */
   static async getUserReports(userId: string): Promise<Report[]> {
-    const snapshot = await firestore()
-      .collection(COLLECTION_PATHS.REPORTS)
-      .where('reportedUserId', '==', userId)
-      .orderBy('createdAt', 'desc')
-      .get();
+    const snapshot = await getDocs(
+      query(
+        collection(getFirestore(), COLLECTION_PATHS.REPORTS),
+        where('reportedUserId', '==', userId),
+        orderBy('createdAt', 'desc'),
+      ),
+    );
 
     return snapshot.docs.map(doc =>
       this.reportFromFirestore({
@@ -300,11 +318,13 @@ export class ReportModel {
    * Get count of pending reports for a group
    */
   static async getPendingReportCount(groupId: string): Promise<number> {
-    const snapshot = await firestore()
-      .collection(COLLECTION_PATHS.REPORTS)
-      .where('groupId', '==', groupId)
-      .where('status', '==', 'pending')
-      .get();
+    const snapshot = await getDocs(
+      query(
+        collection(getFirestore(), COLLECTION_PATHS.REPORTS),
+        where('groupId', '==', groupId),
+        where('status', '==', 'pending'),
+      ),
+    );
 
     return snapshot.size;
   }
@@ -315,21 +335,21 @@ export class ReportModel {
    * Create a user ban
    */
   static async createUserBan(input: CreateBanInput): Promise<UserBan> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('User not authenticated');
     }
 
-    const banRef = firestore().collection(COLLECTION_PATHS.USER_BANS).doc();
-    const now = firestore.Timestamp.now();
+    const banRef = doc(collection(getFirestore(), COLLECTION_PATHS.USER_BANS));
+    const now = Timestamp.now();
 
     // Calculate expiry date if duration is provided
-    let expiresAt: FirebaseFirestoreTypes.Timestamp | undefined;
+    let expiresAt: Timestamp | undefined;
     let expiresAtDate: Date | undefined;
     if (input.durationDays) {
       const expiryDate = new Date();
       expiryDate.setDate(expiryDate.getDate() + input.durationDays);
-      expiresAt = firestore.Timestamp.fromDate(expiryDate);
+      expiresAt = Timestamp.fromDate(expiryDate);
       expiresAtDate = expiryDate;
     }
 
@@ -352,7 +372,7 @@ export class ReportModel {
       Object.entries(banData).filter(([_, v]) => v !== undefined),
     );
 
-    await banRef.set(cleanData);
+    await setDoc(banRef, cleanData);
 
     return {
       id: banRef.id,
@@ -373,11 +393,13 @@ export class ReportModel {
    * Get all bans for a specific user
    */
   static async getUserBans(userId: string): Promise<UserBan[]> {
-    const snapshot = await firestore()
-      .collection(COLLECTION_PATHS.USER_BANS)
-      .where('userId', '==', userId)
-      .orderBy('bannedAt', 'desc')
-      .get();
+    const snapshot = await getDocs(
+      query(
+        collection(getFirestore(), COLLECTION_PATHS.USER_BANS),
+        where('userId', '==', userId),
+        orderBy('bannedAt', 'desc'),
+      ),
+    );
 
     return snapshot.docs.map(doc =>
       this.banFromFirestore({
@@ -391,11 +413,13 @@ export class ReportModel {
    * Get all bans for a specific group
    */
   static async getGroupBans(groupId: string): Promise<UserBan[]> {
-    const snapshot = await firestore()
-      .collection(COLLECTION_PATHS.USER_BANS)
-      .where('groupId', '==', groupId)
-      .orderBy('bannedAt', 'desc')
-      .get();
+    const snapshot = await getDocs(
+      query(
+        collection(getFirestore(), COLLECTION_PATHS.USER_BANS),
+        where('groupId', '==', groupId),
+        orderBy('bannedAt', 'desc'),
+      ),
+    );
 
     return snapshot.docs.map(doc =>
       this.banFromFirestore({
@@ -409,12 +433,14 @@ export class ReportModel {
    * Get active bans for a group
    */
   static async getActiveGroupBans(groupId: string): Promise<UserBan[]> {
-    const snapshot = await firestore()
-      .collection(COLLECTION_PATHS.USER_BANS)
-      .where('groupId', '==', groupId)
-      .where('isActive', '==', true)
-      .orderBy('bannedAt', 'desc')
-      .get();
+    const snapshot = await getDocs(
+      query(
+        collection(getFirestore(), COLLECTION_PATHS.USER_BANS),
+        where('groupId', '==', groupId),
+        where('isActive', '==', true),
+        orderBy('bannedAt', 'desc'),
+      ),
+    );
 
     return snapshot.docs.map(doc =>
       this.banFromFirestore({
@@ -434,13 +460,15 @@ export class ReportModel {
     const now = new Date();
 
     // Check for platform-wide ban first
-    const platformBanSnapshot = await firestore()
-      .collection(COLLECTION_PATHS.USER_BANS)
-      .where('userId', '==', userId)
-      .where('isActive', '==', true)
-      .where('groupId', '==', null)
-      .limit(1)
-      .get();
+    const platformBanSnapshot = await getDocs(
+      query(
+        collection(getFirestore(), COLLECTION_PATHS.USER_BANS),
+        where('userId', '==', userId),
+        where('isActive', '==', true),
+        where('groupId', '==', null),
+        limit(1),
+      ),
+    );
 
     if (!platformBanSnapshot.empty) {
       const ban = this.banFromFirestore({
@@ -456,13 +484,15 @@ export class ReportModel {
 
     // If groupId provided, check for group-specific ban
     if (groupId) {
-      const groupBanSnapshot = await firestore()
-        .collection(COLLECTION_PATHS.USER_BANS)
-        .where('userId', '==', userId)
-        .where('groupId', '==', groupId)
-        .where('isActive', '==', true)
-        .limit(1)
-        .get();
+      const groupBanSnapshot = await getDocs(
+        query(
+          collection(getFirestore(), COLLECTION_PATHS.USER_BANS),
+          where('userId', '==', userId),
+          where('groupId', '==', groupId),
+          where('isActive', '==', true),
+          limit(1),
+        ),
+      );
 
       if (!groupBanSnapshot.empty) {
         const ban = this.banFromFirestore({
@@ -484,38 +514,37 @@ export class ReportModel {
    * Revoke a ban early
    */
   static async revokeBan(banId: string): Promise<void> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('User not authenticated');
     }
 
-    await firestore()
-      .collection(COLLECTION_PATHS.USER_BANS)
-      .doc(banId)
-      .update({
+    await updateDoc(
+      doc(collection(getFirestore(), COLLECTION_PATHS.USER_BANS), banId),
+      {
         isActive: false,
-        revokedAt: firestore.Timestamp.now(),
+        revokedAt: Timestamp.now(),
         revokedBy: currentUser.uid,
         revokedByName: currentUser.displayName || 'Admin',
-      });
+      },
+    );
   }
 
   /**
    * Get a single ban by ID
    */
   static async getBanById(banId: string): Promise<UserBan | null> {
-    const doc = await firestore()
-      .collection(COLLECTION_PATHS.USER_BANS)
-      .doc(banId)
-      .get();
+    const banDoc = await getDoc(
+      doc(collection(getFirestore(), COLLECTION_PATHS.USER_BANS), banId),
+    );
 
-    if (!doc.exists) {
+    if (!banDoc.exists()) {
       return null;
     }
 
     return this.banFromFirestore({
-      id: doc.id,
-      data: () => doc.data() as UserBanDocument,
+      id: banDoc.id,
+      data: () => banDoc.data() as UserBanDocument,
     });
   }
 
@@ -526,24 +555,25 @@ export class ReportModel {
     groupId: string,
     callback: (reports: Report[]) => void,
   ): () => void {
-    const unsubscribe = firestore()
-      .collection(COLLECTION_PATHS.REPORTS)
-      .where('groupId', '==', groupId)
-      .orderBy('createdAt', 'desc')
-      .onSnapshot(
-        snapshot => {
-          const reports = snapshot.docs.map(doc =>
-            this.reportFromFirestore({
-              id: doc.id,
-              data: () => doc.data() as ReportDocument,
-            }),
-          );
-          callback(reports);
-        },
-        error => {
-          console.error('Error listening for reports:', error);
-        },
-      );
+    const unsubscribe = onSnapshot(
+      query(
+        collection(getFirestore(), COLLECTION_PATHS.REPORTS),
+        where('groupId', '==', groupId),
+        orderBy('createdAt', 'desc'),
+      ),
+      snapshot => {
+        const reports = snapshot.docs.map(doc =>
+          this.reportFromFirestore({
+            id: doc.id,
+            data: () => doc.data() as ReportDocument,
+          }),
+        );
+        callback(reports);
+      },
+      error => {
+        console.error('Error listening for reports:', error);
+      },
+    );
 
     return unsubscribe;
   }

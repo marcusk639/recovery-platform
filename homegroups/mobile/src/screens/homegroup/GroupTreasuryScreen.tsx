@@ -13,10 +13,11 @@ import {
   TextInput,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {useRoute, RouteProp, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getAuth} from '@react-native-firebase/auth';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 import {GroupStackParamList} from '../../types/navigation';
 import {HomeGroup} from '../../types';
@@ -84,7 +85,7 @@ const GroupTreasuryScreen: React.FC = () => {
   const navigation = useNavigation<GroupTreasuryScreenNavigationProp>();
   const {groupId, groupName} = route.params;
   const dispatch = useAppDispatch();
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   // Get data from Redux store
   const group = useAppSelector(state => selectGroupById(state, groupId));
@@ -358,7 +359,7 @@ const GroupTreasuryScreen: React.FC = () => {
 
   if (isLoading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#2196F3" />
           <Text style={styles.loadingText}>Loading treasury data...</Text>
@@ -369,6 +370,7 @@ const GroupTreasuryScreen: React.FC = () => {
 
   return (
     <SafeAreaView
+      edges={UNDER_HEADER_EDGES}
       style={styles.container}
       testID={`group-treasury-screen-${groupId}`}>
       <ScrollView

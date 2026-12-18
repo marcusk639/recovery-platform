@@ -12,9 +12,9 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import functions from '@react-native-firebase/functions';
 import {GroupStackParamList} from '../../types/navigation';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 
 type MeetingChecklistRouteProp = RouteProp<
   GroupStackParamList,
@@ -195,7 +195,7 @@ const MeetingChecklistScreen: React.FC = () => {
               styles.sectionIconContainer,
               {backgroundColor: `${config.color}20`},
             ]}>
-            <Icon name={config.icon} size={20} color={config.color} />
+            <Icon name={config.icon as MaterialDesignIconsIconName} size={20} color={config.color} />
           </View>
           <Text style={[styles.sectionTitle, {color: config.color}]}>
             {config.label}

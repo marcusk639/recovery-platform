@@ -1,20 +1,26 @@
-import firestore, {
-  FirebaseFirestoreTypes,
+import {
+  collection,
+  doc,
+  getDoc,
+  getFirestore,
 } from '@react-native-firebase/firestore';
+import type {DocumentSnapshot} from '@react-native-firebase/firestore';
 import {refreshAuthToken} from '../services/firebase/auth';
 
 /**
  * Fetches a Firestore document and throws with `notFoundMessage` if it
- * doesn't exist — collapses the "fetch → check .exists → throw" preamble
+ * doesn't exist — collapses the "fetch → check .exists() → throw" preamble
  * repeated across MemberModel's mutation methods into one call.
  */
 export async function getRequiredDoc(
   collectionPath: string,
   docId: string,
   notFoundMessage: string,
-): Promise<FirebaseFirestoreTypes.DocumentSnapshot> {
-  const snap = await firestore().collection(collectionPath).doc(docId).get();
-  if (!snap.exists) {
+): Promise<DocumentSnapshot> {
+  const snap = await getDoc(
+    doc(collection(getFirestore(), collectionPath), docId),
+  );
+  if (!snap.exists()) {
     throw new Error(notFoundMessage);
   }
   return snap;

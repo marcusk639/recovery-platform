@@ -1,4 +1,4 @@
-import {FirebaseFirestoreTypes} from '@react-native-firebase/firestore';
+import type {Timestamp} from '@react-native-firebase/firestore';
 
 export interface GroupMemberDocument {
   groupId: string;
@@ -10,9 +10,9 @@ export interface GroupMemberDocument {
   isTreasurer: boolean; // Denormalized treasurer status for efficient rule checks
   roles: string[]; // Flexible role list ["admin", "treasurer", "secretary", "member"]
   position?: string;
-  sobrietyDate?: FirebaseFirestoreTypes.Timestamp;
+  sobrietyDate?: Timestamp;
   phoneNumber?: string;
   showSobrietyDate: boolean;
   showPhoneNumber: boolean;
-  joinedAt: FirebaseFirestoreTypes.Timestamp;
+  joinedAt: Timestamp;
 }

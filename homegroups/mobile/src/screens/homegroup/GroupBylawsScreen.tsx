@@ -11,13 +11,22 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
+import {
+  collection,
+  doc,
+  documentId,
+  getDoc,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+} from '@react-native-firebase/firestore';
 import {GroupStackParamList} from '../../types/navigation';
 import {BylawDocument, BylawVersion} from '../../types/schema';
 import {useAppSelector} from '../../store';
 import {selectGroupById} from '../../store/slices/groupsSlice';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 import {BylawsReportService} from '../../services/reports/BylawsReportService';
 
@@ -28,7 +37,7 @@ const GroupBylawsScreen: React.FC = () => {
   const route = useRoute<GroupBylawsRouteProp>();
   const navigation = useNavigation<GroupBylawsNavigationProp>();
   const {groupId, groupName} = route.params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   const group = useAppSelector(state => selectGroupById(state, groupId));
   const isAdmin = group?.admins?.includes(currentUser?.uid || '') ?? false;
@@ -43,24 +52,23 @@ const GroupBylawsScreen: React.FC = () => {
   const loadData = useCallback(async () => {
     setRefreshing(true);
     try {
-      const bylawDoc = await firestore()
-        .collection('group_bylaws')
-        .doc(groupId)
-        .get();
+      const bylawDoc = await getDoc(
+        doc(getFirestore(), 'group_bylaws', groupId),
+      );
 
-      if (bylawDoc.exists) {
+      if (bylawDoc.exists()) {
         setBylaw({...bylawDoc.data()} as BylawDocument);
 
         // Load version history
-        const versionsSnapshot = await firestore()
-          .collection('group_bylaws')
-          .doc(groupId)
-          .collection('versions')
-          .orderBy(firestore.FieldPath.documentId(), 'desc')
-          .get();
+        const versionsSnapshot = await getDocs(
+          query(
+            collection(getFirestore(), 'group_bylaws', groupId, 'versions'),
+            orderBy(documentId(), 'desc'),
+          ),
+        );
 
         const loadedVersions: BylawVersion[] = versionsSnapshot.docs.map(
-          doc => doc.data() as BylawVersion,
+          version => version.data() as BylawVersion,
         );
         setVersions(loadedVersions);
       } else {

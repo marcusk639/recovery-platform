@@ -11,9 +11,17 @@ import {
 import {useNavigation, useFocusEffect} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import FastImage from 'react-native-fast-image';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import {getAuth} from '@react-native-firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getFirestore,
+  onSnapshot,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
 import {MessagesStackParamList} from '../../types/navigation';
 import {COLLECTION_PATHS} from '../../types/schema';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -47,13 +55,10 @@ const ConversationsListScreen: React.FC = () => {
 
   // Load muted threads for the current user
   const loadMutedThreads = useCallback(() => {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) return;
-    firestore()
-      .collection('users')
-      .doc(currentUser.uid)
-      .get()
-      .then(doc => setMutedThreads(doc.data()?.mutedThreads || []))
+    getDoc(doc(getFirestore(), 'users', currentUser.uid))
+      .then(userDoc => setMutedThreads(userDoc.data()?.mutedThreads || []))
       .catch(() => {});
   }, []);
 
@@ -73,43 +78,46 @@ const ConversationsListScreen: React.FC = () => {
 
   // Set up real-time listener for thread updates with debouncing
   useEffect(() => {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) return;
 
-    const threadsRef = firestore().collection(
+    const threadsRef = collection(
+      getFirestore(),
       COLLECTION_PATHS.DIRECT_MESSAGE_THREADS,
     );
 
-    let debounceTimer: NodeJS.Timeout | null = null;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     let isFirstSnapshot = true;
 
-    const unsubscribe = threadsRef
-      .where('participants', 'array-contains', currentUser.uid)
-      .onSnapshot(
-        async snapshot => {
-          // Skip the initial snapshot (we already loaded conversations)
-          if (isFirstSnapshot) {
-            isFirstSnapshot = false;
-            return;
-          }
+    const unsubscribe = onSnapshot(
+      query(
+        threadsRef,
+        where('participants', 'array-contains', currentUser.uid),
+      ),
+      async snapshot => {
+        // Skip the initial snapshot (we already loaded conversations)
+        if (isFirstSnapshot) {
+          isFirstSnapshot = false;
+          return;
+        }
 
-          // Debounce to prevent rapid refreshes
-          if (debounceTimer) {
-            clearTimeout(debounceTimer);
-          }
+        // Debounce to prevent rapid refreshes
+        if (debounceTimer) {
+          clearTimeout(debounceTimer);
+        }
 
-          debounceTimer = setTimeout(async () => {
-            try {
-              await dispatch(fetchConversations(undefined)).unwrap();
-            } catch (err) {
-              console.error('Error refreshing conversations:', err);
-            }
-          }, 500); // 500ms debounce
-        },
-        error => {
-          console.error('Error in conversations listener:', error);
-        },
-      );
+        debounceTimer = setTimeout(async () => {
+          try {
+            await dispatch(fetchConversations(undefined)).unwrap();
+          } catch (err) {
+            console.error('Error refreshing conversations:', err);
+          }
+        }, 500); // 500ms debounce
+      },
+      error => {
+        console.error('Error in conversations listener:', error);
+      },
+    );
 
     return () => {
       if (debounceTimer) {
@@ -263,7 +271,7 @@ const ConversationsListScreen: React.FC = () => {
                 <Text style={styles.loadMoreText}>Load More</Text>
               )}
             </TouchableOpacity>
-          ) : null
+          ) : undefined
         }
         onEndReached={loadMoreConversations}
         onEndReachedThreshold={0.5}

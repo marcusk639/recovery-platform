@@ -11,13 +11,20 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
+import {
+  collection,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
 import {GroupStackParamList} from '../../types/navigation';
 import {ElectionDocument} from '../../types/schema';
 import {useAppSelector} from '../../store';
 import {selectGroupById} from '../../store/slices/groupsSlice';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 
 type GroupElectionsRouteProp = RouteProp<GroupStackParamList, 'GroupElections'>;
@@ -27,7 +34,7 @@ const GroupElectionsScreen: React.FC = () => {
   const route = useRoute<GroupElectionsRouteProp>();
   const navigation = useNavigation<GroupElectionsNavigationProp>();
   const {groupId, groupName} = route.params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   const group = useAppSelector(state => selectGroupById(state, groupId));
   const isAdmin = group?.admins?.includes(currentUser?.uid || '') ?? false;
@@ -39,11 +46,13 @@ const GroupElectionsScreen: React.FC = () => {
   const loadData = useCallback(async () => {
     setRefreshing(true);
     try {
-      const snapshot = await firestore()
-        .collection('group_elections')
-        .where('groupId', '==', groupId)
-        .orderBy('createdAt', 'desc')
-        .get();
+      const snapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'group_elections'),
+          where('groupId', '==', groupId),
+          orderBy('createdAt', 'desc'),
+        ),
+      );
 
       const loaded: ElectionDocument[] = snapshot.docs.map(doc => ({
         id: doc.id,

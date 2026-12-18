@@ -9,9 +9,11 @@ import {
   RefreshControl,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import {formatDistanceToNow} from 'date-fns';
 import {GroupStackParamList} from '../../types/navigation';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -175,7 +177,7 @@ const ModerationQueueScreen: React.FC = () => {
       <View style={styles.reportHeader}>
         <View style={styles.reportIconContainer}>
           <Icon
-            name={getContentTypeIcon(item.contentType)}
+            name={getContentTypeIcon(item.contentType) as MaterialDesignIconsIconName}
             size={24}
             color="#666"
           />
@@ -234,7 +236,7 @@ const ModerationQueueScreen: React.FC = () => {
 
   if (status === 'loading' && reports.length === 0) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#2196F3" />
         <Text style={styles.loadingText}>Loading reports...</Text>
       </SafeAreaView>
@@ -242,7 +244,7 @@ const ModerationQueueScreen: React.FC = () => {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       {/* Header Summary */}
       <View style={styles.summaryContainer}>
         <View style={styles.summaryItem}>

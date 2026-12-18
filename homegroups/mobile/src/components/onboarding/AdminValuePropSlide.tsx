@@ -7,7 +7,8 @@ import {
   TouchableOpacity,
   Dimensions,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 
 const {width} = Dimensions.get('window');
 
@@ -82,7 +83,7 @@ const AdminValuePropSlide: React.FC<AdminValuePropSlideProps> = ({
           {features.map((feature, index) => (
             <View key={index} style={styles.featureItem}>
               <View style={styles.iconContainer}>
-                <Icon name={feature.icon} size={24} color="#1976D2" />
+                <Icon name={feature.icon as MaterialDesignIconsIconName} size={24} color="#1976D2" />
               </View>
               <View style={styles.featureText}>
                 <Text style={styles.featureTitle}>{feature.title}</Text>

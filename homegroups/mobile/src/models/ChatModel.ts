@@ -1,5 +1,23 @@
-import firestore from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import {
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  limit as queryLimit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+} from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
 import {
   COLLECTION_PATHS,
   GroupChatDocument,
@@ -7,7 +25,7 @@ import {
 } from '../types/schema';
 import {GroupModel} from './GroupModel';
 import {ReportModel} from './ReportModel';
-import {FirebaseFirestoreTypes} from '@react-native-firebase/firestore';
+import type {DocumentSnapshot} from '@react-native-firebase/firestore';
 
 // Define Chat Attachment type
 export interface ChatAttachment {
@@ -63,10 +81,10 @@ export class ChatModel {
   /**
    * Convert a Firestore chat message document to a ChatMessage object
    */
-  static messageFromFirestore(doc: FirestoreDocument<any>): ChatMessage {
-    const data = doc.data();
+  static messageFromFirestore(snapshot: FirestoreDocument<any>): ChatMessage {
+    const data = snapshot.data();
     return {
-      id: doc.id,
+      id: snapshot.id,
       groupId: data.groupId,
       senderId: data.senderId,
       senderName: data.senderName,
@@ -86,11 +104,11 @@ export class ChatModel {
    * Convert a Firestore group chat document to a GroupChat object
    */
   static chatFromFirestore(
-    doc: FirestoreDocument<GroupChatDocument>,
+    snapshot: FirestoreDocument<GroupChatDocument>,
   ): GroupChat {
-    const data = doc.data();
+    const data = snapshot.data();
     return {
-      id: doc.id,
+      id: snapshot.id,
       groupId: data.groupId,
       lastMessage: {
         text: data.lastMessage.text,
@@ -109,18 +127,20 @@ export class ChatModel {
    */
   static async initializeGroupChat(groupId: string): Promise<string> {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         throw new Error('No authenticated user');
       }
 
       // Check if a chat already exists for this group
-      const chatRef = firestore()
-        .collection(COLLECTION_PATHS.GROUP_CHATS)
-        .doc(groupId);
-      const chatDoc = await chatRef.get();
+      const chatRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.GROUP_CHATS,
+        groupId,
+      );
+      const chatDoc = await getDoc(chatRef);
 
-      if (chatDoc.exists) {
+      if (chatDoc.exists()) {
         return groupId; // Chat already exists, return the ID (same as groupId)
       }
 
@@ -135,8 +155,8 @@ export class ChatModel {
       const memberCount = members.length;
 
       // Create a new chat document
-      const timestamp = firestore.FieldValue.serverTimestamp();
-      await chatRef.set({
+      const timestamp = serverTimestamp();
+      await setDoc(chatRef, {
         groupId,
         lastMessage: {
           text: 'Chat created',
@@ -176,7 +196,7 @@ export class ChatModel {
     isSystemMessage: boolean = false,
     mentionedUserIds: string[] = [],
   ): Promise<ChatMessage> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser && !isSystemMessage) {
       throw new Error('User not authenticated for non-system message');
     }
@@ -196,9 +216,9 @@ export class ChatModel {
     }
 
     const now = new Date();
-    const messageRef = firestore()
-      .collection(COLLECTION_PATHS.CHAT_MESSAGES(groupId))
-      .doc();
+    const messageRef = doc(
+      collection(getFirestore(), COLLECTION_PATHS.CHAT_MESSAGES(groupId)),
+    );
     const senderId = isSystemMessage ? 'system' : currentUser!.uid;
     const senderName = isSystemMessage
       ? 'System'
@@ -215,7 +235,7 @@ export class ChatModel {
       senderName,
       senderPhotoURL: senderPhotoURL || undefined,
       text,
-      sentAt: firestore.Timestamp.fromDate(now),
+      sentAt: Timestamp.fromDate(now),
       attachments:
         attachments && attachments.length > 0 ? attachments : undefined,
       reactions: {},
@@ -235,16 +255,15 @@ export class ChatModel {
         delete (messageData as any)[key],
     );
 
-    await messageRef.set(messageData);
+    await setDoc(messageRef, messageData);
 
     // Update group_chats document with lastMessageAt for unread tracking
-    const chatRef = firestore()
-      .collection(COLLECTION_PATHS.GROUP_CHATS)
-      .doc(groupId);
-    await chatRef.set(
+    const chatRef = doc(getFirestore(), COLLECTION_PATHS.GROUP_CHATS, groupId);
+    await setDoc(
+      chatRef,
       {
-        lastMessageAt: firestore.Timestamp.fromDate(now),
-        updatedAt: firestore.Timestamp.fromDate(now),
+        lastMessageAt: Timestamp.fromDate(now),
+        updatedAt: Timestamp.fromDate(now),
       },
       {merge: true},
     );
@@ -276,30 +295,32 @@ export class ChatModel {
   ): Promise<ChatMessage[]> {
     try {
       // First check if chat exists, if not initialize it
-      const chatRef = firestore()
-        .collection(COLLECTION_PATHS.GROUP_CHATS)
-        .doc(groupId);
-      const chatDoc = await chatRef.get();
+      const chatRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.GROUP_CHATS,
+        groupId,
+      );
+      const chatDoc = await getDoc(chatRef);
 
-      if (!chatDoc.exists) {
+      if (!chatDoc.exists()) {
         await this.initializeGroupChat(groupId);
       }
 
       // Get messages
-      const messagesRef = firestore().collection(
+      const messagesRef = collection(
+        getFirestore(),
         COLLECTION_PATHS.CHAT_MESSAGES(groupId),
       );
-      const messagesSnapshot = await messagesRef
-        .orderBy('sentAt', 'desc')
-        .limit(limit)
-        .get();
+      const messagesSnapshot = await getDocs(
+        query(messagesRef, orderBy('sentAt', 'desc'), queryLimit(limit)),
+      );
 
       // Convert and return in chronological order (oldest first)
       return messagesSnapshot.docs
-        .map(doc =>
+        .map(messageDoc =>
           this.messageFromFirestore({
-            id: doc.id,
-            data: () => doc.data() as any,
+            id: messageDoc.id,
+            data: () => messageDoc.data() as any,
           }),
         )
         .reverse();
@@ -319,12 +340,14 @@ export class ChatModel {
   ): Promise<ChatMessage[]> {
     try {
       // Get the timestamp of the "before" message
-      const beforeMessageRef = firestore()
-        .collection(COLLECTION_PATHS.CHAT_MESSAGES(groupId))
-        .doc(beforeMessageId);
+      const beforeMessageRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.CHAT_MESSAGES(groupId),
+        beforeMessageId,
+      );
 
-      const beforeMessageDoc = await beforeMessageRef.get();
-      if (!beforeMessageDoc.exists) {
+      const beforeMessageDoc = await getDoc(beforeMessageRef);
+      if (!beforeMessageDoc.exists()) {
         throw new Error('Reference message not found');
       }
 
@@ -332,21 +355,25 @@ export class ChatModel {
       const beforeSentAt = beforeData.sentAt;
 
       // Get messages before that timestamp
-      const messagesRef = firestore().collection(
+      const messagesRef = collection(
+        getFirestore(),
         COLLECTION_PATHS.CHAT_MESSAGES(groupId),
       );
-      const messagesSnapshot = await messagesRef
-        .orderBy('sentAt', 'desc')
-        .where('sentAt', '<', beforeSentAt)
-        .limit(limit)
-        .get();
+      const messagesSnapshot = await getDocs(
+        query(
+          messagesRef,
+          orderBy('sentAt', 'desc'),
+          where('sentAt', '<', beforeSentAt),
+          queryLimit(limit),
+        ),
+      );
 
       // Convert and return in chronological order (oldest first)
       return messagesSnapshot.docs
-        .map(doc =>
+        .map(messageDoc =>
           this.messageFromFirestore({
-            id: doc.id,
-            data: () => doc.data() as any,
+            id: messageDoc.id,
+            data: () => messageDoc.data() as any,
           }),
         )
         .reverse();
@@ -364,17 +391,19 @@ export class ChatModel {
     messageId: string,
   ): Promise<void> {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         throw new Error('No authenticated user');
       }
 
-      const messageRef = firestore()
-        .collection(COLLECTION_PATHS.CHAT_MESSAGES(groupId))
-        .doc(messageId);
+      const messageRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.CHAT_MESSAGES(groupId),
+        messageId,
+      );
 
       // Use a field update rather than overwriting the entire readBy object
-      await messageRef.update({
+      await updateDoc(messageRef, {
         [`readBy.${currentUser.uid}`]: true,
       });
     } catch (error) {
@@ -392,20 +421,20 @@ export class ChatModel {
     reactionType: string,
   ): Promise<void> {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         throw new Error('No authenticated user');
       }
 
-      const messageRef = firestore()
-        .collection(COLLECTION_PATHS.CHAT_MESSAGES(groupId))
-        .doc(messageId);
+      const messageRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.CHAT_MESSAGES(groupId),
+        messageId,
+      );
 
       // Update the reactions array for this reaction type
-      await messageRef.update({
-        [`reactions.${reactionType}`]: firestore.FieldValue.arrayUnion(
-          currentUser.uid,
-        ),
+      await updateDoc(messageRef, {
+        [`reactions.${reactionType}`]: arrayUnion(currentUser.uid),
       });
     } catch (error) {
       console.error('Error adding reaction:', error);
@@ -422,20 +451,20 @@ export class ChatModel {
     reactionType: string,
   ): Promise<void> {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         throw new Error('No authenticated user');
       }
 
-      const messageRef = firestore()
-        .collection(COLLECTION_PATHS.CHAT_MESSAGES(groupId))
-        .doc(messageId);
+      const messageRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.CHAT_MESSAGES(groupId),
+        messageId,
+      );
 
       // Remove the user's ID from this reaction type
-      await messageRef.update({
-        [`reactions.${reactionType}`]: firestore.FieldValue.arrayRemove(
-          currentUser.uid,
-        ),
+      await updateDoc(messageRef, {
+        [`reactions.${reactionType}`]: arrayRemove(currentUser.uid),
       });
     } catch (error) {
       console.error('Error removing reaction:', error);
@@ -457,31 +486,30 @@ export class ChatModel {
     options?: {limit?: number},
   ): () => void {
     const messageLimit = options?.limit || 30;
-    const messagesRef = firestore().collection(
+    const messagesRef = collection(
+      getFirestore(),
       COLLECTION_PATHS.CHAT_MESSAGES(groupId),
     );
 
     // Set up real-time listener
-    const unsubscribe = messagesRef
-      .orderBy('sentAt', 'desc')
-      .limit(messageLimit)
-      .onSnapshot(
-        snapshot => {
-          const messages = snapshot.docs
-            .map(doc =>
-              this.messageFromFirestore({
-                id: doc.id,
-                data: () => doc.data() as any,
-              }),
-            )
-            .reverse(); // Oldest first
+    const unsubscribe = onSnapshot(
+      query(messagesRef, orderBy('sentAt', 'desc'), queryLimit(messageLimit)),
+      snapshot => {
+        const messages = snapshot.docs
+          .map(messageDoc =>
+            this.messageFromFirestore({
+              id: messageDoc.id,
+              data: () => messageDoc.data() as any,
+            }),
+          )
+          .reverse(); // Oldest first
 
-          callback(messages);
-        },
-        error => {
-          console.error('Error listening for messages:', error);
-        },
-      );
+        callback(messages);
+      },
+      error => {
+        console.error('Error listening for messages:', error);
+      },
+    );
 
     // Return the unsubscribe function
     return unsubscribe;
@@ -496,18 +524,20 @@ export class ChatModel {
     messageId: string,
   ): Promise<void> {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         throw new Error('No authenticated user');
       }
 
       // Check if user is authorized (admin or message sender)
-      const messageRef = firestore()
-        .collection(COLLECTION_PATHS.CHAT_MESSAGES(groupId))
-        .doc(messageId);
+      const messageRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.CHAT_MESSAGES(groupId),
+        messageId,
+      );
 
-      const messageDoc = await messageRef.get();
-      if (!messageDoc.exists) {
+      const messageDoc = await getDoc(messageRef);
+      if (!messageDoc.exists()) {
         throw new Error('Message not found');
       }
 
@@ -520,15 +550,17 @@ export class ChatModel {
       }
 
       // Delete the message
-      await messageRef.delete();
+      await deleteDoc(messageRef);
 
       // If this was the last message, update the chat's lastMessage
-      const chatRef = firestore()
-        .collection(COLLECTION_PATHS.GROUP_CHATS)
-        .doc(groupId);
-      const chatDoc = await chatRef.get();
+      const chatRef = doc(
+        getFirestore(),
+        COLLECTION_PATHS.GROUP_CHATS,
+        groupId,
+      );
+      const chatDoc = await getDoc(chatRef);
 
-      if (chatDoc.exists) {
+      if (chatDoc.exists()) {
         const chatData = chatDoc.data() as GroupChatDocument;
 
         // Check if the deleted message was the last message
@@ -537,15 +569,20 @@ export class ChatModel {
           chatData.lastMessage?.sentAt.isEqual(messageData.sentAt)
         ) {
           // Get the new last message
-          const newLastMessageSnapshot = await firestore()
-            .collection(COLLECTION_PATHS.CHAT_MESSAGES(groupId))
-            .orderBy('sentAt', 'desc')
-            .limit(1)
-            .get();
+          const newLastMessageSnapshot = await getDocs(
+            query(
+              collection(
+                getFirestore(),
+                COLLECTION_PATHS.CHAT_MESSAGES(groupId),
+              ),
+              orderBy('sentAt', 'desc'),
+              queryLimit(1),
+            ),
+          );
 
           if (!newLastMessageSnapshot.empty) {
             const newLastMessage = newLastMessageSnapshot.docs[0].data() as any;
-            await chatRef.update({
+            await updateDoc(chatRef, {
               lastMessage: {
                 text: newLastMessage.text,
                 senderId: newLastMessage.senderId,
@@ -555,12 +592,12 @@ export class ChatModel {
             });
           } else {
             // No messages left
-            await chatRef.update({
+            await updateDoc(chatRef, {
               lastMessage: {
                 text: 'No messages',
                 senderId: 'system',
                 senderName: 'System',
-                sentAt: firestore.FieldValue.serverTimestamp(),
+                sentAt: serverTimestamp(),
               },
             });
           }
@@ -579,17 +616,16 @@ export class ChatModel {
     groupId: string,
     lastMessageId?: string,
   ): Promise<void> {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('User must be authenticated');
     }
 
-    const chatRef = firestore()
-      .collection(COLLECTION_PATHS.GROUP_CHATS)
-      .doc(groupId);
-    const now = firestore.Timestamp.now();
+    const chatRef = doc(getFirestore(), COLLECTION_PATHS.GROUP_CHATS, groupId);
+    const now = Timestamp.now();
 
-    await chatRef.set(
+    await setDoc(
+      chatRef,
       {
         [`readStatus.${currentUser.uid}`]: {
           lastReadAt: now,
@@ -608,12 +644,10 @@ export class ChatModel {
     groupId: string,
     userId: string,
   ): Promise<number> {
-    const chatRef = firestore()
-      .collection(COLLECTION_PATHS.GROUP_CHATS)
-      .doc(groupId);
-    const chatDoc = await chatRef.get();
+    const chatRef = doc(getFirestore(), COLLECTION_PATHS.GROUP_CHATS, groupId);
+    const chatDoc = await getDoc(chatRef);
 
-    if (!chatDoc.exists) {
+    if (!chatDoc.exists()) {
       return 0;
     }
 
@@ -621,31 +655,31 @@ export class ChatModel {
     const userReadStatus = chatData?.readStatus?.[userId];
 
     if (!userReadStatus?.lastReadAt) {
-      const messagesSnapshot = await firestore()
-        .collection(COLLECTION_PATHS.CHAT_MESSAGES(groupId))
-        .get();
+      const messagesSnapshot = await getDocs(
+        collection(getFirestore(), COLLECTION_PATHS.CHAT_MESSAGES(groupId)),
+      );
       return messagesSnapshot.size;
     }
 
-    const unreadSnapshot = await firestore()
-      .collection(COLLECTION_PATHS.CHAT_MESSAGES(groupId))
-      .where('sentAt', '>', userReadStatus.lastReadAt)
-      .get();
+    const unreadSnapshot = await getDocs(
+      query(
+        collection(getFirestore(), COLLECTION_PATHS.CHAT_MESSAGES(groupId)),
+        where('sentAt', '>', userReadStatus.lastReadAt),
+      ),
+    );
 
     return unreadSnapshot.size;
   }
 
   // Convert Firestore Document to ChatMessage (App Representation)
-  static fromFirestore(
-    doc: FirebaseFirestoreTypes.DocumentSnapshot,
-  ): ChatMessage {
-    const data = doc.data() as any; // Use 'any' for Firestore data for simplicity now
+  static fromFirestore(snapshot: DocumentSnapshot): ChatMessage {
+    const data = snapshot.data() as any; // Use 'any' for Firestore data for simplicity now
     if (!data) {
       throw new Error('Document data missing!');
     }
     // Construct ChatMessage, providing defaults for potentially missing fields
     return {
-      id: doc.id,
+      id: snapshot.id,
       groupId: data.groupId ?? '',
       senderId: data.senderId ?? 'system',
       senderName: data.senderName ?? 'Unknown',

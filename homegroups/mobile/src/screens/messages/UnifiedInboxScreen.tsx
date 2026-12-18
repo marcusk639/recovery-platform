@@ -9,11 +9,12 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {CompositeNavigationProp} from '@react-navigation/native';
 import {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 import {useAppDispatch, useAppSelector} from '../../store';
 import {selectMemberGroups} from '../../store/slices/groupsSlice';
@@ -415,7 +416,7 @@ const UnifiedInboxScreen: React.FC = () => {
 
   if (loading && !refreshing && allConversations.length === 0) {
     return (
-      <SafeAreaView style={styles.loadingContainer} testID="unified-inbox-loading">
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.loadingContainer} testID="unified-inbox-loading">
         <ActivityIndicator size="large" color={theme.colors.primary.main} />
         <Text style={styles.loadingText}>Loading inbox...</Text>
       </SafeAreaView>
@@ -425,7 +426,7 @@ const UnifiedInboxScreen: React.FC = () => {
   const totalItems = groupChatItems.length + dmItems.length + recentAnnouncements.length;
 
   return (
-    <SafeAreaView style={styles.container} testID="unified-inbox-screen">
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container} testID="unified-inbox-screen">
       <SectionList
         sections={sections}
         keyExtractor={(item, index) => {
@@ -462,7 +463,7 @@ const UnifiedInboxScreen: React.FC = () => {
                 No messages or announcements yet.
               </Text>
             </View>
-          ) : null
+          ) : undefined
         }
         testID="unified-inbox-list"
       />

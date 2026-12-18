@@ -1,7 +1,8 @@
 import React, {useEffect, useState, useRef} from 'react';
 import {createStackNavigator} from '@react-navigation/stack';
 import {AppState, AppStateStatus} from 'react-native';
-import auth from '@react-native-firebase/auth';
+import {getAuth, onAuthStateChanged} from '@react-native-firebase/auth';
+import type {AuthUser} from '../types/firebaseAuth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Import types
@@ -48,7 +49,9 @@ const AppNavigator: React.FC = () => {
 
   // Track last token refresh time to avoid excessive refreshes
   const lastTokenRefresh = useRef<number>(0);
-  const appState = useRef<AppStateStatus>(AppState.currentState);
+  const appState = useRef<AppStateStatus>(
+    (AppState.currentState ?? 'unknown') as AppStateStatus,
+  );
 
   // Handle app foreground/background state changes
   useEffect(() => {
@@ -58,7 +61,7 @@ const AppNavigator: React.FC = () => {
         appState.current.match(/inactive|background/) &&
         nextAppState === 'active'
       ) {
-        const currentUser = auth().currentUser;
+        const currentUser = getAuth().currentUser;
         const now = Date.now();
 
         // Only refresh if user is authenticated and enough time has passed
@@ -91,8 +94,9 @@ const AppNavigator: React.FC = () => {
 
   useEffect(() => {
     // Check if the user is logged in
-    const unsubscribe = auth().onAuthStateChanged(async user => {
-      dispatch(setUser(user));
+    const unsubscribe = onAuthStateChanged(getAuth(), async user => {
+      // Type-only cast: the same native User object as before.
+      dispatch(setUser(user as AuthUser | null));
 
       if (user) {
         // User is authenticated, check onboarding from Firestore (with cache fallback)

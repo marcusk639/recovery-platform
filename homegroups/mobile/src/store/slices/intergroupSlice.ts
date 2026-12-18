@@ -6,8 +6,17 @@ import {
   PayloadAction,
 } from '@reduxjs/toolkit';
 import {RootState} from '../types';
-import functions from '@react-native-firebase/functions';
-import firestore from '@react-native-firebase/firestore';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {
+  collection,
+  doc,
+  documentId,
+  getDoc,
+  getDocs,
+  getFirestore,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
 import {IntergroupDocument, GroupDocument} from '../../types/schema';
 
 // Entity adapter for affiliated groups
@@ -35,8 +44,8 @@ export const loadIntergroup = createAsyncThunk<
   {rejectValue: string}
 >('intergroup/load', async (intergroupId, {rejectWithValue}) => {
   try {
-    const snap = await firestore().collection('intergroups').doc(intergroupId).get();
-    if (!snap.exists) throw new Error('Intergroup not found');
+    const snap = await getDoc(doc(getFirestore(), 'intergroups', intergroupId));
+    if (!snap.exists()) throw new Error('Intergroup not found');
     return {id: snap.id, ...snap.data()} as IntergroupDocument;
   } catch (error: any) {
     return rejectWithValue(error.message || 'Failed to load intergroup');
@@ -49,11 +58,10 @@ export const loadAffiliatedGroups = createAsyncThunk<
   {rejectValue: string}
 >('intergroup/loadAffiliatedGroups', async (intergroupId, {rejectWithValue}) => {
   try {
-    const intergroupSnap = await firestore()
-      .collection('intergroups')
-      .doc(intergroupId)
-      .get();
-    if (!intergroupSnap.exists) return [];
+    const intergroupSnap = await getDoc(
+      doc(getFirestore(), 'intergroups', intergroupId),
+    );
+    if (!intergroupSnap.exists()) return [];
 
     const affiliatedGroupIds: string[] =
       intergroupSnap.data()?.affiliatedGroupIds || [];
@@ -63,12 +71,14 @@ export const loadAffiliatedGroups = createAsyncThunk<
     // Firestore 'in' queries support max 10 items; batch if needed
     for (let i = 0; i < affiliatedGroupIds.length; i += 10) {
       const batch = affiliatedGroupIds.slice(i, i + 10);
-      const snap = await firestore()
-        .collection('groups')
-        .where(firestore.FieldPath.documentId(), 'in', batch)
-        .get();
-      snap.docs.forEach(doc => {
-        groups.push({id: doc.id, ...doc.data()} as GroupDocument & {id: string});
+      const snap = await getDocs(
+        query(
+          collection(getFirestore(), 'groups'),
+          where(documentId(), 'in', batch),
+        ),
+      );
+      snap.docs.forEach(groupSnap => {
+        groups.push({id: groupSnap.id, ...groupSnap.data()} as GroupDocument & {id: string});
       });
     }
     return groups;
@@ -83,7 +93,7 @@ export const affiliateGroup = createAsyncThunk<
   {rejectValue: string}
 >('intergroup/affiliateGroup', async ({intergroupId, groupId}, {rejectWithValue}) => {
   try {
-    await functions().httpsCallable('affiliateGroupToIntergroup')({
+    await httpsCallable(getFunctions(), 'affiliateGroupToIntergroup')({
       intergroupId,
       groupId,
     });
@@ -98,7 +108,7 @@ export const deaffiliateGroup = createAsyncThunk<
   {rejectValue: string}
 >('intergroup/deaffiliateGroup', async ({intergroupId, groupId}, {rejectWithValue}) => {
   try {
-    await functions().httpsCallable('deaffiliateGroupFromIntergroup')({
+    await httpsCallable(getFunctions(), 'deaffiliateGroupFromIntergroup')({
       intergroupId,
       groupId,
     });

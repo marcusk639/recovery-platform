@@ -6,11 +6,19 @@ import {
   OnboardingData,
 } from '../types';
 import {UserDocument} from '../types/schema';
-import {firebase} from '@react-native-firebase/auth';
-import firestore, {
-  FirebaseFirestoreTypes,
+import {getAuth} from '@react-native-firebase/auth';
+import type {AuthUser} from '../types/firebaseAuth';
+import {
+  Timestamp,
+  arrayRemove,
+  arrayUnion,
+  doc,
+  getDoc,
+  getFirestore,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
 } from '@react-native-firebase/firestore';
-import Auth from '@react-native-firebase/auth';
 /**
  * User model for managing user data
  */
@@ -27,14 +35,11 @@ export class UserModel {
   }
 
   static async getCurrentUser(): Promise<User | null> {
-    const currentUser = firebase.auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) return null;
 
-    const userDoc = await firestore()
-      .collection('users')
-      .doc(currentUser.uid)
-      .get();
-    if (!userDoc.exists) return null;
+    const userDoc = await getDoc(doc(getFirestore(), 'users', currentUser.uid));
+    if (!userDoc.exists()) return null;
 
     return {
       uid: currentUser.uid,
@@ -43,14 +48,14 @@ export class UserModel {
   }
 
   static getCurrentAuthUser() {
-    return Auth().currentUser;
+    return getAuth().currentUser;
   }
 
   /**
    * Convert a Firestore user document to a User object
    */
-  static fromFirestore(doc: FirestoreDocument<UserDocument>): User {
-    const data = doc.data();
+  static fromFirestore(snapshot: FirestoreDocument<UserDocument>): User {
+    const data = snapshot.data();
     // Default to empty objects if nested settings are undefined in Firestore
     const notificationSettingsData = data.notificationSettings ?? {};
     const privacySettingsData = data.privacySettings ?? {};
@@ -62,7 +67,7 @@ export class UserModel {
     };
 
     return {
-      uid: doc.id,
+      uid: snapshot.id,
       email: data.email ?? '',
       displayName: data.displayName ?? 'Anonymous',
       recoveryDate: data.sobrietyStartDate?.toDate().toISOString(), // Use sobrietyStartDate from schema
@@ -136,7 +141,7 @@ export class UserModel {
     // Map dates (use sobrietyStartDate for Firestore)
     if (user.recoveryDate) {
       try {
-        firestoreData.sobrietyStartDate = firestore.Timestamp.fromDate(
+        firestoreData.sobrietyStartDate = Timestamp.fromDate(
           new Date(user.recoveryDate),
         );
       } catch (e) {
@@ -145,27 +150,21 @@ export class UserModel {
     }
     if (user.createdAt) {
       try {
-        firestoreData.createdAt = firestore.Timestamp.fromDate(
-          new Date(user.createdAt),
-        );
+        firestoreData.createdAt = Timestamp.fromDate(new Date(user.createdAt));
       } catch (e) {
         console.warn('Invalid createdAt date');
       }
     }
     if (user.updatedAt) {
       try {
-        firestoreData.updatedAt = firestore.Timestamp.fromDate(
-          new Date(user.updatedAt),
-        );
+        firestoreData.updatedAt = Timestamp.fromDate(new Date(user.updatedAt));
       } catch (e) {
         console.warn('Invalid updatedAt date');
       }
     }
     if (user.lastLogin) {
       try {
-        firestoreData.lastLogin = firestore.Timestamp.fromDate(
-          new Date(user.lastLogin),
-        );
+        firestoreData.lastLogin = Timestamp.fromDate(new Date(user.lastLogin));
       } catch (e) {
         console.warn('Invalid lastLogin date');
       }
@@ -192,9 +191,7 @@ export class UserModel {
             intent: user.onboardingData.intent,
             groupId: user.onboardingData.groupId,
             action: user.onboardingData.action,
-            completedAt: firestore.Timestamp.fromMillis(
-              user.onboardingData.completedAt,
-            ),
+            completedAt: Timestamp.fromMillis(user.onboardingData.completedAt),
           }
         : undefined;
     }
@@ -207,7 +204,7 @@ export class UserModel {
    * @returns Promise that resolves to true if the user is a super admin
    */
   static async isSuperAdmin(): Promise<boolean> {
-    const currentUser = Auth().currentUser;
+    const currentUser = getAuth().currentUser;
 
     if (!currentUser) {
       return false;
@@ -228,15 +225,15 @@ export class UserModel {
    */
   static async getById(uid: string): Promise<User | null> {
     try {
-      const doc = await firestore().collection('users').doc(uid).get();
+      const userDoc = await getDoc(doc(getFirestore(), 'users', uid));
 
-      if (!doc.exists) {
+      if (!userDoc.exists()) {
         return null;
       }
 
       return UserModel.fromFirestore({
-        id: doc.id,
-        data: () => doc.data() as UserDocument,
+        id: userDoc.id,
+        data: () => userDoc.data() as UserDocument,
       });
     } catch (error) {
       console.error('Error getting user:', error);
@@ -249,7 +246,7 @@ export class UserModel {
    */
   static async create(userData: Partial<User>): Promise<User> {
     try {
-      const currentUser = firebase.auth().currentUser;
+      const currentUser = getAuth().currentUser;
 
       if (!currentUser) {
         throw new Error('No authenticated user');
@@ -292,10 +289,10 @@ export class UserModel {
       ) as Partial<User>;
       const newUser = {...defaultUser, ...cleanUserData};
 
-      await firestore()
-        .collection('users')
-        .doc(newUser.uid)
-        .set(UserModel.toFirestore(newUser));
+      await setDoc(
+        doc(getFirestore(), 'users', newUser.uid),
+        UserModel.toFirestore(newUser),
+      );
 
       return newUser;
     } catch (error) {
@@ -309,10 +306,10 @@ export class UserModel {
    */
   static async update(uid: string, userData: Partial<User>): Promise<User> {
     try {
-      const userRef = firestore().collection('users').doc(uid);
-      const userDoc = await userRef.get();
+      const userRef = doc(getFirestore(), 'users', uid);
+      const userDoc = await getDoc(userRef);
 
-      if (!userDoc.exists) {
+      if (!userDoc.exists()) {
         throw new Error('User not found');
       }
 
@@ -343,7 +340,7 @@ export class UserModel {
         // Handles null or string
         try {
           updatePayload.sobrietyStartDate = userData.recoveryDate
-            ? firestore.Timestamp.fromDate(new Date(userData.recoveryDate))
+            ? Timestamp.fromDate(new Date(userData.recoveryDate))
             : null;
         } catch (e) {
           if (__DEV__)
@@ -351,7 +348,7 @@ export class UserModel {
         }
       }
       // Always update updatedAt
-      updatePayload.updatedAt = firestore.Timestamp.fromDate(new Date());
+      updatePayload.updatedAt = Timestamp.fromDate(new Date());
       // Don't update createdAt or lastLogin here usually
 
       // Merge nested notification settings
@@ -378,11 +375,11 @@ export class UserModel {
       }
 
       // Perform the update with the merged payload
-      await userRef.update(updatePayload);
+      await updateDoc(userRef, updatePayload);
 
       // Get the updated document
-      const updatedDoc = await userRef.get();
-      if (!updatedDoc.exists) throw new Error('User not found after update');
+      const updatedDoc = await getDoc(userRef);
+      if (!updatedDoc.exists()) throw new Error('User not found after update');
       return UserModel.fromFirestore({
         id: updatedDoc.id,
         data: () => updatedDoc.data() as UserDocument,
@@ -401,14 +398,14 @@ export class UserModel {
     meetingId: string,
   ): Promise<string[]> {
     try {
-      const userRef = firestore().collection('users').doc(uid);
+      const userRef = doc(getFirestore(), 'users', uid);
 
-      await userRef.update({
-        favoriteMeetings: firestore.FieldValue.arrayUnion(meetingId),
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+      await updateDoc(userRef, {
+        favoriteMeetings: arrayUnion(meetingId),
+        updatedAt: serverTimestamp(),
       });
 
-      const updatedDoc = await userRef.get();
+      const updatedDoc = await getDoc(userRef);
       const userData = updatedDoc.data() as UserDocument;
 
       return userData.favoriteMeetings || [];
@@ -426,14 +423,14 @@ export class UserModel {
     meetingId: string,
   ): Promise<string[]> {
     try {
-      const userRef = firestore().collection('users').doc(uid);
+      const userRef = doc(getFirestore(), 'users', uid);
 
-      await userRef.update({
-        favoriteMeetings: firestore.FieldValue.arrayRemove(meetingId),
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+      await updateDoc(userRef, {
+        favoriteMeetings: arrayRemove(meetingId),
+        updatedAt: serverTimestamp(),
       });
 
-      const updatedDoc = await userRef.get();
+      const updatedDoc = await getDoc(userRef);
       const userData = updatedDoc.data() as UserDocument;
 
       return userData.favoriteMeetings || [];
@@ -450,16 +447,16 @@ export class UserModel {
    */
   static async syncUserProfileFromAuth(uid: string): Promise<User | null> {
     try {
-      const currentUser = firebase.auth().currentUser;
+      const currentUser = getAuth().currentUser;
 
       if (!currentUser || currentUser.uid !== uid) {
         throw new Error('User not authenticated or ID mismatch');
       }
 
-      const userRef = firestore().collection('users').doc(uid);
-      const userDoc = await userRef.get();
+      const userRef = doc(getFirestore(), 'users', uid);
+      const userDoc = await getDoc(userRef);
 
-      if (!userDoc.exists) {
+      if (!userDoc.exists()) {
         console.warn(
           'User document not found in Firestore when syncing from auth',
         );
@@ -484,10 +481,10 @@ export class UserModel {
       }
 
       // Update the document with auth profile data
-      await userRef.update(UserModel.toFirestore(updates));
+      await updateDoc(userRef, UserModel.toFirestore(updates));
 
       // Get the updated document
-      const updatedDoc = await userRef.get();
+      const updatedDoc = await getDoc(userRef);
       return UserModel.fromFirestore({
         id: updatedDoc.id,
         data: () => updatedDoc.data() as UserDocument,
@@ -506,22 +503,23 @@ export class UserModel {
     photoUrl: string,
   ): Promise<User | null> {
     try {
-      const currentUser = firebase.auth().currentUser;
+      const currentUser = getAuth().currentUser;
 
       if (!currentUser || currentUser.uid !== uid) {
         throw new Error('User not authenticated or ID mismatch');
       }
 
-      // Update auth profile first
-      await currentUser.updateProfile({
+      // Update auth profile first (the User method, as before: the modular
+      // updateProfile always sends displayName too, even when undefined)
+      await (currentUser as unknown as AuthUser).updateProfile({
         photoURL: photoUrl,
       });
 
       // Then update Firestore document
-      const userRef = firestore().collection('users').doc(uid);
-      const userDoc = await userRef.get();
+      const userRef = doc(getFirestore(), 'users', uid);
+      const userDoc = await getDoc(userRef);
 
-      if (!userDoc.exists) {
+      if (!userDoc.exists()) {
         throw new Error('User document not found');
       }
 
@@ -530,10 +528,10 @@ export class UserModel {
         updatedAt: new Date(),
       };
 
-      await userRef.update(UserModel.toFirestore(updates));
+      await updateDoc(userRef, UserModel.toFirestore(updates));
 
       // Get the updated document
-      const updatedDoc = await userRef.get();
+      const updatedDoc = await getDoc(userRef);
       return UserModel.fromFirestore({
         id: updatedDoc.id,
         data: () => updatedDoc.data() as UserDocument,
@@ -551,13 +549,13 @@ export class UserModel {
     uid: string,
   ): Promise<{complete: boolean; data: OnboardingData | null}> {
     try {
-      const doc = await firestore().collection('users').doc(uid).get();
+      const userDoc = await getDoc(doc(getFirestore(), 'users', uid));
 
-      if (!doc.exists) {
+      if (!userDoc.exists()) {
         return {complete: false, data: null};
       }
 
-      const data = doc.data() as any;
+      const data = userDoc.data() as any;
       const onboardingComplete = data.onboardingComplete ?? false;
       const onboardingData = data.onboardingData
         ? {
@@ -584,22 +582,22 @@ export class UserModel {
     onboardingData: OnboardingData,
   ): Promise<void> {
     try {
-      const userRef = firestore().collection('users').doc(uid);
+      const userRef = doc(getFirestore(), 'users', uid);
 
       // Coalesce optional fields to null — Firestore rejects `undefined` field values
       // ("Unsupported field value: undefined"). On "Skip", intent/action/groupId are unset,
       // which was making the onboarding-complete write throw on every launch.
-      await userRef.update({
+      await updateDoc(userRef, {
         onboardingComplete: true,
         onboardingData: {
           intent: onboardingData.intent ?? null,
           groupId: onboardingData.groupId ?? null,
           action: onboardingData.action ?? null,
-          completedAt: firestore.Timestamp.fromMillis(
+          completedAt: Timestamp.fromMillis(
             onboardingData.completedAt ?? Date.now(),
           ),
         },
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
 
       if (__DEV__) console.log(`Onboarding completed for user ${uid}`);
@@ -619,8 +617,8 @@ export class UserModel {
     activityType?: string,
   ): Promise<void> {
     try {
-      const userRef = firestore().collection('users').doc(uid);
-      const now = firestore.Timestamp.now();
+      const userRef = doc(getFirestore(), 'users', uid);
+      const now = Timestamp.now();
 
       const updateData: any = {
         lastActivityAt: now,
@@ -636,7 +634,7 @@ export class UserModel {
         updateData['activityLog.lastMeetingAttendance'] = now;
       }
 
-      await userRef.update(updateData);
+      await updateDoc(userRef, updateData);
     } catch (error) {
       console.error('Error updating last activity:', error);
       // Don't throw - activity tracking shouldn't block main functionality
@@ -649,10 +647,10 @@ export class UserModel {
    */
   static async updateLastLogin(uid: string): Promise<void> {
     try {
-      const userRef = firestore().collection('users').doc(uid);
-      const now = firestore.Timestamp.now();
+      const userRef = doc(getFirestore(), 'users', uid);
+      const now = Timestamp.now();
 
-      await userRef.update({
+      await updateDoc(userRef, {
         lastLoginAt: now,
         lastActivityAt: now,
         updatedAt: now,
@@ -675,9 +673,9 @@ export class UserModel {
     };
   }> {
     try {
-      const userDoc = await firestore().collection('users').doc(uid).get();
+      const userDoc = await getDoc(doc(getFirestore(), 'users', uid));
 
-      if (!userDoc.exists) {
+      if (!userDoc.exists()) {
         return {
           lastActivityAt: null,
           lastLoginAt: null,
@@ -720,12 +718,12 @@ export class UserModel {
    */
   static async addFcmToken(uid: string, token: string): Promise<void> {
     try {
-      const userRef = firestore().collection('users').doc(uid);
+      const userRef = doc(getFirestore(), 'users', uid);
 
       // Update using arrayUnion to avoid duplicates
-      await userRef.update({
-        fcmTokens: firestore.FieldValue.arrayUnion(token),
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+      await updateDoc(userRef, {
+        fcmTokens: arrayUnion(token),
+        updatedAt: serverTimestamp(),
       });
       if (__DEV__) console.log(`FCM token added/updated for user ${uid}`);
     } catch (error) {

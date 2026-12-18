@@ -8,7 +8,8 @@ import {
   Modal,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import {theme} from '../../theme/theme';
 
 interface FeatureItemProps {
@@ -24,7 +25,7 @@ const FeatureItem: React.FC<FeatureItemProps> = ({
 }) => (
   <View style={styles.featureItem}>
     <View style={styles.iconContainer}>
-      <Icon name={icon} size={24} color={theme.colors.primary.main} />
+      <Icon name={icon as MaterialDesignIconsIconName} size={24} color={theme.colors.primary.main} />
     </View>
     <View style={styles.featureText}>
       <Text style={styles.featureTitle}>{title}</Text>

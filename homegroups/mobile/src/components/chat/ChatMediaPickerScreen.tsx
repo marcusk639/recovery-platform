@@ -14,13 +14,19 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList} from '../../types/navigation';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import {launchCamera, launchImageLibrary} from 'react-native-image-picker';
-import DocumentPicker from 'react-native-document-picker';
-import storage from '@react-native-firebase/storage';
+import {pickLocalFile} from '../../utils/pickLocalFile';
+import {
+  getDownloadURL,
+  getStorage,
+  putFile,
+  ref,
+} from '@react-native-firebase/storage';
 import {ChatModel} from '../../models/ChatModel';
 import {DirectMessageModel} from '../../models/DirectMessageModel';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 
 type ChatMediaPickerRouteProp = RouteProp<
   GroupStackParamList,
@@ -175,28 +181,20 @@ const ChatMediaPickerScreen: React.FC = () => {
 
   const pickDocument = async () => {
     try {
-      const result = await DocumentPicker.pick({
-        type: [DocumentPicker.types.allFiles],
-        copyTo: 'cachesDirectory',
-      });
-
-      // DocumentPicker returns an array in newer versions
-      const file = Array.isArray(result) ? result[0] : result;
-
-      if (file.uri) {
-        // Show preview instead of immediately uploading
-        setSelectedMedia({
-          type: 'file',
-          uri: file.fileCopyUri || file.uri,
-          name: file.name || 'file',
-          fileType: file.type || '',
-        });
-      }
-    } catch (error) {
-      if (DocumentPicker.isCancel(error)) {
+      const file = await pickLocalFile();
+      if (!file) {
         // User cancelled the picker
         return;
       }
+
+      // Show preview instead of immediately uploading
+      setSelectedMedia({
+        type: 'file',
+        uri: file.uri,
+        name: file.name,
+        fileType: file.type || '',
+      });
+    } catch (error) {
       console.error('Error picking document:', error);
       Alert.alert('Error', 'Failed to select document. Please try again.');
     }
@@ -219,7 +217,7 @@ const ChatMediaPickerScreen: React.FC = () => {
   const uploadAndSendImage = async (uri: string) => {
     setLoading(true);
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         Alert.alert('Error', 'You must be logged in to send images');
         setLoading(false);
@@ -229,13 +227,13 @@ const ChatMediaPickerScreen: React.FC = () => {
       // Generate a unique file name
       const fileName = `${currentUser.uid}_${Date.now()}.jpg`;
       const storagePath = getStoragePath();
-      const reference = storage().ref(`${storagePath}/${fileName}`);
+      const reference = ref(getStorage(), `${storagePath}/${fileName}`);
 
       // Upload the file
-      await reference.putFile(uri);
+      await putFile(reference, uri);
 
       // Get the download URL
-      const downloadURL = await reference.getDownloadURL();
+      const downloadURL = await getDownloadURL(reference);
 
       // Create attachment data
       const attachment = {
@@ -264,7 +262,7 @@ const ChatMediaPickerScreen: React.FC = () => {
   ) => {
     setLoading(true);
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         Alert.alert('Error', 'You must be logged in to send files');
         setLoading(false);
@@ -275,13 +273,13 @@ const ChatMediaPickerScreen: React.FC = () => {
       const extension = name.split('.').pop() || '';
       const fileName = `${currentUser.uid}_${Date.now()}.${extension}`;
       const storagePath = getStoragePath();
-      const reference = storage().ref(`${storagePath}/${fileName}`);
+      const reference = ref(getStorage(), `${storagePath}/${fileName}`);
 
       // Upload the file
-      await reference.putFile(uri);
+      await putFile(reference, uri);
 
       // Get the download URL
-      const downloadURL = await reference.getDownloadURL();
+      const downloadURL = await getDownloadURL(reference);
 
       // Create attachment data
       const attachment = {
@@ -401,7 +399,7 @@ const ChatMediaPickerScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+      <StatusBar barStyle="dark-content" />
       <View style={styles.container}>
         {selectedMedia ? (
           renderPreview()
@@ -419,7 +417,7 @@ const ChatMediaPickerScreen: React.FC = () => {
                       styles.optionIcon,
                       {backgroundColor: option.color},
                     ]}>
-                    <Icon name={option.icon} size={24} color="#FFFFFF" />
+                    <Icon name={option.icon as MaterialDesignIconsIconName} size={24} color="#FFFFFF" />
                   </View>
                   <Text style={styles.optionLabel}>{option.label}</Text>
                 </TouchableOpacity>

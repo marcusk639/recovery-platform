@@ -1,0 +1,55 @@
+# Flow: Profile -> Sobriety Tracker -> Back returns to Profile with no duplicate underneath
+# (runbook step 7.5, React Navigation 7).
+#
+# Entry: the Profile card profile-sobriety-tracker-button (ProfileScreen.tsx), shown only when the
+#   user has sobrietyStartDate; seed-e2e-data.js sets it for test-admin. My Recovery Journey's link
+#   is behind FEATURE_FLAGS.SHOW_V4_ANALYTICS_MY_RECOVERY_JOURNEY (off). The tracker's
+#   "Go to Profile" button (popTo ProfileMain) shows only without a date, so it is not reachable
+#   from the card; this flow walks the header Back (goBack) instead, twice, so a stacked duplicate
+#   Profile would show a header Back on the second return.
+# Persona: EMAIL, default test-admin@homegroups-e2e.com.
+# Writes data: no.
+# Platforms: iOS and Android.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+  - navigation
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- tapOn:
+    id: "tab-profile"
+- extendedWaitUntil:
+    visible:
+      id: "profile-screen"
+    timeout: 15000
+- repeat:
+    times: 2
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "profile-sobriety-tracker-button"
+          direction: DOWN
+          timeout: 15000
+          centerElement: true
+      - tapOn:
+          id: "profile-sobriety-tracker-button"
+      - extendedWaitUntil:
+          visible:
+            id: "sobriety-tracker-screen"
+          timeout: 15000
+      - tapOn:
+          id: "sobriety-tracker-back-button"
+      - extendedWaitUntil:
+          visible:
+            id: "profile-screen"
+          timeout: 10000
+      - assertNotVisible:
+          id: "sobriety-tracker-screen"
+# Profile is the tab's root: a header Back here would mean a second Profile was pushed.
+- assertNotVisible:
+    text: "Go back|.*, back"
+- takeScreenshot: nav-sobriety-01-back-on-profile

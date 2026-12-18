@@ -16,10 +16,10 @@ import {
 import {RouteProp, useRoute} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {useNavigation} from '@react-navigation/native';
-import auth from '@react-native-firebase/auth';
-import functions from '@react-native-firebase/functions';
-import RNHTMLtoPDF from 'react-native-html-to-pdf';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getAuth} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {generatePDF} from 'react-native-html-to-pdf';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {GroupStackParamList} from '../../types/navigation';
 import {generateAnniversaryCardHTML} from '../../components/milestones/AnniversaryCard';
 
@@ -63,7 +63,7 @@ const GroupMilestonesScreen: React.FC = () => {
   const route = useRoute<GroupMilestonesRouteProp>();
   const navigation = useNavigation<GroupMilestonesNavigationProp>();
   const {groupId, groupName} = route.params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   const [data, setData] = useState<MilestonesData>(EMPTY_DATA);
   const [loading, setLoading] = useState(true);
@@ -89,7 +89,7 @@ const GroupMilestonesScreen: React.FC = () => {
   const loadData = useCallback(async () => {
     setRefreshing(true);
     try {
-      const getMilestones = functions().httpsCallable('getMilestones');
+      const getMilestones = httpsCallable(getFunctions(), 'getMilestones');
       const result = await getMilestones({groupId});
       setData(result.data as MilestonesData);
     } catch (error: any) {
@@ -106,7 +106,8 @@ const GroupMilestonesScreen: React.FC = () => {
     if (!currentUser) return;
     try {
       const token = await currentUser.getIdTokenResult(true);
-      const adminGroups: string[] = token.claims.adminGroups || [];
+      const adminGroups: string[] =
+        (token.claims.adminGroups as string[] | undefined) || [];
       setIsAdmin(adminGroups.includes(groupId));
     } catch {
       setIsAdmin(false);
@@ -181,7 +182,7 @@ const GroupMilestonesScreen: React.FC = () => {
 
     setRecording(true);
     try {
-      const recordMilestone = functions().httpsCallable('recordMilestone');
+      const recordMilestone = httpsCallable(getFunctions(), 'recordMilestone');
       await recordMilestone({
         groupId,
         memberId,
@@ -231,7 +232,7 @@ const GroupMilestonesScreen: React.FC = () => {
       );
 
       const daysLabel = getDaysLabel(record.days);
-      const pdf = await RNHTMLtoPDF.convert({
+      const pdf = await generatePDF({
         html,
         fileName: `${groupName.replace(/[^a-z0-9]/gi, '_')}_${record.days}day_anniversary`,
         directory: Platform.OS === 'ios' ? 'Documents' : 'Downloads',

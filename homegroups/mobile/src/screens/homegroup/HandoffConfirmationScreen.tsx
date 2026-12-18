@@ -1,4 +1,5 @@
 import React, {useState, useEffect} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -10,10 +11,11 @@ import {
   Modal,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useRoute, RouteProp, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 
 import {GroupStackParamList} from '../../types/navigation';
@@ -45,6 +47,7 @@ type HandoffConfirmationScreenNavigationProp = StackNavigationProp<
 >;
 
 const HandoffConfirmationScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<HandoffConfirmationScreenRouteProp>();
   const navigation = useNavigation<HandoffConfirmationScreenNavigationProp>();
   const dispatch = useAppDispatch();
@@ -117,7 +120,7 @@ const HandoffConfirmationScreen: React.FC = () => {
                           return;
                         }
                       }
-                      navigation.navigate('GroupTreasury', {groupId, groupName});
+                      navigation.popTo('GroupTreasury', {groupId, groupName});
                     },
                   },
                 ],
@@ -173,7 +176,7 @@ const HandoffConfirmationScreen: React.FC = () => {
 
   if (isLoading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#1976D2" />
           <Text style={styles.loadingText}>Loading handoff details...</Text>
@@ -184,7 +187,7 @@ const HandoffConfirmationScreen: React.FC = () => {
 
   if (!handoff) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <View style={styles.errorContainer}>
           <Icon name="alert-circle" size={48} color="#F44336" />
           <Text style={styles.errorTitle}>Handoff Not Found</Text>
@@ -203,7 +206,7 @@ const HandoffConfirmationScreen: React.FC = () => {
 
   if (handoff.status !== 'accepted') {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <View style={styles.errorContainer}>
           <Icon
             name={
@@ -247,7 +250,7 @@ const HandoffConfirmationScreen: React.FC = () => {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       <ScrollView style={styles.scrollView}>
         {/* Success Banner */}
         <View style={styles.successBanner}>
@@ -408,7 +411,12 @@ const HandoffConfirmationScreen: React.FC = () => {
         animationType="slide"
         onRequestClose={() => {}}>
         <View style={styles.upsellOverlay}>
-          <View style={styles.upsellCard}>
+          <View style={[
+              styles.upsellCard,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 40 + modalInsets.bottom,
+              },
+            ]}>
             <Text style={styles.upsellTitle}>
               Great work completing your handoff!
             </Text>
@@ -436,7 +444,7 @@ const HandoffConfirmationScreen: React.FC = () => {
                 );
                 setShowUpsell(false);
                 if (pendingNavigation) {
-                  navigation.navigate('GroupTreasury', {groupId, groupName});
+                  navigation.popTo('GroupTreasury', {groupId, groupName});
                 }
               }}>
               <Text style={styles.upsellDismissText}>Maybe Later</Text>

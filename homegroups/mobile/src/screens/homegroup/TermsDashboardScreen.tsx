@@ -11,11 +11,15 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  doc,
+  getDocs,
+  getFirestore,
+} from '@react-native-firebase/firestore';
 import {GroupStackParamList} from '../../types/navigation';
 import {ServicePositionDocument} from '../../types/schema';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format, differenceInDays} from 'date-fns';
 
 type TermsDashboardRouteProp = RouteProp<GroupStackParamList, 'TermsDashboard'>;
@@ -37,15 +41,16 @@ const TermsDashboardScreen: React.FC = () => {
   const loadData = useCallback(async () => {
     setRefreshing(true);
     try {
-      const snapshot = await firestore()
-        .collection('groups')
-        .doc(groupId)
-        .collection('servicePositions')
-        .get();
+      const snapshot = await getDocs(
+        collection(
+          doc(collection(getFirestore(), 'groups'), groupId),
+          'servicePositions',
+        ),
+      );
 
-      const loaded: PositionWithId[] = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...(doc.data() as ServicePositionDocument),
+      const loaded: PositionWithId[] = snapshot.docs.map(positionDoc => ({
+        id: positionDoc.id,
+        ...(positionDoc.data() as ServicePositionDocument),
       }));
 
       // Sort by termEndDate ascending (positions expiring soonest first)

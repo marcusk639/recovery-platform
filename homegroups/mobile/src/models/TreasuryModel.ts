@@ -7,8 +7,24 @@ import {
   ExpenseCategory,
 } from '../types/domain/treasury';
 import {FirestoreDocument, TreasuryOverviewDocument} from '../types/schema';
-import firestore from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import {
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  limit as queryLimit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+} from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
 import {TransactionDocument} from '../types/schema';
 
 /**
@@ -19,11 +35,11 @@ export class TreasuryModel {
    * Convert a Firestore transaction document to a Transaction object
    */
   static fromFirestore(
-    doc: FirestoreDocument<TransactionDocument>,
+    snapshot: FirestoreDocument<TransactionDocument>,
   ): Transaction {
-    const data = doc.data();
+    const data = snapshot.data();
     return {
-      id: doc.id,
+      id: snapshot.id,
       type: data.type,
       amount: data.amount,
       category: data.category,
@@ -68,17 +84,19 @@ export class TreasuryModel {
     limit: number = 50,
   ): Promise<Transaction[]> {
     try {
-      const transactionsSnapshot = await firestore()
-        .collection('transactions')
-        .where('groupId', '==', groupId)
-        .orderBy('createdAt', 'desc')
-        .limit(limit)
-        .get();
+      const transactionsSnapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'transactions'),
+          where('groupId', '==', groupId),
+          orderBy('createdAt', 'desc'),
+          queryLimit(limit),
+        ),
+      );
 
-      return transactionsSnapshot.docs.map(doc =>
+      return transactionsSnapshot.docs.map(snap =>
         TreasuryModel.fromFirestore({
-          id: doc.id,
-          data: () => doc.data() as TransactionDocument,
+          id: snap.id,
+          data: () => snap.data() as TransactionDocument,
         }),
       );
     } catch (error) {
@@ -93,12 +111,11 @@ export class TreasuryModel {
   static async getTreasuryStats(groupId: string): Promise<TreasuryStats> {
     try {
       // Get the treasury overview document
-      const overviewDoc = await firestore()
-        .collection('treasury_overviews')
-        .doc(groupId)
-        .get();
+      const overviewDoc = await getDoc(
+        doc(collection(getFirestore(), 'treasury_overviews'), groupId),
+      );
 
-      if (!overviewDoc.exists) {
+      if (!overviewDoc.exists()) {
         // No overview yet — the onTransactionWrite Cloud Function trigger will
         // create it when the first transaction is written.  Return a computed
         // default without attempting a client-side write (which would be blocked
@@ -185,13 +202,13 @@ export class TreasuryModel {
     transactionData: Partial<Transaction> & {transactionDate?: string},
   ): Promise<Transaction> {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
 
       if (!currentUser) {
         throw new Error('No authenticated user');
       }
 
-      const docRef = firestore().collection('transactions').doc();
+      const docRef = doc(collection(getFirestore(), 'transactions'));
 
       // Resolve the effective date: use the caller-supplied date when provided,
       // otherwise fall back to the current time.
@@ -233,12 +250,12 @@ export class TreasuryModel {
       // Treasury stats (treasury_overviews) are updated automatically by the
       // onTransactionWrite Cloud Function trigger — no client-side stats write
       // is needed here.
-      await docRef.set({
+      await setDoc(docRef, {
         ...TreasuryModel.toFirestore(newTransaction),
-        createdAt: firestore.Timestamp.fromDate(now),
+        createdAt: Timestamp.fromDate(now),
       });
 
-      const createdTransaction = await docRef.get();
+      const createdTransaction = await getDoc(docRef);
       return TreasuryModel.fromFirestore({
         id: createdTransaction.id,
         data: () => createdTransaction.data() as TransactionDocument,
@@ -257,18 +274,19 @@ export class TreasuryModel {
     transactionData: Partial<Transaction>,
   ): Promise<Transaction> {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         throw new Error('No authenticated user');
       }
 
-      const transactionRef = firestore()
-        .collection('transactions')
-        .doc(transactionId);
+      const transactionRef = doc(
+        collection(getFirestore(), 'transactions'),
+        transactionId,
+      );
 
-      const transactionDoc = await transactionRef.get();
+      const transactionDoc = await getDoc(transactionRef);
 
-      if (!transactionDoc.exists) {
+      if (!transactionDoc.exists()) {
         throw new Error('Transaction not found');
       }
 
@@ -280,7 +298,7 @@ export class TreasuryModel {
       // is written below — no client-side stats adjustment is needed here.
 
       // Build edit history entry recording what changed
-      const now = firestore.Timestamp.now();
+      const now = Timestamp.now();
       const previousValues: {
         amount?: number;
         description?: string;
@@ -315,7 +333,7 @@ export class TreasuryModel {
       const editHistoryUpdate =
         Object.keys(previousValues).length > 0
           ? {
-              editHistory: firestore.FieldValue.arrayUnion({
+              editHistory: arrayUnion({
                 editedAt: now,
                 editedBy: currentUser.uid,
                 previousValues,
@@ -323,14 +341,14 @@ export class TreasuryModel {
             }
           : {};
 
-      await transactionRef.update({
+      await updateDoc(transactionRef, {
         ...TreasuryModel.toFirestore(transactionData),
         updatedAt: now,
         updatedBy: currentUser.uid,
         ...editHistoryUpdate,
       });
 
-      const updatedDoc = await transactionRef.get();
+      const updatedDoc = await getDoc(transactionRef);
       return TreasuryModel.fromFirestore({
         id: updatedDoc.id,
         data: () => updatedDoc.data() as TransactionDocument,
@@ -346,13 +364,14 @@ export class TreasuryModel {
    */
   static async deleteTransaction(transactionId: string): Promise<void> {
     try {
-      const transactionRef = firestore()
-        .collection('transactions')
-        .doc(transactionId);
+      const transactionRef = doc(
+        collection(getFirestore(), 'transactions'),
+        transactionId,
+      );
 
-      const transactionDoc = await transactionRef.get();
+      const transactionDoc = await getDoc(transactionRef);
 
-      if (!transactionDoc.exists) {
+      if (!transactionDoc.exists()) {
         throw new Error('Transaction not found');
       }
 
@@ -362,7 +381,7 @@ export class TreasuryModel {
       // reversal is needed here, and the old ordering bug (reversing stats
       // before the delete, which could corrupt the balance on a failed delete)
       // is eliminated.
-      await transactionRef.delete();
+      await deleteDoc(transactionRef);
     } catch (error) {
       console.error('Error deleting transaction:', error);
       throw error;
@@ -381,13 +400,14 @@ export class TreasuryModel {
         throw new Error('Prudent reserve must be between $0 and $10,000');
       }
 
-      const overviewRef = firestore()
-        .collection('treasury_overviews')
-        .doc(groupId);
+      const overviewRef = doc(
+        collection(getFirestore(), 'treasury_overviews'),
+        groupId,
+      );
 
-      const overviewDoc = await overviewRef.get();
+      const overviewDoc = await getDoc(overviewRef);
 
-      if (!overviewDoc.exists) {
+      if (!overviewDoc.exists()) {
         // The treasury_overviews document is created by the onTransactionWrite
         // Cloud Function trigger on the first transaction.  Client-side creates
         // are blocked by security rules (allow create: if false), so we cannot
@@ -400,10 +420,10 @@ export class TreasuryModel {
       }
 
       const currentBalance = (overviewDoc.data() as TreasuryOverviewDocument).balance ?? 0;
-      await overviewRef.update({
+      await updateDoc(overviewRef, {
         prudentReserve: newReserve,
         availableFunds: currentBalance - newReserve,
-        lastUpdated: firestore.FieldValue.serverTimestamp(),
+        lastUpdated: serverTimestamp(),
       });
     } catch (error) {
       console.error('Error updating prudent reserve:', error);
@@ -444,18 +464,20 @@ export class TreasuryModel {
     endDate: Date,
   ): Promise<Transaction[]> {
     try {
-      const transactionsSnapshot = await firestore()
-        .collection('transactions')
-        .where('groupId', '==', groupId)
-        .where('createdAt', '>=', firestore.Timestamp.fromDate(startDate))
-        .where('createdAt', '<=', firestore.Timestamp.fromDate(endDate))
-        .orderBy('createdAt', 'desc')
-        .get();
+      const transactionsSnapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'transactions'),
+          where('groupId', '==', groupId),
+          where('createdAt', '>=', Timestamp.fromDate(startDate)),
+          where('createdAt', '<=', Timestamp.fromDate(endDate)),
+          orderBy('createdAt', 'desc'),
+        ),
+      );
 
-      return transactionsSnapshot.docs.map(doc =>
+      return transactionsSnapshot.docs.map(snap =>
         TreasuryModel.fromFirestore({
-          id: doc.id,
-          data: () => doc.data() as TransactionDocument,
+          id: snap.id,
+          data: () => snap.data() as TransactionDocument,
         }),
       );
     } catch (error) {
@@ -472,17 +494,19 @@ export class TreasuryModel {
     date: Date,
   ): Promise<Transaction[]> {
     try {
-      const transactionsSnapshot = await firestore()
-        .collection('transactions')
-        .where('groupId', '==', groupId)
-        .where('createdAt', '<', firestore.Timestamp.fromDate(date))
-        .orderBy('createdAt', 'asc')
-        .get();
+      const transactionsSnapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'transactions'),
+          where('groupId', '==', groupId),
+          where('createdAt', '<', Timestamp.fromDate(date)),
+          orderBy('createdAt', 'asc'),
+        ),
+      );
 
-      return transactionsSnapshot.docs.map(doc =>
+      return transactionsSnapshot.docs.map(snap =>
         TreasuryModel.fromFirestore({
-          id: doc.id,
-          data: () => doc.data() as TransactionDocument,
+          id: snap.id,
+          data: () => snap.data() as TransactionDocument,
         }),
       );
     } catch (error) {
@@ -599,22 +623,22 @@ export class TreasuryModel {
     report: Omit<FinancialReport, 'id' | 'createdAt'>,
   ): Promise<FinancialReport> {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
 
       if (!currentUser) {
         throw new Error('No authenticated user');
       }
 
       const now = new Date();
-      const docRef = firestore().collection('financial_reports').doc();
+      const docRef = doc(collection(getFirestore(), 'financial_reports'));
 
       const reportData = {
         ...report,
         id: docRef.id,
         createdBy: report.createdBy || currentUser.uid,
-        createdAt: firestore.Timestamp.fromDate(now),
-        startDate: firestore.Timestamp.fromDate(report.startDate),
-        endDate: firestore.Timestamp.fromDate(report.endDate),
+        createdAt: Timestamp.fromDate(now),
+        startDate: Timestamp.fromDate(report.startDate),
+        endDate: Timestamp.fromDate(report.endDate),
         // Convert transactions to a storable format (without circular refs)
         transactions: report.transactions.map(tx => ({
           id: tx.id,
@@ -625,12 +649,12 @@ export class TreasuryModel {
           createdBy: tx.createdBy,
           groupId: tx.groupId,
           createdAt: tx.createdAt
-            ? firestore.Timestamp.fromDate(tx.createdAt)
+            ? Timestamp.fromDate(tx.createdAt)
             : null,
         })),
       };
 
-      await docRef.set(reportData);
+      await setDoc(docRef, reportData);
 
       return {
         ...report,
@@ -652,17 +676,19 @@ export class TreasuryModel {
     limit: number = 12,
   ): Promise<FinancialReport[]> {
     try {
-      const reportsSnapshot = await firestore()
-        .collection('financial_reports')
-        .where('groupId', '==', groupId)
-        .orderBy('createdAt', 'desc')
-        .limit(limit)
-        .get();
+      const reportsSnapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'financial_reports'),
+          where('groupId', '==', groupId),
+          orderBy('createdAt', 'desc'),
+          queryLimit(limit),
+        ),
+      );
 
-      return reportsSnapshot.docs.map(doc => {
-        const data = doc.data();
+      return reportsSnapshot.docs.map(snap => {
+        const data = snap.data();
         return {
-          id: doc.id,
+          id: snap.id,
           groupId: data.groupId,
           startDate: data.startDate.toDate(),
           endDate: data.endDate.toDate(),

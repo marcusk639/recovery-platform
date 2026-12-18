@@ -9,6 +9,7 @@ import {
   Alert,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList} from '../../types/navigation';
@@ -18,7 +19,7 @@ import {
   fetchGroupMembers,
 } from '../../store/slices/membersSlice';
 import {GroupMember} from '../../types';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {MeetingModel} from '../../models/MeetingModel'; // Direct model call for now
 
 type ScreenRouteProp = RouteProp<GroupStackParamList, 'AssignChairperson'>;
@@ -123,6 +124,7 @@ const AssignChairpersonScreen: React.FC = () => {
 
   return (
     <SafeAreaView
+      edges={UNDER_HEADER_EDGES}
       style={styles.container}
       testID={`assign-chair-screen-${instanceId}`}>
       {membersStatus === 'loading' ? (

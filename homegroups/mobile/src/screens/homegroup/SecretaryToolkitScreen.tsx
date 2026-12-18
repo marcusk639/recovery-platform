@@ -16,7 +16,8 @@ import {
   selectAllMeetingInstances,
   selectGroupMeetingInstanceIds,
 } from '../../store/slices/meetingsSlice';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import moment from 'moment';
 import {FEATURE_FLAGS} from '../../config/featureFlags';
 
@@ -227,7 +228,7 @@ const SecretaryToolkitScreen: React.FC = () => {
         ].map((tip, index) => (
           <View key={index} style={styles.tipRow}>
             <Icon
-              name={tip.icon}
+              name={tip.icon as MaterialDesignIconsIconName}
               size={18}
               color="#7B1FA2"
               style={{marginRight: 10, marginTop: 1}}
