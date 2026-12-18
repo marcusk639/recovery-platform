@@ -34,7 +34,7 @@ Shared utilities live in `src/utils/` (notably `callableWrapper.ts`, `claims.ts`
 
 ### Callable auth/validation
 
-All callables use the shared `requireAuth`/`validateData` wrapper from `src/utils/callableWrapper.ts` (rolled out in Wave 6) for the base "is there a signed-in caller" check and, where client input is written to Firestore, Zod schema validation. Group-admin, role, ownership, and custom-claim checks remain individual per-callable business logic — the wrapper does not attempt to unify those. `getPublicGroupProfile.ts` and `submitPartnershipLead.ts` are intentionally unauthenticated by design and do not use `requireAuth`.
+All callables use the shared `requireAuth`/`validateData` wrapper from `src/utils/callableWrapper.ts` (rolled out in Wave 6) for the base "is there a signed-in caller" check and, where client input is written to Firestore, Zod schema validation. Group-admin, role, ownership, and custom-claim checks remain individual per-callable business logic — the wrapper does not attempt to unify those. `getPublicGroupProfile.ts`, `submitPartnershipLead.ts`, `searchGroupsByName.ts` and `searchGroupsByLocation.ts` are intentionally unauthenticated and do not use `requireAuth`. The two group searches serve onboarding before sign-in: they return only `pickPublicGroupFields` (`src/utils/publicGroupSearch.ts`), skip groups with `publicProfileEnabled == false`, and rate-limit signed-out callers by address.
 
 ## Domain Rules
 
