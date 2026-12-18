@@ -169,6 +169,8 @@ describe('acceptHandoff and rejectHandoff', () => {
 });
 
 describe('completeHandoff', () => {
+  // lastHandoffId lets the servicePositions rule check this batch completes the
+  // caller's accepted handoff, so a treasurer who isn't a group admin can complete it.
   it('moves the position to the new treasurer in one batch with the handoff', async () => {
     seedHandoff('h1', {status: 'accepted'});
     seedDoc('groups/g1/servicePositions/p1', {
@@ -194,6 +196,7 @@ describe('completeHandoff', () => {
           currentHolderName: 'Incoming',
           termStartDate: TS,
           updatedAt: TS,
+          lastHandoffId: 'h1',
         },
       },
       {op: 'batch.commit', path: ''},
