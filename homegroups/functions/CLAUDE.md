@@ -46,6 +46,8 @@ See `../CLAUDE.md` (Stripe / Subscriptions) for product IDs, `getDefaultPriceFor
 
 Claims have a **1000-byte limit**. The `onMemberWrite` trigger (`src/triggers/firestore/onMemberWrite.ts`) syncs claims and enforces this limit. When claims exceed the limit, Firestore security rules fall back to document reads.
 
+The same trigger owns `groups/{id}.memberCount`: on every join or leave it recounts the group's `members` docs in a transaction (`syncGroupMemberCount.ts`). Clients can't update a group they don't administer, so nothing else writes the count when a member joins or leaves.
+
 ### Callable v1 vs v2 syntax
 
 When a callable needs a non-default `region`, `memory`, `cpu`, or `timeoutSeconds`, use the **v2** form:

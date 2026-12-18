@@ -142,11 +142,8 @@ export const banUser = onCall(
             await memberRef.delete();
           }
 
-          // Update group member count
-          const groupRef = db.collection("groups").doc(data.groupId);
-          await groupRef.update({
-            memberCount: admin.firestore.FieldValue.increment(-1),
-          });
+          // memberCount follows from the members delete: onMemberWrite
+          // recounts the group (syncGroupMemberCount).
 
           // Remove group from user's homeGroups
           const userRef = db.collection("users").doc(data.userId);
