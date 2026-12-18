@@ -35,6 +35,12 @@ ui-debug.log
 .env
 .env.local
 .env.*.local
+# Any .env.<name> too (e.g. a project-specific copy dropped at regroup/). Files
+# already committed, such as web/functions/.env.<projectId> (non-secret
+# Firebase params), stay tracked: ignore rules never untrack a file. A new
+# committed one needs `git add -f`.
+.env.*
+!.env.example
 scripts/.env
 
 # Mail-merge inputs and send logs hold recipients' names and addresses.
