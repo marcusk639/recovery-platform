@@ -1,3 +1,4 @@
+import crashlytics from '@react-native-firebase/crashlytics';
 import {
   act,
   callProp,
@@ -95,6 +96,19 @@ describe('CreateGroupScreen — logging', () => {
     expectNoPII(logError.mock.calls.map(([context]) => [context]));
   });
 
+  it('warns, not errors, when the referral code is inactive or the user’s own', async () => {
+    spyAll();
+    const failure = Object.assign(new Error('refused'), {
+      code: 'functions/failed-precondition',
+    });
+    mockCallable.mockRejectedValue(failure);
+    const root = await render();
+    await createWithReferral(root);
+    expect(logWarn.mock.calls).toEqual([['Applying referral code', failure]]);
+    expect(logError).not.toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+  });
+
   it('reports an expected referral failure as a warning in development', async () => {
     const failure = Object.assign(new Error('not found'), {
       code: 'functions/not-found',
@@ -136,6 +150,52 @@ describe('CreateGroupScreen — logging', () => {
       ['Setting the meeting address from its street'],
     ]);
     expectNoPII(logDebug.mock.calls);
+  });
+
+  // The real logger's release path: what leaves the device goes to
+  // Crashlytics, and the server's message can quote what the user entered.
+  describe('in a release build', () => {
+    const crash = crashlytics() as unknown as {
+      log: jest.Mock;
+      recordError: jest.Mock;
+    };
+    const QUOTED = ['jane.doe@example.com', '555-867-5309', '42 Wallaby Way'];
+    const quotingFailure = (code: string) =>
+      Object.assign(
+        new Error(
+          `Code ABC12 for jane.doe@example.com (555-867-5309), meeting at 42 Wallaby Way`,
+        ),
+        {code},
+      );
+
+    beforeEach(() => {
+      (global as {__DEV__: boolean}).__DEV__ = false;
+    });
+    afterEach(() => {
+      (global as {__DEV__: boolean}).__DEV__ = true;
+    });
+
+    it.each([
+      ['an unexpected failure', 'functions/internal', 1],
+      ['a refused code', 'functions/failed-precondition', 0],
+    ])(
+      'sends nothing the server quoted to Crashlytics for %s',
+      async (_label, code, nonFatals) => {
+        mockCallable.mockRejectedValue(quotingFailure(code));
+        const root = await render();
+        await createWithReferral(root);
+        expect(crash.recordError).toHaveBeenCalledTimes(nonFatals);
+        expect(crash.log).toHaveBeenCalled();
+        const sent = dump([
+          ...crash.log.mock.calls,
+          ...crash.recordError.mock.calls,
+        ]);
+        for (const value of [...QUOTED, ...PII]) {
+          expect(sent).not.toContain(value);
+        }
+        expect(mockNavigate).toHaveBeenCalledTimes(1);
+      },
+    );
   });
 
   it('never writes to the console directly', async () => {

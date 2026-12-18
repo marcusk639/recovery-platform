@@ -9,6 +9,7 @@ import {createGroup} from '../../../store/slices/groupsSlice';
 import type {GroupStackParamList} from '../../../types/navigation';
 import {logger} from '../../../utils/logger';
 import {buildGroupData} from './createGroupRules';
+import {logReferralError} from './referralLogging';
 
 type SubmitInput = Parameters<typeof buildGroupData>[0] & {
   referralCode: string;
@@ -79,7 +80,7 @@ export function useCreateGroupSubmit() {
               });
             } catch (error) {
               // Non-fatal: the group exists, so still open it.
-              logger.error('Applying referral code', error);
+              logReferralError(error);
             }
           }
           navigation.navigate('GroupOverview', {
