@@ -253,6 +253,11 @@ failed first:
 - **Modals:** every Modal is edge-to-edge on Android; page sheets, bottom sheets and the image viewers take
   `useModalInsets()`, sheets with inputs gain keyboard avoidance, and two sheets gain `onRequestClose` (0b5a65c5).
   `modalInsetSites.test.ts` makes every Modal file use the insets or be listed as reviewed.
+- **SafeAreaView under navigators (found by the 2026-12-17 Maestro runs):** 48 screens used
+  `react-native-safe-area-context`'s `SafeAreaView` with every edge, so on both platforms it padded
+  the status bar again under each stack header and the system bar again above the tab bar.
+  Screens now pass `UNDER_HEADER_EDGES` or `TAB_ROOT_EDGES` (`src/navigation/safeAreaEdges.ts`);
+  `safeAreaEdgeSites.test.ts` lists every screen (824422c8).
 - **Predictive back (targetSdk 36):** Android back closes modals that set `onRequestClose` (seen when a back press
   closed AuthModal on API 36); the two without it now have it.
 

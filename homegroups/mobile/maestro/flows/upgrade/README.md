@@ -74,15 +74,17 @@ the `treasury_overviews` fix). homegroups-e2e was re-seeded after each run.
 | layout-keyboard-dm           | **blocked**: DMs can't be opened (below)                                                    | **blocked**: same                                                                            |
 | stripe flows                 | not run (need Stripe test keys on the e2e callables)                                        | not run                                                                                      |
 
-Findings. The blank band under headers is new with the upgrade; the group link was an upgrade
-regression, now fixed; the rest predate it (`main` has the same code and rules):
+Findings. The blank band under headers and the group link were upgrade regressions, both fixed;
+the rest predate the upgrade (`main` has the same code and rules):
 
-- **Blank band under every stack header, both platforms:** screens under a navigation header show
-  an empty strip about the height of the status bar between the header and their content (seen on
-  Treasury, Members, group chat, QR Check-In, Add Transaction). 55 screens wrap their content in
-  `SafeAreaView` from `react-native-safe-area-context` with the default edges, so it adds the top
-  inset under a header that already sits below the status bar. Needs a per-screen fix (for
-  example `edges={['left', 'right', 'bottom']}` on screens that have a header).
+- **Blank band under every stack header, both platforms, fixed (824422c8):** screens under a
+  navigation header showed an empty strip about the height of the status bar between the header
+  and their content, and a gap above the tab bar (seen on Treasury, Members, group chat, QR
+  Check-In, Add Transaction). 48 screens wrapped their content in `SafeAreaView` from
+  `react-native-safe-area-context` with the default edges; its insets are relative to the app-root
+  provider, so it re-added both system bars. Screens under a header now pad only left and right,
+  headerless tab screens top, left and right (`src/navigation/safeAreaEdges.ts`, pinned by
+  `safeAreaEdgeSites.test.ts`).
 - **Treasury crashed after a group's first transaction, fixed on #406 (abf78c4d):**
   `onTransactionWrite` creates `treasury_overviews/{groupId}` without `prudentReserve`, and
   `GroupTreasuryScreen` called `prudentReserve.toFixed` on `undefined` (a render error). Seen on
