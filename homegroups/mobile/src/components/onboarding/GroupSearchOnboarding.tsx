@@ -154,7 +154,7 @@ const GroupSearchOnboarding: React.FC<GroupSearchOnboardingProps> = ({
   };
 
   const renderGroupItem = ({item}: {item: HomeGroup}) => {
-    const isClaimed = item.admins && item.admins.length > 0;
+    const isClaimed = item.isClaimed || (item.admins?.length ?? 0) > 0;
     const locationText = formatGroupLocation(item);
 
     return (

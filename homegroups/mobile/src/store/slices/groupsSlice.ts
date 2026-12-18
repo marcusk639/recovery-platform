@@ -360,6 +360,30 @@ export const leaveGroup = createAsyncThunk(
   },
 );
 
+// Onboarding searches before sign-in, when the groups read rule denies the
+// query. The callable returns only public fields (no admins or member count).
+const searchGroupsSignedOut = async (
+  name: string,
+  location: string,
+  limit: number,
+): Promise<HomeGroup[]> => {
+  const data: {name?: string; location?: string; limit: number} = {limit};
+  if (name.length >= 2) {
+    data.name = name;
+  }
+  if (location.length >= 2) {
+    data.location = location;
+  }
+  if (!data.name && !data.location) {
+    return [];
+  }
+  const response = await httpsCallable(
+    getFunctions(),
+    'searchGroupsByName',
+  )(data);
+  return Array.isArray(response.data) ? (response.data as HomeGroup[]) : [];
+};
+
 // Search groups by name and/or location
 export const searchGroups = createAsyncThunk(
   'groups/search',
@@ -402,6 +426,14 @@ export const searchGroups = createAsyncThunk(
         const data = response.data;
         results = Array.isArray(data) ? data : [];
         return results.slice(0, limit);
+      }
+
+      if (!getAuth().currentUser) {
+        return await searchGroupsSignedOut(
+          name?.trim() ?? '',
+          location?.trim() ?? '',
+          limit,
+        );
       }
 
       const hasName = name && name.trim().length >= 2;
