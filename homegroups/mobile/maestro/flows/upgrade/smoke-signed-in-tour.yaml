@@ -61,11 +61,11 @@ tags:
 # FeatureTooltip shows 1 s after mount until dismissed; tapping its backdrop dismisses it.
 - extendedWaitUntil:
     visible:
-      text: "Premium Feature: Announcements"
+      id: "feature-tooltip-.*"
     timeout: 3000
     optional: true
 - tapOn:
-    text: "Premium Feature: Announcements"
+    id: "feature-tooltip-.*"
     optional: true
 - takeScreenshot: tour-04-announcements
 - runFlow: ../../subflows/upgrade-back.yaml
@@ -85,11 +85,11 @@ tags:
     timeout: 15000
 - extendedWaitUntil:
     visible:
-      text: "Premium Feature: Treasury"
+      id: "feature-tooltip-.*"
     timeout: 3000
     optional: true
 - tapOn:
-    text: "Premium Feature: Treasury"
+    id: "feature-tooltip-.*"
     optional: true
 - assertVisible:
     id: "treasury-summary-section"

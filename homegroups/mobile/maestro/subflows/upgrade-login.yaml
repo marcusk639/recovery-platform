@@ -29,6 +29,9 @@ appId: ${APP_ID}
     visible:
       text: "Skip"
     timeout: 60000
+# No tap retry: on a slow Android Debug build Skip's effect lags, Maestro sees no change and
+# taps the same point again, which by then is the limited-mode "Create an account" banner, so
+# the AuthModal opens over the limited-mode screen.
 - repeat:
     while:
       visible:
@@ -38,12 +41,21 @@ appId: ${APP_ID}
       - tapOn:
           text: "Skip"
           optional: true
-- extendedWaitUntil:
-    visible:
-      id: "limited-mode-create-account-button"
-    timeout: 30000
-- tapOn:
-    id: "limited-mode-create-account-button"
+          retryTapIfNoChange: false
+      - waitForAnimationToEnd:
+          timeout: 3000
+# If the AuthModal is already open (the banner was tapped anyway), go straight to the Login tab.
+- runFlow:
+    when:
+      notVisible:
+        text: "Create Your Account"
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "limited-mode-create-account-button"
+          timeout: 30000
+      - tapOn:
+          id: "limited-mode-create-account-button"
 # AuthModal opens on the Signup tab.
 - extendedWaitUntil:
     visible:
@@ -77,6 +89,7 @@ appId: ${APP_ID}
       - tapOn:
           text: "Skip"
           optional: true
+          retryTapIfNoChange: false
       # A signed-in launch routes by users/{uid}.onboardingData (MainTabNavigator.tsx:266-299):
       # intent seeker -> Meetings tab, groupId -> GroupOverview, action create -> CreateGroup.
       # tab-home resets the Home stack to GroupsList (MainTabNavigator.tsx:384-401).

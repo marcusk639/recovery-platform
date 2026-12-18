@@ -17,6 +17,7 @@ import {
   AppStateStatus,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList} from '../../types/navigation';
@@ -432,7 +433,7 @@ const GroupDonationScreen: React.FC = () => {
 
   if (success) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.safeArea}>
         <View style={styles.successContainer}>
           <Icon name="check-circle" size={80} color="#4CAF50" />
           <Text style={styles.successTitle}>Thank You!</Text>
@@ -447,7 +448,7 @@ const GroupDonationScreen: React.FC = () => {
   // If showing Stripe payment form
   if (showStripeOption && hasStripe) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.safeArea}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.container}>
@@ -508,7 +509,7 @@ const GroupDonationScreen: React.FC = () => {
 
   // Main screen with payment options
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.header}>
           <Text style={styles.headerEmoji}>💝</Text>

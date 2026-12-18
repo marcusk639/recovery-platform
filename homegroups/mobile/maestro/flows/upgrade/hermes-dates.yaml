@@ -1,5 +1,7 @@
 # Flow: Hermes date/time formatting check (Task 12 Step 2; decision record §10: iOS moved from JSC
 # to Hermes, and Jest runs on Node, so no unit test sees Intl/Date differences).
+# Maestro matches text case-insensitively, so the "Invalid Date"/"NaN" checks turn that off with
+#   (?-i) and need word boundaries: otherwise "finances" on an empty Treasury matches "nan".
 # Asserts that each date renders as a real value (not "Invalid Date", "NaN" or empty) and takes a
 # clearly named screenshot of each, to compare side by side with the SAME flow on a main build
 # (iOS main = JSC). Any difference between the two screenshots is a regression.
@@ -54,7 +56,7 @@ tags:
 - assertVisible:
     text: ".*\\d{1,2}:\\d{2}.{0,2}[AP]M.*"
 - assertNotVisible:
-    text: ".*(Invalid [Dd]ate|NaN).*"
+    text: '(?-i).*(Invalid Date|\bNaN\b).*'
 - takeScreenshot: hermes-01-meeting-time-schedule
 - runFlow: ../../subflows/upgrade-back.yaml
 
@@ -79,7 +81,7 @@ tags:
 - assertVisible:
     text: ".*\\d{1,2}:\\d{2}.{0,2}([AaPp]\\.? ?[Mm]\\.?)?.*"
 - assertNotVisible:
-    text: ".*(Invalid [Dd]ate|NaN).*"
+    text: '(?-i).*(Invalid Date|\bNaN\b).*'
 - takeScreenshot: hermes-02-chat-timestamp
 - runFlow: ../../subflows/upgrade-back.yaml
 
@@ -94,14 +96,14 @@ tags:
     timeout: 15000
 - extendedWaitUntil:
     visible:
-      text: "Premium Feature: Treasury"
+      id: "feature-tooltip-.*"
     timeout: 3000
     optional: true
 - tapOn:
-    text: "Premium Feature: Treasury"
+    id: "feature-tooltip-.*"
     optional: true
 - assertNotVisible:
-    text: ".*(Invalid [Dd]ate|NaN).*"
+    text: '(?-i).*(Invalid Date|\bNaN\b).*'
 - takeScreenshot: hermes-03-treasury-list
 - tapOn:
     id: "treasury-generate-report-button"
@@ -109,13 +111,23 @@ tags:
     visible:
       text: "[A-Z][a-z]+ \\d{4}"
     timeout: 15000
-- tapOn: ".*Generate Report.*"
+# The button sits below the month summary (off screen on a 6.3" phone) and renders only while
+# the month has no report yet (TreasuryReportScreen.tsx: `!report && !isGenerating`).
+- scrollUntilVisible:
+    element:
+      text: ".*Generate Report.*"
+    direction: DOWN
+    timeout: 10000
+    optional: true
+- tapOn:
+    text: ".*Generate Report.*"
+    optional: true
 - extendedWaitUntil:
     visible:
       text: "Report generated: [A-Z][a-z]{2} \\d{1,2}, \\d{4} \\d{1,2}:\\d{2} [AP]M"
     timeout: 30000
 - assertNotVisible:
-    text: ".*(Invalid [Dd]ate|NaN).*"
+    text: '(?-i).*(Invalid Date|\bNaN\b).*'
 - takeScreenshot: hermes-04-treasury-report
 - runFlow: ../../subflows/upgrade-back.yaml
 - runFlow: ../../subflows/upgrade-back.yaml
@@ -136,7 +148,7 @@ tags:
 - assertVisible:
     text: ".*\\d+ (year|years|month|months|day|days).*"
 - assertNotVisible:
-    text: ".*(Invalid [Dd]ate|NaN).*"
+    text: '(?-i).*(Invalid Date|\bNaN\b).*'
 - takeScreenshot: hermes-05-profile-sober-time
 - scrollUntilVisible:
     element:
@@ -158,5 +170,5 @@ tags:
 - assertVisible:
     text: "Since \\d{1,2}/\\d{1,2}/\\d{4}|Since .*\\d{4}.*"
 - assertNotVisible:
-    text: ".*(Invalid [Dd]ate|NaN).*"
+    text: '(?-i).*(Invalid Date|\bNaN\b).*'
 - takeScreenshot: hermes-06-sobriety-tracker

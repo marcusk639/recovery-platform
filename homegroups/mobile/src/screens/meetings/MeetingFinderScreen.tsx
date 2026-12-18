@@ -29,6 +29,7 @@ import {
   Linking,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {TAB_ROOT_EDGES} from '../../navigation/safeAreaEdges';
 import Geolocation from '@react-native-community/geolocation';
 import MapView, {Marker, Region} from 'react-native-maps';
 import {useNavigation} from '@react-navigation/native';
@@ -452,7 +453,10 @@ const MeetingFinderScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.container} testID="meeting-finder-screen">
+    <SafeAreaView
+      edges={TAB_ROOT_EDGES}
+      style={styles.container}
+      testID="meeting-finder-screen">
       <OfflineBanner />
 
       {/* Header */}

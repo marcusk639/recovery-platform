@@ -15,6 +15,7 @@ import {
   Platform,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {TAB_ROOT_EDGES} from '../../navigation/safeAreaEdges';
 import {getAuth} from '@react-native-firebase/auth';
 import {doc, getDoc, getFirestore} from '@react-native-firebase/firestore';
 import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
@@ -582,7 +583,7 @@ const ProfileScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.container} testID="profile-screen">
+    <SafeAreaView edges={TAB_ROOT_EDGES} style={styles.container} testID="profile-screen">
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardContainer}>

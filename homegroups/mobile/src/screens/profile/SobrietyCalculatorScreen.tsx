@@ -10,6 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute} from '@react-navigation/native';
 import {ProfileStackParamList} from '../../types/navigation';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -113,7 +114,7 @@ const SobrietyCalculatorScreen: React.FC = () => {
   }, [selectedDate, userData, userSobrietyDate]);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Date Input Card */}
         <View style={styles.card}>

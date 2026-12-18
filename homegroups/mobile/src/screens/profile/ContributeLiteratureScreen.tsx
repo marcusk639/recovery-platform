@@ -12,6 +12,7 @@ import {
   KeyboardAvoidingView,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {useNavigation} from '@react-navigation/native';
 import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import Icon from '@react-native-vector-icons/ionicons/static';
@@ -88,7 +89,7 @@ const ContributeLiteratureScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       <KeyboardAvoidingView
         {...keyboardAvoidance}
         style={styles.flex}>

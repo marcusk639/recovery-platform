@@ -42,11 +42,11 @@ tags:
     timeout: 15000
 - extendedWaitUntil:
     visible:
-      text: "Premium Feature: Treasury"
+      id: "feature-tooltip-.*"
     timeout: 3000
     optional: true
 - tapOn:
-    text: "Premium Feature: Treasury"
+    id: "feature-tooltip-.*"
     optional: true
 - tapOn:
     id: "treasury-add-transaction-button"
@@ -62,13 +62,25 @@ tags:
 - tapOn:
     id: "add-tx-description-input"
 - inputText: ${output.txDesc}
-- tapOn: "Date"
+# Blur the multiline description by tapping a plain label in the ScrollView (keyboardShouldPersistTaps
+# defaults to "never"). Use "Amount ($)", which stays above any keyboard: on iOS (2026-12-15) a
+# "Date" tap landed on the keyboard once it came back up, and Save never fired. No hideKeyboard:
+# it fails on iOS here and sends Back on Android.
+- tapOn: "Amount \\(\\$\\)"
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: treasury-01-add-form
+# Save sits below the ScrollView's visible area (under the tab bar), and iOS reports off-screen
+# elements as visible, so centre it before tapping.
 - scrollUntilVisible:
     element:
       id: "add-tx-save-button"
     direction: DOWN
     timeout: 10000
+    centerElement: true
+    # On Android the form is short enough that Save is already fully on screen and can't be
+    # scrolled to the centre; the scroll then fails although Save is tappable.
+    optional: true
 - tapOn:
     id: "add-tx-save-button"
 - extendedWaitUntil:

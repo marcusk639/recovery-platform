@@ -47,6 +47,13 @@ tags:
     timeout: 15000
 - assertVisible:
     text: "QR Check-In: .*"
+# On a 6.1" Android screen the URL sits below the instructions, off screen.
+- scrollUntilVisible:
+    element:
+      id: "checkin-url"
+    direction: DOWN
+    timeout: 10000
+    centerElement: true
 - copyTextFrom:
     id: "checkin-url"
 # No `{n}` quantifiers inside ${...}: a `}` would end the script block early.

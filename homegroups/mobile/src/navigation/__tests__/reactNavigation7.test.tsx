@@ -19,10 +19,13 @@ import {
   BaseNavigationContainer,
   createNavigationContainerRef,
   createNavigatorFactory,
+  getActionFromState,
+  getStateFromPath,
   useNavigationBuilder,
 } from '@react-navigation/core';
 import {StackRouter, TabRouter} from '@react-navigation/routers';
 import {NAVIGATION_CONTAINER_PROPS} from '../containerProps';
+import {linking} from '../linking';
 
 // Stacks render the focused route; tabs keep every tab mounted, as
 // bottom-tabs keeps visited tabs (Home, the initial tab, is always mounted).
@@ -84,11 +87,14 @@ const Main = ({navigation}: any) => {
   );
 };
 
-const mount = () => {
+const mount = (initialState?: any) => {
   const ref = createNavigationContainerRef();
   act(() => {
     renderer.create(
-      <BaseNavigationContainer ref={ref} {...NAVIGATION_CONTAINER_PROPS}>
+      <BaseNavigationContainer
+        ref={ref}
+        initialState={initialState}
+        {...NAVIGATION_CONTAINER_PROPS}>
         <Stack.Navigator>
           <Stack.Screen name="Main" component={Main} />
         </Stack.Navigator>
@@ -161,4 +167,47 @@ it('popTo returns to an ancestor where navigate would push a duplicate', () => {
 
   act(() => nav.GroupOverview.popTo('GroupsList'));
   expect(homeStack()).toEqual(['GroupsList']);
+});
+
+describe('group-overview link (src/navigation/linking.ts)', () => {
+  const linkState = () =>
+    getStateFromPath('group-overview?groupId=g1', linking.config as any);
+  const homeRoutes = (ref: any) =>
+    ref.getRootState().routes[0].state.routes[0].state.routes;
+
+  it('cold start: the overview opens over the group list', () => {
+    const ref = mount(linkState());
+
+    expect(homeRoutes(ref).map((r: {name: string}) => r.name)).toEqual([
+      'GroupsList',
+      'GroupOverview',
+    ]);
+  });
+
+  // App.tsx handleDeepLink navigates for the same URL right after the
+  // linking listener dispatches. v7's navigate updates the focused
+  // same-name route instead of pushing, so there is still one overview.
+  it("warm start: linking plus handleDeepLink's navigate leave one overview", () => {
+    const ref: any = mount();
+    const action: any = getActionFromState(
+      linkState() as any,
+      linking.config as any,
+    );
+    act(() => {
+      ref.dispatch({target: ref.getRootState().key, ...action});
+      ref.navigate('Main', {
+        screen: 'Home',
+        params: {
+          screen: 'GroupOverview',
+          params: {groupId: 'g1', groupName: 'Group'},
+        },
+      });
+    });
+
+    expect(homeRoutes(ref)).toMatchObject([
+      {name: 'GroupsList'},
+      {name: 'GroupOverview', params: {groupId: 'g1', groupName: 'Group'}},
+    ]);
+    expect(homeRoutes(ref)).toHaveLength(2);
+  });
 });

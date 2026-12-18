@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import type {ScrollViewInstance} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {TAB_ROOT_EDGES} from '../../navigation/safeAreaEdges';
 import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
@@ -373,7 +374,7 @@ const SobrietyTrackerScreen: React.FC = () => {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
+      <SafeAreaView edges={TAB_ROOT_EDGES} style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#2196F3" />
         <Text style={styles.loadingText}>Loading your sobriety journey...</Text>
       </SafeAreaView>
@@ -382,7 +383,7 @@ const SobrietyTrackerScreen: React.FC = () => {
 
   if (!userData?.sobrietyStartDate) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={TAB_ROOT_EDGES} style={styles.container}>
         <View style={styles.noDateContainer}>
           <Icon name="calendar-question" size={80} color="#BBDEFB" />
           <Text style={styles.noDateTitle}>No Sobriety Date Set</Text>
@@ -401,7 +402,10 @@ const SobrietyTrackerScreen: React.FC = () => {
   }
 
   return (
-    <SafeAreaView style={styles.container} testID="sobriety-tracker-screen">
+    <SafeAreaView
+      edges={TAB_ROOT_EDGES}
+      style={styles.container}
+      testID="sobriety-tracker-screen">
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}

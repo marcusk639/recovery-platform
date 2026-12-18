@@ -10,6 +10,7 @@ import {
   TextInput,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {TAB_ROOT_EDGES} from '../../navigation/safeAreaEdges';
 import {useNavigation} from '@react-navigation/native';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 
@@ -70,7 +71,10 @@ const AdminPanelScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.container} testID="admin-panel-screen">
+    <SafeAreaView
+      edges={TAB_ROOT_EDGES}
+      style={styles.container}
+      testID="admin-panel-screen">
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Admin Panel</Text>
       </View>

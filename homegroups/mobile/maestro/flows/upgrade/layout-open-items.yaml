@@ -57,6 +57,13 @@ tags:
 - takeScreenshot: layout-01-meetingmodal-open
 - tapOn: "Enter meeting name"
 - inputText: "E2E Layout Check"
+# On Android the format field can sit under the keyboard after the name is typed.
+- scrollUntilVisible:
+    element:
+      text: "Enter meeting format"
+    direction: DOWN
+    timeout: 10000
+    centerElement: true
 - tapOn: "Enter meeting format"
 - inputText: "Open"
 - scrollUntilVisible:
@@ -100,11 +107,35 @@ tags:
     timeout: 10000
 - takeScreenshot: layout-04-milestones-threshold-row
 # Chips read "30 Days" ... "5 Years" (getDaysLabel, GroupMilestonesScreen.tsx:130-136).
+# Ten chips (30, 60, 90, 180, 270 Days, 1-5 Years); about four fit. Swipe from a chip that is
+# fully on screen each time: one starting at the row's clipped edge barely moves it. A loop
+# on `notVisible: "5 Years"` stops early because the off-screen chip is in the hierarchy.
 - swipe:
     from:
-      text: "60 Days"
+      text: "90 Days"
     direction: LEFT
     duration: 400
+- extendedWaitUntil:
+    visible:
+      text: "1 Year"
+    timeout: 5000
+- swipe:
+    from:
+      text: "1 Year"
+    direction: LEFT
+    duration: 400
+# Android scrolls the row less per swipe (one swipe stopped with "4 Years" half shown).
+- repeat:
+    while:
+      notVisible:
+        text: "5 Years"
+    times: 3
+    commands:
+      - swipe:
+          from:
+            text: "[234] Years"
+          direction: LEFT
+          duration: 400
 - extendedWaitUntil:
     visible:
       text: "5 Years"

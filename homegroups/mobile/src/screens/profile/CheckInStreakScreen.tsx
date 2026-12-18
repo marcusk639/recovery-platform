@@ -9,6 +9,7 @@ import {
   Alert,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {TAB_ROOT_EDGES} from '../../navigation/safeAreaEdges';
 import {useNavigation} from '@react-navigation/native';
 import Icon from '@react-native-vector-icons/ionicons/static';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -94,7 +95,7 @@ const CheckInStreakScreen: React.FC = () => {
   const streakColor = getStreakColor();
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={TAB_ROOT_EDGES} style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
