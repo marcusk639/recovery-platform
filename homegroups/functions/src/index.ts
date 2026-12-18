@@ -64,6 +64,8 @@ export { searchGroupsByName } from "./callable/searchGroupsByName";
 export { requestAdminAccessWithSubscription } from "./callable/requestAdminAccessWithSubscription";
 export { createGroupWithSubscription } from "./callable/createGroupWithSubscription";
 export { banUser } from "./callable/banUser";
+export { getMyBanStatus } from "./callable/getMyBanStatus";
+export { getGroupSponsorshipAnalytics } from "./callable/getGroupSponsorshipAnalytics";
 export { initiateAdminRemoval } from "./callable/initiateAdminRemoval";
 export { voteOnAdminRemoval } from "./callable/voteOnAdminRemoval";
 export { submitAdminRemovalResponse } from "./callable/submitAdminRemovalResponse";
