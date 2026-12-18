@@ -129,3 +129,12 @@ describe('GroupOverviewScreen — loading', () => {
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 });
+
+describe('GroupOverviewScreen — literature placeholder', () => {
+  it('shows Literature as a disabled coming-soon tile', async () => {
+    const root = await render();
+    const tile = byTestID(root, 'group-overview-literature-tile')[0];
+    expect(tile.props.disabled).toBe(true);
+    expect(texts(tile)).toEqual(['📚', 'Literature', 'Coming soon']);
+  });
+});
