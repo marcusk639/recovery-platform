@@ -167,8 +167,32 @@ service cloud.firestore {
       // Service Positions subcollection
       match /servicePositions/{positionId} {
         allow read: if isGroupMember(groupId);
-        allow create, update: if isGroupAdmin(groupId);
+        allow create: if isGroupAdmin(groupId);
+        allow update: if isGroupAdmin(groupId)
+                      || isHandoffCompletion(groupId, positionId);
         allow delete: if isGroupAdmin(groupId);
+      }
+
+      // The outgoing treasurer, admin or not, moves the position they hold to
+      // the incoming treasurer, only in the batch that marks their accepted
+      // handoff completed (TreasurerHandoffModel.completeHandoff). The position
+      // names the handoff in lastHandoffId; get() is the handoff before the
+      // batch, getAfter() the handoff after it.
+      function isHandoffCompletion(groupId, positionId) {
+        let handoffId = request.resource.data.lastHandoffId;
+        let handoffPath = /databases/$(database)/documents/groups/$(groupId)/treasurerHandoffs/$(handoffId);
+        let before = get(handoffPath).data;
+        return isSignedIn()
+          && handoffId is string
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+               ['currentHolderId', 'currentHolderName', 'termStartDate', 'updatedAt', 'lastHandoffId'])
+          && resource.data.currentHolderId == request.auth.uid
+          && before.positionId == positionId
+          && before.status == 'accepted'
+          && before.previousTreasurerId == request.auth.uid
+          && getAfter(handoffPath).data.status == 'completed'
+          && request.resource.data.currentHolderId == before.newTreasurerId
+          && request.resource.data.currentHolderName == before.newTreasurerName;
       }
 
       // Treasurer Handoffs subcollection
