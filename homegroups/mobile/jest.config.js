@@ -14,6 +14,7 @@ module.exports = {
     // It sits under __tests__ so tsconfig's existing exclude keeps covering it;
     // without this line Jest collects it and fails it for having no tests.
     '<rootDir>/src/store/slices/__tests__/membershipHarness\\.ts$',
+    '<rootDir>/src/__tests__/groupOverviewHarness\\.tsx$',
   ],
   moduleNameMapper: {
     // Mock App.tsx to avoid loading the entire app in smoke tests

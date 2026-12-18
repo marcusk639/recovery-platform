@@ -7,7 +7,7 @@ This directory contains the Firebase Cloud Functions backend for Regroup. Loaded
 ```bash
 npm run lint                    # ESLint + typescript-eslint, type-aware (eslint.config.mjs; replaced tslint, #113). Errors fail it; warnings don't
 npm run serve                   # Build + legacy `firebase serve --only functions`
-npm run preflight:billing       # Billing preflight (also the firebase.json predeploy hook); refuses a deploy only when neither functions/.env nor functions/.env.<project> exists
+npm run preflight:billing       # Billing preflight (also the firebase.json predeploy hook); refuses a deploy when neither functions/.env nor functions/.env.<project> exists, and a production deploy whose functions/.env.phoenix-cleanhouse differs from ../scripts/stripe-prices.env (rerun env:write)
 npm run env:write -- --project phoenix-cleanhouse    # Writes the gitignored functions/.env.phoenix-cleanhouse from ../scripts/stripe-prices.env
 npm run stripe:verify-live -- --project phoenix-cleanhouse   # Read-only: the latest STRIPE_SECRET_KEY is Regroup's account and every tier price is live at the right amount
 npm run stripe:listen           # Forward Stripe events to local stripeEvents + handleStripeConnectWebhook
