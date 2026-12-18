@@ -66,12 +66,12 @@ the `treasury_overviews` fix). homegroups-e2e was re-seeded after each run.
 | chat-send-photo              | pass (`xcrun simctl addmedia booted <photo.jpg>` first)                                     | pass (`adb push` and a media scan first)                                                     |
 | hermes-dates                 | pass; dates read correctly, with the two known date bugs below                              | pass                                                                                         |
 | treasury-add-entry           | pass                                                                                        | pass                                                                                         |
-| treasurer-handoff-completion | pass (setup for nav-handoff-back)                                                           | not run (it hardcodes the iOS app id, and the flow it sets up is blocked)                    |
-| nav-onboarding-member-join   | **blocked**: onboarding group search is denied before sign-in (below)                       | not run (same block)                                                                         |
-| nav-onboarding-admin-claim   | **blocked**: same                                                                           | not run (same block)                                                                         |
-| nav-onboarding-create        | **blocked**: same                                                                           | not run (same block)                                                                         |
-| nav-handoff-back             | **blocked**: a non-admin treasurer can't complete a handoff (below)                         | not run (same block)                                                                         |
-| layout-keyboard-dm           | **blocked**: DMs can't be opened (below)                                                    | **blocked**: same                                                                            |
+| treasurer-handoff-completion | pass (setup for nav-handoff-back)                                                           | not run (it hardcodes the iOS app id)                                                        |
+| nav-onboarding-member-join   | pass (2026-12-18, with #406 and #411; three fixes below)                                    | not run since the fixes                                                                      |
+| nav-onboarding-admin-claim   | pass (2026-12-18, same)                                                                     | not run since the fixes                                                                      |
+| nav-onboarding-create        | pass (2026-12-18; the flow now waits for an option inside the modal)                        | not run since the fixes                                                                      |
+| nav-handoff-back             | pass (2026-12-18, `-e HANDOFF_SETUP=1`, with #406 and #411)                                 | not run since the fix                                                                        |
+| layout-keyboard-dm           | pass (2026-12-18, with #406 and #411); no software keyboard in that run (DM finding)        | not run since the fix                                                                        |
 | stripe flows                 | not run (need Stripe test keys on the e2e callables)                                        | not run                                                                                      |
 
 Findings. The blank band under headers and the group link were upgrade regressions, both fixed;
@@ -90,11 +90,14 @@ the rest predate the upgrade (`main` has the same code and rules):
   `GroupTreasuryScreen` called `prudentReserve.toFixed` on `undefined` (a render error). Seen on
   Android because the iOS run had added e2e-admin-group's first transaction. A missing reserve now
   reads as 600, the no-overview default.
-- **Direct messages can't be opened:** Member Details -> Message (`checkCanMessage`) and the
-  Messages inbox (`getConversationsForUser`) both read the other member's `users/{uid}` doc, which
-  the rules allow only to its owner or a super admin. Message shows "Cannot Message: Error checking
-  permissions", and the inbox lists no DM rows. Needs an owner decision (for example a callable or
-  a readable public profile subset).
+- **Direct messages couldn't be opened, fixed (#406 + #411):** Member Details -> Message
+  (`checkCanMessage`) and the Messages inbox (`getConversationsForUser`) read the other member's
+  `users/{uid}` doc, which only its owner may read. Owner decision: the `getMessagingProfiles`
+  callable returns name, photo and DM consent for people who share a group (by `members` docs);
+  `users` rules are unchanged. The inbox lists only unread DMs, so the DM flow's thread needs
+  `unreadCounts[<persona uid>] >= 1`. In the 2026-12-18 run the simulator showed no software
+  keyboard (likely a hardware keyboard connected after a reboot), so that screenshot doesn't
+  settle the keyboard layout; rerun with I/O > Keyboard > Connect Hardware Keyboard off.
 - **Android, Enter Invite Code:** the input has `autoFocus` but isn't focused when the modal opens,
   so no keyboard comes up (iOS focuses it). Minor.
 
@@ -107,14 +110,24 @@ the rest predate the upgrade (`main` has the same code and rules):
   `TreasuryModel.getTreasuryStats` reads `treasury_overviews/{groupId}`, which doesn't exist until
   the group's first transaction, and the read rule `isGroupMember(resource.data.groupId)` errors on
   a missing doc. Fixed on PR #405; deployed to homegroups-e2e only.
-- **Onboarding group search never finds a group:** "Find My Group" and "Set Up My Group" run
-  `GroupModel.searchGroups` (a `groups` query) before sign-in, and the `groups` read rule requires
-  `request.auth != null`, so it fails with permission-denied and shows "No groups found". Needs an
-  owner decision (for example a callable that returns only public group fields).
-- **A non-admin treasurer can't complete a handoff:** `TreasurerHandoffModel.completeHandoff`
-  updates the handoff and `servicePositions/{positionId}` in one batch, and `servicePositions`
-  allows updates only to group admins, so the batch fails ("Failed to complete handoff"). Needs an
-  owner decision (a narrow rule for the outgoing treasurer, or a callable).
+- **Onboarding group search never found a group, fixed (#406 + #411):** the search ran a `groups`
+  query before sign-in, which the rules deny. Signed out, the app now calls the
+  `searchGroupsByName` callable (public fields only); `searchGroupsByLocation` no longer requires
+  sign-in. The first e2e run found the callable capped `limit` at 20 while onboarding asks for 50;
+  the cap is now 50.
+- **Joining a group failed for non-admins, fixed (#406 + #411):** after writing the members doc
+  the app incremented `groups/{id}.memberCount`, which only admins may update, so joins from
+  onboarding, Group Search and the overview failed halfway ("Failed to complete action"), and
+  leaving did the same. Owner decision: `onMemberWrite` recounts the group's members on every join
+  and leave, and the app no longer writes the count.
+- **Onboarding forgot the person who signed in to join, fixed on #406:** after sign-in the app
+  completed onboarding as a signed-out seeker (a stale `user` in `handleAuthSuccess`), so the
+  choice was never saved and the app opened the group list instead of the joined group. It now
+  reads the user from Firebase Auth.
+- **A non-admin treasurer couldn't complete a handoff, fixed (#406 + #411):** the batch updates
+  `servicePositions/{positionId}`, which only admins could update. Owner decision: a rule lets the
+  outgoing treasurer move the position they hold to the incoming treasurer in the batch that
+  completes their accepted handoff (`lastHandoffId`), and nothing else.
 - **Sobriety dates:** "Since 1/14/2020" for a stored `2020-01-15T00:00:00Z` in US time zones (the
   known day-early date-only bug), and "6 years, 11 months, 7 days" where the day part is total days
   mod 30.
