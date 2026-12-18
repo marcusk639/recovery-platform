@@ -14,6 +14,7 @@ import {
   render,
   resetState,
   setUp,
+  STORED_RECOVERY_DATE,
   switchFor,
   texts,
   toggleEdit,
@@ -64,7 +65,7 @@ describe('ProfileManagementScreen — recovery date editor', () => {
     await toggleEdit(root, 'Recovery Date');
     await press(root, 'March 15, 2020');
     expect(picker().visible).toBe(true);
-    expect(picker().initialDate).toEqual(new Date('2020-03-15T12:00:00.000Z'));
+    expect(picker().initialDate).toEqual(new Date(STORED_RECOVERY_DATE));
     expect(picker().maxDate).toEqual(new Date('2024-06-01T12:00:00.000Z'));
   });
 
@@ -122,7 +123,7 @@ describe('ProfileManagementScreen — recovery date editor', () => {
     await toggleEdit(root, 'Recovery Date');
     await press(root, 'Save Date');
     expect(updateSobrietyDate).toHaveBeenCalledWith({
-      date: new Date('2020-03-15T12:00:00.000Z'),
+      date: new Date(STORED_RECOVERY_DATE),
     });
   });
 

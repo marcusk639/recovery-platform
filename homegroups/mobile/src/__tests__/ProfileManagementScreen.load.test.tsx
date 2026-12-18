@@ -1,6 +1,7 @@
 import {ActivityIndicator, Image} from 'react-native';
 import {
   alertCalls,
+  DISPLAY_NOW,
   fakeClock,
   fetchUserData,
   fullUserData,
@@ -166,7 +167,7 @@ describe('ProfileManagementScreen — store errors', () => {
 
 describe('ProfileManagementScreen — display', () => {
   it('shows every stored value, in order', async () => {
-    fakeClock('2024-06-01T12:00:00.000Z');
+    fakeClock(DISPLAY_NOW);
     resetState({userData: fullUserData()});
     const root = await render();
     expect(texts(root)).toEqual(FULL_TEXTS);

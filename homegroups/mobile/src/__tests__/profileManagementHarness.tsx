@@ -108,13 +108,26 @@ export const failWith = (reason: unknown) => ({
   unwrap: () => Promise.reject(reason),
 });
 
+/**
+ * The fixture's recovery date: local noon on March 15, 2020, stored as an ISO
+ * string like the user document stores it. Local noon reads "March 15, 2020"
+ * in every zone from UTC-12 to UTC+14; no single UTC instant does.
+ */
+export const STORED_RECOVERY_DATE = new Date(2020, 2, 15, 12).toISOString();
+
+/**
+ * 18:00 local on June 1, 2024: 1,539 whole days after STORED_RECOVERY_DATE in
+ * every zone. The six-hour margin absorbs a DST shift between the two dates.
+ */
+export const DISPLAY_NOW = new Date(2024, 5, 1, 18).toISOString();
+
 export const fullUserData = () => ({
   id: 'user1',
   displayName: 'Sam Taylor',
   email: 'sam@test.com',
   photoURL: 'https://img.test/sam.jpg',
   phoneNumber: '5551234567',
-  sobrietyStartDate: '2020-03-15T12:00:00.000Z',
+  sobrietyStartDate: STORED_RECOVERY_DATE,
   showSobrietyDate: true,
   showPhoneNumber: false,
   privacySettings: {allowDirectMessages: false},

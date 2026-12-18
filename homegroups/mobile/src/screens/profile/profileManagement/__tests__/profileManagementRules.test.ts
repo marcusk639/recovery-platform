@@ -32,9 +32,9 @@ describe('formatDateForDisplay', () => {
   });
 
   it('writes a long US date', () => {
-    expect(formatDateForDisplay('2020-03-15T12:00:00.000Z')).toBe(
-      'March 15, 2020',
-    );
+    // Local noon, so the calendar day is March 15 in every time zone.
+    const localNoon = new Date(2020, 2, 15, 12).toISOString();
+    expect(formatDateForDisplay(localNoon)).toBe('March 15, 2020');
   });
 
   it('reads Invalid Date for a malformed value', () => {

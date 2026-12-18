@@ -13,6 +13,7 @@ import {
   render,
   resetState,
   setUp,
+  STORED_RECOVERY_DATE,
   toggleEdit,
   typeInto,
 } from './profileManagementHarness';
@@ -32,6 +33,7 @@ const PII = [
   '5551234567',
   '(555) 123-4567',
   '2020-03-15',
+  STORED_RECOVERY_DATE,
   'March 15, 2020',
   'Alex Bee',
   '5559876543',
