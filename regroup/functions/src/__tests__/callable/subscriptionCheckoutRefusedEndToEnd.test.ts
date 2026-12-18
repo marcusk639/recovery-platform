@@ -85,6 +85,12 @@ jest.mock('../../util/email', () => ({ sendEmail: jest.fn(), regroupEmail: 'x@y.
 jest.mock('../../api/stripeDeletion', () => ({ closeOperatorBilling: jest.fn() }));
 jest.mock('../../util/operatorHouses', () => ({ setOperatorHousesStatus: jest.fn() }));
 jest.mock('../../util/houseRoles', () => ({ isPrimaryOwner: jest.fn() }));
+// The account's live custom claims, which checkoutGuard reads (D1a); none by default.
+const mockLiveClaims = jest.fn(async (_uid: string): Promise<Record<string, unknown>> => ({}));
+jest.mock('../../util/houseRoleStore', () => ({
+  ...jest.requireActual('../../util/houseRoleStore'),
+  liveClaims: (uid: string) => mockLiveClaims(uid),
+}));
 jest.mock('../../util/salesSwitch', () => ({ isSalesOpen: async () => true }));
 jest.mock('../../util/superAdminClaim', () => ({
   grantPotentialSuperAdminClaim: jest.fn().mockResolvedValue(true),

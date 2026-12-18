@@ -1,6 +1,7 @@
 import { logger } from "firebase-functions";
 import Stripe from "stripe";
 import { STRIPE_API_VERSION } from "../util/stripeApiVersion";
+import { LOCKED_CREATE_TIMEOUT_MS } from "../util/checkoutTiming";
 import OperatorSubscription from "../entities/OperatorSubscription";
 import { User } from "../entities/User";
 import { HouseType, TierKey } from "../config";
@@ -88,6 +89,23 @@ export type StripeAttempt = { key: string; beforeCreate: () => Promise<void> };
 const dayAttempt = (): StripeAttempt => ({
   key: idempotencyDay(),
   beforeCreate: async () => undefined,
+});
+
+/**
+ * Request options for a subscription create made under the checkout lock:
+ * one try, bounded, so it is over while the callable still runs and long
+ * before the lock can be taken over (util/checkoutTiming). The SDK's defaults
+ * (stripe-node 20: an 80 s timeout, 2 retries, Retry-After waits of up to
+ * 60 s) let a create finish minutes later, after a retry took the expired
+ * lock over and, not seeing it yet, created a second subscription. A timeout
+ * is ambiguous, so the lock is kept and the next checkout's Stripe search
+ * finds anything it made.
+ */
+export { LOCKED_CREATE_TIMEOUT_MS };
+const lockedCreate = (idempotencyKey: string) => ({
+  idempotencyKey,
+  timeout: LOCKED_CREATE_TIMEOUT_MS,
+  maxNetworkRetries: 0,
 });
 
 /**
@@ -201,7 +219,7 @@ export const createTierSubscription = async (
     },
   };
   return idempotencyKey
-    ? stripe.subscriptions.create(params, { idempotencyKey })
+    ? stripe.subscriptions.create(params, lockedCreate(idempotencyKey))
     : stripe.subscriptions.create(params);
 };
 
@@ -355,7 +373,7 @@ export const reactivateSubscription = async (
           items: [{ price, quantity: 1 }],
           ...(userId ? { metadata: { userId } } : {}),
         },
-        { idempotencyKey: `${reactivateKey}-tier` },
+        lockedCreate(`${reactivateKey}-tier`),
       );
     } catch (error) {
       // Refused outright (isStripeRefusal, e.g. an archived price): nothing was

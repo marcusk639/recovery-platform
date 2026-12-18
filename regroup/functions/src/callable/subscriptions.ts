@@ -15,7 +15,6 @@ import {
 } from "../config";
 import { User } from "../entities/User";
 import OperatorSubscription from "../entities/OperatorSubscription";
-import { EmailConfirmationPayload } from "../entities/Email";
 import { sendEmail, regroupEmail } from "../util/email";
 import { welcomeNewOperator } from "../util/operatorWelcomeEmail";
 import {
@@ -86,15 +85,6 @@ import { parseInput, safeReturnUrlSchema } from "../validation";
 import { refuseDemoAccount } from "../util/demoAccount";
 
 // ── Schemas ────────────────────────────────────────────────────────────────────
-const safeUrlSchema = z
-  .string()
-  .min(1)
-  .refine(
-    (url) =>
-      !/^javascript:/i.test(url) && /^[a-z][a-z0-9+\-.]*:\/\//i.test(url),
-    { message: "URL scheme not allowed" },
-  );
-
 const subscriptionMetadataMinSchema = z.object({
   status: z.string(),
   subscriptionId: z.string().optional(),
@@ -141,10 +131,13 @@ const cancelUserSubscriptionSchema = z.object({
 
 const actionEnum = z.enum(["add", "remove"]);
 
+// "add" only. "remove" lowered the occupancy counter unchecked (owner decision
+// OD-2, 2026-12-07); the invite cap now counts residents from their claims
+// (util/residentCapacity), so a departure frees its slot without a call.
 const updateSubscriptionGuestsSchema = z.object({
   ownerUserId: z.string().min(1),
   houseIds: z.array(z.string().min(1)),
-  action: actionEnum,
+  action: z.literal("add"),
 });
 
 const updateSubscriptionHousesSchema = z.object({
@@ -160,12 +153,6 @@ const applyBundleDiscountSchema = z.object({
 
 const createBillingPortalSessionSchema = z.object({
   returnUrl: safeReturnUrlSchema,
-});
-
-const sendConfirmationEmailSchema = z.object({
-  email: z.string().email(),
-  dynamicLink: safeUrlSchema,
-  name: z.string().min(1),
 });
 
 // Grants the potentialSuperAdmin claim (idempotent, never throws) and shapes
@@ -847,18 +834,14 @@ export const updateSubscriptionGuests = onCall(
           );
         }
         const meta = { ...guestMeta, ...storedMeta, houses: stored };
-        if (
-          action === "add" &&
-          !withinResidentCap(totalResidents(meta), meta.maxResidents ?? null)
-        ) {
+        if (!withinResidentCap(totalResidents(meta), meta.maxResidents ?? null)) {
           throw new HttpsError(
             "failed-precondition",
             "Resident limit reached for your plan",
           );
         }
         const current = stored[houseId]?.numberOfGuests ?? 0;
-        const next = action === "add" ? current + 1 : Math.max(0, current - 1);
-        return { ...stored, [houseId]: { numberOfGuests: next } };
+        return { ...stored, [houseId]: { numberOfGuests: current + 1 } };
       });
       logger.info("Tier subscription resident occupancy updated", {
         ownerUserId,
@@ -1048,58 +1031,6 @@ export const createBillingPortalSession = onCall(
   },
 );
 
-// ─────────────────────────────────────────────────────────────────────────────
-// sendConfirmationEmail
-// ─────────────────────────────────────────────────────────────────────────────
-export const sendConfirmationEmail = onCall(
-  { secrets: [SENDGRID_API_KEY] },
-  async (request) => {
-    refuseDemoAccount(request.auth);
-    if (!request.auth)
-      throw new HttpsError("unauthenticated", "Login required");
-    const data = parseInput<EmailConfirmationPayload>(
-      sendConfirmationEmailSchema,
-      request.data,
-    );
-    const { email, dynamicLink, name } = data;
-    // Confirmation emails may only be sent to the caller's own address —
-    // prevents abusing the SendGrid sender to email arbitrary recipients.
-    const callerEmail = (request.auth.token as Record<string, unknown>)
-      .email as string | undefined;
-    if (!callerEmail || callerEmail.toLowerCase() !== email.toLowerCase()) {
-      throw new HttpsError(
-        "permission-denied",
-        "Confirmation emails can only be sent to your own address",
-      );
-    }
-    const html = [
-      '<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">',
-      '<h2 style="color: #333; text-align: center;">Confirm Your Email</h2>',
-      '<p style="font-size: 16px; line-height: 1.5; color: #555;">',
-      `Hi ${name}, please confirm your email address to get started with Regroup.`,
-      "</p>",
-      '<div style="text-align: center; margin: 30px 0;">',
-      `<a href="${dynamicLink}" style="background-color: #007bff; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-size: 16px; font-weight: bold; display: inline-block;">`,
-      "Confirm Email",
-      "</a>",
-      "</div>",
-      '<p style="font-size: 14px; color: #666; text-align: center;">',
-      "If the button doesn't work, copy and paste this link into your browser:<br>",
-      `<a href="${dynamicLink}" style="color: #007bff; word-break: break-all;">${dynamicLink}</a>`,
-      "</p>",
-      '<hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">',
-      '<p style="font-size: 12px; color: #999; text-align: center;">',
-      "This email was sent by Regroup: Sober Living App",
-      "</p>",
-      "</div>",
-    ].join("");
-
-    await sendEmail({
-      to: email,
-      from: regroupEmail,
-      subject: "Confirm your Regroup email",
-      text: `Hi ${name}, confirm your email by visiting: ${dynamicLink}`,
-      html,
-    });
-  },
-);
+// sendConfirmationEmail lives in its own module (D20); re-exported so index.ts
+// and existing imports keep their path.
+export { sendConfirmationEmail } from "./sendConfirmationEmail";
