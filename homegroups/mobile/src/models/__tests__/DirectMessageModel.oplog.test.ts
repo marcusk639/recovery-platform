@@ -4,8 +4,9 @@
  *
  * Characterization for the React Native 0.88 upgrade (plan Task 7c, content):
  * written and passing on the namespaced API, and must pass unchanged after
- * the model moves to the modular API. User lookups (op-logged in Task 1's
- * UserModel suite) are mocked here.
+ * the model moves to the modular API. Other members' names, photos and DM
+ * consent come from the getMessagingProfiles callable (users docs are
+ * owner-only), seeded here.
  */
 jest.mock('@react-native-firebase/firestore', () =>
   require('../../../__mocks__/firebase-modular/firestore'),
@@ -13,7 +14,9 @@ jest.mock('@react-native-firebase/firestore', () =>
 jest.mock('@react-native-firebase/auth', () =>
   require('../../../__mocks__/firebase-modular/auth'),
 );
-jest.mock('../UserModel', () => ({UserModel: {getById: jest.fn()}}));
+jest.mock('@react-native-firebase/functions', () =>
+  require('../../../__mocks__/firebase-modular/functions'),
+);
 jest.mock('../GroupModel', () => ({GroupModel: {}}));
 
 import {setCurrentUser} from '../../../__mocks__/firebase-modular/auth';
@@ -22,10 +25,10 @@ import {
   failNext,
   getOpLog,
   resetOpLog,
+  seedCall,
   seedDoc,
 } from '../../../__mocks__/firebase-modular/log';
 import {DirectMessageModel} from '../DirectMessageModel';
-import {UserModel} from '../UserModel';
 
 const NOW = Date.parse('2026-03-10T15:00:00.000Z');
 const THREADS = 'direct_message_threads';
@@ -37,11 +40,14 @@ beforeEach(() => {
   jest.useFakeTimers({now: NOW, doNotFake: ['setImmediate', 'nextTick']});
   resetOpLog();
   setCurrentUser({uid: 'u1', displayName: 'Pat'});
-  (UserModel.getById as jest.Mock).mockImplementation(async (id: string) => ({
-    id,
-    displayName: `name-${id}`,
-    homeGroups: ['g1'],
-  }));
+  seedCall('getMessagingProfiles', {
+    profiles: ['u1', 'u2', 'u3'].map(id => ({
+      userId: id,
+      displayName: `name-${id}`,
+      photoUrl: null,
+      acceptsDirectMessages: true,
+    })),
+  });
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -59,6 +65,7 @@ describe('initializeOrGetThread', () => {
 
     expect(getOpLog()).toEqual([
       {op: 'get', path: `${THREADS}/u1_u2`},
+      {op: 'call', path: 'getMessagingProfiles', data: {userIds: ['u1']}},
       {op: 'tx.get', path: `${THREADS}/u1_u2`},
       {
         op: 'tx.set',
@@ -88,15 +95,71 @@ describe('initializeOrGetThread', () => {
   });
 
   it('refuses users who share no group without writing', async () => {
-    (UserModel.getById as jest.Mock).mockImplementation(async (id: string) => ({
-      id,
-      homeGroups: [id],
-    }));
+    seedCall('getMessagingProfiles', {profiles: []});
 
     await expect(
       DirectMessageModel.initializeOrGetThread('u1', 'u2'),
     ).rejects.toThrow('You must be members of the same group');
-    expect(getOpLog()).toEqual([{op: 'get', path: `${THREADS}/u1_u2`}]);
+    expect(getOpLog()).toEqual([
+      {op: 'get', path: `${THREADS}/u1_u2`},
+      {op: 'call', path: 'getMessagingProfiles', data: {userIds: ['u2']}},
+    ]);
+  });
+});
+
+// users/{uid} is readable only by its owner, so the other member's name, photo
+// and DM consent come from the getMessagingProfiles callable, which returns
+// them only for people who share a group with the caller.
+describe('checkCanMessage', () => {
+  it('allows a member who shares a group and accepts DMs, in one call', async () => {
+    await expect(
+      DirectMessageModel.checkCanMessage('u1', 'u2'),
+    ).resolves.toEqual({canMessage: true});
+    expect(getOpLog()).toEqual([
+      {op: 'call', path: 'getMessagingProfiles', data: {userIds: ['u2']}},
+    ]);
+  });
+
+  it('refuses someone who turned DMs off', async () => {
+    seedCall('getMessagingProfiles', {
+      profiles: [
+        {
+          userId: 'u2',
+          displayName: 'x',
+          photoUrl: null,
+          acceptsDirectMessages: false,
+        },
+      ],
+    });
+
+    await expect(
+      DirectMessageModel.checkCanMessage('u1', 'u2'),
+    ).resolves.toEqual({
+      canMessage: false,
+      reason: 'This user does not allow direct messages',
+    });
+  });
+
+  it('refuses someone the callable leaves out (no shared group)', async () => {
+    seedCall('getMessagingProfiles', {profiles: []});
+
+    await expect(
+      DirectMessageModel.checkCanMessage('u1', 'u2'),
+    ).resolves.toEqual({
+      canMessage: false,
+      reason: 'You must be members of the same group to message each other',
+    });
+  });
+
+  it('reports a failed check instead of throwing', async () => {
+    failNext('call', new Error('unavailable'), 'getMessagingProfiles');
+
+    await expect(
+      DirectMessageModel.checkCanMessage('u1', 'u2'),
+    ).resolves.toEqual({
+      canMessage: false,
+      reason: 'Error checking permissions',
+    });
   });
 });
 
@@ -258,5 +321,57 @@ it('getConversationsForUser queries threads containing the user, newest first', 
       path: THREADS,
       constraints: [['where', 'participants', 'array-contains', 'u1']],
     },
+    {
+      op: 'call',
+      path: 'getMessagingProfiles',
+      data: {userIds: ['u2', 'u3']},
+    },
+  ]);
+});
+
+// getMessagingProfiles leaves out anyone who no longer shares a group with the
+// caller. Their thread is still listed, as Unknown, and a failed call doesn't
+// empty the inbox.
+it('getConversationsForUser lists a thread whose other member has no profile as Unknown', async () => {
+  seedDoc(`${THREADS}/u1_u2`, {
+    participants: ['u1', 'u2'],
+    lastMessage: {text: 'hi', sentAt: Timestamp.fromMillis(1000)},
+  });
+  seedDoc(`${THREADS}/u1_u3`, {
+    participants: ['u1', 'u3'],
+    lastMessage: {text: 'hey', sentAt: Timestamp.fromMillis(5000)},
+  });
+  seedCall('getMessagingProfiles', {
+    profiles: [
+      {
+        userId: 'u3',
+        displayName: 'name-u3',
+        photoUrl: 'https://example.com/u3.jpg',
+        acceptsDirectMessages: true,
+      },
+    ],
+  });
+
+  const conversations = await DirectMessageModel.getConversationsForUser('u1');
+
+  expect(
+    conversations.map(c => [c.threadId, c.otherUserName, c.otherUserPhotoURL]),
+  ).toEqual([
+    ['u1_u3', 'name-u3', 'https://example.com/u3.jpg'],
+    ['u1_u2', 'Unknown', undefined],
+  ]);
+});
+
+it('getConversationsForUser still lists threads when the profiles call fails', async () => {
+  seedDoc(`${THREADS}/u1_u2`, {
+    participants: ['u1', 'u2'],
+    lastMessage: {text: 'hi', sentAt: Timestamp.fromMillis(1000)},
+  });
+  failNext('call', new Error('unavailable'), 'getMessagingProfiles');
+
+  const conversations = await DirectMessageModel.getConversationsForUser('u1');
+
+  expect(conversations.map(c => [c.threadId, c.otherUserName])).toEqual([
+    ['u1_u2', 'Unknown'],
   ]);
 });
