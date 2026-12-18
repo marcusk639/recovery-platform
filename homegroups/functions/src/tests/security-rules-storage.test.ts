@@ -103,3 +103,42 @@ describe("Group Resources — /groups/{groupId}/resources/{fileName}", () => {
     await assertSucceeds(storage.ref(filePath).put(Buffer.from("small file")));
   });
 });
+
+// The app saves profile photos here (ProfileScreen / ProfileManagementScreen:
+// users/{uid}/images/profileImage); the 2026-12-07 interim production rules allowed it.
+describe("Profile photos — /users/{userId}/images/{fileName}", () => {
+  const photo = (uid: string) => `users/${uid}/images/profileImage`;
+
+  beforeAll(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await context.storage().ref(photo("owner")).put(Buffer.from("seed photo"));
+    });
+  });
+
+  it("allows a user to upload their own profile photo under 5 MB", async () => {
+    const storage = getAuthenticatedContext("owner").storage();
+    await assertSucceeds(storage.ref(photo("owner")).put(Buffer.from("jpeg bytes")));
+  });
+
+  it("denies uploading another user's profile photo", async () => {
+    const storage = getAuthenticatedContext("intruder").storage();
+    await assertFails(storage.ref(photo("owner")).put(Buffer.from("jpeg bytes")));
+  });
+
+  it("denies a profile photo of 5 MB or more", async () => {
+    const storage = getAuthenticatedContext("owner").storage();
+    await assertFails(
+      storage.ref(photo("owner")).put(Buffer.alloc(5 * 1024 * 1024)),
+    );
+  });
+
+  it("allows any signed-in user to read a profile photo", async () => {
+    const storage = getAuthenticatedContext("someone-else").storage();
+    await assertSucceeds(storage.ref(photo("owner")).getDownloadURL());
+  });
+
+  it("denies reading a profile photo when signed out", async () => {
+    const storage = getUnauthenticatedContext().storage();
+    await assertFails(storage.ref(photo("owner")).getDownloadURL());
+  });
+});
