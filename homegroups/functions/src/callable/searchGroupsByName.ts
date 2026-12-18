@@ -15,6 +15,8 @@ import {
 } from "../utils/publicGroupSearch";
 
 const DEFAULT_LIMIT = 20;
+// Onboarding (GroupSearchOnboarding) asks for 50, as the signed-in search allows.
+const MAX_LIMIT = 50;
 const PREFIX_END = "";
 
 const searchText = z.string().trim().min(2).max(100);
@@ -23,7 +25,7 @@ const searchGroupsByNameSchema = z
   .object({
     name: searchText.optional(),
     location: searchText.optional(),
-    limit: z.number().int().min(1).max(DEFAULT_LIMIT).optional(),
+    limit: z.number().int().min(1).max(MAX_LIMIT).optional(),
   })
   .refine((d) => d.name !== undefined || d.location !== undefined, {
     message: "A name or a location is required.",

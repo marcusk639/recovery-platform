@@ -84,7 +84,7 @@ describe("searchGroupsByName", () => {
       { name: 42 },
       { location: "x" },
       { name: "Hope", limit: 0 },
-      { name: "Hope", limit: 21 },
+      { name: "Hope", limit: 51 },
       { name: "x".repeat(101) },
     ]) {
       await expect(call(data)).rejects.toMatchObject({
@@ -206,5 +206,14 @@ describe("searchGroupsByName", () => {
 
     expect(await call({ name: "Hope", limit: 5 })).toHaveLength(5);
     expect(await call({ name: "Hope" })).toHaveLength(20);
+  });
+
+  // Onboarding's useGroupSearch asks for 50 results (GroupSearchOnboarding).
+  it("accepts the 50 results onboarding asks for", async () => {
+    mockGroups = Array.from({ length: 60 }, (_, i) =>
+      group(`g${i}`, { name: `Hope ${String(i).padStart(2, "0")}` }),
+    );
+
+    expect(await call({ name: "Hope", limit: 50 })).toHaveLength(50);
   });
 });
