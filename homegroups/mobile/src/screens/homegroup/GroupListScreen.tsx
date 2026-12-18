@@ -13,6 +13,7 @@ import {
   Button,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {TAB_ROOT_EDGES} from '../../navigation/safeAreaEdges';
 import {getAuth} from '@react-native-firebase/auth';
 import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
@@ -240,7 +241,10 @@ const GroupsListScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.container} testID="group-list-screen">
+    <SafeAreaView
+      edges={TAB_ROOT_EDGES}
+      style={styles.container}
+      testID="group-list-screen">
       <ScrollView
         style={styles.scrollView}
         refreshControl={

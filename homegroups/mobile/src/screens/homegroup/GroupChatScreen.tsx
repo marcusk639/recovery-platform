@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import type {TextInputInstance} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {
   RouteProp,
   useRoute,
@@ -1113,6 +1114,7 @@ const GroupChatScreen: React.FC = () => {
   if (!isMember) {
     return (
       <SafeAreaView
+        edges={UNDER_HEADER_EDGES}
         style={styles.safeArea}
         testID={`group-chat-screen-${groupId}`}>
         <StatusBar barStyle="dark-content" />
@@ -1130,6 +1132,7 @@ const GroupChatScreen: React.FC = () => {
   // Main render
   return (
     <SafeAreaView
+      edges={UNDER_HEADER_EDGES}
       style={styles.safeArea}
       testID={`group-chat-screen-${groupId}`}>
       <StatusBar barStyle="dark-content" />

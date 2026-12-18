@@ -12,6 +12,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {
@@ -481,7 +482,7 @@ const DirectMessageScreen: React.FC = () => {
 
   if (status === 'loading' && messages.length === 0) {
     return (
-      <SafeAreaView style={{flex: 1, backgroundColor: '#FFFFFF'}}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={{flex: 1, backgroundColor: '#FFFFFF'}}>
         <StatusBar barStyle="dark-content" />
         <View
           style={{
@@ -496,7 +497,7 @@ const DirectMessageScreen: React.FC = () => {
   }
 
   return (
-    <SafeAreaView style={{flex: 1, backgroundColor: '#FFFFFF'}} testID="direct-message-screen">
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={{flex: 1, backgroundColor: '#FFFFFF'}} testID="direct-message-screen">
       <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView
         style={{flex: 1}}

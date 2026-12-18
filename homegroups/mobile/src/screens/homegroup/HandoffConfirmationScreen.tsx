@@ -11,6 +11,7 @@ import {
   Modal,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useRoute, RouteProp, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
@@ -175,7 +176,7 @@ const HandoffConfirmationScreen: React.FC = () => {
 
   if (isLoading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#1976D2" />
           <Text style={styles.loadingText}>Loading handoff details...</Text>
@@ -186,7 +187,7 @@ const HandoffConfirmationScreen: React.FC = () => {
 
   if (!handoff) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <View style={styles.errorContainer}>
           <Icon name="alert-circle" size={48} color="#F44336" />
           <Text style={styles.errorTitle}>Handoff Not Found</Text>
@@ -205,7 +206,7 @@ const HandoffConfirmationScreen: React.FC = () => {
 
   if (handoff.status !== 'accepted') {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <View style={styles.errorContainer}>
           <Icon
             name={
@@ -249,7 +250,7 @@ const HandoffConfirmationScreen: React.FC = () => {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       <ScrollView style={styles.scrollView}>
         {/* Success Banner */}
         <View style={styles.successBanner}>

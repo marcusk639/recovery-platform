@@ -10,6 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {ProfileStackParamList} from '../../types/navigation';
@@ -73,7 +74,7 @@ const DailyReflectionScreen: React.FC = () => {
   const isLoading = status === 'loading';
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Header card */}
         <View style={styles.headerCard}>

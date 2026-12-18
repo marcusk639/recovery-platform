@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {ProfileStackParamList} from '../../types/navigation';
@@ -116,7 +117,7 @@ const LiteratureIndexScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       {/* Search bar */}
       <View style={styles.searchContainer}>
         <Icon name="search-outline" size={18} color="#9E9E9E" />

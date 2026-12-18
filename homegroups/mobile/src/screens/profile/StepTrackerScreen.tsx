@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {getAuth} from '@react-native-firebase/auth';
@@ -260,7 +261,7 @@ const StepTrackerScreen: React.FC = () => {
 
   if (loading && !progress) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <View style={styles.centered}>
           <ActivityIndicator size="large" color="#2196F3" />
           <Text style={styles.loadingText}>Loading step progress...</Text>
@@ -271,7 +272,7 @@ const StepTrackerScreen: React.FC = () => {
 
   if (!progress) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <ScrollView contentContainerStyle={styles.centeredContent}>
           <Icon name="book-outline" size={64} color="#BDBDBD" />
           <Text style={styles.emptyTitle}>Step Work</Text>
@@ -302,7 +303,7 @@ const StepTrackerScreen: React.FC = () => {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}

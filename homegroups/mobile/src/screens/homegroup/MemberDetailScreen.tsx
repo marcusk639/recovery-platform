@@ -11,6 +11,7 @@ import {
   Platform,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {TAB_ROOT_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList} from '../../types/navigation';
@@ -364,7 +365,7 @@ const MemberDetailScreen: React.FC<Props> = ({route, navigation}) => {
 
   if (loading || !member) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
+      <SafeAreaView edges={TAB_ROOT_EDGES} style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#2196F3" />
         <Text style={styles.loadingText}>Loading member details...</Text>
       </SafeAreaView>
@@ -372,7 +373,10 @@ const MemberDetailScreen: React.FC<Props> = ({route, navigation}) => {
   }
 
   return (
-    <SafeAreaView style={styles.container} testID="member-detail-screen">
+    <SafeAreaView
+      edges={TAB_ROOT_EDGES}
+      style={styles.container}
+      testID="member-detail-screen">
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}

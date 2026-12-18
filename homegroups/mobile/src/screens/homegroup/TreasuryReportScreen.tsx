@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {useRoute, RouteProp, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {getAuth} from '@react-native-firebase/auth';
@@ -326,7 +327,7 @@ const TreasuryReportScreen: React.FC = () => {
 
   if (!canAccessTreasury) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <View style={styles.errorContainer}>
           <Icon name="lock" size={48} color="#9E9E9E" />
           <Text style={styles.errorTitle}>Access Denied</Text>
@@ -339,7 +340,7 @@ const TreasuryReportScreen: React.FC = () => {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       {/* Header with Month Selector and Saved Reports Button */}
       <View style={styles.headerContainer}>
         <View style={styles.monthSelector}>

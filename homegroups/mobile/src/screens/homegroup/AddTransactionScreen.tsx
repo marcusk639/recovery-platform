@@ -12,6 +12,7 @@ import {
   KeyboardAvoidingView,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {useRoute, RouteProp} from '@react-navigation/native';
 import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
@@ -152,6 +153,7 @@ const AddTransactionScreen: React.FC = () => {
 
   return (
     <SafeAreaView
+      edges={UNDER_HEADER_EDGES}
       style={styles.safeArea}
       testID={`add-transaction-screen-${groupId}`}>
       <ScrollView style={styles.container}>

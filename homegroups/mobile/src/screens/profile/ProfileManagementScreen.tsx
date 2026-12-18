@@ -18,6 +18,7 @@ import {
   Modal,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {TAB_ROOT_EDGES} from '../../navigation/safeAreaEdges';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {useNavigation} from '@react-navigation/native';
 import {getAuth, signOut} from '@react-native-firebase/auth';
@@ -463,7 +464,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
   // Display loading indicator if loading or userData is not yet available
   if (loading || !userData) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
+      <SafeAreaView edges={TAB_ROOT_EDGES} style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#2196F3" />
         <Text style={styles.loadingText}>Loading profile...</Text>
       </SafeAreaView>
@@ -490,7 +491,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={TAB_ROOT_EDGES} style={styles.container}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardContainer}>

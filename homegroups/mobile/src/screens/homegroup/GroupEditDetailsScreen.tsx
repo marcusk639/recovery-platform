@@ -11,6 +11,7 @@ import {
   Switch,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {RouteProp} from '@react-navigation/native';
 import {GroupStackParamList} from '../../types/navigation';
@@ -210,6 +211,7 @@ const GroupEditDetailsScreen: React.FC<GroupEditDetailsScreenProps> = ({
 
   return (
     <SafeAreaView
+      edges={UNDER_HEADER_EDGES}
       style={styles.container}
       testID={`group-edit-screen-${groupId}`}>
       <ScrollView style={styles.scrollView}>

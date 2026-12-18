@@ -12,6 +12,7 @@ import {
   KeyboardAvoidingView,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {GroupStackParamList} from '../../types/navigation';
 import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
@@ -73,7 +74,7 @@ const PostGroupDailyThoughtScreen: React.FC = () => {
   const remaining = MAX_CHARS - content.length;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       <KeyboardAvoidingView
         style={{flex: 1}}
         {...keyboardAvoidance}>

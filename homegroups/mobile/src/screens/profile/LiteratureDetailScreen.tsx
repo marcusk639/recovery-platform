@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute} from '@react-navigation/native';
 import {ProfileStackParamList} from '../../types/navigation';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -106,7 +107,7 @@ const LiteratureDetailScreen: React.FC = () => {
 
   if (!item) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <View style={styles.emptyState}>
           <Icon name="book-outline" size={48} color="#CE93D8" />
           <Text style={styles.emptyTitle}>Loading...</Text>
@@ -116,7 +117,7 @@ const LiteratureDetailScreen: React.FC = () => {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Header */}
         <View style={styles.headerCard}>

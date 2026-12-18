@@ -11,6 +11,7 @@ import {
   FlatList,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {useRoute, RouteProp, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
@@ -344,7 +345,7 @@ const TreasurerHandoffScreen: React.FC = () => {
 
   if (isLoading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#2196F3" />
           <Text style={styles.loadingText}>Loading...</Text>
@@ -356,7 +357,7 @@ const TreasurerHandoffScreen: React.FC = () => {
   // Pending Handoff - Recipient View
   if (pendingHandoff && isPendingRecipient) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <View style={styles.pendingCard}>
             <Icon name="account-switch" size={64} color="#FF9800" />
@@ -429,7 +430,7 @@ const TreasurerHandoffScreen: React.FC = () => {
   // Pending Handoff - Initiator View (Waiting)
   if (pendingHandoff && isPendingInitiator) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <View style={styles.pendingCard}>
             <Icon name="clock-outline" size={64} color="#FF9800" />
@@ -465,7 +466,7 @@ const TreasurerHandoffScreen: React.FC = () => {
   // Not a treasurer - show info
   if (!isTreasurer) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <View style={styles.noAccessContainer}>
           <Icon name="account-lock" size={64} color="#BDBDBD" />
           <Text style={styles.noAccessTitle}>Not a Treasurer</Text>
@@ -484,7 +485,7 @@ const TreasurerHandoffScreen: React.FC = () => {
 
   // Initiator View - Select new treasurer
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       <View style={styles.header}>
         <Icon name="account-switch" size={48} color="#FF9800" />
         <Text style={styles.headerTitle}>Transfer Treasurer Role</Text>

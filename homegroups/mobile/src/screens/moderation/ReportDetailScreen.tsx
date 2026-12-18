@@ -12,6 +12,7 @@ import {
   Modal,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
@@ -251,7 +252,7 @@ const ReportDetailScreen: React.FC = () => {
 
   if (status === 'loading' && !report) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#2196F3" />
         <Text style={styles.loadingText}>Loading report...</Text>
       </SafeAreaView>
@@ -260,7 +261,7 @@ const ReportDetailScreen: React.FC = () => {
 
   if (!report) {
     return (
-      <SafeAreaView style={styles.errorContainer}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.errorContainer}>
         <Icon name="alert-circle" size={48} color="#F44336" />
         <Text style={styles.errorText}>Report not found</Text>
         <TouchableOpacity
@@ -275,7 +276,7 @@ const ReportDetailScreen: React.FC = () => {
   const isPending = report.status === 'pending';
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       <ScrollView style={styles.scrollView}>
         {/* Status Banner */}
         <View
