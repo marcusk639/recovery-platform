@@ -16,11 +16,14 @@
  * It plans every house from one read, so a house written while it runs can
  * get a listing from before that write: run the dry run again afterwards,
  * and apply again if it reports any change.
+ * The bed count is each house's active residents, counted here (M7), as the
+ * trigger counts them; the house doc's currentCapacity is not read.
  * Logs counts and house ids only.
  */
 import './scriptBootstrap';
 import * as admin from 'firebase-admin';
 import { LISTING_SOURCE_FIELDS, planHouseListing } from '../houses/houseListing';
+import { activeResidentsQuery } from '../houses/occupancy';
 
 const BATCH_LIMIT = 400;
 
@@ -59,7 +62,14 @@ export async function run(database: FirebaseFirestore.Firestore, apply: boolean)
 
   for (const doc of houses.docs) {
     counts.houses++;
-    const plan = planHouseListing(doc.id, doc.data(), existing.get(doc.id));
+    const residents = await activeResidentsQuery(database.collection('guests'), doc.id).get();
+    const plan = planHouseListing(
+      doc.id,
+      doc.data(),
+      existing.get(doc.id),
+      Date.now(),
+      residents.data().count,
+    );
     existing.delete(doc.id);
     counts[plan.kind]++;
     if (plan.kind === 'unchanged') continue;

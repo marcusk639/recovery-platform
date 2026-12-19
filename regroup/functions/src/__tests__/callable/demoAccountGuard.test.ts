@@ -67,6 +67,8 @@ const REFUSED = [
   'sendConfirmationEmail',
   'updateSubscriptionGuests',
   'updateSubscriptionHouses',
+  // Writes audit and disclosure records kept forever; the demo discloses nothing real.
+  'recordWeeklyReportExport',
 ];
 /** deleteAccount refuses the demo account with its own message (callable/account.ts). */
 const REFUSED_ELSEWHERE = ['deleteAccount'];

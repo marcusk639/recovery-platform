@@ -7,6 +7,7 @@ import * as logger from "firebase-functions/logger";
 import { db } from "../utils/firebase";
 import { stripe } from "../utils/stripe";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface SetupPaymentMethodData {
   groupId: string;
@@ -109,7 +110,7 @@ export const setupSubscriptionPaymentMethod = onCall(
         throw error;
       }
 
-      logger.error(
+      logFailure(
         `Error setting up payment method for group ${groupId}:`,
         error,
       );

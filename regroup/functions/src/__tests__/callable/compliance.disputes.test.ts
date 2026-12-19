@@ -18,6 +18,15 @@ jest.mock("firebase-functions/v2/https", () => {
 jest.mock("firebase-functions", () => ({
   logger: { info: jest.fn(), error: jest.fn(), warn: jest.fn() },
 }));
+// Each export writes its audit record; compliance.audit.test.ts covers it.
+// The exporter's live house tier (util/houseRoles); owners and managers export.
+const mockHouseTier = jest.fn(async (_uid: string, _houseId: string) => "owner");
+jest.mock("../../util/houseRoles", () => ({
+  houseTierOf: (uid: string, houseId: string) => mockHouseTier(uid, houseId),
+}));
+jest.mock("../../callable/complianceAudit", () => ({
+  recordComplianceExport: jest.fn(async () => undefined),
+}));
 
 const mockGetHouse = jest.fn();
 const mockGetUser = jest.fn();
@@ -41,8 +50,10 @@ import { complianceExport } from "../../callable/compliance";
 import { HttpsError } from "firebase-functions/v2/https";
 
 const fakeAuth = { uid: "op-1" };
-const call = (data: unknown, auth: object | null = fakeAuth) =>
-  (complianceExport as unknown as Function)({ data, auth: auth ?? undefined });
+// Every export names its recipient and purpose (compliance.disclosure.test.ts).
+const BASIS = { recipient: "County Drug Court", purpose: "Compliance report" };
+const call = (data: object, auth: object | null = fakeAuth) =>
+  (complianceExport as unknown as Function)({ data: { ...BASIS, ...data }, auth: auth ?? undefined });
 
 const baseHouse = { houseType: "traditional", superAdminId: "op-1" };
 

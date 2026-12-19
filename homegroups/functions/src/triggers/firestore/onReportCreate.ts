@@ -1,6 +1,7 @@
 import * as functions from "firebase-functions/v1";
 import { db, messaging } from "../../utils/firebase";
 import * as admin from "firebase-admin";
+import { logFailure } from "../../utils/logFailure";
 
 /**
  * Firestore trigger that runs when a new report is created
@@ -125,7 +126,7 @@ export const onReportCreate = functions.firestore
       // Check for repeat offenders
       await checkRepeatOffender(reportedUserId, groupId);
     } catch (error) {
-      functions.logger.error(`Error processing report ${reportId}:`, error);
+      logFailure(`Error processing report ${reportId}:`, error);
     }
   });
 
@@ -174,7 +175,7 @@ async function checkRepeatOffender(userId: string, groupId: string) {
       await notifySuperAdmins(userId, groupId, reportCount);
     }
   } catch (error) {
-    functions.logger.error("Error checking for repeat offender:", error);
+    logFailure("Error checking for repeat offender:", error);
   }
 }
 
@@ -242,6 +243,6 @@ async function notifySuperAdmins(
       `Notified super admins about repeat offender ${userId}`
     );
   } catch (error) {
-    functions.logger.error("Error notifying super admins:", error);
+    logFailure("Error notifying super admins:", error);
   }
 }

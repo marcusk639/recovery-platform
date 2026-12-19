@@ -2,6 +2,7 @@ import messaging, {
   FirebaseMessagingTypes,
 } from '@react-native-firebase/messaging';
 import {Alert} from 'react-native';
+import {logger} from '../../utils/logger';
 
 // Type for notification data payload
 export interface NotificationData {
@@ -52,7 +53,7 @@ export class NotificationHandler {
 
     this.foregroundUnsubscribe = messaging().onMessage(
       async (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
-        console.log('Foreground notification received:', remoteMessage);
+        logger.debug('Foreground notification received');
 
         // Display notification using Alert for foreground
         const title =
@@ -97,14 +98,16 @@ export class NotificationHandler {
     // Handle notification that opened the app from background state
     this.notificationOpenedUnsubscribe = messaging().onNotificationOpenedApp(
       (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
-        console.log(
-          'Notification opened app from background:',
+        logger.debug(
+          'Notification opened app from background',
           remoteMessage.data,
         );
         if (remoteMessage.data) {
           // Small delay to ensure navigation is ready
           setTimeout(() => {
-            this.handleNotificationTap(remoteMessage.data as unknown as NotificationData);
+            this.handleNotificationTap(
+              remoteMessage.data as unknown as NotificationData,
+            );
           }, 500);
         }
       },
@@ -126,8 +129,8 @@ export class NotificationHandler {
       const initialNotification = await messaging().getInitialNotification();
 
       if (initialNotification?.data) {
-        console.log(
-          'App opened from quit state via notification:',
+        logger.debug(
+          'App opened from quit state via notification',
           initialNotification.data,
         );
         // Delay navigation to ensure navigation is ready
@@ -138,7 +141,7 @@ export class NotificationHandler {
         }, 1500);
       }
     } catch (error) {
-      console.error('Error checking initial notification:', error);
+      logger.error('Error checking initial notification', error);
     }
   }
 
@@ -147,17 +150,17 @@ export class NotificationHandler {
    */
   static handleNotificationTap(data: NotificationData): void {
     if (!navigationRef || !data?.type) {
-      console.warn('Cannot navigate: missing navigation ref or data');
+      logger.warn('Cannot navigate: missing navigation ref or data');
       return;
     }
 
-    console.log('Handling notification tap:', data);
+    logger.debug('Handling notification tap');
 
     const {type, groupId, groupName} = data;
 
     // Need groupId for most navigations
     if (!groupId) {
-      console.warn('Cannot navigate: missing groupId');
+      logger.warn('Cannot navigate: missing groupId');
       return;
     }
 
@@ -232,7 +235,7 @@ export class NotificationHandler {
           });
       }
     } catch (error) {
-      console.error('Error navigating from notification:', error);
+      logger.error('Error navigating from notification', error);
     }
   }
 

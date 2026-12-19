@@ -1,6 +1,7 @@
 import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import { db, messaging } from "../../utils/firebase";
+import { logFailure } from "../../utils/logFailure";
 
 type EscalationLevel = "normal" | "timed" | "instant";
 
@@ -215,7 +216,7 @@ export const onAdminRequestCreate = functionsV1.firestore
 
       return null;
     } catch (error) {
-      functions.logger.error(
+      logFailure(
         `Error sending admin request notifications for group ${groupId}:`,
         error
       );
@@ -288,7 +289,7 @@ export const notifyAdminRequestResult = async (
       }`
     );
   } catch (error) {
-    functions.logger.error(
+    logFailure(
       `Error sending admin request result notification:`,
       error
     );

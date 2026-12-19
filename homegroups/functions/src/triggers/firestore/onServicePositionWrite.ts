@@ -2,6 +2,7 @@ import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { db } from "../../utils/firebase";
+import { logFailure } from "../../utils/logFailure";
 
 interface ServicePositionData {
   groupId: string;
@@ -87,7 +88,7 @@ export const onServicePositionWrite = functionsV1.firestore
         `Term history appended: groupId=${groupId} positionId=${positionId} outgoingHolder=${previousHolderId}`
       );
     } catch (err) {
-      functions.logger.error(
+      logFailure(
         `Error appending term history: groupId=${groupId} positionId=${positionId}`,
         err
       );

@@ -11,20 +11,20 @@ import {
   mockGoBack,
   mockRequestAdminAccess,
   mockRouteParams,
+  openClaimWithMessage,
+  press,
+  reachPayment,
   render,
   requestGroupAdminAccess,
   resetState,
   setUp,
+  visible,
 } from './groupOverviewHarness';
 
 // Characterization tests: pin the claim/payment, Stripe Connect, leave and
 // admin-request flows before the screen is split.
 setUp();
 
-const press = (root: Parameters<typeof byTestID>[0], id: string) =>
-  act(() => byTestID(root, id)[0].props.onPress());
-const visible = (root: Parameters<typeof byTestID>[0], id: string) =>
-  byTestID(root, id)[0].props.visible;
 const alertButton = (call: number, text: string) =>
   (Alert.alert as jest.Mock).mock.calls[call][2].find(
     (b: {text: string}) => b.text === text,
@@ -35,27 +35,6 @@ beforeEach(() => {
 });
 
 describe('GroupOverviewScreen — claim and subscribe', () => {
-  async function openClaimWithMessage(message: string) {
-    resetState({group: {id: 'g1', admins: []}});
-    const root = await render();
-    press(root, 'group-overview-claim-button');
-    act(() =>
-      byTestID(root, 'group-claim-message-input')[0].props.onChangeText(
-        message,
-      ),
-    );
-    return root;
-  }
-
-  // The payment page is only reachable through the claim and value prop steps.
-  async function reachPayment(message: string) {
-    const root = await openClaimWithMessage(message);
-    press(root, 'group-claim-submit-button');
-    act(() => mockChildProps.AdminValuePropModal.onContinue());
-    expect(mockChildProps.SubscriptionWebView.visible).toBe(true);
-    return root;
-  }
-
   it('blocks Continue until a message is entered', async () => {
     const root = await openClaimWithMessage('  ');
     expect(visible(root, 'group-claim-modal')).toBe(true);

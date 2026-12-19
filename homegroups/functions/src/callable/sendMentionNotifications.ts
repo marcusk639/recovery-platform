@@ -7,6 +7,7 @@ import * as logger from "firebase-functions/logger";
 import { db, messaging } from "../utils/firebase"; // Import db and messaging
 import * as admin from "firebase-admin";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface ChatMessage {
   id: string;
@@ -159,7 +160,7 @@ export const sendMentionNotifications = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error("Error sending push notification:", error);
+      logFailure("Error sending push notification:", error);
       throw new HttpsError("internal", "Failed to send mention notifications.");
     }
   },

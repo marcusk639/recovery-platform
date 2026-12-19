@@ -51,6 +51,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { refuseStaleDeployConfig } = require('./committed-deploy-config');
 
 const REGROUP_DIR = path.join(__dirname, '..');
 const FUNCTIONS_DIR = path.join(REGROUP_DIR, 'functions');
@@ -288,6 +289,12 @@ function main() {
     );
     process.exit(1);
   }
+
+  // Production's config is committed (scripts/stripe-prices.env): a deployed
+  // file that differs is stale, and a stale one without TIER_BILLING_ENABLED
+  // would otherwise turn the checks below into warnings. Before the secret
+  // lookup, so a stale file never reaches the CLI.
+  refuseStaleDeployConfig({ projectId, regroupDir: REGROUP_DIR, deployedEnv: env, parseEnvFile });
 
   // Enforcement flips automatically at go-live. Setting TIER_BILLING_ENABLED=true
   // in the deployed config is the exact moment (runbook RG-P0-1 step 2) an operator

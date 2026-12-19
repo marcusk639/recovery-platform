@@ -45,6 +45,7 @@ import {
   selectServicePositionsForGroup,
 } from '../../store/slices/servicePositionsSlice';
 import {GroupMember, ServicePosition} from '../../types';
+import {logger} from '../../utils/logger';
 
 type GroupMembersScreenRouteProp = RouteProp<
   GroupStackParamList,
@@ -219,7 +220,7 @@ const GroupMembersScreen: React.FC = () => {
               source={{uri: item.photoUrl}}
               style={styles.memberPhoto}
               onError={() => {
-                console.log(`Failed to load photo for ${item.name}`);
+                logger.debug('Failed to load member photo');
               }}
             />
           ) : (
