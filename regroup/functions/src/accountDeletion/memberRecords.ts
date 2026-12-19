@@ -75,7 +75,8 @@ function clearGuestBed(rooms: Rooms, guestId: string): Rooms {
 
 /**
  * Server-side mirror of mobile `deleteGuest`: archive the scrubbed guest, delete
- * the guest doc, free the bed and decrement house capacity, atomically.
+ * the guest doc and free the bed, atomically. House capacity is not touched:
+ * the guest delete fires onGuestWrite, which recounts it (M7, houses/occupancy.ts).
  * Mobile also deletes a `phases[guestId]` entry; that lookup is keyed by guest id
  * (a legacy oddity), so it is intentionally not mirrored here.
  */
@@ -93,11 +94,8 @@ export async function dischargeResident(guestId: string, now: string): Promise<v
     tx.set(archiveRef, scrubGuestForArchive(guest, now));
     tx.delete(guestRef);
     if (houseRef && houseSnap?.exists) {
-      const house = houseSnap.data() as { currentCapacity?: number; rooms?: Rooms };
-      tx.update(houseRef, {
-        currentCapacity: Math.max(0, (house.currentCapacity ?? 0) - 1),
-        rooms: clearGuestBed(house.rooms ?? {}, guestId),
-      });
+      const house = houseSnap.data() as { rooms?: Rooms };
+      tx.update(houseRef, { rooms: clearGuestBed(house.rooms ?? {}, guestId) });
     }
   });
   logger.info("accountDeletion: resident discharged", { guestId });
