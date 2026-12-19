@@ -1,0 +1,128 @@
+import {StyleSheet} from 'react-native';
+
+export const detailsStyles = StyleSheet.create({
+  detailsModalContent: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    padding: 24,
+    paddingTop: 16,
+    maxHeight: '85%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEEEEE',
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#212121',
+    flex: 1,
+  },
+  modalCloseButton: {
+    padding: 8,
+    marginLeft: 16,
+  },
+  closeButtonText: {
+    fontSize: 24,
+    color: '#757575',
+    lineHeight: 24,
+  },
+  meetingDetailContent: {
+    paddingBottom: 16,
+  },
+  detailsScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'flex-start',
+    width: '100%',
+  },
+  detailsName: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#212121',
+    marginBottom: 20,
+  },
+  detailsSection: {
+    marginBottom: 18,
+  },
+  detailsLabel: {
+    fontSize: 14,
+    color: '#757575',
+    marginBottom: 4,
+    fontWeight: '500',
+  },
+  detailsText: {
+    fontSize: 16,
+    color: '#212121',
+    marginBottom: 4,
+    lineHeight: 22,
+  },
+  detailsSubtext: {
+    fontSize: 14,
+    color: '#757575',
+    lineHeight: 20,
+  },
+  detailsNotes: {
+    fontSize: 14,
+    color: '#616161',
+    fontStyle: 'italic',
+    marginTop: 8,
+    lineHeight: 20,
+  },
+  linkButton: {
+    backgroundColor: '#2196F3',
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    alignSelf: 'flex-start',
+    marginTop: 12,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  linkButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: 15,
+  },
+  directionsButton: {
+    backgroundColor: '#E3F2FD',
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    alignSelf: 'flex-start',
+    marginTop: 8,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  directionsButtonText: {
+    color: '#1E88E5',
+    fontWeight: '600',
+    fontSize: 15,
+  },
+  createGroupButton: {
+    backgroundColor: '#4CAF50',
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    alignSelf: 'flex-start',
+    marginTop: 8,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  createGroupButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: 15,
+  },
+  detailsFooter: {
+    borderTopWidth: 1,
+    borderTopColor: '#EEEEEE',
+    paddingTop: 16,
+    marginTop: 16,
+  },
+});
