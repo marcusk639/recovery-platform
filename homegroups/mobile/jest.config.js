@@ -15,6 +15,8 @@ module.exports = {
     // without this line Jest collects it and fails it for having no tests.
     '<rootDir>/src/store/slices/__tests__/membershipHarness\\.ts$',
     '<rootDir>/src/__tests__/groupOverviewHarness\\.tsx$',
+    '<rootDir>/src/__tests__/profileManagementHarness\\.tsx$',
+    '<rootDir>/src/__tests__/profileManagementQueries\\.ts$',
     '<rootDir>/src/__tests__/groupScheduleHarness\\.tsx$',
     '<rootDir>/src/__tests__/groupSearchHarness\\.tsx$',
     '<rootDir>/src/__tests__/meetingScreenHarness\\.tsx$',
