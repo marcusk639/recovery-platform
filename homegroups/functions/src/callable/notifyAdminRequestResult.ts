@@ -6,6 +6,7 @@ import {
 import * as logger from "firebase-functions/logger";
 import { db, messaging } from "../utils/firebase";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface NotifyAdminRequestResultData {
   groupId: string;
@@ -115,7 +116,7 @@ export const notifyAdminRequestResult = onCall(
         failureCount: response.failureCount,
       };
     } catch (error: any) {
-      logger.error("Error sending admin request result notification:", error);
+      logFailure("Error sending admin request result notification:", error);
       throw new HttpsError(
         "internal",
         error.message || "Failed to send notification.",

@@ -38,7 +38,6 @@ import { computeRentFee, RentPaymentMethodType } from '../util/rentFee';
 import { STRIPE_API_VERSION } from '../util/stripeApiVersion';
 import { Cents } from '../util/money';
 import {
-  flagStaleForReconciliation,
   loadInFlightCentsByGuest,
   reportAttemptsNeedingReconciliation,
   reportPaymentsNeedingReconciliation,
@@ -46,6 +45,16 @@ import {
   markRentAttemptFailed,
   recordRentAttempt,
 } from './rentAttempts';
+import { loadUnreconciledChargedCents } from './chargedAttempts';
+import { escalateChargedAttempts } from './chargedEscalation';
+import { markRentAttemptSkipped, residentPaymentStartedSince } from './residentPaymentRace';
+import { stripeIntentLookup } from './staleAttempts';
+import { dueAfterHolds } from './dueAfterHolds';
+import {
+  cancelBeforeCharge,
+  loadResidentPaymentHolds,
+  stripeResidentLookup,
+} from './residentPaymentHolds';
 import { createRentDestinationLookup } from './rentDestination';
 
 interface AutoPayGuest {
@@ -118,13 +127,19 @@ export async function runRentCollection(): Promise<RentCollectionSummary> {
   });
 
   const now = new Date();
+  const lookup = stripeIntentLookup(stripe);
+  const autoPayGuestsOwing = () =>
+    guestCollection.where('autoPayEnabled', '==', true).where('rentOwed', '>', 0).get();
 
-  // Order matters. Scan in-flight first so the staleness cutoff can FLAG what
-  // it releases, then sweep, so an attempt abandoned today is reported today
-  // rather than a run later. Both run BEFORE the guest query, because the early
+  // Order matters. Scan in-flight first so a stale attempt is FLAGGED (and
+  // asked about at Stripe) before the sweep, so it is reported today rather
+  // than a run later. Both run BEFORE the guest query, because the early
   // returns below would otherwise skip them on a day with nothing to charge.
-  const { byGuest: inFlightByGuest, staleRefs } = await loadInFlightCentsByGuest(now);
-  await flagStaleForReconciliation(staleRefs);
+  const { byGuest: inFlightByGuest } = await loadInFlightCentsByGuest(now, lookup);
+  // Residents' own payments in flight (createPaymentIntent): held on what
+  // Stripe says now. Read before the balances, like every hold.
+  const residentLookup = stripeResidentLookup(stripe);
+  const residentHolds = await loadResidentPaymentHolds(now, residentLookup);
   // The sweeps are diagnostic. A failure must not stop the day's collection, so
   // it is logged loudly and surfaced as a null count instead of thrown.
   const needsReconciliationCount = await runReportSweep(
@@ -136,13 +151,18 @@ export async function runRentCollection(): Promise<RentCollectionSummary> {
     reportPaymentsNeedingReconciliation,
   );
 
-  const snapshot = await guestCollection
-    .where('autoPayEnabled', '==', true)
-    .where('rentOwed', '>', 0)
-    .get();
+  // Selects the candidates only; their balances are read again below.
+  const snapshot = await autoPayGuestsOwing();
+  // Stuck `charged` attempts of everyone else are checked and flagged too
+  // (chargedEscalation.ts). Charges nothing. It runs
+  // last, on every way out, so it never sits between the holds and a charge;
+  // its new flags reach the sweep above on the next run.
+  const candidates = new Set(snapshot.docs.map((doc) => doc.id));
+  const escalate = () => escalateChargedAttempts(now, lookup, candidates);
 
   if (snapshot.empty) {
     logger.info('scheduledRentCollection: no auto-pay guests with rent owed');
+    await escalate();
     return {
       matchedCount: 0,
       attemptedCount: 0,
@@ -155,26 +175,21 @@ export async function runRentCollection(): Promise<RentCollectionSummary> {
 
   const today = now.toISOString().split('T')[0];
 
-  // Subtract money already committed for this guest. Selection is balance-keyed
-  // and the balance only moves when the webhook lands, so without this the same
-  // resident re-matches every run — and for ACH the balance stays unreduced for
-  // days, long after any idempotency key has expired.
+  // Unreconciled `charged` attempts hold their amount until the webhook lands,
+  // read per matched guest (chargedAttempts.ts): never released by age alone.
+  const candidateIds = snapshot.docs.map((doc) => doc.id);
+  const chargedByGuest = await loadUnreconciledChargedCents(candidateIds, now, lookup);
 
-  const due = snapshot.docs
-    .map((doc) => {
-      const rentOwed = (doc.data() ?? {}).rentOwed as number | undefined;
-      const owed = Number.isFinite(rentOwed) ? (rentOwed as number) : 0;
-      return {
-        doc,
-        dueCents: Math.round(owed - (inFlightByGuest.get(doc.id) ?? 0)),
-      };
-    })
-    .filter((entry) => entry.dueCents > 0);
+  // Every hold is decided; only now read the balances they are subtracted
+  // from (dueAfterHolds.ts explains why this order can't double-charge).
+  const fresh = await autoPayGuestsOwing();
+  const due = dueAfterHolds(fresh.docs, new Set(candidateIds), [inFlightByGuest, chargedByGuest, residentHolds.byGuest]);
 
   if (due.length === 0) {
     logger.info('scheduledRentCollection: nothing due beyond in-flight charges', {
       matchedCount: snapshot.size,
     });
+    await escalate();
     return {
       matchedCount: snapshot.size,
       attemptedCount: 0,
@@ -227,6 +242,10 @@ export async function runRentCollection(): Promise<RentCollectionSummary> {
         return;
       }
 
+      // A payment sheet the resident left open could still be paid after this
+      // charge: cancel it first, and skip them if that fails (residentPaymentHolds.ts).
+      if (!(await cancelBeforeCharge(guest.id, residentHolds, residentLookup))) return;
+
       // Charge what is actually outstanding, not the gross balance: part of it
       // may already be in flight.
       const amountCents = dueCents;
@@ -240,7 +259,16 @@ export async function runRentCollection(): Promise<RentCollectionSummary> {
         houseId: guest.houseId,
         amountCents,
         nowIso: now.toISOString(),
+        stripeCustomerId: guest.stripeCustomerId,
       });
+
+      // Then re-read the resident's own payments: one started since the holds
+      // were read wrote its record before reading this attempt, so one of the
+      // two always sees the other (residentPaymentRace.ts). Never charge over it.
+      if (await residentPaymentStartedSince(guest.id, residentHolds.seen)) {
+        await markRentAttemptSkipped(attemptRef, { guestId: guest.id });
+        return;
+      }
 
       // Method-aware platform fee (P-1/P-2): look up the stored default
       // method's type so ACH vs card is priced correctly; legacy houses stay on
@@ -331,6 +359,7 @@ export async function runRentCollection(): Promise<RentCollectionSummary> {
     });
   }
 
+  await escalate();
   return {
     matchedCount: snapshot.size,
     attemptedCount: due.length,

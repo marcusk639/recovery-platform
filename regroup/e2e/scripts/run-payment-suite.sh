@@ -37,6 +37,16 @@ npx ts-node scripts/stripe-local-setup.ts --sweep-clocks
 
 (cd "${FUNCTIONS_DIR}" && npm run -s build)
 
+# The functions emulator spawns its workers with this shell's environment under
+# .secret.local's values, so a Stripe or SendGrid secret exported here would reach the
+# functions unchecked (and all of them would, if firebase-tools refused the file). Unset
+# every secret the functions declare; assertSafeTarget refuses a run that still has one.
+SECRET_NAMES="$(npx ts-node -T -e 'console.log(require("./src/payments/harness/guards").functionSecretNames().join(" "))')"
+[ -n "${SECRET_NAMES}" ] || refuse "could not list the functions' secrets"
+for name in ${SECRET_NAMES}; do
+  unset "${name}"
+done
+
 # The emulator's firebase-admin wrapper drops admin.firestore.FieldValue; see the file.
 export NODE_OPTIONS="--require ${E2E_DIR}/emulator/preserve-admin-statics.js ${NODE_OPTIONS:-}"
 

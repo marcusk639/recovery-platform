@@ -21,6 +21,22 @@ jest.mock("../../../hooks/useSelectedHouse", () => ({
   useSelectedHouse: () => mockUseSelectedHouse(),
 }));
 
+// House staff (the admin claim) manage this; residents only read it. Tests
+// default to staff; set mockRoleToken to a guest role to check the read-only view.
+let mockRoleToken: any = { claims: {}, role: { "house-1": "admin" } };
+jest.mock("../../../context/auth", () => ({
+  ...jest.requireActual("../../../context/auth"),
+  useRoleToken: () => mockRoleToken,
+}));
+
+// D27 (OD-10): seats are assigned by owners and managers (the house money
+// tier, callerRank >= 2). Tests default to a manager; set mockMoney to 'no'
+// for a peer leader's or resident's read-only roster.
+let mockMoney: "yes" | "no" | "checking" = "yes";
+jest.mock("../../../state/queries/houseTierQueries", () => ({
+  useHouseMoneyAccess: () => mockMoney,
+}));
+
 // ─── useOxfordGate mock — always-allow for screen-behavior tests ──────────────
 jest.mock("../../../hooks/useOxfordGate", () => ({
   useOxfordGate: () => ({ allowed: true, houseId: "house-1" }),
@@ -59,11 +75,13 @@ jest.mock("../../../../firebase-setup", () => ({
 const mockGetOfficers = jest.fn();
 const mockSetOfficer = jest.fn();
 const mockRemoveOfficer = jest.fn();
+const mockRenewOfficerTerm = jest.fn();
 
 jest.mock("../../../services/oxford", () => ({
   getOfficers: (...args: any[]) => mockGetOfficers(...args),
   createOfficer: (...args: any[]) => mockSetOfficer(...args),
   removeOfficer: (...args: any[]) => mockRemoveOfficer(...args),
+  renewOfficerTerm: (...args: any[]) => mockRenewOfficerTerm(...args),
 }));
 
 // ─── Context mock ─────────────────────────────────────────────────────────────
@@ -212,6 +230,7 @@ const GUEST_1: any = {
   avatar: "",
   email: "alice@example.com",
   houseId: "house-1",
+  status: "active", // D27: only active residents with an account can hold a seat
 };
 
 const GUEST_2: any = {
@@ -222,6 +241,7 @@ const GUEST_2: any = {
   avatar: "",
   email: "bob@example.com",
   houseId: "house-1",
+  status: "active",
 };
 
 const OFFICER_PRESIDENT: any = {
@@ -231,6 +251,9 @@ const OFFICER_PRESIDENT: any = {
   role: "president",
   termStartDate: "2024-01-01",
   termEndDate: "2024-07-01",
+  // D27: a seat given to an account carries termEndsAt; without it the seat
+  // counts for nothing and shows "Term ended".
+  termEndsAt: { toMillis: () => Date.now() + 86400000 },
   isActive: true,
   electedAt: "2024-01-01T00:00:00.000Z",
 };
@@ -343,6 +366,8 @@ describe("OfficerManagement", () => {
       electedAt: "",
     });
     mockRemoveOfficer.mockResolvedValue(undefined);
+    mockRenewOfficerTerm.mockResolvedValue(undefined);
+    mockMoney = "yes";
   });
 
   // ─── Smoke test ───────────────────────────────────────────────────────────
@@ -441,6 +466,7 @@ describe("OfficerManagement", () => {
         role: "president",
         termStartDate: "2026-01-01",
         termEndDate: "2099-12-31", // far off: a term within 30 days gets an "Expires in" suffix
+        termEndsAt: { toMillis: () => Date.now() + 86400000 },
         isActive: true,
         electedAt: "2026-01-01T00:00:00.000Z",
       };
@@ -504,6 +530,7 @@ describe("OfficerManagement", () => {
         role: "treasurer",
         termStartDate: "2024-01-01",
         termEndDate: "2024-07-01",
+        termEndsAt: { toMillis: () => Date.now() + 86400000 },
         isActive: true,
         electedAt: "2024-01-01T00:00:00.000Z",
       };
@@ -646,6 +673,7 @@ describe("OfficerManagement", () => {
         avatar: "",
         email: "carol@example.com",
         houseId: "house-1",
+        status: "active",
       };
 
       mockGetOfficers.mockResolvedValue([]);
@@ -745,6 +773,23 @@ describe("OfficerManagement", () => {
   });
 
   // ─── Refresh ──────────────────────────────────────────────────────────────
+  // officers writes are staff-only (rules); residents see the officers only.
+  describe("resident view", () => {
+    it("offers a resident no assign or remove", async () => {
+      mockRoleToken = { claims: {}, role: { "house-1": "guest" } };
+      mockMoney = "no";
+      try {
+        const { queryByText, queryByTestId, findByText } = renderScreen();
+        await findByText("President");
+        fireEvent.press(queryByText("President")!);
+        expect(queryByText(/^Assign /)).toBeNull();
+        expect(queryByTestId(/^remove-officer-/)).toBeNull();
+      } finally {
+        mockRoleToken = { claims: {}, role: { "house-1": "admin" } };
+      }
+    });
+  });
+
   describe("refresh", () => {
     it("calls getOfficers again when pull-to-refresh fires", async () => {
       mockGetOfficers.mockResolvedValue([]);
@@ -791,6 +836,7 @@ describe("OfficerManagement", () => {
           userId: "u1",
           isActive: true,
           termEndDate,
+          termEndsAt: { toMillis: () => Date.now() + 86400000 },
           houseId: "house-1",
           electedAt: new Date().toISOString(),
           termStartDate: "2026-01-01",
@@ -812,6 +858,7 @@ describe("OfficerManagement", () => {
           userId: "u1",
           isActive: true,
           termEndDate,
+          termEndsAt: { toMillis: () => Date.now() + 86400000 },
           houseId: "house-1",
           electedAt: new Date().toISOString(),
           termStartDate: "2026-01-01",
@@ -837,6 +884,7 @@ describe("OfficerManagement", () => {
           userId: "u1",
           isActive: true,
           termEndDate,
+          termEndsAt: { toMillis: () => Date.now() + 86400000 },
           houseId: "house-1",
           electedAt: new Date().toISOString(),
           termStartDate: "2026-01-01",
@@ -855,6 +903,7 @@ describe("OfficerManagement", () => {
         termEndDate: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000)
           .toISOString()
           .split("T")[0],
+        termEndsAt: { toMillis: () => Date.now() + 86400000 },
         houseId: "house-1",
         electedAt: new Date().toISOString(),
         termStartDate: "2026-01-01",
@@ -867,6 +916,95 @@ describe("OfficerManagement", () => {
         expect(mockRemoveOfficer).toHaveBeenCalledWith("o1", "house-1");
         expect(mockSetOfficer).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  // ─── D27 (OD-10): staff-assigned, role-keyed seats ────────────────────────
+  describe("D27 seats", () => {
+    const seat = (extra: Record<string, unknown> = {}) => ({
+      id: "treasurer",
+      role: "treasurer",
+      houseId: "house-1",
+      userId: "guest-2",
+      guestId: "guest-2",
+      isActive: true,
+      termStartDate: "2026-01-01",
+      termEndDate: "2099-01-01",
+      termEndsAt: { toMillis: () => Date.now() + 86400000 },
+      ...extra,
+    });
+
+    it("gives a peer leader (no money tier) a read-only roster", async () => {
+      mockMoney = "no";
+      mockGetOfficers.mockResolvedValue([seat()]);
+      const { findByText, queryByText, queryByTestId } = renderScreen({ "guest-2": GUEST_2 });
+      await findByText("Bob Jones");
+      fireEvent.press(queryByText("Treasurer")!);
+      expect(queryByText(/^Assign /)).toBeNull();
+      expect(queryByTestId(/^remove-officer-/)).toBeNull();
+      expect(queryByTestId(/^renew-officer-/)).toBeNull();
+    });
+
+    it("offers only active residents with an account", async () => {
+      const { getByText, findByText, queryByText } = renderScreen({
+        "guest-1": GUEST_1,
+        noAccount: { ...GUEST_2, id: "noAccount", userId: undefined, firstName: "Nora", lastName: "Nobody" },
+        gone: { ...GUEST_2, id: "gone", userId: "gone-uid", firstName: "Dan", lastName: "Discharged", status: "discharged" },
+      });
+      await findByText("President");
+      await act(async () => {
+        fireEvent.press(getByText("President"));
+      });
+      expect(await findByText("Alice Smith")).toBeTruthy();
+      expect(queryByText("Nora Nobody")).toBeNull();
+      expect(queryByText("Dan Discharged")).toBeNull();
+    });
+
+    it("assigns the seat with the resident's guest doc, account and name", async () => {
+      const { getByText, findByText } = renderScreen({ "guest-1": GUEST_1 });
+      await findByText("President");
+      await act(async () => {
+        fireEvent.press(getByText("President"));
+      });
+      await act(async () => {
+        fireEvent.press(await findByText("Alice Smith"));
+      });
+      await waitFor(() =>
+        expect(mockSetOfficer).toHaveBeenCalledWith(
+          expect.objectContaining({
+            role: "president",
+            guestId: "guest-1",
+            userId: "guest-1",
+            name: "Alice Smith",
+            isActive: true,
+          }),
+        ),
+      );
+    });
+
+    it('shows an ended term as "Term ended: reassign or renew"', async () => {
+      mockGetOfficers.mockResolvedValue([seat({ termEndsAt: { toMillis: () => Date.now() - 1000 } })]);
+      const { findByText } = renderScreen({ "guest-2": GUEST_2 });
+      expect(await findByText(/Term ended: reassign or renew/)).toBeTruthy();
+    });
+
+    it("renews a term for another 180 days", async () => {
+      mockGetOfficers.mockResolvedValue([seat()]);
+      const { findByTestId } = renderScreen({ "guest-2": GUEST_2 });
+      await act(async () => {
+        fireEvent.press(await findByTestId("renew-officer-treasurer"));
+      });
+      await waitFor(() =>
+        expect(mockRenewOfficerTerm).toHaveBeenCalledWith(
+          "house-1",
+          "treasurer",
+          expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+          expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        ),
+      );
+      const [, , start, end] = mockRenewOfficerTerm.mock.calls[0];
+      const days = (Date.parse(end) - Date.parse(start)) / 86400000;
+      expect(days).toBe(180);
     });
   });
 });

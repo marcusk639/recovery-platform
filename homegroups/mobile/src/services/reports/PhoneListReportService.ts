@@ -1,6 +1,7 @@
 import RNHTMLtoPDF from 'react-native-html-to-pdf';
 import {Share, Platform} from 'react-native';
 import {format} from 'date-fns';
+import {logger} from '../../utils/logger';
 
 export interface PhoneListMember {
   displayName: string;
@@ -198,7 +199,7 @@ export class PhoneListReportService {
 
       return file.filePath;
     } catch (error) {
-      console.error('Error generating phone list PDF:', error);
+      logger.error('Error generating phone list PDF', error);
       throw error;
     }
   }
@@ -221,7 +222,7 @@ export class PhoneListReportService {
         title: `${groupName} Phone List`,
       });
     } catch (error) {
-      console.error('Error sharing phone list PDF:', error);
+      logger.error('Error sharing phone list PDF', error);
       throw error;
     }
   }

@@ -3,6 +3,7 @@ import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { db, messaging } from "../../utils/firebase";
 import { pruneStaleTokens } from "../../utils/fcm";
+import { logFailure } from "../../utils/logFailure";
 
 interface AnnouncementData {
   title: string;
@@ -183,7 +184,7 @@ export const onAnnouncementCreate = functionsV1.firestore
         await pruneStaleTokens(tokenOwners, response.responses);
       }
     } catch (error) {
-      functions.logger.error(
+      logFailure(
         `Error sending announcement notifications for group ${groupId}:`,
         error,
       );

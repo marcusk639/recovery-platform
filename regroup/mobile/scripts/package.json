@@ -3,9 +3,8 @@
   "version": "1.0.0",
   "description": "Database migration scripts for RATS app",
   "scripts": {
-    "migrate:dry-run": "ts-node run-migration.ts dry-run",
-    "migrate:execute": "ts-node run-migration.ts execute",
-    "migrate:validate": "ts-node run-migration.ts validate",
+    "migrate:dry-run": "ts-node migrate-admin.ts dry-run",
+    "migrate:execute": "ts-node migrate-admin.ts execute",
     "full:dry-run": "ts-node migrate-full.ts dry-run",
     "full:execute": "ts-node migrate-full.ts execute",
     "full:validate": "ts-node migrate-full.ts validate"

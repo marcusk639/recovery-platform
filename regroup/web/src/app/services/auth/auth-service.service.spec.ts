@@ -82,7 +82,10 @@ describe('AuthServiceService', () => {
     currentUserDelete = jasmine.createSpy('delete').and.resolveTo(undefined);
     currentUser = { uid: 'uid-123', delete: currentUserDelete };
 
-    initializeSubscription.and.rejectWith(new Error('Your card was declined.'));
+    // A declined card is refused before any subscription (failed-precondition).
+    initializeSubscription.and.rejectWith(
+      Object.assign(new Error('Your card was declined.'), { code: 'failed-precondition' }),
+    );
 
     await expectAsync(
       service.subscribeOperator(user, 'pm_123', 'traditional', 'starter', 'month'),
@@ -105,11 +108,13 @@ describe('AuthServiceService', () => {
     currentUser = { uid: 'uid-789', delete: currentUserDelete };
     // A transient Stripe failure while cancelling: the subscription may be live.
     deleteAccount.and.rejectWith({ code: 'functions/internal', message: 'Try again.' });
-    initializeSubscription.and.rejectWith(new Error('deadline-exceeded'));
+    initializeSubscription.and.rejectWith(
+      Object.assign(new Error('Your card was declined.'), { code: 'failed-precondition' }),
+    );
 
     await expectAsync(
       service.subscribeOperator(user, 'pm_123', 'traditional', 'starter', 'month'),
-    ).toBeRejectedWithError('deadline-exceeded');
+    ).toBeRejectedWithError('Your card was declined.');
 
     expect(signOut).toHaveBeenCalled();
     expect(deleteSpy).not.toHaveBeenCalled();
@@ -128,11 +133,13 @@ describe('AuthServiceService', () => {
       code: 'functions/failed-precondition',
       message: 'has not been cancelled',
     });
-    initializeSubscription.and.rejectWith(new Error('internal'));
+    initializeSubscription.and.rejectWith(
+      Object.assign(new Error('invalid-argument'), { code: 'invalid-argument' }),
+    );
 
     await expectAsync(
       service.subscribeOperator(user, 'pm_123', 'traditional', 'starter', 'month'),
-    ).toBeRejectedWithError('internal');
+    ).toBeRejectedWithError('invalid-argument');
 
     expect(deleteSpy).not.toHaveBeenCalled();
     expect(currentUserDelete).not.toHaveBeenCalled();
@@ -158,6 +165,40 @@ describe('AuthServiceService', () => {
     expect(deleteSpy).not.toHaveBeenCalled();
   });
 
+  // XL-1 (D1a): the rules accept isSuperAdmin true only with a backing claim,
+  // so a web signup writes it false. potentialSuperAdmin stays true: mobile and
+  // portal route an operator with unfinished setup into the wizard on it.
+  it('writes the new operator doc with isSuperAdmin false and potentialSuperAdmin true', async () => {
+    const user = new User();
+    user.email = 'new-operator@example.com';
+    user.password = 'Sup3rSecret!';
+    spyOn(service, 'createUserWithEmail').and.resolveTo({
+      uid: 'uid-op',
+      emailVerified: true,
+    } as any);
+    const create = spyOn(service, 'create').and.resolveTo(undefined);
+    initializeSubscription.and.resolveTo({ status: 'trialing' });
+
+    await service.subscribeOperator(user, 'pm_1', 'traditional', 'starter', 'month');
+
+    expect(create).toHaveBeenCalledTimes(1);
+    const [written, id] = create.calls.mostRecent().args as [User, string];
+    expect(id).toBe('uid-op');
+    expect(written).toEqual(
+      jasmine.objectContaining({
+        isSuperAdmin: false,
+        potentialSuperAdmin: true,
+        // As before the review: createSuperAdmin's value.
+        emailVerified: true,
+        isAdmin: false,
+        isGuest: false,
+        houseId: '',
+        password: null,
+      }),
+    );
+    expect(written.subscriptionMetadata.status).toBe('');
+  });
+
   it('does not attempt cleanup when Auth user creation itself fails', async () => {
     const user = new User();
     user.email = 'never-created@example.com';
@@ -170,6 +211,115 @@ describe('AuthServiceService', () => {
 
     expect(deleteSpy).not.toHaveBeenCalled();
     expect(initializeSubscription).not.toHaveBeenCalled();
+  });
+
+  // XL-2: deleteAccount cancels only a subscription the record names, so a new
+  // signup is deleted only when the server proved no subscription was made.
+  // The Auth user is created before users/{uid}; a refused or failed doc write
+  // must not leave an Auth user with no doc (the email would be stuck: signup
+  // says it is in use, sign-in finds no account record).
+  describe('a failed users doc write at signup', () => {
+    const newSignup = () => {
+      const user = new User();
+      user.email = 'doc-write-fails@example.com';
+      user.password = 'Sup3rSecret!';
+      return user;
+    };
+
+    it('deletes the new Auth user, signs out and rethrows, before any checkout', async () => {
+      const authUserDelete = jasmine.createSpy('authUserDelete').and.resolveTo(undefined);
+      spyOn(service, 'createUserWithEmail').and.resolveTo({
+        uid: 'uid-new',
+        emailVerified: false,
+        delete: authUserDelete,
+      } as any);
+      const refused = { code: 'permission-denied', message: 'Missing or insufficient permissions.' };
+      spyOn(service, 'create').and.rejectWith(refused);
+      spyOn(console, 'error');
+
+      await expectAsync(
+        service.subscribeOperator(newSignup(), 'pm_1', 'traditional', 'starter', 'month'),
+      ).toBeRejectedWith(refused);
+
+      expect(authUserDelete).toHaveBeenCalledTimes(1);
+      expect(signOut).toHaveBeenCalled();
+      expect(initializeSubscription).not.toHaveBeenCalled();
+      expect(deleteAccount).not.toHaveBeenCalled();
+      expect(service.user).toBeFalsy();
+    });
+
+    it('still signs out and rethrows the write error when the Auth delete fails', async () => {
+      const authUserDelete = jasmine
+        .createSpy('authUserDelete')
+        .and.rejectWith({ code: 'auth/network-request-failed' });
+      spyOn(service, 'createUserWithEmail').and.resolveTo({
+        uid: 'uid-new',
+        emailVerified: false,
+        delete: authUserDelete,
+      } as any);
+      const failed = { code: 'unavailable', message: 'offline' };
+      spyOn(service, 'create').and.rejectWith(failed);
+      const logged = spyOn(console, 'error');
+
+      await expectAsync(
+        service.subscribeOperator(newSignup(), 'pm_1', 'traditional', 'starter', 'month'),
+      ).toBeRejectedWith(failed);
+
+      expect(authUserDelete).toHaveBeenCalled();
+      expect(signOut).toHaveBeenCalled();
+      expect(initializeSubscription).not.toHaveBeenCalled();
+      // Codes only: no email or uid in the log.
+      for (const args of logged.calls.allArgs()) {
+        expect(JSON.stringify(args)).not.toContain('doc-write-fails@example.com');
+      }
+    });
+  });
+
+  describe('ambiguous checkout failures keep a new signup (XL-2)', () => {
+    const ambiguous: Array<{ code?: string; message: string }> = [
+      // A Stripe timeout or 5xx after the create, or records not written.
+      { code: 'internal', message: 'internal' },
+      { code: 'functions/internal', message: 'internal' },
+      // The client gave up or lost the response while the server ran on.
+      { code: 'deadline-exceeded', message: 'deadline-exceeded' },
+      { code: 'unavailable', message: 'unavailable' },
+      { message: 'no code' },
+    ];
+    for (const failure of ambiguous) {
+      it(`keeps the account, signed in and tagged, for ${failure.code || 'an error with no code'}`, async () => {
+        const signup = new User();
+        signup.email = 'maybe-billed@example.com';
+        spyOn(service as any, 'createUser').and.resolveTo({ ...signup, id: 'uid-amb' } as User);
+        initializeSubscription.and.rejectWith({ ...failure, details: { x: 1 } });
+
+        await expectAsync(
+          service.subscribeOperator(signup, 'pm_1', 'traditional', 'starter', 'month'),
+        ).toBeRejectedWith({
+          code: failure.code,
+          message: failure.message,
+          details: { x: 1 },
+          accountKept: true,
+        });
+        expect(deleteAccount).not.toHaveBeenCalled();
+        expect(signOut).not.toHaveBeenCalled();
+      });
+    }
+
+    for (const code of ['failed-precondition', 'functions/failed-precondition', 'aborted', 'permission-denied', 'unauthenticated']) {
+      it(`still removes the new signup for a refusal before any subscription (${code})`, async () => {
+        const signup = new User();
+        signup.email = 'refused@example.com';
+        spyOn(service as any, 'createUser').and.resolveTo({ ...signup, id: 'uid-ref' } as User);
+        const refused = { code, message: 'Refused.' };
+        initializeSubscription.and.rejectWith(refused);
+
+        await expectAsync(
+          service.subscribeOperator(signup, 'pm_1', 'traditional', 'starter', 'month'),
+        ).toBeRejectedWith(refused);
+        expect(deleteAccount).toHaveBeenCalled();
+        expect(signOut).toHaveBeenCalled();
+      });
+    }
   });
 
   describe('signed-in checkout for an existing account (M9)', () => {
@@ -334,11 +484,12 @@ describe('AuthServiceService', () => {
       const signup = new User();
       signup.email = 'new3@example.com';
       spyOn(service as any, 'createUser').and.resolveTo({ ...signup, id: 'uid-new3' } as User);
-      initializeSubscription.and.rejectWith({ message: 'Your card was declined.' });
+      const declined = { code: 'failed-precondition', message: 'Your card was declined.' };
+      initializeSubscription.and.rejectWith(declined);
 
       await expectAsync(
         service.subscribeOperator(signup, 'pm_1', 'traditional', 'starter', 'month', jasmine.createSpy()),
-      ).toBeRejectedWith({ message: 'Your card was declined.' });
+      ).toBeRejectedWith(declined);
       expect(deleteAccount).toHaveBeenCalled();
     });
 

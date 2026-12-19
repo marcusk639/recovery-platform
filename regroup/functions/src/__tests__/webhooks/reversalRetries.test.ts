@@ -181,6 +181,20 @@ const entryPoints: Array<{
     priorReversals: [{ id: 'trr_1', amount: 500, currency: 'usd', metadata: { refundId: 're_1' } }],
   },
   {
+    // A pending refund that settled, as refund.updated (XL-15: Stripe's docs
+    // say charge.refund.updated is sent only for selected payment methods).
+    name: 'refund.updated',
+    event: evt('refund.updated', { id: 're_1', charge: 'ch_house' }),
+    moneyCall: mockCreateReversal,
+  },
+  {
+    name: 'refund.updated (failed)',
+    owesInstead: true,
+    event: evt('refund.updated', { id: 're_1', charge: 'ch_house', status: 'failed' }),
+    moneyCall: mockTransfersCreate,
+    priorReversals: [{ id: 'trr_1', amount: 500, currency: 'usd', metadata: { refundId: 're_1' } }],
+  },
+  {
     // The same failure, as charge.refund.updated (Stripe sends both).
     name: 'charge.refund.updated (failed)',
     owesInstead: true,

@@ -74,15 +74,37 @@ export class LoginComponent implements OnInit {
         this.router.navigate(["my-account"]);
       }
     } catch (error) {
-      if (
-        error &&
-        (error.code === "auth/wrong-password" ||
-          error.code === "auth/user-not-found")
-      ) {
-        this.error = "Username or password is invalid";
-      }
+      this.error = signInErrorMessage(error);
     } finally {
       this.loading = false;
     }
   }
+}
+
+// One message for every credential failure, user-disabled included, so the
+// page never tells a visitor whether an email has an account (the project
+// has email-enumeration protection on: a bad password is auth/invalid-credential).
+const CREDENTIAL_CODES = [
+  "auth/invalid-credential",
+  "auth/invalid-login-credentials",
+  "auth/wrong-password",
+  "auth/user-not-found",
+  "auth/invalid-email",
+  "auth/user-disabled",
+];
+
+export function signInErrorMessage(error: any): string {
+  const code = error && typeof error.code === "string" ? error.code : "";
+  if (CREDENTIAL_CODES.includes(code)) {
+    return "Email or password is incorrect.";
+  }
+  if (code === "auth/too-many-requests") {
+    return "Too many sign-in attempts. Wait a few minutes, then try again.";
+  }
+  if (code === "auth/network-request-failed") {
+    return "We couldn't reach the server. Check your connection and try again.";
+  }
+  // The code only: an Auth error can carry the email it was for.
+  console.error("Sign-in failed", code || "unknown");
+  return "Sign-in failed. Please try again.";
 }

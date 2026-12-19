@@ -47,6 +47,8 @@ jest.mock('../../../../firebase-setup', () => {
         doc(docPath);
         return {
           __ref: docPath,
+          // D27: onboarding reads each seat first; none exists here.
+          get: () => Promise.resolve({ exists: () => false }),
           collection: (subName: string) =>
             makeCollection(`${docPath}/${subName}`),
         };

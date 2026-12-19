@@ -76,6 +76,9 @@ describe('useCompleteOxfordOnboarding', () => {
     await complete(payload);
 
     expect(getOpLog()).toEqual([
+      // D27: each seat is read first; a missing seat is created.
+      { op: 'get', path: 'houses/h1/officers/president' },
+      { op: 'get', path: 'houses/h1/officers/treasurer' },
       {
         op: 'batch.set',
         path: 'houses/h1/officers/president',
@@ -123,6 +126,31 @@ describe('useCompleteOxfordOnboarding', () => {
       eesMonthlyAmount: 25,
       oxfordOnboardingComplete: true,
     });
+  });
+
+  // D27: a seat a manager already gave to a resident keeps its holder; a re-run
+  // of onboarding only renames it.
+  it('a re-run leaves an assigned seat alone apart from its name', async () => {
+    seedDoc('houses/h1', { id: 'h1' });
+    const seat = {
+      role: 'president',
+      houseId: 'h1',
+      name: 'Old name',
+      isActive: true,
+      userId: 'u1',
+      guestId: 'g1',
+      termEndDate: '2027-05-30',
+    };
+    seedDoc('houses/h1/officers/president', seat);
+
+    await complete(payload);
+
+    expect(getOpLog()).toContainEqual({
+      op: 'batch.update',
+      path: 'houses/h1/officers/president',
+      data: { name: 'N1' },
+    });
+    expect(readDoc('houses/h1/officers/president')).toEqual({ ...seat, name: 'N1' });
   });
 
   it('writes only the meeting and the house when there are no officers', async () => {

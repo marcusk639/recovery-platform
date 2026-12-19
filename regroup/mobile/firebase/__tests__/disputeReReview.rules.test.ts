@@ -128,10 +128,16 @@ describe('A: residents cannot change the house configuration', () => {
     await assertFails(updateDoc(doc(res(), `houses/${HOUSE}`), { rooms: {} }));
   });
 
-  it('still allows the fields resident flows write: complaints, issues, currentCapacity', async () => {
-    await assertSucceeds(updateDoc(doc(res(), `houses/${HOUSE}`), { complaints: { c1: { description: 'x' } } }));
+  // OD-7: complaints left the resident whitelist (residents file in /complaints,
+  // which only house admins and the plaintiff read). M7 (2026-12-15):
+  // currentCapacity left it too; the server counts it. Needs test-change-approved.
+  it('still allows the field resident flows write (issues), not currentCapacity (M7)', async () => {
     await assertSucceeds(updateDoc(doc(res(), `houses/${HOUSE}`), { issues: { i1: { description: 'y' } } }));
-    await assertSucceeds(updateDoc(doc(res(), `houses/${HOUSE}`), { currentCapacity: 3 }));
+    await assertFails(updateDoc(doc(res(), `houses/${HOUSE}`), { currentCapacity: 3 }));
+  });
+
+  it('BLOCKS a resident writing the house complaints map (OD-7)', async () => {
+    await assertFails(updateDoc(doc(res(), `houses/${HOUSE}`), { complaints: { c1: { description: 'x' } } }));
   });
 });
 
