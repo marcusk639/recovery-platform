@@ -17,6 +17,7 @@ module.exports = {
     '<rootDir>/src/__tests__/groupOverviewHarness\\.tsx$',
     '<rootDir>/src/__tests__/profileScreenHarness\\.tsx$',
     '<rootDir>/src/__tests__/profileScreenQueries\\.ts$',
+    '<rootDir>/src/__tests__/groupTreasuryHarness\\.tsx$',
     '<rootDir>/src/__tests__/groupDonationHarness\\.tsx$',
     '<rootDir>/src/__tests__/groupChatHarness\\.tsx$',
     '<rootDir>/src/__tests__/groupAnnouncementsHarness\\.tsx$',
