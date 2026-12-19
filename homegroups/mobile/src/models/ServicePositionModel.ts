@@ -5,6 +5,7 @@ import auth from '@react-native-firebase/auth';
 import {ServicePosition} from '../types';
 import {ServicePositionDocument, COLLECTION_PATHS} from '../types/schema';
 import {GroupModel} from './GroupModel'; // For permission checks
+import {logger} from '../utils/logger';
 
 export class ServicePositionModel {
   /**
@@ -45,16 +46,13 @@ export class ServicePositionModel {
         .get();
 
       if (!snapshot) {
-        console.warn(`No snapshot returned for group ${groupId}`);
+        logger.warn('No snapshot returned for service positions', {groupId});
         return [];
       }
 
       return snapshot.docs.map(doc => this.fromFirestore(doc));
     } catch (error) {
-      console.error(
-        `Error getting service positions for group ${groupId}:`,
-        error,
-      );
+      logger.error('Error getting service positions for group', error);
       // Return empty array instead of throwing to prevent loading state from hanging
       return [];
     }
@@ -108,7 +106,7 @@ export class ServicePositionModel {
       const createdDoc = await positionRef.get();
       return this.fromFirestore(createdDoc);
     } catch (error) {
-      console.error(`Error creating position in group ${groupId}:`, error);
+      logger.error('Error creating service position', error);
       throw new Error('Failed to create service position.');
     }
   }
@@ -160,10 +158,7 @@ export class ServicePositionModel {
       const updatedDoc = await positionRef.get();
       return this.fromFirestore(updatedDoc);
     } catch (error) {
-      console.error(
-        `Error updating position ${positionId} in group ${groupId}:`,
-        error,
-      );
+      logger.error('Error updating service position', error);
       throw new Error('Failed to update service position.');
     }
   }
@@ -189,10 +184,7 @@ export class ServicePositionModel {
         .doc(positionId);
       await positionRef.delete();
     } catch (error) {
-      console.error(
-        `Error deleting position ${positionId} in group ${groupId}:`,
-        error,
-      );
+      logger.error('Error deleting service position', error);
       throw new Error('Failed to delete service position.');
     }
   }
