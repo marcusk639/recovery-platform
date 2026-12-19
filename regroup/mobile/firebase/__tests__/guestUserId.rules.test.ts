@@ -45,6 +45,9 @@ beforeAll(async () => {
 });
 afterAll(() => testEnv.cleanup());
 beforeEach(async () => {
+  // OD-5: a claim alone ranks 1 (peer leader); these callers are managers.
+  await seed(`house-roles/${H}_mgr`, { tier: 'manager' });
+  await seed(`house-roles/${H}_op`, { tier: 'manager' });
   await seed('guests/res', { houseId: H, userId: 'resident', status: 'active', firstName: 'R' });
   await seed('guests/peer-doc', { houseId: H, userId: 'peer', status: 'active' });
   await seed('guests/intake', { houseId: H, userId: '', firstName: 'I', status: 'active' });

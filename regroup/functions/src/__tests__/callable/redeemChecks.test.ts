@@ -162,7 +162,7 @@ it('a stranded redeem re-checks capacity and records occupancy (I4)', async () =
   );
   await redeem('T');
   // The token is passed so the redeemed invitation doesn't take its own slot.
-  expect(mockCapacity).toHaveBeenCalledWith('owner', H, 'T');
+  expect(mockCapacity).toHaveBeenCalledWith('owner', H, 'T', expect.anything());
   expect(mockRecordAccepted).toHaveBeenCalledWith('owner', H);
 
   mockCapacity.mockReset();
@@ -264,7 +264,7 @@ describe('round 6: staff invitations, and the owner record behind capacity', () 
   it('capacity is charged to the primary owner record, not houses.ownerId (I6)', async () => {
     mem.seed(`houses/${H}`, { id: H, ownerId: 'someone-else' });
     await invite('guest', 'n@x.com');
-    expect(mockCapacity).toHaveBeenCalledWith('owner', H);
+    expect(mockCapacity).toHaveBeenCalledWith('owner', H, undefined, expect.anything());
     mem.seed('invitations/T', invitation('guest'));
     await redeem('T');
     expect(mockRecordAccepted).toHaveBeenCalledWith('owner', H);

@@ -17,6 +17,7 @@ import {GooglePlacesAutocomplete} from 'react-native-google-places-autocomplete'
 import {PERMISSIONS, request, RESULTS} from 'react-native-permissions';
 import theme from '../../theme';
 import {functions} from '../../services/firebase/config';
+import {logger} from '../../utils/logger';
 
 // Google Maps web-service calls are proxied server-side so no web-services key
 // ships in the app bundle:
@@ -89,7 +90,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
       placesRef.current?.setAddressText(initialAddress);
       if (!showMap) {
         // If we don't have coordinates, we'll hide the map but still show the address text
-        console.log('Showing address without map:', initialAddress);
+        logger.debug('Showing address without map');
       }
     }
   }, [initialLocation, initialAddress]);
@@ -111,7 +112,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
         return false;
       }
     } catch (err) {
-      console.warn(err);
+      logger.warn('Error requesting location permission', err);
       return false;
     }
   };
@@ -179,13 +180,13 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
             });
           }
         } catch (error) {
-          console.error('Error in reverse geocoding:', error);
+          logger.error('Error in reverse geocoding', error);
         }
 
         setLoading(false);
       },
       error => {
-        console.error('Error getting location:', error);
+        logger.error('Error getting location', error);
         setLoading(false);
         Alert.alert(
           'Location Error',
@@ -247,7 +248,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
         });
       }
     } catch (error) {
-      console.error('Error in reverse geocoding after drag:', error);
+      logger.error('Error in reverse geocoding after drag', error);
     }
   };
 
@@ -306,7 +307,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
           types: 'address',
         }}
         fetchDetails={true}
-        onFail={error => console.error('Places API Error:', error)}
+        onFail={error => logger.error('Places API Error', error)}
         styles={{
           container: {
             ...styles.autocompleteContainer,

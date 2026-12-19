@@ -18,7 +18,7 @@ let _stripe: Stripe | undefined;
 const getStripe = (): Stripe => (_stripe ??= createStripeClient());
 import { onRequest } from "../util/sentry/https";
 import { reportError } from "../util/sentry/reporting";
-import { rentDecrementCents, restoreRefundedRent } from "./refundRestore";
+import { rentAppliedFields, rentDecrementCents, restoreRefundedRent } from "./refundRestore";
 import { logger } from "firebase-functions";
 import {
   SENDGRID_API_KEY,
@@ -636,12 +636,17 @@ async function handlePaymentIntentSucceeded(
           rentOwed: admin.firestore.FieldValue.increment(-decrement),
         });
       }
+      // The restore fields are always written or cleared, never left as a
+      // client may have created them (XL-3, refundRestore.ts).
       txn.set(
         paymentRef,
         {
-          rentApplied: true,
-          rentAppliedAmountCents: amountCents,
-          ...(alreadyRestored > 0 ? { refundRestoredCents: alreadyRestored } : {}),
+          ...rentAppliedFields(
+            amountCents,
+            alreadyRestored,
+            paymentSnap.exists ? paymentSnap.get("refundRestoreAsOfMs") : undefined,
+            Date.now(),
+          ),
           ...(dueDate ? { dueDate } : {}),
         },
         { merge: true },
@@ -1778,7 +1783,13 @@ export const stripeWebhook = onRequest(
 
         // A refund that was pending when charge.refunded fired settles here,
         // and one that fails later arrives here too (refundFailure.ts).
-        case "charge.refund.updated": {
+        // charge.refund.updated is deprecated and sent only for "selected
+        // payment methods"; Stripe's docs say to listen to refund.updated for
+        // every refund (XL-15). Both run the same steps, which are idempotent
+        // (reversals keyed per refund id, failures recorded once per refund),
+        // so an update Stripe sends as both events changes nothing twice.
+        case "charge.refund.updated":
+        case "refund.updated": {
           const refund = event.data.object;
           const chargeId =
             typeof refund.charge === "string"

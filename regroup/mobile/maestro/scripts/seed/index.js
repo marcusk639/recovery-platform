@@ -34,6 +34,7 @@ const d = require('./docs');
 const { LAPSED_HOUSE, lapsedHouse } = require('./lapsedHouse');
 const { DEMO_HOUSE, demoHouse } = require('./demoHouse');
 const { rolelessAccount } = require('./rolelessAccount');
+const { roleRecord } = require('./houseRoles');
 const { waitUntil, waitForQuiet, docTimes } = require('./settle');
 
 const PLACEHOLDER_STRIPE_ACCOUNT = 'acct_e2e_placeholder';
@@ -152,24 +153,13 @@ async function main() {
       currentCapacity: 0,
     }),
   );
-  const ownerRole = {
-    tier: 'owner',
-    primary: true,
-    grantedBy: 'seed',
-    grantedAt: d.iso(now),
-    via: 'seed',
-  };
-  await db.doc(`house-roles/${d.HOUSE}_${manager.uid}`).set(ownerRole);
+  const ownerRole = { tier: 'owner', primary: true, grantedBy: 'seed', grantedAt: d.iso(now) };
+  await db.doc(`house-roles/${d.HOUSE}_${manager.uid}`).set(roleRecord(d.HOUSE, ownerRole));
   for (const p of [staffManager, peerLeader]) {
-    await db.doc(`house-roles/${d.HOUSE}_${p.uid}`).set({
-      tier: p.tier,
-      primary: false,
-      grantedBy: manager.uid,
-      grantedAt: d.iso(now),
-      via: 'seed',
-    });
+    const staffRole = { tier: p.tier, grantedBy: manager.uid, grantedAt: d.iso(now) };
+    await db.doc(`house-roles/${d.HOUSE}_${p.uid}`).set(roleRecord(d.HOUSE, staffRole));
   }
-  await db.doc(`house-roles/${d.OXFORD}_${oxford.uid}`).set(ownerRole);
+  await db.doc(`house-roles/${d.OXFORD}_${oxford.uid}`).set(roleRecord(d.OXFORD, ownerRole));
   await db.doc(`houses/${d.OXFORD_NEW}`).set(
     d.house(d.OXFORD_NEW, 'E2E New Oxford House', oxfordNew.uid, now, {
       houseType: 'oxford',
@@ -178,11 +168,11 @@ async function main() {
       currentCapacity: 0,
     }),
   );
-  await db.doc(`house-roles/${d.OXFORD_NEW}_${oxfordNew.uid}`).set(ownerRole);
+  await db.doc(`house-roles/${d.OXFORD_NEW}_${oxfordNew.uid}`).set(roleRecord(d.OXFORD_NEW, ownerRole));
   await db.doc(`houses/${DEMO_HOUSE}`).set(demo.house);
-  await db.doc(`house-roles/${DEMO_HOUSE}_${demo.account.uid}`).set(ownerRole);
+  await db.doc(`house-roles/${DEMO_HOUSE}_${demo.account.uid}`).set(roleRecord(DEMO_HOUSE, ownerRole));
   await db.doc(`houses/${LAPSED_HOUSE}`).set(lapsed.house);
-  await db.doc(`house-roles/${LAPSED_HOUSE}_${lapsed.operator.uid}`).set(ownerRole);
+  await db.doc(`house-roles/${LAPSED_HOUSE}_${lapsed.operator.uid}`).set(roleRecord(LAPSED_HOUSE, ownerRole));
 
   // 3. Residents.
   for (const g of [guestA, guestB, lapsed.resident]) {

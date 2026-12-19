@@ -4,6 +4,7 @@ import {
   onSnapshot,
   runTransaction,
   serverTimestamp,
+  setDoc,
   updateDoc,
   writeBatch,
   type DocumentData,
@@ -15,7 +16,7 @@ import { logException } from '../util/logging';
 import * as crud from './crud';
 import { find, keyBy } from 'lodash';
 import { House } from '../entities/House';
-import { houseCollection, getHouse, removeGuestPrivileges } from './house';
+import { houseCollection, removeGuestPrivileges } from './house';
 import { findGuestBed } from '../util/house';
 import cloneDeep from 'lodash/cloneDeep';
 import { asCents } from '../util/money';
@@ -253,13 +254,12 @@ function mergeGuestStats(
   return merged;
 }
 
+/**
+ * Writes the guest doc only. The house's currentCapacity (its active
+ * residents) is counted by the server's onGuestWrite (M7, 2026-12-15).
+ */
 export async function createGuest(newGuest: Guest): Promise<Guest> {
-  const batch = writeBatch(firestore);
-  const house = await getHouse(newGuest.houseId);
-  const newHouse = { ...house, currentCapacity: house.currentCapacity + 1 };
-  batch.update(doc(houseCollection, house.id), withoutServerOwnedHouseFields(newHouse));
-  batch.set(doc(guestCollection, newGuest.id), newGuest);
-  await batch.commit();
+  await setDoc(doc(guestCollection, newGuest.id), newGuest);
   return newGuest;
 }
 
@@ -289,9 +289,10 @@ export async function deleteGuest(guest: Guest, house: House) {
   if (guestPhase) {
     delete phases[guestPhase.name];
   }
+  // currentCapacity is left alone: the server recounts it when the guest doc
+  // is deleted (M7), and withoutServerOwnedHouseFields drops it below.
   const updatedHouse: House = {
     ...house,
-    currentCapacity: house.currentCapacity - 1,
     phases,
     rooms,
   };

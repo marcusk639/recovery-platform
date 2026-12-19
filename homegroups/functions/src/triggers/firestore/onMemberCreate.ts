@@ -1,6 +1,7 @@
 import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import { db, messaging } from "../../utils/firebase";
+import { logFailure } from "../../utils/logFailure";
 
 interface MemberData {
   userId: string;
@@ -174,7 +175,7 @@ export const onMemberCreate = functionsV1.firestore
         );
       }
     } catch (error) {
-      functions.logger.error(
+      logFailure(
         `Error sending new member notifications for group ${groupId}:`,
         error,
       );

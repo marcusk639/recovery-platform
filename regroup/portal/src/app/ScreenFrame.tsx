@@ -4,6 +4,7 @@ import { Breadcrumb } from './Breadcrumb';
 import { guestIdForState, houseIdForState } from './current-house';
 import { HouseTabs } from './HouseTabs';
 import { useConfirmOnRemove, useLeaveWarning } from './leave-guard';
+import { OwnRecordGate } from './residents/OwnRecordGate';
 import { ResidentGate } from './residents/ResidentGate';
 import { FullViewGate } from './FullViewGate';
 import { HouseGate } from './HouseGate';
@@ -49,7 +50,14 @@ export function ScreenFrame(props: {
         <FullViewGate houseId={houseId} routeName={routeName}>
           {guestId ? (
             <ResidentGate houseId={houseId} guestId={guestId}>
-              {boundary}
+              <OwnRecordGate
+                houseId={houseId}
+                guestId={guestId}
+                routeName={routeName}
+                routeParams={state.routes[state.index]?.params}
+                navigation={props.navigation}>
+                {boundary}
+              </OwnRecordGate>
             </ResidentGate>
           ) : (
             boundary
@@ -61,14 +69,31 @@ export function ScreenFrame(props: {
     </div>
   );
   // Breadcrumb and tabs sit outside the screen's boundary, so a crash can be left.
+  // A lapsed house's money staff get the Payment Dashboard alone (OD-3): no tabs,
+  // because every other section stays behind the paywall.
+  const breadcrumb =
+    houseId === null ? null : (
+      <Breadcrumb houseId={houseId} guestId={guestId} routeName={routeName} />
+    );
   const framed =
     houseId === null ? (
       screen
     ) : (
       <HouseGate houseId={houseId}>
-        <SubscriptionCheck>
+        <SubscriptionCheck
+          houseId={houseId}
+          routeName={routeName}
+          routeParams={state.routes[state.index]?.params}
+          navigation={props.navigation}
+          lapsedView={
+            <div style={column}>
+              {breadcrumb}
+              {screen}
+            </div>
+          }
+        >
           <div style={column}>
-            <Breadcrumb houseId={houseId} guestId={guestId} routeName={routeName} />
+            {breadcrumb}
             <HouseTabs houseId={houseId} routeName={routeName} />
             {screen}
           </div>

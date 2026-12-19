@@ -60,4 +60,11 @@ describe('CloudFunctionService', () => {
     expect(httpsCallable).toHaveBeenCalledWith('getTierCatalog');
     expect(callableFn).toHaveBeenCalledWith({});
   });
+
+  it('sends only the email to the subscribeToNewsletter callable (OD-11)', async () => {
+    const result = await service.subscribeToNewsletter('reader@example.com');
+    expect(httpsCallable).toHaveBeenCalledWith('subscribeToNewsletter');
+    expect(callableFn).toHaveBeenCalledWith({ email: 'reader@example.com' });
+    expect(result).toEqual({ ok: true });
+  });
 });

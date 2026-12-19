@@ -42,6 +42,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # Pinned like ci.yml's, so a firebase-tools release can't change the emulators the suite runs on.
+  FIREBASE_TOOLS_VERSION: "15.29.0"
   # Read by assertLocalSandbox in setup and in every Stripe suite.
   E2E_CI_SANDBOX_ACCOUNT_ID: ${{ vars.E2E_CI_SANDBOX_ACCOUNT_ID || secrets.E2E_CI_SANDBOX_ACCOUNT_ID }}
 
@@ -90,7 +92,7 @@ jobs:
           distribution: "temurin"
           java-version: "21"
       - name: Install firebase-tools
-        run: npm install -g firebase-tools
+        run: npm install -g "firebase-tools@${FIREBASE_TOOLS_VERSION}"
       - name: Install dependencies
         run: |
           (cd regroup/functions && npm ci)
@@ -107,13 +109,23 @@ jobs:
           mkdir -p "$dir"
           chmod 700 "$dir"
           # The sandbox has no webhook endpoints: the suite signs the events it
-          # delivers, so any whsec_ value works as long as both sides agree.
+          # delivers, so any whsec_ values work as long as both sides agree. The
+          # platform and Connect endpoints get different values: with one value
+          # for both, a Connect handler verifying with the platform secret would
+          # still pass (assertEmulatorSecrets in regroup/e2e refuses equal ones).
           whsec="whsec_$(openssl rand -hex 32)"
+          connect_whsec="whsec_$(openssl rand -hex 32)"
           echo "::add-mask::$whsec"
+          echo "::add-mask::$connect_whsec"
+          if [ "$whsec" = "$connect_whsec" ]; then
+            echo "::error::the two generated webhook secrets are equal"
+            exit 1
+          fi
           printf '%s\n' "$STRIPE_PAYMENTS_CI_KEY" > "$dir/stripe-local-secret-key.txt"
           printf '%s\n' "$whsec" > "$dir/stripe-local-webhook-secret.txt"
+          printf '%s\n' "$connect_whsec" > "$dir/stripe-local-connect-webhook-secret.txt"
           printf 'STRIPE_SECRET_KEY=%s\nSTRIPE_TEST_WEBHOOK_SECRET=%s\nSTRIPE_CONNECT_TEST_WEBHOOK_SECRET=%s\n' \
-            "$STRIPE_PAYMENTS_CI_KEY" "$whsec" "$whsec" > regroup/functions/.secret.local
+            "$STRIPE_PAYMENTS_CI_KEY" "$whsec" "$connect_whsec" > regroup/functions/.secret.local
           chmod 600 "$dir"/*.txt regroup/functions/.secret.local
       - name: Restore the cached Connect account id
         id: connect-cache

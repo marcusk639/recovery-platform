@@ -17,6 +17,7 @@ jest.mock("../SignUpFormView", () => (props: any) => {
 });
 
 let mockInvitation: any = null;
+let mockStateUser: any = { id: "user-1" };
 const mockUnwrap = jest.fn((): Promise<any> => Promise.resolve({ id: "user-1" }));
 const mockDispatch = jest.fn(() => ({ unwrap: mockUnwrap }));
 jest.mock("../../../state/store", () => ({
@@ -24,7 +25,7 @@ jest.mock("../../../state/store", () => ({
   useAppSelector: (selector: any) =>
     selector({
       user: {
-        user: { id: "user-1" },
+        user: mockStateUser,
         invitation: mockInvitation,
         signUpRole: null,
       },
@@ -70,6 +71,10 @@ import { render, act } from "@testing-library/react-native";
 import SignUpFormWrapper from "../SignUpForm";
 import { Routes } from "../../../navigation/types";
 import { resetInvitationMembershipRetryState } from "../../../services/invitationMembership";
+import { auth as realAuth } from "../../../../firebase-setup";
+
+// The shared firebase-setup mock: currentUser is writable there.
+const auth = realAuth as any;
 
 describe("SignUpFormWrapper", () => {
   beforeEach(() => {
@@ -77,6 +82,8 @@ describe("SignUpFormWrapper", () => {
     // The membership writer remembers finished writes per account for the session.
     resetInvitationMembershipRetryState();
     mockInvitation = null;
+    mockStateUser = { id: "user-1" };
+    auth.currentUser = null;
     mockRedeemInvitation.mockResolvedValue(undefined);
     mockCreateGuest.mockResolvedValue(undefined);
     mockCreateAdmin.mockResolvedValue(undefined);
@@ -250,6 +257,83 @@ describe("SignUpFormWrapper", () => {
       );
       expect(capturedProps.values.email).toBe("r@x.com");
       expect(capturedProps.invitation).toEqual(mockInvitation);
+    });
+
+    // M1: a failure after the account exists (redeem, claims refresh, records)
+    // is retried in the same session from the failed step; re-creating the
+    // account would fail with email-already-in-use.
+    describe("retry after the account was created", () => {
+      const created = {
+        id: "user-1",
+        uid: "uid-1",
+        email: "r@x.com",
+        isAnonymous: false,
+      };
+      beforeEach(() => {
+        mockInvitation = {
+          type: "guest",
+          token: "t1",
+          houseId: "h1",
+          ownerId: "",
+          email: "r@x.com",
+        };
+        mockUnwrap.mockResolvedValue(created);
+      });
+      afterEach(() => {
+        auth.currentUser = null;
+      });
+
+      const signedInAs = (user: any) => {
+        mockStateUser = user;
+        auth.currentUser = {
+          uid: user.uid,
+          email: user.email,
+          isAnonymous: false,
+        };
+      };
+
+      it("resumes at the redeem step instead of creating the account again", async () => {
+        mockRedeemInvitation.mockRejectedValueOnce(new Error("redeem failed"));
+        await submit();
+        expect(mockSetError).toHaveBeenCalledWith("redeem failed");
+        expect(mockNavigate).not.toHaveBeenCalled();
+
+        signedInAs(created);
+        await submit();
+        expect(mockCreateUserThunkCreator).toHaveBeenCalledTimes(1);
+        expect(mockRedeemInvitation).toHaveBeenCalledTimes(2);
+        expect(mockCreateGuest).toHaveBeenCalledWith(
+          expect.objectContaining({ userId: "uid-1", houseId: "h1" })
+        );
+        expect(mockNavigate).toHaveBeenCalledWith(Routes.NewAccount);
+      });
+
+      it("resumes at the records step after they failed", async () => {
+        mockCreateGuest.mockRejectedValueOnce(
+          Object.assign(new Error("denied"), { code: "permission-denied" })
+        );
+        await submit();
+        expect(mockNavigate).not.toHaveBeenCalled();
+
+        signedInAs(created);
+        await submit();
+        expect(mockCreateUserThunkCreator).toHaveBeenCalledTimes(1);
+        expect(mockCreateGuest).toHaveBeenCalledTimes(2);
+        expect(mockNavigate).toHaveBeenCalledWith(Routes.NewAccount);
+      });
+
+      it("still creates an account when the signed-in user is someone else", async () => {
+        signedInAs({ ...created, uid: "uid-other", email: "other@x.com" });
+        await submit();
+        expect(mockCreateUserThunkCreator).toHaveBeenCalledTimes(1);
+      });
+
+      it("still creates an account when the session is anonymous", async () => {
+        mockStateUser = { ...created, isAnonymous: true };
+        auth.currentUser = { uid: "uid-1", email: null, isAnonymous: true };
+        await submit();
+        expect(mockCreateUserThunkCreator).toHaveBeenCalledTimes(1);
+      });
     });
 
     it("a createGuest failure still surfaces an error", async () => {

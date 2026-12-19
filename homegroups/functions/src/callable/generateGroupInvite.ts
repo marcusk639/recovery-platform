@@ -8,6 +8,7 @@ import { db } from "../utils/firebase";
 import { APP_BASE_URL } from "../utils/appConfig";
 import * as admin from "firebase-admin";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface GenerateInviteData {
   groupId: string;
@@ -150,7 +151,7 @@ export const generateGroupInvite = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error("Error in generateGroupInvite:", error);
+      logFailure("Error in generateGroupInvite:", error);
       throw new HttpsError("internal", "Failed to generate group invite.");
     }
   },

@@ -5,6 +5,7 @@
  * houses.ownerId, which a superAdmin could rewrite before the rules deploy).
  * Admin invitations grant staff access, not a resident slot.
  */
+import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { InvitationRole } from '../entities/Invitation';
@@ -15,16 +16,26 @@ import {
   roleConsumesResidentSlot,
 } from './residentCapacity';
 
+/** A write made in the capacity check's transaction (createInvitation's invitation). */
+export type SlotWrite = (tx: FirebaseFirestore.Transaction) => void;
+
 /**
  * Throws if the role takes a slot and none is free; returns the subscription
  * holder. At redeem, pass the invitation's token: it holds the slot checked.
+ * `write` runs in the same transaction as the capacity reads, and only when
+ * the check passes (for any role), so two concurrent invitations cannot both
+ * take the last slot.
  */
 export async function assertSlotForRole(
   houseId: string,
   role: InvitationRole,
   redeemingToken?: string,
+  write?: SlotWrite,
 ): Promise<string | undefined> {
-  if (!roleConsumesResidentSlot(role)) return undefined;
+  if (!roleConsumesResidentSlot(role)) {
+    if (write) await admin.firestore().runTransaction(async (tx) => write(tx));
+    return undefined;
+  }
   const owner = await primaryOwnerUid(houseId);
   if (!owner) {
     // Fail closed: with no primary owner record there is no subscription to
@@ -32,8 +43,10 @@ export async function assertSlotForRole(
     logger.warn('invitations: house has no owner record', { houseId });
     throw new HttpsError('failed-precondition', 'house has no owner record');
   }
-  if (redeemingToken === undefined) await assertResidentCapacityAvailable(owner, houseId);
-  else await assertResidentCapacityAvailable(owner, houseId, redeemingToken);
+  await admin.firestore().runTransaction(async (tx) => {
+    await assertResidentCapacityAvailable(owner, houseId, redeemingToken, tx);
+    write?.(tx);
+  });
   return owner;
 }
 

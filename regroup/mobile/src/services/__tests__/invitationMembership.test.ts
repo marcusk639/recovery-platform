@@ -170,8 +170,8 @@ describe('writeInvitationMembership', () => {
     expect(ids).toHaveLength(2);
   });
 
-  // createGuest also adds one to the house's currentCapacity, so re-sending a
-  // create that already landed would count the resident twice.
+  // Re-sending a create that already landed would overwrite the record (and,
+  // on an older build, count the resident twice in currentCapacity).
   it('a retry after an ambiguous create failure skips the create when the record exists', async () => {
     const w = { ...writers(), guestExists: jest.fn((_id: string) => Promise.resolve(true)) };
     w.createGuest.mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'unavailable' }));

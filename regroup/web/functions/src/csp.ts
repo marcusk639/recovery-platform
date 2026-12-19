@@ -63,3 +63,19 @@ export const CSP_HEADER_NAME =
   process.env.CSP_ENFORCE === 'true'
     ? 'Content-Security-Policy'
     : 'Content-Security-Policy-Report-Only';
+
+/**
+ * Clickjacking (D15). Browsers ignore frame-ancestors in a Report-Only policy,
+ * so until the CSP is enforced this header is what stops another site framing
+ * /login, /signup or /delete-account. SAMEORIGIN, like frame-ancestors 'self':
+ * nothing frames these pages from another origin (the mobile WebViews load
+ * them top-level). firebase.json sends it for static files too.
+ */
+export const FRAME_OPTIONS_HEADER_NAME = "X-Frame-Options";
+export const FRAME_OPTIONS = "SAMEORIGIN";
+
+/** The security headers every HTML response from `ssr` carries. */
+export function setSecurityHeaders(res: { setHeader(name: string, value: string): unknown }): void {
+  res.setHeader(CSP_HEADER_NAME, CONTENT_SECURITY_POLICY);
+  res.setHeader(FRAME_OPTIONS_HEADER_NAME, FRAME_OPTIONS);
+}

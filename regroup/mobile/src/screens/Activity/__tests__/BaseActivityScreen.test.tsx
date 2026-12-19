@@ -132,9 +132,11 @@ describe('getActivityDescription', () => {
     expect(getActivityDescription(activity)).toBe('Kitchen Cleanup');
   });
 
-  it('returns medicationName for medication activities', () => {
+  // D17: the house-wide feed never names a resident's medication, even on an
+  // older log that stored it.
+  it('shows "Medication", never the stored name, for medication activities', () => {
     const activity = makeActivity({ type: 'medication', medicationName: 'Antabuse' });
-    expect(getActivityDescription(activity)).toBe('Antabuse');
+    expect(getActivityDescription(activity)).toBe('Medication');
   });
 
   it('returns supporterName for primary supporter activities', () => {

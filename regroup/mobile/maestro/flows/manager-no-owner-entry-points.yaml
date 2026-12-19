@@ -51,17 +51,31 @@ tags:
     visible:
       id: "house-settings-screen"
     timeout: 15000
-- assertVisible: "Chores"
-- assertNotVisible: "Details"
+# Rows by id, not text: iOS merges a row's icon, name and description into one
+# label, so a text match can't prove a row is absent (XL-25). The list opens at
+# the top, and the owner's rows would sit between rows a manager does see:
+# Details above Chores, Managers and Admin Management between Chores and
+# Phases, Payments between Rent and the CSV import. With both neighbours on
+# screen, the absent row would be on screen too.
+- assertVisible:
+    id: "house-settings-chores-row"
+- assertVisible:
+    id: "house-settings-phases-row"
+- assertNotVisible:
+    id: "house-settings-details-row"
 - assertNotVisible:
     id: "managers-section"
-- assertNotVisible: "Admin Management"
+- assertNotVisible:
+    id: "house-settings-adminManagement-row"
 - scrollUntilVisible:
     element:
-      id: "rent-settings-section"
+      id: "guest-import-section"
     direction: DOWN
     timeout: 15000
-- assertNotVisible: "Payments"
+- assertVisible:
+    id: "rent-settings-section"
+- assertNotVisible:
+    id: "house-settings-payments-row"
 - tapOn: "Done"
 - extendedWaitUntil:
     visible:

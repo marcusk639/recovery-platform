@@ -299,6 +299,23 @@ describe("RentPaymentScreen", () => {
     expect(queryByTestId("chore-fees-label")).toBeNull();
   });
 
+  // M3: a credit (rentOwed below zero, common under OD-4) must not read as an
+  // amount due next to "You're all paid up!".
+  it("shows a credit balance as a credit, not as an amount due", () => {
+    const creditGuest = { ...baseGuest, rentOwed: -2500, choreFees: 0 };
+    const { getByTestId, queryByText, getAllByText } = renderScreen(creditGuest);
+    expect(getByTestId("all-paid-up")).toBeTruthy();
+    expect(getAllByText("$25.00 credit")).toHaveLength(2); // Balance Due and Total Due
+    expect(queryByText("$25.00")).toBeNull();
+  });
+
+  it("shows the credit left after chore fees", () => {
+    const creditGuest = { ...baseGuest, rentOwed: -2500, choreFees: 1000 };
+    const { getByText } = renderScreen(creditGuest);
+    expect(getByText("$10.00")).toBeTruthy(); // the chore fees line
+    expect(getByText("$15.00 credit")).toBeTruthy(); // Total Due
+  });
+
   it("shows total due label", () => {
     const { getByTestId } = renderScreen();
     expect(getByTestId("total-due-label")).toBeTruthy();
@@ -334,7 +351,70 @@ describe("RentPaymentScreen", () => {
       guestId: "guest-1",
       houseId: "house-1",
       amountInCents: 15000,
+      description: "Rent - House",
     });
+  });
+
+  // Owner follow-up 2026-12-17: the resident may pay part of the balance.
+  describe("amount to pay", () => {
+    it("defaults to the full balance due, with a label and testID", () => {
+      const { getByTestId, getByLabelText } = renderScreen();
+      expect(getByTestId("payment-amount-input").props.value).toBe("150.00");
+      expect(getByLabelText("Amount to pay, in dollars")).toBeTruthy();
+    });
+
+    it("pays the entered amount in cents, and the button says so", async () => {
+      const { getByTestId } = renderScreen();
+      fireEvent.changeText(getByTestId("payment-amount-input"), "12.3");
+      // RatsButton upper-cases its title.
+      expect(within(getByTestId("pay-now-button")).getByText(/\$12\.30/)).toBeTruthy();
+
+      await act(async () => {
+        fireEvent.press(getByTestId("pay-now-button"));
+      });
+
+      expect(mockCreateRentPaymentIntent).toHaveBeenCalledWith(
+        expect.objectContaining({ amountInCents: 1230 })
+      );
+    });
+
+    it.each([
+      ["12.345", /dollars and cents/],
+      ["abc", /dollars and cents/],
+      ["0", /more than \$0\.00/],
+      ["150.01", /most you can pay is \$150\.00/],
+    ])("refuses %p inline and does not pay", async (text, message) => {
+      const { getByTestId } = renderScreen();
+      fireEvent.changeText(getByTestId("payment-amount-input"), text);
+
+      expect(getByTestId("payment-amount-error").props.children).toMatch(message);
+      await act(async () => {
+        fireEvent.press(getByTestId("pay-now-button"));
+      });
+      expect(mockCreateRentPaymentIntent).not.toHaveBeenCalled();
+    });
+
+    it("shows no amount field when nothing is owed", () => {
+      const { queryByTestId } = renderScreen({ ...baseGuest, rentOwed: -500, choreFees: 0 });
+      expect(queryByTestId("payment-amount-input")).toBeNull();
+      expect(queryByTestId("pay-now-button")).toBeNull();
+    });
+  });
+
+  // M4: ResidentPayment sends the same guest, house and amount under the same
+  // idempotency key, so it must send the same description, or Stripe refuses
+  // the second request (idempotency_error) until the next UTC day.
+  it("describes the payment exactly as ResidentPayment does", async () => {
+    const { getByTestId } = renderScreen(baseGuest, {
+      ...baseHouse,
+      name: "Serenity House",
+    } as any);
+    await act(async () => {
+      fireEvent.press(getByTestId("pay-now-button"));
+    });
+    expect(mockCreateRentPaymentIntent).toHaveBeenCalledWith(
+      expect.objectContaining({ description: "Rent - Serenity House" })
+    );
   });
 
   it("presents the Stripe payment sheet and records the payment on success", async () => {
@@ -378,6 +458,65 @@ describe("RentPaymentScreen", () => {
 
     expect(getByTestId("payment-error-banner")).toBeTruthy();
     expect(mockPresentPaymentSheet).not.toHaveBeenCalled();
+  });
+
+  // createPaymentIntent marks the refusals written for residents with
+  // details.userFacing (item 6: autopay still processing); only those are shown.
+  it.each([
+    [
+      "failed-precondition",
+      "$300.00 from autopay is still processing, so the most you can pay now is $200.00.",
+    ],
+    [
+      "functions/unavailable",
+      "We couldn't check your balance just now. Please try again shortly.",
+    ],
+  ])("shows the server's marked %s message when creating the payment intent is refused", async (code, message) => {
+    mockCreateRentPaymentIntent.mockRejectedValueOnce(
+      Object.assign(new Error(message), { code, details: { userFacing: true } })
+    );
+
+    const { getByTestId, getByText } = renderScreen();
+    await act(async () => {
+      fireEvent.press(getByTestId("pay-now-button"));
+    });
+
+    expect(getByTestId("payment-error-banner")).toBeTruthy();
+    expect(getByText(message)).toBeTruthy();
+    expect(mockPresentPaymentSheet).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Android offline", "unavailable", "UNAVAILABLE"],
+    [
+      "a Stripe connection error",
+      "unavailable",
+      "An error occurred with our connection to Stripe. Request was retried 2 times.",
+    ],
+  ])("never shows an unmarked message (%s)", async (_l, code, message) => {
+    mockCreateRentPaymentIntent.mockRejectedValueOnce(Object.assign(new Error(message), { code }));
+
+    const { getByTestId, getByText, queryByText } = renderScreen();
+    await act(async () => {
+      fireEvent.press(getByTestId("pay-now-button"));
+    });
+
+    expect(queryByText(message)).toBeNull();
+    expect(getByText("There was a problem initiating the payment. Please try again.")).toBeTruthy();
+  });
+
+  it("never shows the server's message for an internal error", async () => {
+    mockCreateRentPaymentIntent.mockRejectedValueOnce(
+      Object.assign(new Error("An unexpected error occurred"), { code: "internal" })
+    );
+
+    const { getByTestId, getByText, queryByText } = renderScreen();
+    await act(async () => {
+      fireEvent.press(getByTestId("pay-now-button"));
+    });
+
+    expect(queryByText("An unexpected error occurred")).toBeNull();
+    expect(getByText("There was a problem initiating the payment. Please try again.")).toBeTruthy();
   });
 
   it("shows error banner when the Stripe payment sheet is declined", async () => {
