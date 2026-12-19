@@ -22,10 +22,14 @@ export function parseCustomAmount(value: string | undefined): number | null {
 
 /**
  * The card amount field keeps digits and the first decimal point, with at most
- * two decimal places, so "12.50" stays "12.50".
+ * two decimal places, so "12.50" stays "12.50". The iOS decimal pad shows ","
+ * in many regions, so a lone comma followed by at most two digits (and no dot)
+ * is the decimal point: "9,99" is 9.99, not 999. Other commas group thousands.
  */
 export function sanitizeCardAmount(text: string): string {
-  const [whole, ...rest] = text.replace(/[^0-9.]/g, '').split('.');
+  const decimalComma = /^[^.,]*,\d{0,2}\D*$/.test(text);
+  const normalized = decimalComma ? text.replace(',', '.') : text;
+  const [whole, ...rest] = normalized.replace(/[^0-9.]/g, '').split('.');
   return rest.length ? `${whole}.${rest.join('').slice(0, 2)}` : whole;
 }
 

@@ -56,6 +56,22 @@ describe('sanitizeCardAmount', () => {
     expect(sanitizeCardAmount('1.2.3')).toBe('1.23');
     expect(sanitizeCardAmount('..5')).toBe('.5');
   });
+
+  // The iOS decimal pad shows the region's separator, "," in many regions.
+  it('reads a lone comma with at most two digits after it as the decimal point', () => {
+    expect(sanitizeCardAmount('9,99')).toBe('9.99');
+    expect(sanitizeCardAmount('9,5')).toBe('9.5');
+    expect(sanitizeCardAmount('9,')).toBe('9.');
+    expect(sanitizeCardAmount(',5')).toBe('.5');
+    expect(sanitizeCardAmount('12,505')).toBe('12505');
+  });
+
+  it('strips commas that group thousands', () => {
+    expect(sanitizeCardAmount('1,000')).toBe('1000');
+    expect(sanitizeCardAmount('1,000,000')).toBe('1000000');
+    expect(sanitizeCardAmount('1,000.50')).toBe('1000.50');
+    expect(sanitizeCardAmount('1,5,0')).toBe('150');
+  });
 });
 
 describe('parseCardDollars', () => {
@@ -112,6 +128,11 @@ describe('toCardCents', () => {
     ['19.99', '4.35', '1.1', '0.57', '12.5'].forEach(value =>
       expect(Number.isInteger(toCardCents(value))).toBe(true),
     );
+  });
+
+  it('charges a comma-decimal amount in cents, not 100x', () => {
+    expect(toCardCents(sanitizeCardAmount('9,99'))).toBe(999);
+    expect(toCardCents(sanitizeCardAmount('12,5'))).toBe(1250);
   });
 
   it('is null below the 50-cent Stripe minimum or when not a number', () => {

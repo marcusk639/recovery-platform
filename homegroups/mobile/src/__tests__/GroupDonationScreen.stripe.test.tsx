@@ -132,6 +132,9 @@ describe('GroupDonationScreen — card payment', () => {
     ['12', 1200],
     ['19.99', 1999],
     ['05', 500],
+    // A comma-decimal region's iOS decimal pad types ",".
+    ['9,99', 999],
+    ['12,5', 1250],
   ])('charges %p as %p cents', async (typed, cents) => {
     const root = await openCard(typed);
     await pay(root);
