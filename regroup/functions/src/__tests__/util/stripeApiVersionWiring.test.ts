@@ -112,6 +112,8 @@ describe('Stripe clients are constructed from STRIPE_API_VERSION', () => {
       // importing, before a top-level import of the helper has initialized.
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       paymentsCollection: require('../scheduled/helpers/fakeApiFirestore').fakeEmptyCollection(),
+      // No resident payments in flight (residentPaymentHolds.ts).
+      residentPaymentCollection: require('../scheduled/helpers/fakeApiFirestore').fakeEmptyCollection(),
     }));
     jest.doMock('../../config', () => ({
       STRIPE_SECRET_KEY: { name: 'STRIPE_SECRET_KEY' },

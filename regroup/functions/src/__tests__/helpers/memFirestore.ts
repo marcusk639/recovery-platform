@@ -5,7 +5,7 @@
 //
 //   jest.mock('../../api/firestore', () => require('../helpers/memFirestore').apiFirestore);
 //
-// Supports where ('==', '>', '<', 'in', 'array-contains'), limit, get, set
+// Supports where ('==', '>', '<', 'in', 'array-contains'), limit, count, get, set
 // (with merge), update (dotted paths, increment), delete, batch, and a
 // simple runTransaction (reads see committed state; writes apply at the end).
 // Every doc carries a server createTime (fixed at first write) and updateTime
@@ -193,6 +193,13 @@ function query(
       mem.selects.push([collection, f]);
       return query(collection, filters, max, f);
     },
+    // count(): the Admin SDK's aggregation; get() resolves to data().count.
+    count: () => ({
+      get: async () => {
+        const n = (await query(collection, filters, max).get()).size;
+        return { data: () => ({ count: n }) };
+      },
+    }),
     get: async () => {
       const docs = [...store.entries()]
         .filter(([p]) => p.startsWith(`${collection}/`) && p.split('/').length === depth)
