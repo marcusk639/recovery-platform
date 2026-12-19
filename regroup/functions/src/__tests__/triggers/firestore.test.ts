@@ -119,6 +119,12 @@ const mockGetUser = jest.fn();
 jest.mock("../../util/rateLimit", () => ({
   enforceAccountRateLimit: jest.fn().mockResolvedValue(undefined),
 }));
+// onGuestWrite also recounts a house's active residents (M7); that step has its
+// own suites (houses/occupancy, triggers/guestWriteOccupancy) and is a no-op here.
+jest.mock("../../houses/occupancy", () => ({
+  ...jest.requireActual("../../houses/occupancy"),
+  recountOccupancy: jest.fn(async () => ({ kind: "changed" })),
+}));
 jest.mock("../../api/firestore", () => ({
   contactCollection: {
     doc: jest.fn((id: string) => ({

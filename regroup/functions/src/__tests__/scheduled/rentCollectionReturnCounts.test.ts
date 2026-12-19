@@ -14,6 +14,8 @@ const mockPaymentsWhere = jest.fn();
 const mockCreatePaymentIntent = jest.fn();
 
 jest.mock('../../api/firestore', () => ({
+  // No resident payments in flight (residentPaymentHolds.ts).
+  residentPaymentCollection: require('./helpers/fakeApiFirestore').fakeEmptyCollection(),
   guestCollection: { where: jest.fn().mockReturnThis(), get: jest.fn() },
   rentCollectionAttemptCollection: {
     doc: (id?: string) => attemptStore.doc(id),

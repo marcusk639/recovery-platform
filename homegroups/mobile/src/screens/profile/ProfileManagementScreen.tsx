@@ -41,6 +41,7 @@ import {
   fetchUserData,
   updateUserPhoneNumber,
 } from '../../store/slices/authSlice';
+import {logger} from '../../utils/logger';
 
 // Define the navigation param list for the Profile stack
 type ProfileStackParamList = {
@@ -183,7 +184,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
 
       await uploadPhoto(selectedImage.uri);
     } catch (error) {
-      console.error('Error selecting image:', error);
+      logger.error('Error selecting image', error);
       Alert.alert('Error', 'Failed to select image. Please try again.');
     }
   };
@@ -211,7 +212,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
       // Local state update for UI responsiveness (already updated via useEffect)
       // setPhotoURL(downloadUrl);
     } catch (error) {
-      console.error('Error uploading photo:', error);
+      logger.error('Error uploading photo', error);
       Alert.alert('Error', 'Failed to upload photo. Please try again.');
     } finally {
       setUploadingPhoto(false);
@@ -284,7 +285,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
       ).unwrap();
       setEditingName(false);
     } catch (error: any) {
-      console.error('Error updating display name:', error);
+      logger.error('Error updating display name', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to update display name. Please try again.',
@@ -303,7 +304,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
       await dispatch(updateSobrietyDate({date: dateToSend})).unwrap();
       setEditingRecoveryDate(false);
     } catch (error: any) {
-      console.error('Error updating recovery date:', error);
+      logger.error('Error updating recovery date', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to update recovery date. Please try again.',
@@ -317,7 +318,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
       await dispatch(updateUserPhoneNumber(phoneNumber)).unwrap();
       Alert.alert('Success', 'Phone number updated successfully');
     } catch (error: any) {
-      console.error('Error updating phone number:', error);
+      logger.error('Error updating phone number', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to update phone number. Please try again.',
@@ -336,7 +337,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
         }),
       ).unwrap();
     } catch (error: any) {
-      console.error('Error updating privacy settings:', error);
+      logger.error('Error updating privacy settings', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to update privacy settings. Please try again.',
@@ -368,7 +369,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
         Alert.alert('Info', 'No changes were made to notification settings.');
       }
     } catch (error: any) {
-      console.error('Error updating notification settings:', error);
+      logger.error('Error updating notification settings', error);
       Alert.alert(
         'Error',
         error.message ||
@@ -387,7 +388,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
         Alert.alert('Error', `Unable to open ${title}. Please visit ${url}`);
       }
     } catch (error) {
-      console.error(`Error opening ${title}:`, error);
+      logger.error('Error opening legal page', error);
       Alert.alert('Error', `Unable to open ${title}. Please try again.`);
     }
   };
@@ -442,7 +443,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
         ],
       );
     } catch (error: any) {
-      console.error('Account deletion error:', error);
+      logger.error('Account deletion error', error);
       const errorMessage =
         error.message || 'Failed to delete account. Please try again.';
       Alert.alert('Error', errorMessage);
@@ -893,7 +894,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
                             );
                           }
                         } catch (error: any) {
-                          console.error('Export data error:', error);
+                          logger.error('Export data error', error);
                           Alert.alert(
                             'Export Failed',
                             error.message ||

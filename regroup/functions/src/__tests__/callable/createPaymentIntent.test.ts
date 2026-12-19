@@ -14,6 +14,19 @@ jest.mock("firebase-functions/v2/https", () => {
   };
 });
 
+// The cap by in-flight autopay is covered by createPaymentIntentInFlightCap.test.ts
+// and rent/inFlightCap.test.ts.
+jest.mock("../../rent/inFlightCap", () => ({
+  assertWithinInFlightCap: jest.fn(async () => undefined),
+}));
+// The resident-payment record written before each create is covered by
+// createPaymentIntentRecord.test.ts and residentPayments.test.ts.
+jest.mock("../../rent/residentPayments", () => ({
+  recordResidentPayment: jest.fn(async () => ({ id: "rp_test", created: true })),
+  // An open record tracks the PaymentIntent (round 4, A; covered in createPaymentIntentWriteBack.test.ts).
+  markResidentPaymentCreated: jest.fn(async () => "tracked"),
+  markResidentPaymentFailed: jest.fn(async () => undefined),
+}));
 jest.mock("firebase-functions", () => ({
   logger: { info: jest.fn(), error: jest.fn(), warn: jest.fn() },
 }));

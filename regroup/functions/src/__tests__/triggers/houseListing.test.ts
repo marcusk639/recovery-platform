@@ -31,11 +31,20 @@ const house = (extra: Record<string, unknown> = {}) => ({
 });
 const event = { params: { houseId: H } };
 const listing = () => mem.get(`house-listings/${H}`);
+// M7: the listing's bed count is the server's count of the house's residents
+// with status 'active', never the house doc's client-writable currentCapacity.
+const seedResidents = () => {
+  mem.seed('guests/guest-a', { houseId: H, status: 'active' });
+  mem.seed('guests/guest-b', { houseId: H, status: 'active' });
+  mem.seed('guests/guest-c', { houseId: H, status: 'discharged' });
+  mem.seed('guests/guest-d', { houseId: 'other-house', status: 'active' });
+};
 
 beforeEach(() => mem.reset());
 
 it('writes the listing when a listed house is written', async () => {
   mem.seed(`houses/${H}`, house());
+  seedResidents();
   await run(event);
   expect(listing()).toMatchObject({ id: H, name: 'E2E Test House', city: 'Austin', openBeds: 8 });
   expect(listing()).not.toHaveProperty('street');
@@ -45,10 +54,27 @@ it('writes the listing when a listed house is written', async () => {
 
 it('follows the house as it changes', async () => {
   mem.seed(`houses/${H}`, house());
+  seedResidents();
   await run(event);
+  mem.seed(`houses/${H}`, house({ maximumCapacity: 3 }));
+  await run(event);
+  expect(listing()).toMatchObject({ currentCapacity: 2, openBeds: 1 });
+});
+
+it('ignores a currentCapacity a client wrote to the house doc', async () => {
   mem.seed(`houses/${H}`, house({ currentCapacity: 9 }));
+  seedResidents();
   await run(event);
-  expect(listing()).toMatchObject({ currentCapacity: 9, openBeds: 1 });
+  expect(listing()).toMatchObject({ currentCapacity: 2, openBeds: 8 });
+});
+
+it('follows the residents: a re-sync after a discharge frees the bed', async () => {
+  mem.seed(`houses/${H}`, house());
+  seedResidents();
+  await syncHouseListing(H);
+  mem.seed('guests/guest-b', { houseId: H, status: 'discharged' });
+  expect(await syncHouseListing(H)).toBe('write');
+  expect(listing()).toMatchObject({ currentCapacity: 1, openBeds: 9 });
 });
 
 it('does not rewrite an unchanged listing (a resident edit elsewhere in the house)', async () => {
@@ -163,8 +189,8 @@ it('does not restore a stale listing when the house changes mid-sync', async () 
   const realDoc = api.houseCollection.doc;
   mem.seed(`houses/${H}`, house());
   await syncHouseListing(H);
-  // The older event: a resident moved in, so its handler has a listing to write.
-  mem.seed(`houses/${H}`, house({ currentCapacity: 3 }));
+  // The older event: the operator added beds, so its handler has a listing to write.
+  mem.seed(`houses/${H}`, house({ maximumCapacity: 12 }));
   let raced = false;
   api.houseCollection.doc = (id: string) => {
     const ref = realDoc(id);
