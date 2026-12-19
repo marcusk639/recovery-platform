@@ -74,3 +74,112 @@ describe("payments: a peer leader's own card payment", () => {
   it('a peer leader cannot write their own record as succeeded', () =>
     assertFails(pendingCardRecord(PEER, PEER, 'succeeded')));
 });
+
+// XL-3: a client create carries exactly what its app writer sends, so no
+// server-owned field (refundRestoredCents, refundedAmountCents, disputed, ...)
+// can be seeded on a record the webhook later merges into and trusts.
+describe('payments: a client create carries only the app writer fields', () => {
+  it('a peer leader cannot seed refundRestoredCents on their pending record', () =>
+    assertFails(
+      setDoc(doc(as(PEER), 'payments/pi_test_2'), {
+        id: 'pi_test_2',
+        guestId: 'gPeer',
+        houseId: HOUSE,
+        guestUserId: PEER,
+        amount: 20000,
+        status: 'pending',
+        description: 'Rent Payment',
+        createdAt: '2026-11-10T00:00:00.000Z',
+        stripePaymentIntentId: 'pi_test_2',
+        refundRestoredCents: 9999999,
+      }),
+    ));
+  it('a peer leader writes the pending record keyed by its PaymentIntent id', () =>
+    assertSucceeds(
+      setDoc(doc(as(PEER), 'payments/pi_test_3'), {
+        id: 'pi_test_3',
+        guestId: 'gPeer',
+        houseId: HOUSE,
+        guestUserId: PEER,
+        amount: 20000,
+        status: 'pending',
+        description: 'Rent Payment',
+        createdAt: '2026-11-10T00:00:00.000Z',
+        stripePaymentIntentId: 'pi_test_3',
+      }),
+    ));
+  it('a pending record may not name another PaymentIntent than its id', () =>
+    assertFails(
+      setDoc(doc(as(PEER), 'payments/pi_test_4'), {
+        id: 'pi_test_4',
+        guestId: 'gPeer',
+        houseId: HOUSE,
+        guestUserId: PEER,
+        amount: 20000,
+        status: 'pending',
+        createdAt: '2026-11-10T00:00:00.000Z',
+        stripePaymentIntentId: 'pi_someone_else',
+      }),
+    ));
+  it('a manager writes the pending record for their own card payment', () =>
+    assertSucceeds(pendingCardRecord(ADMIN, ADMIN)));
+  it('a manager cannot seed a server field on a manual payment', () => {
+    const db = as(ADMIN);
+    return assertFails(
+      setDoc(doc(db, 'payments/m6'), {
+        id: 'm6',
+        guestId: 'gResident',
+        houseId: HOUSE,
+        guestUserId: RESIDENT,
+        amount: 5000,
+        currency: 'usd',
+        status: 'succeeded',
+        description: 'Manual Payment — Cash',
+        createdAt: '2026-11-10T00:00:00.000Z',
+        refundedAmountCents: 5000,
+      }),
+    );
+  });
+  it('a manual payment is recorded as succeeded, not another status', () =>
+    assertFails(
+      setDoc(doc(as(ADMIN), 'payments/m7'), {
+        id: 'm7',
+        guestId: 'gResident',
+        houseId: HOUSE,
+        guestUserId: RESIDENT,
+        amount: 5000,
+        currency: 'usd',
+        status: 'refunded',
+        description: 'Manual Payment — Cash',
+        createdAt: '2026-11-10T00:00:00.000Z',
+      }),
+    ));
+  it('a manual payment amount is a positive whole number of cents', () =>
+    assertFails(
+      setDoc(doc(as(ADMIN), 'payments/m8'), {
+        id: 'm8',
+        guestId: 'gResident',
+        houseId: HOUSE,
+        guestUserId: RESIDENT,
+        amount: 50.5,
+        currency: 'usd',
+        status: 'succeeded',
+        description: 'Manual Payment — Cash',
+        createdAt: '2026-11-10T00:00:00.000Z',
+      }),
+    ));
+  it("a record's id field must be its document id", () =>
+    assertFails(
+      setDoc(doc(as(ADMIN), 'payments/m9'), {
+        id: 'other',
+        guestId: 'gResident',
+        houseId: HOUSE,
+        guestUserId: RESIDENT,
+        amount: 5000,
+        currency: 'usd',
+        status: 'succeeded',
+        description: 'Manual Payment — Cash',
+        createdAt: '2026-11-10T00:00:00.000Z',
+      }),
+    ));
+});

@@ -17,6 +17,7 @@ import {
   mapDirectoryToSerialized,
 } from "../utils/directoryMapping";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 // recovery-api service key. The non-secret base URL is read from the
 // RECOVERY_API_BASE_URL env var inside the recoveryApi client.
@@ -240,7 +241,7 @@ function serializeMeeting(meeting: Meeting): SerializedMeeting {
     if (error instanceof HttpsError) {
       throw error;
     }
-    logger.error("Error serializing timestamps:", error);
+    logFailure("Error serializing timestamps:", error);
     serialized.createdAt = new Date().toISOString();
     serialized.updatedAt = new Date().toISOString();
   }

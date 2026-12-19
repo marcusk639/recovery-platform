@@ -11,9 +11,16 @@ jest.mock('../../../state/queries/drugTestQueries', () => ({
   useHouseDrugTests: jest.fn(),
 }));
 
+// M5: rows name the resident from the house's guest list (staff only: the
+// screen is behind the staff guard, guardedScreens.ts).
+const mockUseGuests = jest.fn((..._args: any[]): any => ({ data: {} }));
+jest.mock('../../../state/queries/guestQueries', () => ({
+  useGuests: (...args: any[]) => mockUseGuests(...args),
+}));
+
 jest.mock('../../../components/rats-text/rats-text', () => {
   const { Text } = require('react-native');
-  return ({ text }: any) => <Text>{String(text ?? '')}</Text>;
+  return ({ text, testID }: any) => <Text testID={testID}>{String(text ?? '')}</Text>;
 });
 
 jest.mock(
@@ -89,6 +96,48 @@ describe('DrugTestingScreen', () => {
     const negativeEls = await findAllByText('Negative');
     expect(negativeEls.length).toBeGreaterThanOrEqual(1);
     expect(await findByText('Jane Admin')).toBeTruthy();
+  });
+
+  describe('names whose test each row is (M5)', () => {
+    const row = (id: string, guestId: string) => ({
+      id,
+      guestId,
+      houseId: 'house-1',
+      result: 'negative',
+      testDate: '2026-04-01',
+      testType: 'urine',
+      observerName: 'Jane Admin',
+      isRandom: false,
+      substancesDetected: [],
+      escalationTriggered: false,
+    });
+
+    it("shows the resident's name on each row, from this house's residents", async () => {
+      mockUseGuests.mockReturnValue({
+        data: {
+          'guest-1': { id: 'guest-1', firstName: 'Rae', lastName: 'Resident' },
+          'guest-2': { id: 'guest-2', firstName: 'Sam', lastName: 'Sober' },
+        },
+      });
+      (useHouseDrugTests as jest.Mock).mockReturnValue({
+        data: [row('t1', 'guest-1'), row('t2', 'guest-2')],
+        isLoading: false,
+      });
+      const { findByTestId } = render(<DrugTestingScreen />, { wrapper });
+      expect((await findByTestId('drug-test-resident-t1')).props.children).toBe('Rae Resident');
+      expect((await findByTestId('drug-test-resident-t2')).props.children).toBe('Sam Sober');
+      expect(mockUseGuests).toHaveBeenCalledWith('house-1');
+    });
+
+    it('says "Former resident" for a test whose resident is no longer listed', async () => {
+      mockUseGuests.mockReturnValue({ data: {} });
+      (useHouseDrugTests as jest.Mock).mockReturnValue({
+        data: [row('t1', 'guest-gone')],
+        isLoading: false,
+      });
+      const { findByTestId } = render(<DrugTestingScreen />, { wrapper });
+      expect((await findByTestId('drug-test-resident-t1')).props.children).toBe('Former resident');
+    });
   });
 
   it('renders a "Drug Testing" title bar with a back button', () => {

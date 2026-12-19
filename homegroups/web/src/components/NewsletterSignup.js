@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import styled from "styled-components";
 import { motion } from "framer-motion";
 import { useInView } from "react-intersection-observer";
+import { logger } from "../lib/logger";
 
 const SignupContainer = styled.section`
   padding: 5rem 1rem;
@@ -104,7 +105,7 @@ const NewsletterSignup = () => {
     e.preventDefault();
     if (email) {
       // In a real implementation, you would send this to your API
-      console.log(`Submitted email: ${email}`);
+      logger.debug("Newsletter signup submitted");
       setSubmitted(true);
       setEmail("");
     }

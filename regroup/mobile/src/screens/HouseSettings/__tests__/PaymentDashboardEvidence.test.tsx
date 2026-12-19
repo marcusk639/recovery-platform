@@ -223,6 +223,18 @@ describe('PaymentDashboard dispute evidence', () => {
     expect(mockListDisputeEvidence).toHaveBeenCalledWith('house1');
   });
 
+  // OD-3: a lapsed owner or manager may still answer payment disputes.
+  it('still offers Add evidence in the lapsed mode', async () => {
+    setupStore(ALICE);
+    mockGetHousePaymentRecords.mockResolvedValue([record('pi_disputed', { disputed: true })]);
+    const { findByTestId, getByTestId } = render(
+      <PaymentDashboard navigation={mockNavigation} route={{ params: { lapsed: true } }} />,
+      { wrapper: makeWrapper() },
+    );
+    fireEvent.press(await findByTestId('dispute-evidence-button-pi_disputed'));
+    expect(getByTestId('evidence-modal-props')).toHaveTextContent('du_1|house1');
+  });
+
   it('not on a disputed payment whose dispute was already answered, nor on other payments', async () => {
     setupStore(ALICE);
     mockListDisputeEvidence.mockResolvedValue([{ ...OPEN, paymentId: 'pi_elsewhere' }]);

@@ -46,15 +46,26 @@ jest.mock('../../state/store', () => ({
   useAppDispatch: () => jest.fn(),
 }));
 
+// myHouseTiers (owner/manager tier) for OD-3's lapsed money-staff access.
+const mockMoneyAccess = jest.fn();
+jest.mock('../../state/queries/houseTierQueries', () => ({
+  useHouseMoneyAccess: (...args: unknown[]) => mockMoneyAccess(...args),
+}));
+
 // ── Imports ──────────────────────────────────────────────────────────────────
 
 import React from 'react';
 import { renderHook, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-import { usePaywallKillSwitch, useSubscriptionGate } from '../useSubscriptionGate';
+import {
+  canReachMoneyScreens,
+  usePaywallKillSwitch,
+  useSubscriptionGate,
+} from '../useSubscriptionGate';
 
 const { useAppSelector } = require('../../state/store');
+const firebaseSetup = require('../../../firebase-setup');
 
 // ── Test wrapper ─────────────────────────────────────────────────────────────
 
@@ -71,12 +82,13 @@ function makeWrapper() {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function setUserState(state: { user?: any; anonymous?: boolean }) {
+function setUserState(state: { user?: any; anonymous?: boolean; claims?: any }) {
   useAppSelector.mockImplementation((selector: any) =>
     selector({
       user: {
         user: state.user ?? null,
         anonymous: state.anonymous ?? false,
+        token: { claims: state.claims ?? {} },
       },
     }),
   );
@@ -99,6 +111,8 @@ beforeEach(() => {
   setUserState({ user: null, anonymous: false });
   setHouse({ house: null, isLoading: false });
   mockSubscriptionIsActive.mockReturnValue(false);
+  mockMoneyAccess.mockReturnValue('no');
+  firebaseSetup.auth.currentUser = null;
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -190,8 +204,25 @@ describe('useSubscriptionGate', () => {
       expect(result.current).toEqual({ status: 'allowed' });
     });
 
-    it('returns allowed when user.isAnonymous is true', () => {
-      setUserState({ user: { isAnonymous: true } });
+    // XL-12: the users doc is its owner's to write, so a lapsed operator
+    // setting isAnonymous there must not lift the paywall. Firebase Auth says
+    // whether the session is anonymous.
+    it('does not trust isAnonymous on the users doc', async () => {
+      setUserState({
+        user: { isAnonymous: true, isSuperAdmin: true, orgSetupCompleted: true },
+        claims: { superAdmin: { h1: true } },
+      });
+      setHouse({ house: { id: 'h1', subscriptionStatus: 'canceled' } });
+
+      const { result } = renderHook(() => useSubscriptionGate(), {
+        wrapper: makeWrapper(),
+      });
+
+      await waitFor(() => expect(result.current).toEqual({ status: 'subscription_required' }));
+    });
+
+    it('returns allowed when the Firebase Auth session is anonymous', () => {
+      firebaseSetup.auth.currentUser = { isAnonymous: true };
 
       const { result } = renderHook(() => useSubscriptionGate(), {
         wrapper: makeWrapper(),
@@ -452,6 +483,88 @@ describe('useSubscriptionGate', () => {
       });
 
       await waitFor(() => expect(result.current).toEqual({ status: 'grace_expired' }));
+    });
+  });
+
+  describe('claims decide the branch (XL-12, XL-18) and money access (OD-3)', () => {
+    const lapsedHouse = { id: 'h1', subscriptionStatus: 'canceled' };
+
+    it('does not let an operator with a staff claim through as potentialSuperAdmin', async () => {
+      setUserState({
+        user: { potentialSuperAdmin: true, orgSetupCompleted: false },
+        claims: { superAdmin: { h1: true } },
+      });
+      setHouse({ house: lapsedHouse });
+
+      const { result } = renderHook(() => useSubscriptionGate(), {
+        wrapper: makeWrapper(),
+      });
+
+      await waitFor(() => expect(result.current).toEqual({ status: 'subscription_required' }));
+    });
+
+    it('gates staff whose users doc carries no role flag (no endless loading)', async () => {
+      setUserState({ user: { id: 'u1' }, claims: { admin: { h1: true } } });
+      setHouse({ house: lapsedHouse });
+
+      const { result } = renderHook(() => useSubscriptionGate(), {
+        wrapper: makeWrapper(),
+      });
+
+      await waitFor(() => expect(result.current).toEqual({ status: 'subscription_required' }));
+    });
+
+    it('keeps a resident on the limited view even if the doc claims isAdmin', async () => {
+      setUserState({ user: { isAdmin: true, isGuest: true }, claims: { guest: { h1: true } } });
+      setHouse({ house: lapsedHouse });
+
+      const { result } = renderHook(() => useSubscriptionGate(), {
+        wrapper: makeWrapper(),
+      });
+
+      await waitFor(() => expect(result.current).toEqual({ status: 'grace_expired' }));
+      expect(canReachMoneyScreens(result.current)).toBe(false);
+    });
+
+    it('lets a lapsed owner or manager reach the money screens', async () => {
+      mockMoneyAccess.mockReturnValue('yes');
+      setUserState({ user: { isAdmin: true }, claims: { admin: { h1: true } } });
+      setHouse({ house: lapsedHouse });
+
+      const { result } = renderHook(() => useSubscriptionGate(), {
+        wrapper: makeWrapper(),
+      });
+
+      await waitFor(() =>
+        expect(result.current).toEqual({ status: 'subscription_required', moneyStaff: true }),
+      );
+      expect(canReachMoneyScreens(result.current)).toBe(true);
+      expect(mockMoneyAccess).toHaveBeenCalledWith('h1', true);
+    });
+
+    it('gives a lapsed peer leader (no money tier) no money screens', async () => {
+      mockMoneyAccess.mockReturnValue('no');
+      setUserState({ user: { isAdmin: true, isGuest: true }, claims: { admin: { h1: true } } });
+      setHouse({ house: lapsedHouse });
+
+      const { result } = renderHook(() => useSubscriptionGate(), {
+        wrapper: makeWrapper(),
+      });
+
+      await waitFor(() => expect(result.current).toEqual({ status: 'subscription_required' }));
+      expect(canReachMoneyScreens(result.current)).toBe(false);
+    });
+
+    it('does not ask for the money tier while the house is active', async () => {
+      setUserState({ user: { isAdmin: true }, claims: { admin: { h1: true } } });
+      setHouse({ house: { id: 'h1', subscriptionStatus: 'active' } });
+
+      const { result } = renderHook(() => useSubscriptionGate(), {
+        wrapper: makeWrapper(),
+      });
+
+      await waitFor(() => expect(result.current).toEqual({ status: 'allowed' }));
+      expect(mockMoneyAccess).not.toHaveBeenCalledWith('h1', true);
     });
   });
 

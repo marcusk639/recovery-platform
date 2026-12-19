@@ -33,6 +33,11 @@ describe('webhook event lists', () => {
     expect(CONNECT_EVENTS).toContain('payout.failed');
   });
 
+  it('send refund.updated to the platform endpoint, so a pending refund that later succeeds is settled', () => {
+    expect(PLATFORM_EVENTS).toContain('refund.updated');
+    expect(CONNECT_EVENTS).not.toContain('refund.updated');
+  });
+
   it('send account.updated through the Connect endpoint only, as in production', () => {
     expect(PLATFORM_EVENTS).not.toContain('account.updated');
     expect(CONNECT_EVENTS).toContain('account.updated');

@@ -55,11 +55,19 @@ class User extends BaseEntity {
   subscriptionMetadata: OperatorSubscription = new OperatorSubscription();
 }
 
+/**
+ * The users/{uid} doc a new web operator signup writes. isSuperAdmin is false:
+ * the rules (XL-1, D1a) accept it true only with a backing claim, and the
+ * server sets it when operator setup completes. potentialSuperAdmin stays
+ * true: mobile and portal route an operator with unfinished setup into the
+ * setup wizard on it (mobile util/rolelessAccount.ts, screens/Login/LoginForm.tsx,
+ * portal app/access.ts), and D1a allows it at create.
+ */
 export const createSuperAdmin = (values?: User): User => {
   const base = values ? { ...values } : new User();
   return {
     ...base,
-    isSuperAdmin: true,
+    isSuperAdmin: false,
     termsOfService: true,
     potentialSuperAdmin: true,
     emailVerified: true,

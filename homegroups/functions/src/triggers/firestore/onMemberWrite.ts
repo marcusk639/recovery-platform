@@ -1,6 +1,8 @@
 import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import { db, auth } from "../../utils/firebase";
+import { syncGroupMemberCount } from "./syncGroupMemberCount";
+import { logFailure } from "../../utils/logFailure";
 
 interface MemberData {
   userId: string;
@@ -103,7 +105,7 @@ async function rebuildUserClaims(userId: string): Promise<void> {
       `Successfully set claims for user ${userId}: memberGroups=${claims.memberGroups.length}, adminGroups=${claims.adminGroups.length}, treasurerGroups=${claims.treasurerGroups.length}`
     );
   } catch (error) {
-    functions.logger.error(`Error rebuilding claims for user ${userId}:`, error);
+    logFailure(`Error rebuilding claims for user ${userId}:`, error);
     throw error;
   }
 }
@@ -144,6 +146,24 @@ export const onMemberWrite = functionsV1.firestore
         `Could not determine userId from member document ${memberId}`
       );
       return null;
+    }
+
+    // A join or a leave changes the group's member count. Clients write only
+    // the members doc, so the count is kept here. A failed recount is logged
+    // and doesn't stop the claims rebuild; the next join or leave corrects it.
+    if (!change.before.exists || !change.after.exists) {
+      const data = (change.after.exists
+        ? change.after.data()
+        : change.before.data()) as MemberData;
+      const groupId = data?.groupId || memberId.split("_")[0];
+      try {
+        await syncGroupMemberCount(groupId);
+      } catch (error) {
+        functions.logger.error(
+          `Error recounting members of group ${groupId}:`,
+          error
+        );
+      }
     }
 
     // Check if relevant fields changed (optimization)

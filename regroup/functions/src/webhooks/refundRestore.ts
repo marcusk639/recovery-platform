@@ -85,3 +85,45 @@ export function rentDecrementCents(
     : 0;
   return { decrement: amountCents - alreadyRestored, alreadyRestored };
 }
+
+/**
+ * The payment-record fields payment_intent.succeeded writes with the rent
+ * decrement, in its transaction (XL-3). The restore bookkeeping that refunds,
+ * disputes and failed refunds trust (refundRestoredCents, disputeRestoredCents,
+ * disputeRestores, refundRestoreEventMs, refundRestoreAsOfMs) is written or
+ * cleared here, never left as found: the record may have been created by a
+ * client with any of them pre-set (a pre-set refundRestoredCents would stop a
+ * later refund from putting the rent back). Before rentApplied none of them
+ * can hold a server value, since every restore needs rentApplied (a failed
+ * refund recorded first only copies refundRestoredCents as it found it),
+ * except refundRestoreAsOfMs: a failed refund reconciled first records when
+ * it read Stripe, which is never in the future, so only a future value is
+ * dropped. refundedAmountCents is kept (charge.refunded may land first,
+ * #198), and is netted out by rentDecrementCents. refundFailures is kept too:
+ * a failed refund recorded first is real. A client-set entry can't touch the
+ * rent arithmetic (recordFailedRefund reads only its own refund's key), but
+ * it does make refundChecks refuse app refunds of the payment; the rules'
+ * payments create allowlist is what keeps clients from setting it.
+ * rentApplied itself is trusted as found, so these resets rely on that
+ * allowlist too for a record a client created with rentApplied already set.
+ */
+export function rentAppliedFields(
+  amountCents: number,
+  alreadyRestored: number,
+  refundRestoreAsOfMs: unknown,
+  nowMs: number,
+): Record<string, unknown> {
+  const remove = admin.firestore.FieldValue.delete();
+  const asOf = Number(refundRestoreAsOfMs);
+  const asOfValid = Number.isFinite(asOf) && asOf <= nowMs;
+  return {
+    rentApplied: true,
+    rentAppliedAmountCents: amountCents,
+    refundRestoredCents: alreadyRestored,
+    disputeRestoredCents: 0,
+    disputeRestores: remove,
+    disputeRestoreUndone: remove,
+    refundRestoreEventMs: remove,
+    ...(asOfValid ? {} : { refundRestoreAsOfMs: remove }),
+  };
+}

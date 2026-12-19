@@ -23,6 +23,12 @@
  * No house write happens when the grace ends, so the hourly
  * houseListingGraceSweep re-plans past-due houses (scheduled/houseListingGrace.ts).
  * The house phone is public on purpose (owner, 2026-11-27), for applicants to call.
+ *
+ * Beds (M7, 2026-12-15): currentCapacity and openBeds come from the caller's
+ * count of the house's residents with status 'active' (houses/occupancy.ts),
+ * taken in the listing's own transaction, so the listing never depends on the
+ * house doc's copy being recounted yet. Without a count, or without a
+ * maximumCapacity, the listing has neither.
  */
 import { evaluateEntitlement } from '../util/entitlement';
 
@@ -92,14 +98,7 @@ const STRING_FIELDS = [
   'phoneNumber',
   'rentFrequency',
 ] as const;
-const NUMBER_FIELDS = [
-  'rating',
-  'baths',
-  'maximumCapacity',
-  'currentCapacity',
-  'monthlyRent',
-  'weeklyRent',
-] as const;
+const NUMBER_FIELDS = ['rating', 'baths', 'maximumCapacity', 'monthlyRent', 'weeklyRent'] as const;
 const BOOLEAN_FIELDS = ['certified', 'wifi'] as const;
 
 /** Every house field a listing is made from: the backfill reads only these. */
@@ -121,11 +120,15 @@ const isObject = (v: unknown): v is Data => !!v && typeof v === 'object' && !Arr
 const countOf = (v: unknown): number =>
   Array.isArray(v) ? v.length : isObject(v) ? Object.keys(v).length : 0;
 
-/** The house's public listing, or null when it shouldn't be listed. */
+/**
+ * The house's public listing, or null when it shouldn't be listed.
+ * `activeResidents` is the server's count of the house's active residents.
+ */
 export function toHouseListing(
   houseId: string,
   house: Data | undefined,
   now: number = Date.now(),
+  activeResidents?: number,
 ): HouseListing | null {
   if (!house) return null;
   if (house.isDemoHouse === true) return null;
@@ -156,8 +159,10 @@ export function toHouseListing(
   const fees = house.depositsAndFees;
   if (typeof fees === 'string') listing.depositsAndFees = capped('depositsAndFees', fees);
   else if (typeof fees === 'number' && Number.isFinite(fees)) listing.depositsAndFees = fees;
-  if (typeof listing.maximumCapacity === 'number' && typeof listing.currentCapacity === 'number') {
-    listing.openBeds = Math.max(0, listing.maximumCapacity - listing.currentCapacity);
+  const counted = typeof activeResidents === 'number' && Number.isInteger(activeResidents);
+  if (typeof listing.maximumCapacity === 'number' && counted && activeResidents >= 0) {
+    listing.currentCapacity = activeResidents;
+    listing.openBeds = Math.max(0, listing.maximumCapacity - activeResidents);
   }
   return listing;
 }
@@ -171,8 +176,9 @@ export function planHouseListing(
   house: Data | undefined,
   existing: Data | undefined,
   now: number = Date.now(),
+  activeResidents?: number,
 ): ListingPlan {
-  const listing = toHouseListing(houseId, house, now);
+  const listing = toHouseListing(houseId, house, now, activeResidents);
   if (!listing) return existing ? { kind: 'delete' } : { kind: 'unchanged' };
   if (existing && sameListing(listing, existing)) return { kind: 'unchanged' };
   return { kind: 'write', listing };

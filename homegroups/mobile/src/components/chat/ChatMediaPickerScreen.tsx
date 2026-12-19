@@ -21,6 +21,7 @@ import storage from '@react-native-firebase/storage';
 import {ChatModel} from '../../models/ChatModel';
 import {DirectMessageModel} from '../../models/DirectMessageModel';
 import auth from '@react-native-firebase/auth';
+import {logger} from '../../utils/logger';
 
 type ChatMediaPickerRouteProp = RouteProp<
   GroupStackParamList,
@@ -133,7 +134,7 @@ const ChatMediaPickerScreen: React.FC = () => {
         }
       }
     } catch (error) {
-      console.error('Error taking photo:', error);
+      logger.error('Error taking photo', error);
       Alert.alert('Error', 'Failed to take photo. Please try again.');
     }
   };
@@ -168,7 +169,7 @@ const ChatMediaPickerScreen: React.FC = () => {
         }
       }
     } catch (error) {
-      console.error('Error picking image:', error);
+      logger.error('Error picking image', error);
       Alert.alert('Error', 'Failed to select image. Please try again.');
     }
   };
@@ -197,7 +198,7 @@ const ChatMediaPickerScreen: React.FC = () => {
         // User cancelled the picker
         return;
       }
-      console.error('Error picking document:', error);
+      logger.error('Error picking document', error);
       Alert.alert('Error', 'Failed to select document. Please try again.');
     }
   };
@@ -250,7 +251,7 @@ const ChatMediaPickerScreen: React.FC = () => {
       // Navigate back to chat
       navigation.goBack();
     } catch (error) {
-      console.error('Error uploading image:', error);
+      logger.error('Error uploading image', error);
       Alert.alert('Error', 'Failed to upload image. Please try again.');
     } finally {
       setLoading(false);
@@ -297,7 +298,7 @@ const ChatMediaPickerScreen: React.FC = () => {
       // Navigate back to chat
       navigation.goBack();
     } catch (error) {
-      console.error('Error uploading file:', error);
+      logger.error('Error uploading file', error);
       Alert.alert('Error', 'Failed to upload file. Please try again.');
     } finally {
       setLoading(false);
@@ -319,7 +320,7 @@ const ChatMediaPickerScreen: React.FC = () => {
         throw new Error('Invalid context for sending message');
       }
     } catch (error) {
-      console.error('Error sending message with attachment:', error);
+      logger.error('Error sending message with attachment', error);
       throw error;
     }
   };

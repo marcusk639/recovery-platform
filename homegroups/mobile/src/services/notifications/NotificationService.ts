@@ -2,6 +2,7 @@ import messaging from '@react-native-firebase/messaging';
 import {Platform, PermissionsAndroid} from 'react-native';
 import {store} from '../../store';
 import {updateFcmToken} from '../../store/slices/authSlice';
+import {logger} from '../../utils/logger';
 
 /**
  * Service for managing Firebase Cloud Messaging (FCM) notifications
@@ -17,7 +18,7 @@ export class NotificationService {
    */
   static async initialize(): Promise<void> {
     if (this.isInitialized) {
-      console.log('NotificationService already initialized');
+      logger.debug('NotificationService already initialized');
       return;
     }
 
@@ -33,12 +34,12 @@ export class NotificationService {
         this.setupTokenRefreshListener();
 
         this.isInitialized = true;
-        console.log('NotificationService initialized successfully');
+        logger.debug('NotificationService initialized successfully');
       } else {
-        console.log('Notification permission not granted');
+        logger.debug('Notification permission not granted');
       }
     } catch (error) {
-      console.error('Error initializing NotificationService:', error);
+      logger.error('Error initializing NotificationService', error);
     }
   }
 
@@ -55,7 +56,7 @@ export class NotificationService {
           authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
           authStatus === messaging.AuthorizationStatus.PROVISIONAL;
 
-        console.log('iOS notification permission status:', authStatus);
+        logger.debug('iOS notification permission status', authStatus);
         return enabled;
       } else if (Platform.OS === 'android') {
         // Android 13+ requires POST_NOTIFICATIONS permission
@@ -64,7 +65,7 @@ export class NotificationService {
             PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
           );
           const enabled = result === PermissionsAndroid.RESULTS.GRANTED;
-          console.log('Android notification permission:', result);
+          logger.debug('Android notification permission', result);
           return enabled;
         }
         // Android 12 and below don't need explicit permission
@@ -72,7 +73,7 @@ export class NotificationService {
       }
       return false;
     } catch (error) {
-      console.error('Error requesting notification permission:', error);
+      logger.error('Error requesting notification permission', error);
       return false;
     }
   }
@@ -88,7 +89,7 @@ export class NotificationService {
         authStatus === messaging.AuthorizationStatus.PROVISIONAL
       );
     } catch (error) {
-      console.error('Error checking notification permission:', error);
+      logger.error('Error checking notification permission', error);
       return false;
     }
   }
@@ -99,10 +100,10 @@ export class NotificationService {
   static async getToken(): Promise<string | null> {
     try {
       const token = await messaging().getToken();
-      console.log('FCM Token obtained:', token?.substring(0, 20) + '...');
+      logger.debug('FCM Token obtained', token?.substring(0, 20) + '...');
       return token;
     } catch (error) {
-      console.error('Error getting FCM token:', error);
+      logger.error('Error getting FCM token', error);
       return null;
     }
   }
@@ -119,13 +120,13 @@ export class NotificationService {
 
         if (userId) {
           await store.dispatch(updateFcmToken({userId, token}));
-          console.log('FCM token stored for user:', userId);
+          logger.debug('FCM token stored for user', userId);
         } else {
-          console.warn('Cannot store FCM token: No user logged in');
+          logger.warn('Cannot store FCM token: No user logged in');
         }
       }
     } catch (error) {
-      console.error('Error storing FCM token:', error);
+      logger.error('Error storing FCM token', error);
     }
   }
 
@@ -141,13 +142,13 @@ export class NotificationService {
 
     this.tokenRefreshUnsubscribe = messaging().onTokenRefresh(
       async (newToken: string) => {
-        console.log('FCM token refreshed');
+        logger.debug('FCM token refreshed');
         const state = store.getState();
         const userId = state.auth.user?.uid;
 
         if (userId) {
           await store.dispatch(updateFcmToken({userId, token: newToken}));
-          console.log('Refreshed FCM token stored');
+          logger.debug('Refreshed FCM token stored');
         }
       },
     );
@@ -159,9 +160,9 @@ export class NotificationService {
   static async deleteToken(): Promise<void> {
     try {
       await messaging().deleteToken();
-      console.log('FCM token deleted');
+      logger.debug('FCM token deleted');
     } catch (error) {
-      console.error('Error deleting FCM token:', error);
+      logger.error('Error deleting FCM token', error);
     }
   }
 
@@ -182,9 +183,9 @@ export class NotificationService {
   static async subscribeToTopic(topic: string): Promise<void> {
     try {
       await messaging().subscribeToTopic(topic);
-      console.log(`Subscribed to topic: ${topic}`);
+      logger.debug('Subscribed to topic', {topic});
     } catch (error) {
-      console.error(`Error subscribing to topic ${topic}:`, error);
+      logger.error('Error subscribing to topic', error);
     }
   }
 
@@ -194,12 +195,11 @@ export class NotificationService {
   static async unsubscribeFromTopic(topic: string): Promise<void> {
     try {
       await messaging().unsubscribeFromTopic(topic);
-      console.log(`Unsubscribed from topic: ${topic}`);
+      logger.debug('Unsubscribed from topic', {topic});
     } catch (error) {
-      console.error(`Error unsubscribing from topic ${topic}:`, error);
+      logger.error('Error unsubscribing from topic', error);
     }
   }
 }
 
 export default NotificationService;
-
