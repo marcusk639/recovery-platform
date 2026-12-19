@@ -1,5 +1,6 @@
 import sgMail from "@sendgrid/mail";
 import * as logger from "firebase-functions/logger";
+import { logFailure } from "./logFailure";
 
 // Initialize SendGrid with API key from Firebase config
 sgMail.setApiKey(process.env.SENDGRID_API_KEY);
@@ -28,7 +29,7 @@ export const sendEmail = async ({
     await sgMail.send(msg);
     logger.info("Email sent successfully");
   } catch (error) {
-    console.error("Error sending email:", error);
+    logFailure("Error sending email:", error);
     throw new Error("Failed to send email");
   }
 };

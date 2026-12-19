@@ -11,6 +11,7 @@ import {
 import * as geofire from "geofire-common"; // Import geofire
 import ngeohash from "ngeohash";
 import { generateMeetingHash } from "./meetings";
+import { logFailure } from "./logFailure";
 
 const GEOHASH_PRECISION = 9;
 
@@ -171,7 +172,7 @@ export function createMeetingTimestamp(
     }
     return AdminTimestamp.fromDate(meetingMoment.toDate());
   } catch (error) {
-    functions.logger.error(
+    logFailure(
       `Error creating meeting timestamp for ${date} ${time} [${timezone}]:`,
       error,
     );

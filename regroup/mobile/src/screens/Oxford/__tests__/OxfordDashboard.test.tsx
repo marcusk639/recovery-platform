@@ -117,6 +117,19 @@ jest.mock("../../../context", () => ({
   }),
 }));
 
+// D27 (OD-10): only owners and managers (the house money tier) assign
+// officer seats, so only they (or the operator's own Oxford flag) run
+// onboarding. Defaults: no money tier and no house role.
+let mockMoney: "yes" | "no" | "checking" = "no";
+jest.mock("../../../state/queries/houseTierQueries", () => ({
+  useHouseMoneyAccess: () => mockMoney,
+}));
+let mockRoleToken: any = null;
+jest.mock("../../../context/auth", () => {
+  const actual = jest.requireActual("../../../context/auth");
+  return { ...actual, useRoleToken: () => mockRoleToken ?? actual.useRoleToken() };
+});
+
 import React from "react";
 import { render, fireEvent, waitFor, act } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -129,6 +142,7 @@ type TestHouse = {
   id: string;
   houseType?: string;
   oxfordOnboardingComplete?: boolean;
+  subscriptionStatus?: string;
 } | null;
 
 const makeStore = (oxfordEnabled: boolean | undefined) =>
@@ -199,6 +213,17 @@ describe("OxfordDashboard — paywall", () => {
     expect(getByTestId("oxford-dashboard-content")).toBeTruthy();
   });
 
+  // OD-1a: a resident's user doc has no oxfordEnabled; an entitled Oxford
+  // house is what lets them in, as the rules do.
+  it("shows a resident of an active Oxford house the dashboard, not the upgrade card", () => {
+    const { getByTestId, queryByTestId } = renderScreen(undefined, {
+      ...OXFORD_ONBOARDED,
+      subscriptionStatus: "active",
+    });
+    expect(getByTestId("oxford-dashboard-content")).toBeTruthy();
+    expect(queryByTestId("oxford-upgrade-prompt")).toBeNull();
+  });
+
   it("opens plan management in the browser when upgrade button is pressed", () => {
     const { getByTestId } = renderScreen(false, OXFORD_ONBOARDED);
     fireEvent.press(getByTestId("oxford-upgrade-button"));
@@ -230,6 +255,47 @@ describe("OxfordDashboard — hook order regression", () => {
       getByText("Oxford House features are not enabled for this house."),
     ).toBeTruthy();
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("OxfordDashboard — resident in a house still being set up", () => {
+  it("waits for staff instead of opening the operator's onboarding wizard", () => {
+    const { getByTestId } = renderScreen(undefined, {
+      id: "h1",
+      houseType: "oxford",
+      oxfordOnboardingComplete: false,
+      subscriptionStatus: "active",
+    });
+    expect(getByTestId("oxford-setup-pending")).toBeTruthy();
+    expect(mockNavigate).not.toHaveBeenCalledWith(Routes.OxfordOnboardingWizard);
+  });
+});
+
+describe("OxfordDashboard — onboarding by house staff (D27)", () => {
+  const NOT_ONBOARDED = {
+    id: "h1",
+    houseType: "oxford",
+    oxfordOnboardingComplete: false,
+    subscriptionStatus: "active",
+  };
+  afterEach(() => {
+    mockMoney = "no";
+    mockRoleToken = null;
+  });
+
+  it("does not send a peer leader (admin claim, no money tier) to the wizard", () => {
+    mockRoleToken = { claims: {}, role: { h1: "admin" } };
+    mockMoney = "no";
+    const { getByTestId } = renderScreen(undefined, NOT_ONBOARDED);
+    expect(getByTestId("oxford-setup-pending")).toBeTruthy();
+    expect(mockNavigate).not.toHaveBeenCalledWith(Routes.OxfordOnboardingWizard);
+  });
+
+  it("sends an owner or manager (money tier) to the wizard", () => {
+    mockRoleToken = { claims: {}, role: { h1: "admin" } };
+    mockMoney = "yes";
+    renderScreen(undefined, NOT_ONBOARDED);
+    expect(mockNavigate).toHaveBeenCalledWith(Routes.OxfordOnboardingWizard);
   });
 });
 

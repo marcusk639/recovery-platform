@@ -13,7 +13,6 @@
  */
 
 import React, { useMemo } from 'react';
-import { size } from 'lodash';
 import { View } from 'react-native';
 
 // Hooks
@@ -66,6 +65,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 // Context
 import { AuthConsumer, useRoleToken } from '../../../context/auth';
 import { isAdmin } from '../../../util/roles';
+import { useComplaints } from '../../../state/queries/complaintQueries';
 
 // Styles
 import styles from '../../Profile/ProfileStyles';
@@ -119,6 +119,12 @@ const HouseSummary: React.FC<Props> = ({ navigation }) => {
   ) as boolean;
   const token = useRoleToken();
   const isHouseStaff = !!house?.id && isAdmin(token, house.id);
+  // OD-7: staff count every complaint; anyone else only their own.
+  const { complaints: visibleComplaints } = useComplaints(
+    house,
+    isHouseStaff,
+    user?.uid || user?.id || undefined,
+  );
   // The gear (house:settings) is for owners and managers; the tier tells a
   // manager from a peer leader, who share the admin claim.
   const houseTier = useMyHouseTier(house?.id ?? '', isHouseStaff);
@@ -281,13 +287,13 @@ const HouseSummary: React.FC<Props> = ({ navigation }) => {
       />
       <Section
         name="Complaints"
-        description={`${size(house.complaints)} ${
-          size(house.complaints) === 1 ? 'complaint' : 'complaints'
+        description={`${visibleComplaints.length} ${
+          visibleComplaints.length === 1 ? 'complaint' : 'complaints'
         }`}
         boxedIconName="thumbs-down"
         iconBackgroundColor={color.light_purple}
         onPress={() => navigation.navigate(Routes.Complaints)}
-        notifications={size(house.complaints)}
+        notifications={visibleComplaints.length}
       />
       <Section
         name="Meetings"

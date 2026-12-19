@@ -86,12 +86,14 @@ jest.mock("@react-navigation/native", () => ({
 import { configureStore } from "@reduxjs/toolkit";
 import * as userService from "../../../services/users";
 import { subscriptionStatus } from "../../../util/subscription";
+import { getFirebaseUserFromUserCredential } from "../../../util/user";
 import userReducer, {
   clearError,
   setSignUpRole,
   setSubscriptionStatus,
   resetUserState,
   autoLogin,
+  login,
 } from "../userSlice";
 
 describe("userSlice", () => {
@@ -297,6 +299,43 @@ describe("userSlice", () => {
 
       expect(subscriptionStatus).toHaveBeenCalledWith(fakeUser);
       expect(store.getState().user.subscriptionStatus).toBe("active");
+    });
+  });
+
+  // An Auth account with no users doc (sign-up stopped between the Auth
+  // create and the doc write) recreates the doc on either login path, as
+  // autoLogin always meant to, instead of failing every sign-in.
+  describe("a signed-in account with no users doc", () => {
+    function buildStore() {
+      return configureStore({ reducer: { user: userReducer } });
+    }
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      (userService.getUser as jest.Mock).mockResolvedValue(undefined);
+      (userService.getAuthUser as jest.Mock).mockResolvedValue({ claims: {} });
+    });
+
+    it("login recreates the users doc from the Firebase user", async () => {
+      const firebaseUser = { uid: "user-1", email: "a@example.com" };
+      const recreated = { id: "user-1", uid: "user-1" };
+      (userService.signInWithEmail as jest.Mock).mockResolvedValue({ user: firebaseUser });
+      (getFirebaseUserFromUserCredential as jest.Mock).mockReturnValue(firebaseUser);
+      (userService.convertFirebaseUserToRatsUser as jest.Mock).mockReturnValue(recreated);
+      (userService.createAnonUser as jest.Mock).mockResolvedValue(recreated);
+
+      const store = buildStore();
+      const result = await store.dispatch(
+        login({ email: "a@example.com", password: "pw" }) as any
+      );
+
+      expect(result.type).toBe("user/login/fulfilled");
+      expect(userService.convertFirebaseUserToRatsUser).toHaveBeenCalledWith(
+        {},
+        { user: firebaseUser }
+      );
+      expect(userService.createAnonUser).toHaveBeenCalledWith(recreated);
+      expect(store.getState().user.user).toEqual(recreated);
     });
   });
 });

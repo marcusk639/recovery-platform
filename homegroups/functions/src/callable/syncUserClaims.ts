@@ -2,6 +2,7 @@ import * as functions from "firebase-functions";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { db, auth } from "../utils/firebase";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface MemberData {
   userId: string;
@@ -128,7 +129,7 @@ export const syncUserClaims = onCall<SyncClaimsRequest>(
       if (error instanceof HttpsError) {
         throw error;
       }
-      functions.logger.error(
+      logFailure(
         `Error syncing claims for user ${targetUserId}:`,
         error,
       );

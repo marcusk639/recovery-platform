@@ -8,6 +8,7 @@ import { db, messaging } from "../utils/firebase";
 import * as admin from "firebase-admin";
 import { z } from "zod";
 import { requireAuth, validateData } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface InitiateTreasurerHandoffData {
   groupId: string;
@@ -162,7 +163,7 @@ export const initiateTreasurerHandoff = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error("Error initiating treasurer handoff:", error);
+      logFailure("Error initiating treasurer handoff:", error);
       throw new HttpsError("internal", "Failed to initiate treasurer handoff.");
     }
   },

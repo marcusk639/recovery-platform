@@ -43,6 +43,7 @@ import Icon from 'react-native-vector-icons/Ionicons';
 import {Sponsorship, SponsorSettings} from '../../types/sponsorship';
 import UserImage from '../../components/UserImage';
 import {FEATURE_FLAGS} from '../../config/featureFlags';
+import {logger} from '../../utils/logger';
 
 // Define the navigation param list for the Profile stack
 type ProfileStackParamList = {
@@ -311,7 +312,7 @@ const ProfileScreen: React.FC = () => {
 
       await uploadPhoto(selectedImage.uri);
     } catch (error) {
-      console.error('Error selecting image:', error);
+      logger.error('Error selecting image', error);
       Alert.alert('Error', 'Failed to select image. Please try again.');
     }
   };
@@ -336,7 +337,7 @@ const ProfileScreen: React.FC = () => {
       // Dispatch action to update user photo in Redux and Firestore
       await dispatch(updateUserPhoto(downloadUrl)).unwrap();
     } catch (error) {
-      console.error('Error uploading photo:', error);
+      logger.error('Error uploading photo', error);
       Alert.alert('Error', 'Failed to upload photo. Please try again.');
     } finally {
       setUploadingPhoto(false);
@@ -357,7 +358,7 @@ const ProfileScreen: React.FC = () => {
       ).unwrap();
       setEditingSection(null);
     } catch (error: any) {
-      console.error('Error updating display name:', error);
+      logger.error('Error updating display name', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to update display name. Please try again.',
@@ -373,7 +374,7 @@ const ProfileScreen: React.FC = () => {
       await dispatch(updateUserPhoneNumber(phoneNumber)).unwrap();
       setEditingSection(null);
     } catch (error: any) {
-      console.error('Error updating phone number:', error);
+      logger.error('Error updating phone number', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to update phone number. Please try again.',
@@ -493,7 +494,7 @@ const ProfileScreen: React.FC = () => {
       await dispatch(updateUserPrivacySettings(settingsPayload)).unwrap();
       // Optional: Add success feedback if needed
     } catch (error: any) {
-      console.error('Error updating privacy settings:', error);
+      logger.error('Error updating privacy settings', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to update privacy settings. Please try again.',
@@ -512,7 +513,7 @@ const ProfileScreen: React.FC = () => {
         day: 'numeric',
       });
     } catch (error) {
-      console.error('Error formatting date:', error);
+      logger.error('Error formatting date', error);
       return dateString;
     }
   };
@@ -541,7 +542,7 @@ const ProfileScreen: React.FC = () => {
           : `${days} ${days === 1 ? 'day' : 'days'}`;
       return sobrietyText;
     } catch (error) {
-      console.error('Error calculating sobriety time:', error);
+      logger.error('Error calculating sobriety time', error);
       return '';
     }
   };
@@ -569,7 +570,7 @@ const ProfileScreen: React.FC = () => {
       await dispatch(updateSponsorSettings(sponsorshipSettings)).unwrap();
       setEditingSection(null);
     } catch (error: any) {
-      console.error('Error updating sponsorship settings:', error);
+      logger.error('Error updating sponsorship settings', error);
       Alert.alert(
         'Error',
         error.message ||
