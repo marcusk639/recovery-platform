@@ -40,6 +40,7 @@ import {selectMembersByGroupId} from '../../store/slices/membersSlice';
 import FeatureTooltip from '../../components/subscription/FeatureTooltip';
 import AskAdminUpgradeModal from '../../components/payments/AskAdminUpgradeModal';
 import {useTrialStatus} from '../../hooks/useTrialStatus';
+import {logger} from '../../utils/logger';
 
 type GroupAnnouncementsScreenRouteProp = RouteProp<
   GroupStackParamList,
@@ -131,7 +132,7 @@ const GroupAnnouncementsScreen: React.FC = () => {
       const isUserAdmin = group?.admins?.includes(currentUser.uid) || false;
       setIsAdmin(isUserAdmin);
     } catch (error) {
-      console.error('Error checking admin status:', error);
+      logger.error('Error checking admin status', error);
     }
   };
 
@@ -211,7 +212,7 @@ const GroupAnnouncementsScreen: React.FC = () => {
           : 'Announcement posted successfully',
       );
     } catch (error) {
-      console.error('Error creating announcement:', error);
+      logger.error('Error creating announcement', error);
       Alert.alert('Error', 'Failed to create announcement. Please try again.');
     } finally {
       setSubmitting(false);
@@ -222,7 +223,7 @@ const GroupAnnouncementsScreen: React.FC = () => {
     try {
       await dispatch(deleteAnnouncement({groupId, announcementId})).unwrap();
     } catch (error) {
-      console.error('Error deleting announcement:', error);
+      logger.error('Error deleting announcement', error);
       Alert.alert('Error', 'Failed to delete announcement. Please try again.');
     }
   };
@@ -272,7 +273,7 @@ const GroupAnnouncementsScreen: React.FC = () => {
       // Refresh the current group's announcements
       dispatch(fetchAnnouncementsForGroup({groupId, isAdmin}));
     } catch (error: any) {
-      console.error('Error posting multi-group announcement:', error);
+      logger.error('Error posting multi-group announcement', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to post announcement. Please try again.',

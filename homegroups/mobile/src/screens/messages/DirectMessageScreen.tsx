@@ -49,6 +49,7 @@ import MessageInput from '../../components/chat/MessageInput';
 import ReactionPicker from '../../components/chat/ReactionPicker';
 import ImageViewer from '../../components/chat/ImageViewer';
 import ReportContentModal from '../../components/moderation/ReportContentModal';
+import {logger} from '../../utils/logger';
 
 type DirectMessageScreenRouteProp = RouteProp<
   DirectMessageParamList,
@@ -147,7 +148,7 @@ const DirectMessageScreen: React.FC = () => {
             markMessageAsRead({threadId: actualThreadId, messageId: msg.id}),
           );
         } catch (error) {
-          console.error('Error marking message as read:', error);
+          logger.error('Error marking message as read', error);
         }
       }
     },
@@ -182,7 +183,7 @@ const DirectMessageScreen: React.FC = () => {
         await dispatch(fetchRecentMessages(threadIdFromInit)).unwrap();
         setInitialLoadComplete(true);
       } catch (err: any) {
-        console.error('Error initializing thread:', err);
+        logger.error('Error initializing thread', err);
         Alert.alert('Error', err.message || 'Failed to load conversation');
         navigation.goBack();
       }
@@ -314,7 +315,7 @@ const DirectMessageScreen: React.FC = () => {
         throw error;
       }
     } catch (error) {
-      console.error('Error sending message:', error);
+      logger.error('Error sending message', error);
       Alert.alert('Error', 'Failed to send message. Please try again.');
     }
   };
@@ -336,7 +337,7 @@ const DirectMessageScreen: React.FC = () => {
         }),
       ).unwrap();
     } catch (error) {
-      console.error('Error loading earlier messages:', error);
+      logger.error('Error loading earlier messages', error);
     } finally {
       setLoadingEarlier(false);
     }
@@ -368,7 +369,7 @@ const DirectMessageScreen: React.FC = () => {
       setSelectedMessage(null);
       fadeAnim.setValue(0);
     } catch (error) {
-      console.error('Error adding reaction:', error);
+      logger.error('Error adding reaction', error);
       Alert.alert('Error', 'Failed to add reaction. Please try again.');
     }
   };
@@ -409,7 +410,7 @@ const DirectMessageScreen: React.FC = () => {
                 duration: 3000,
               });
             } catch (error) {
-              console.error('Error deleting message:', error);
+              logger.error('Error deleting message', error);
               Alert.alert(
                 'Error',
                 'Failed to delete message. Please try again.',
