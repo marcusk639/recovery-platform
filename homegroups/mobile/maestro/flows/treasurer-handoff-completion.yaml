@@ -1,4 +1,4 @@
-appId: org.recoveryconnect
+appId: ${APP_ID || "org.recoveryconnect"}
 ---
 # Flow: Treasurer initiates a role handoff to another member, through both native confirm
 # alerts. Full "completion" (new treasurer accepting, then the original treasurer
@@ -24,7 +24,7 @@ appId: org.recoveryconnect
 - runFlow:
     file: ../subflows/upgrade-login.yaml
     env:
-      APP_ID: org.recoveryconnect
+      APP_ID: ${APP_ID || "org.recoveryconnect"}
       EMAIL: test-treasurer@homegroups-e2e.com
 # bottom-tab label not matchable on iOS; login already lands on Home/group-list.
 - tapOn:

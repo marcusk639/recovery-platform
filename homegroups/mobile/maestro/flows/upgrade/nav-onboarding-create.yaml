@@ -45,6 +45,9 @@ tags:
     visible:
       text: "No groups found"
     timeout: 20000
+# The search key closes the keyboard; on Android (and a real iPhone) the keyboard covers the
+# "Can't find your group?" button. Not hideKeyboard: on Android it sends Back.
+- pressKey: Enter
 - tapOn:
     id: "group-not-found-button"
 # A testID on <Modal> itself isn't in the iOS accessibility tree; wait for an option inside it.
