@@ -79,9 +79,6 @@ import {
   getFinancialRecords,
   createFinancialRecord,
 } from "../oxford";
-import { firestore as setupFirestore } from "../../../firebase-setup";
-// The firebase-setup mock is namespaced-shaped; the real module's types are modular.
-const firestore = setupFirestore as any;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -183,53 +180,15 @@ describe("Oxford Service", () => {
       expect(result.id).toBeDefined();
     });
 
-    it("deactivates an existing active officer holding the same role instead of leaving two officers active simultaneously", async () => {
-      // Bug: OfficerManagement.tsx -> useCreateOfficer -> this createOfficer
-      // was the *only* live officer-creation path, and it just wrote a new
-      // doc with isActive: true without ever touching the incumbent —
-      // meaning two people could simultaneously hold isActive: true for the
-      // same role (e.g. two active Treasurers). There was a separate,
-      // correctly-batched deactivate-then-create implementation in
-      // services/oxford/officers.ts (setOfficer), but it had zero callers.
-      const incumbentRef = { id: "incumbent-officer-id" };
-      const incumbentDoc = {
-        id: "incumbent-officer-id",
-        ref: incumbentRef,
-        data: () => ({
-          role: "treasurer",
-          isActive: true,
-          houseId: "h1",
-        }),
-      };
+    // D27 (OD-10): the old deactivate-then-create batch is gone. A seat is
+    // officers/{role}, so a new holder overwrites the incumbent in the same
+    // doc and two active treasurers can't exist (op-log detail:
+    // oxford-index-officers.oplog.test.ts).
+    it("writes the seat at officers/{role}, so a new holder replaces the incumbent instead of leaving two officers active", async () => {
+      const result = await createOfficer(makeOfficer({ role: "treasurer" }));
 
-      // The next `.get()` call (the query for existing active officers of
-      // this role) resolves with the incumbent.
-      (
-        firestore.collection("houses").doc("h1").collection("officers")
-          .get as jest.Mock
-      ).mockResolvedValueOnce({
-        docs: [incumbentDoc],
-      });
-
-      const batchUpdate = jest.fn();
-      const batchSet = jest.fn();
-      const batchCommit = jest.fn(() => Promise.resolve());
-      (firestore.batch as jest.Mock).mockImplementationOnce(() => ({
-        update: batchUpdate,
-        set: batchSet,
-        commit: batchCommit,
-      }));
-
-      await createOfficer(makeOfficer({ role: "treasurer" }));
-
-      // The incumbent must be deactivated in the same batch as the new
-      // officer's creation — this is what closes the two-active-officers
-      // race/bug.
-      expect(batchUpdate).toHaveBeenCalledWith(incumbentRef, {
-        isActive: false,
-      });
-      expect(batchSet).toHaveBeenCalled();
-      expect(batchCommit).toHaveBeenCalled();
+      expect(result.id).toBe("treasurer");
+      expect(result.role).toBe("treasurer");
     });
   });
 

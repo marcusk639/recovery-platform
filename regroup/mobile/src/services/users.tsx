@@ -195,6 +195,10 @@ export async function getUserFinishingSetup(
   userId: string,
 ): Promise<{ user: User; setupRecoveryFailed: boolean }> {
   const user = await getUser(userId);
+  // No users doc (sign-up stopped between the Auth create and the doc write):
+  // hand back no user, so the login thunks recreate the doc instead of this
+  // throwing on every sign-in.
+  if (!user) return { user, setupRecoveryFailed: false };
   // A completed operator is checked for a house whose claim grant failed. A
   // failed token read (logged) or no signed-in user skips the check; neither
   // may fail the login.

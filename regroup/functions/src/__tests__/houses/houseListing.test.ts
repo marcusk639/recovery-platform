@@ -50,7 +50,7 @@ const house = (extra: Record<string, unknown> = {}): Record<string, unknown> => 
 
 describe('toHouseListing', () => {
   it('copies only the public fields, with counts in place of rooms and phases', () => {
-    expect(toHouseListing('h1', house())).toEqual({
+    expect(toHouseListing('h1', house(), Date.now(), 7)).toEqual({
       id: 'h1',
       name: 'E2E Test House',
       geohash: '9v6kpm',
@@ -192,7 +192,21 @@ describe('toHouseListing', () => {
   });
 
   it('never reports negative open beds', () => {
-    expect(toHouseListing('h1', house({ currentCapacity: 12 }))?.openBeds).toBe(0);
+    expect(toHouseListing('h1', house(), Date.now(), 12)?.openBeds).toBe(0);
+  });
+
+  // M7 (2026-12-15): currentCapacity on the house doc is still client-writable
+  // for older builds, so the public bed count comes from the server's own count
+  // of active residents, never from the house doc.
+  it('counts beds from the server count of active residents, not the house doc', () => {
+    const listing = toHouseListing('h1', house({ currentCapacity: 0 }), Date.now(), 9);
+    expect(listing).toMatchObject({ currentCapacity: 9, openBeds: 1 });
+  });
+
+  it('publishes no bed count without a server count', () => {
+    const listing = toHouseListing('h1', house({ currentCapacity: 3 }));
+    expect(listing).not.toHaveProperty('currentCapacity');
+    expect(listing).not.toHaveProperty('openBeds');
   });
 });
 
@@ -207,8 +221,8 @@ describe('planHouseListing', () => {
   });
 
   it('rewrites a listing that differs', () => {
-    const stale = { ...toHouseListing('h1', house()), currentCapacity: 1 };
-    expect(planHouseListing('h1', house(), stale).kind).toBe('write');
+    const stale = { ...toHouseListing('h1', house(), Date.now(), 7), currentCapacity: 1 };
+    expect(planHouseListing('h1', house(), stale, Date.now(), 7).kind).toBe('write');
   });
 
   it('deletes the listing of a house that is gone or no longer listed', () => {

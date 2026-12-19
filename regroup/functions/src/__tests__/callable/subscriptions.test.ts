@@ -188,6 +188,13 @@ jest.mock("../../util/superAdminClaim", () => ({
     mockGrantPotentialSuperAdminClaim(...args),
 }));
 
+// The account"s live custom claims, which checkoutGuard reads (D1a); none by default.
+const mockLiveClaims = jest.fn(async (_uid: string): Promise<Record<string, unknown>> => ({}));
+jest.mock("../../util/houseRoleStore", () => ({
+  ...jest.requireActual("../../util/houseRoleStore"),
+  liveClaims: (uid: string) => mockLiveClaims(uid),
+}));
+
 jest.mock("firebase-admin", () => ({
   firestore: Object.assign(
     jest.fn(() => ({})),

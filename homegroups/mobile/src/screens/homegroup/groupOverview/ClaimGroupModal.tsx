@@ -8,6 +8,8 @@ import {
   View,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {formatAnnualPrice} from './groupOverviewRules';
+import {useGroupSubscriptionPrice} from './useGroupSubscriptionPrice';
 import {modal} from './styles';
 
 type Props = {
@@ -22,6 +24,12 @@ type Props = {
 export function ClaimGroupModal(props: Props) {
   const {visible, message, onChangeMessage, onRequestClose} = props;
   const canContinue = message.trim().length > 0;
+  const {price} = useGroupSubscriptionPrice(visible);
+  const subscriptionNote = price
+    ? `An annual subscription (${formatAnnualPrice(
+        price,
+      )}) is required to manage this group. You'll be taken to a secure payment page next.`
+    : "An annual subscription is required to manage this group. You'll see the price on the secure payment page next.";
 
   return (
     <Modal
@@ -53,10 +61,7 @@ export function ClaimGroupModal(props: Props) {
 
           <View style={styles.subscriptionInfo}>
             <Icon name="credit-card-outline" size={20} color="#2196F3" />
-            <Text style={styles.subscriptionInfoText}>
-              An annual subscription ($12/year) is required to manage this
-              group. You'll be taken to a secure payment page next.
-            </Text>
+            <Text style={styles.subscriptionInfoText}>{subscriptionNote}</Text>
           </View>
 
           <View style={modal.buttons}>

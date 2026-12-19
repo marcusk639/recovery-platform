@@ -172,24 +172,23 @@ describe('updateGuest', () => {
   });
 });
 
+// M7 (2026-12-15): the server counts a house's active residents
+// (houses/{houseId}.currentCapacity, functions onGuestWrite); the app never
+// writes the count.
 describe('createGuest', () => {
-  it('reads the house, then batches the capacity increment and the guest doc', async () => {
+  it('writes only the guest doc: no house read, no capacity write', async () => {
     seedDoc('houses/h1', { id: 'h1', currentCapacity: 2 });
     const guest = { id: 'g9', houseId: 'h1', status: 'active' } as any;
 
     await createGuest(guest);
 
-    expect(getOpLog()).toEqual([
-      { op: 'get', path: 'houses/h1' },
-      { op: 'batch.update', path: 'houses/h1', data: { id: 'h1', currentCapacity: 3 } },
-      { op: 'batch.set', path: 'guests/g9', data: guest },
-      { op: 'batch.commit', path: '' },
-    ]);
+    expect(getOpLog()).toEqual([{ op: 'set', path: 'guests/g9', data: guest }]);
+    expect(readDoc('houses/h1')).toEqual({ id: 'h1', currentCapacity: 2 });
   });
 });
 
 describe('deleteGuest', () => {
-  it('deletes, archives, frees the bed and decrements capacity in one batch', async () => {
+  it('deletes, archives and frees the bed in one batch, leaving the count to the server', async () => {
     seedDoc('guests/g1', { id: 'g1' });
     seedDoc('houses/h1', { id: 'h1' });
     const guest = { id: 'g1', houseId: 'h1' } as any;
@@ -209,7 +208,7 @@ describe('deleteGuest', () => {
 
     const updatedHouse = {
       id: 'h1',
-      currentCapacity: 2,
+      currentCapacity: 3,
       phases: { other: { name: 'other' } },
       rooms: {
         r1: {
@@ -222,7 +221,7 @@ describe('deleteGuest', () => {
     expect(getOpLog()).toEqual([
       { op: 'batch.delete', path: 'guests/g1' },
       { op: 'batch.set', path: 'guest-archive/g1', data: guest },
-      { op: 'batch.update', path: 'houses/h1', data: updatedHouse },
+      { op: 'batch.update', path: 'houses/h1', data: { ...updatedHouse, currentCapacity: undefined } },
       { op: 'batch.commit', path: '' },
     ]);
     expect(readDoc('guests/g1')).toBeUndefined();

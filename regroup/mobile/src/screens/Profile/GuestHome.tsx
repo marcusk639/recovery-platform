@@ -3,7 +3,7 @@
  */
 
 import React, { useState } from "react";
-import { View, TouchableOpacity, Share, Alert } from "react-native";
+import { View, TouchableOpacity, Alert } from "react-native";
 
 // Hooks
 import { useGuest, useGuests } from "../../state/queries";
@@ -38,7 +38,10 @@ import PhaseAdvancementBanner from "../../components/phase-advancement-banner/Ph
 import { Guest, Stat } from "../../entities/Guest";
 import { ActivityType } from "../../entities/ActivityModel";
 import { House, StripeAccountStatus } from "../../entities/House";
-import { formatCentsAsCurrency } from "../RentPayment/rentPaymentHelpers";
+import {
+  formatBalanceCents,
+  formatCentsAsCurrency,
+} from "../RentPayment/rentPaymentHelpers";
 import CustomRentField from "../../components/custom-rent/CustomRentField";
 import { User } from "../../entities/User";
 import { Guests } from "../../types";
@@ -72,11 +75,19 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { AuthConsumer } from "../../context/auth";
 import { isAdmin } from "../../util/roles";
 
-// Report export
-import { exportWeeklyReportPDF } from "../../services/reportExport";
+// Report export (recorded on the server first, owner decision 2026-12-15)
+import { isPDFExportAvailable } from "../../services/reportExport";
+import { exportRecordedWeeklyReport } from "../../services/weeklyReportRecord";
+import {
+  weeklyReportErrorMessage,
+  type WeeklyReportBasis,
+} from "../../services/weeklyReportBasis";
+import WeeklyReportDisclosureForm from "./WeeklyReportDisclosureForm";
+import { discardLocalFile, saveFileToDevice } from "../../services/localFiles";
 
 // Discharge modal
 import DischargeGuestModal from "./DischargeGuestModal";
+import { mayDischargeResidents } from "../../services/peerLeaderDischarge";
 
 // Notifications
 import {
@@ -206,7 +217,7 @@ const HealthDescription: React.FC<{ health: Health }> = ({ health }) => {
  */
 const GuestHome: React.FC<Props> = ({ navigation }) => {
   // Context hooks
-  const { showFormModal } = useModal();
+  const { showFormModal, dismissFormModal } = useModal();
 
   // Local state for PDF export
   const [exportingPDF, setExportingPDF] = useState(false);
@@ -237,6 +248,11 @@ const GuestHome: React.FC<Props> = ({ navigation }) => {
   // A resident's payments: their own, or the house's owners and managers.
   // Peer leaders see no house money, and the rules refuse their reads.
   const mayViewHouseMoney = useMayViewHouseMoney(house?.id ?? "");
+  // A peer leader (admin claim, below manager) looking at their own resident
+  // record: staff notes and the staff document tools about themselves are
+  // not theirs (owner decision, rules D24); they get "My Documents" instead.
+  const peerLeaderOwnRecord =
+    !mayViewHouseMoney && !!user?.id && !!currentGuest?.userId && currentGuest.userId === user.id;
   const mayViewPayments =
     mayViewHouseMoney || (!!user?.id && currentGuest?.userId === user.id);
   // A resident's rate and balance: managers and above, never on their own
@@ -385,10 +401,14 @@ const GuestHome: React.FC<Props> = ({ navigation }) => {
   };
 
   /**
-   * Export the current week's compliance report as a PDF and share it.
-   * Only available to admins and superAdmins.
+   * Export the current week's compliance report as a PDF, saved where the
+   * user picks (React Native's Share sends no file on Android). The app's own
+   * copy is deleted afterwards. Owners and managers only: it first asks who
+   * the report is for and why, and the server records it (and the resident's
+   * accounting of disclosures) before anything is built (owner decision
+   * 2026-12-15, services/weeklyReportRecord.ts).
    */
-  const handleExportPDF = async () => {
+  const handleExportPDF = () => {
     if (!currentGuest || !phaseRules || !summary) {
       Alert.alert(
         "Export Error",
@@ -396,21 +416,40 @@ const GuestHome: React.FC<Props> = ({ navigation }) => {
       );
       return;
     }
+    showFormModal(
+      <WeeklyReportDisclosureForm
+        onCancel={dismissFormModal}
+        onSubmit={(basis) => {
+          dismissFormModal();
+          exportReport(basis);
+        }}
+      />,
+      "Export Compliance Report"
+    );
+  };
+
+  const exportReport = async (basis: WeeklyReportBasis) => {
+    if (!currentGuest || !phaseRules || !summary || !house) return;
     setExportingPDF(true);
+    let filePath: string | undefined;
     try {
-      const filePath = await exportWeeklyReportPDF(
-        currentGuest,
-        summary.stats,
-        startDate,
-        phaseRules
-      );
-      await Share.share({
-        url: `file://${filePath}`,
-        title: "Compliance Report",
+      filePath = await exportRecordedWeeklyReport({
+        houseId: house.id,
+        guest: currentGuest,
+        stats: summary.stats,
+        weekStart: startDate,
+        phaseRules,
+        basis,
       });
-    } catch (err: any) {
-      Alert.alert("Export Failed", err?.message || "Could not generate PDF.");
+      await saveFileToDevice({
+        path: filePath,
+        fileName: `Compliance report ${startDate}.pdf`,
+        mimeType: "application/pdf",
+      });
+    } catch (err: unknown) {
+      Alert.alert("Export Failed", weeklyReportErrorMessage(err));
     } finally {
+      await discardLocalFile(filePath);
       setExportingPDF(false);
     }
   };
@@ -521,6 +560,8 @@ const GuestHome: React.FC<Props> = ({ navigation }) => {
         const description =
           totalDue > 0
             ? `${formatCentsAsCurrency(totalDue)} due`
+            : totalDue < 0
+            ? formatBalanceCents(totalDue)
             : "No balance due";
         const iconName = totalDue > 0 ? "exclamation-circle" : "check-circle";
         const iconColor = totalDue > 0 ? color.red : color.green;
@@ -589,10 +630,10 @@ const GuestHome: React.FC<Props> = ({ navigation }) => {
         }
       </AuthConsumer>
 
-      {/******************************* DOCUMENTS (admin only) *******************************/}
+      {/******************************* DOCUMENTS (admin only; not a peer leader's own record) *******************************/}
       <AuthConsumer>
         {({ token }) =>
-          isAdmin(token, house!.id) ? (
+          isAdmin(token, house!.id) && !peerLeaderOwnRecord ? (
             <StatSection
               name="Documents"
               description="Manage resident files and paperwork"
@@ -618,7 +659,7 @@ const GuestHome: React.FC<Props> = ({ navigation }) => {
           resident read only documents filed under their own guest record. */}
       <AuthConsumer>
         {({ token }) =>
-          !isAdmin(token, house!.id) &&
+          (!isAdmin(token, house!.id) || peerLeaderOwnRecord) &&
           !!user?.id &&
           !!currentGuest?.id &&
           currentGuest.userId === user.id ? (
@@ -634,6 +675,9 @@ const GuestHome: React.FC<Props> = ({ navigation }) => {
                   houseId: house!.id,
                   guestId: currentGuest.id,
                   title: "My Documents",
+                  // A peer leader's own record: their own files, read-only
+                  // (D24). A resident has no staff tools there anyway.
+                  ...(peerLeaderOwnRecord ? { readOnly: true } : {}),
                 })
               }
               testID="my-documents-card"
@@ -642,10 +686,11 @@ const GuestHome: React.FC<Props> = ({ navigation }) => {
         }
       </AuthConsumer>
 
-      {/******************************* EXPORT COMPLIANCE REPORT (admin only) *******************************/}
+      {/******************************* EXPORT COMPLIANCE REPORT (owners and managers) *******************************/}
+      {/* It counts as Reports (owner decisions 2026-11-09, 2026-12-15): no peer leaders. The server checks the tier too. */}
       <AuthConsumer>
         {({ token }) =>
-          isAdmin(token, house!.id) ? (
+          isAdmin(token, house!.id) && mayViewHouseMoney && isPDFExportAvailable() ? (
             <StatSection
               name={
                 exportingPDF ? "Generating PDF..." : "Export Compliance Report"
@@ -662,10 +707,10 @@ const GuestHome: React.FC<Props> = ({ navigation }) => {
         }
       </AuthConsumer>
 
-      {/******************************* STAFF NOTES (admin only) *******************************/}
+      {/******************************* STAFF NOTES (admin only; not a peer leader's own record) *******************************/}
       <AuthConsumer>
         {({ token }) =>
-          isAdmin(token, house!.id) ? (
+          isAdmin(token, house!.id) && !peerLeaderOwnRecord ? (
             <StatSection
               testID="staff-notes-section"
               name="Staff Notes"
@@ -692,10 +737,15 @@ const GuestHome: React.FC<Props> = ({ navigation }) => {
         }
       </AuthConsumer>
 
-      {/******************************* DISCHARGE RESIDENT (admin only) *******************************/}
+      {/******************************* DISCHARGE RESIDENT (staff; peer leaders per house setting, OD-5) *******************************/}
       <AuthConsumer>
         {({ token }) =>
-          isAdmin(token, house!.id) ? (
+          mayDischargeResidents({
+            isStaff: isAdmin(token, house!.id),
+            // Owner or manager (myHouseTiers), never doc flags.
+            isOwnerOrManager: mayViewHouseMoney,
+            house,
+          }) ? (
             <StatSection
               name="Discharge Resident"
               description="Mark this resident as discharged"

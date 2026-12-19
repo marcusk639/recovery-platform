@@ -1,6 +1,7 @@
 import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
+import { logFailure } from "../../utils/logFailure";
 
 const WINDOW_DAYS = 1; // ±1 day window around target
 
@@ -63,12 +64,12 @@ export async function sendRenewalReminders(
             },
           });
         } catch (err) {
-          functions.logger.error(`FCM send failed for group ${doc.id}`, err);
+          logFailure(`FCM send failed for group ${doc.id}`, err);
         }
       }
     }
   } catch (err) {
-    functions.logger.error(
+    logFailure(
       `sendRenewalReminders(${reminderDays}d) failed`,
       err,
     );

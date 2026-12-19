@@ -10,15 +10,16 @@
  *   3. Weeks    — migrate standalone 'weeks' collection → activities + week-summaries
  *   4. Houses   — backfill houseType: 'traditional' on docs missing the field
  *
- * Usage:
- *   ts-node migrate-full.ts dry-run [--phase=users|guests|weeks|houses]
- *   ts-node migrate-full.ts execute
- *   ts-node migrate-full.ts validate
+ * Usage (--project=<id> is required; the key must be for that project):
+ *   ts-node migrate-full.ts dry-run --project=<id> [--phase=users|guests|weeks|houses]
+ *   ts-node migrate-full.ts execute --project=<id> [--yes]   (production always asks)
+ *   ts-node migrate-full.ts validate --project=<id>
  */
 
 import * as admin from 'firebase-admin';
 import * as fs from 'fs';
 import * as readline from 'readline';
+import { splitArgs, checkServiceAccountProject, confirmLiveRun, SplitArgs } from './migrationTarget';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -77,7 +78,7 @@ function emptyStats(): MigrationStats {
 // Firebase initialisation
 // ---------------------------------------------------------------------------
 
-function initFirebase(credPath?: string): void {
+function initFirebase(projectId: string, credPath?: string): void {
   if (admin.apps.length > 0) return;
 
   const resolvedPath =
@@ -91,9 +92,15 @@ function initFirebase(credPath?: string): void {
     process.exit(1);
   }
 
-  const serviceAccount = require(resolvedPath) as admin.ServiceAccount;
-  admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
-  console.log('Firebase initialized.\n');
+  const serviceAccount = require(resolvedPath);
+  try {
+    checkServiceAccountProject(serviceAccount, projectId);
+  } catch (error) {
+    console.error(`ERROR: ${(error as Error).message}`);
+    process.exit(1);
+  }
+  admin.initializeApp({ credential: admin.credential.cert(serviceAccount), projectId });
+  console.log(`Firebase initialized. Target project: ${projectId}\n`);
 }
 
 // ---------------------------------------------------------------------------
@@ -267,7 +274,7 @@ class FullMigrator {
       }
 
       try {
-        console.log(`  [${guestId}] ${guest.firstName} ${guest.lastName}`);
+        console.log(`  [${guestId}]`); // ids only: never log names (PII)
         const guestCtx = { id: guestId, houseId: guest.houseId || '', userId: guest.userId || guestId };
         const allActivities: any[] = [];
         const summaries = new Map<string, any>();
@@ -705,12 +712,19 @@ async function prompt(question: string): Promise<string> {
 }
 
 async function main(): Promise<void> {
-  const args = process.argv.slice(2);
-  const command = args[0] || 'dry-run';
-  const phaseArg = args.find(a => a.startsWith('--phase='))?.split('=')[1];
-  const credPath = args.find(a => !a.startsWith('--') && a !== command);
+  let target: SplitArgs;
+  try {
+    target = splitArgs(process.argv.slice(2));
+  } catch (error) {
+    console.error(`ERROR: ${(error as Error).message}`);
+    process.exit(1);
+  }
+  const { projectId, positional, flags } = target;
+  const command = positional[0] || 'dry-run';
+  const phaseArg = flags.find(a => a.startsWith('--phase='))?.split('=')[1];
+  const credPath = positional[1];
 
-  const yesFlag = args.includes('--yes');
+  const yesFlag = flags.includes('--yes');
 
   const VALID_PHASES = ['users', 'guests', 'weeks', 'houses'] as const;
   if (phaseArg && !(VALID_PHASES as readonly string[]).includes(phaseArg)) {
@@ -718,7 +732,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  initFirebase(credPath);
+  initFirebase(projectId, credPath);
 
   switch (command) {
     case 'dry-run': {
@@ -730,14 +744,11 @@ async function main(): Promise<void> {
     }
 
     case 'execute': {
-      if (!yesFlag) {
-        const answer = await prompt('Type "EXECUTE" to proceed with live migration: ');
-        if (answer !== 'EXECUTE') {
-          console.log('Cancelled.');
-          process.exit(0);
-        }
-      } else {
-        console.log('--yes flag set, skipping confirmation.\n');
+      // --yes skips the prompt everywhere but production, which always
+      // types its project id.
+      if (!(await confirmLiveRun(projectId, { yes: yesFlag, ask: prompt, word: 'EXECUTE' }))) {
+        console.log('Cancelled.');
+        process.exit(0);
       }
       console.log('\nRunning live migration...\n');
       const migrator = new FullMigrator(false);
@@ -754,7 +765,7 @@ async function main(): Promise<void> {
 
     default:
       console.log(`Unknown command: ${command}`);
-      console.log('Usage: ts-node migrate-full.ts [dry-run|execute|validate] [--phase=users|guests|weeks|houses]');
+      console.log('Usage: ts-node migrate-full.ts [dry-run|execute|validate] --project=<id> [credentials-path] [--phase=users|guests|weeks|houses] [--yes]');
       process.exit(1);
   }
 

@@ -5,9 +5,8 @@ import {
   Alert,
   ActivityIndicator,
   RefreshControl,
-  TouchableOpacity,
 } from "react-native";
-import { differenceInDays, parseISO } from "date-fns";
+import { addDays, format } from "date-fns";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../navigation/types";
 
@@ -17,7 +16,9 @@ import Section from "../../components/rats-interactable-section";
 import RatsButton from "../../components/rats-button/rats-button";
 import { RatsText } from "../../components/rats-text";
 
-import { useAppSelector } from "../../state/store";
+import { useHouseMoneyAccess } from "../../state/queries/houseTierQueries";
+import { useRenewOfficerTerm } from "../../state/queries/officerSeatQueries";
+import OfficerSeatRow from "./OfficerSeatRow";
 import { useOxfordGate } from "../../hooks/useOxfordGate";
 import { useGuests } from "../../state/queries/guestQueries";
 import { Officer, OfficerRole } from "../../entities/oxford/Officer";
@@ -67,6 +68,10 @@ const OFFICER_ROLES: {
 
 const OfficerManagement: React.FC<Props> = ({ navigation }) => {
   const { allowed, houseId } = useOxfordGate();
+  // D27 (OD-10): every member sees the seats; only owners and managers
+  // (the house money tier, rules callerRank >= 2) assign, renew or remove
+  // them. Peer leaders and residents get a read-only roster.
+  const mayManage = useHouseMoneyAccess(houseId) === "yes";
   // React Query is the source of truth for guests; the Redux slot is dead
   // in production (cacheGuests is never dispatched). See .full-review [A2].
   const { data: guests = {} } = useGuests(houseId, allowed);
@@ -82,6 +87,7 @@ const OfficerManagement: React.FC<Props> = ({ navigation }) => {
 
   const createOfficerMutation = useCreateOfficer();
   const removeOfficerMutation = useRemoveOfficer();
+  const renewTermMutation = useRenewOfficerTerm();
 
   // Guest lookups inside the render loop (4 roles × N residents) used to
   // run Object.values(guests).find() every render. Build the map once.
@@ -95,7 +101,15 @@ const OfficerManagement: React.FC<Props> = ({ navigation }) => {
     return map;
   }, [guests]);
 
-  const guestList = useMemo(() => Object.values(guests) as Guest[], [guests]);
+  // D27: a seat goes only to an active resident with an account (the rules
+  // check the guest doc: this house, that account, status active).
+  const guestList = useMemo(
+    () =>
+      (Object.values(guests) as Guest[]).filter(
+        (g) => !!g.userId && g.status === "active",
+      ),
+    [guests],
+  );
 
   const getOfficerForRole = useCallback(
     (role: OfficerRole): Officer | undefined =>
@@ -117,15 +131,14 @@ const OfficerManagement: React.FC<Props> = ({ navigation }) => {
     [guestByUserId],
   );
 
-  const getTermWarning = (officer: Officer): string | null => {
-    const daysLeft = differenceInDays(
-      parseISO(officer.termEndDate),
-      new Date(),
-    );
-    if (daysLeft <= 30 && daysLeft >= 0) {
-      return `Expires in ${daysLeft} days`;
-    }
-    return null;
+  // A term is 180 days from today, local dates (D27: termEndsAt is local
+  // midnight at the start of the day after termEndDate, set by the service).
+  const newTerm = () => {
+    const today = new Date();
+    return {
+      termStartDate: format(today, "yyyy-MM-dd"),
+      termEndDate: format(addDays(today, 180), "yyyy-MM-dd"),
+    };
   };
 
   const handleRemoveOfficer = useCallback(
@@ -154,12 +167,11 @@ const OfficerManagement: React.FC<Props> = ({ navigation }) => {
     try {
       await createOfficerMutation.mutateAsync({
         houseId,
-        userId: guest.userId,
         role: assigningRole,
-        termStartDate: new Date().toISOString().split("T")[0],
-        termEndDate: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000)
-          .toISOString()
-          .split("T")[0],
+        guestId: guest.id,
+        userId: guest.userId,
+        name: `${guest.firstName || ""} ${guest.lastName || ""}`.trim(),
+        ...newTerm(),
         isActive: true,
         electedAt: new Date().toISOString(),
       });
@@ -167,6 +179,17 @@ const OfficerManagement: React.FC<Props> = ({ navigation }) => {
       setAssigningRole(null);
     } catch {
       Alert.alert("Error", "Failed to assign officer. Please try again.");
+    }
+  };
+
+  const handleRenewTerm = async (officer: Officer) => {
+    if (!houseId) {
+      return;
+    }
+    try {
+      await renewTermMutation.mutateAsync({ houseId, role: officer.role, ...newTerm() });
+    } catch {
+      Alert.alert("Error", "Failed to renew the term. Please try again.");
     }
   };
 
@@ -272,43 +295,20 @@ const OfficerManagement: React.FC<Props> = ({ navigation }) => {
           const currentName = currentOfficer
             ? getGuestName(currentOfficer.userId, currentOfficer.name)
             : "Unassigned";
-          const warning = currentOfficer
-            ? getTermWarning(currentOfficer)
-            : null;
-          const description = warning
-            ? `${currentName} · ⚠ ${warning}`
-            : currentName;
-
           return (
-            <React.Fragment key={role}>
-              <Section
-                name={label}
-                description={description}
-                boxedIconName={icon}
-                iconBackgroundColor={iconColor}
-                onPress={() => handleAssignOfficer(role)}
-                iconName="chevron-right"
-              />
-              {currentOfficer && (
-                <TouchableOpacity
-                  testID={`remove-officer-${role}`}
-                  onPress={() => handleRemoveOfficer(currentOfficer)}
-                  style={{
-                    alignSelf: "flex-end",
-                    marginTop: -8,
-                    marginBottom: 8,
-                    marginRight: normalize(16),
-                    padding: normalize(4),
-                  }}
-                >
-                  <RatsText
-                    translate={false}
-                    text="Remove"
-                    style={{ color: color.red, fontSize: fontSize.small }}
-                  />
-                </TouchableOpacity>
-              )}
-            </React.Fragment>
+            <OfficerSeatRow
+              key={role}
+              role={role}
+              label={label}
+              icon={icon}
+              iconColor={iconColor}
+              officer={currentOfficer}
+              holderName={currentName}
+              mayManage={mayManage}
+              onAssign={() => handleAssignOfficer(role)}
+              onRemove={handleRemoveOfficer}
+              onRenew={handleRenewTerm}
+            />
           );
         })}
       </View>

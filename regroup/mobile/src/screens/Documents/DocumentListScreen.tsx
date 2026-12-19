@@ -37,6 +37,7 @@ import {
   useDeleteDocument,
 } from '../../state/queries/documentQueries';
 import { getDocumentLink } from '../../services/documents';
+import { discardLocalFile } from '../../services/localFiles';
 import {
   HouseDocument,
   DOCUMENT_CATEGORY_LABELS,
@@ -173,11 +174,13 @@ const DocumentRow: React.FC<DocumentRowProps> = ({ doc, onDelete }) => {
 const DocumentListScreen: React.FC = () => {
   const navigation = useNavigation();
   const route = useRoute<DocumentsRouteProp>();
-  const { houseId, guestId, title } = route.params;
+  const { houseId, guestId, title, readOnly } = route.params;
   // House staff manage documents. Anyone else here is a resident reading their
   // own (ResidentLimitedView): the rules let them read and nothing more. Until
   // the role loads, read-only.
-  const canManage = isAdmin(useRoleToken(), houseId);
+  // readOnly: a peer leader's own record (GuestHome's My Documents, D24): the
+  // rules refuse a rank-1 delete of their own record's documents.
+  const canManage = isAdmin(useRoleToken(), houseId) && !readOnly;
 
   const [uploading, setUploading] = useState(false);
   const [selectedCategory, setSelectedCategory] =
@@ -217,6 +220,7 @@ const DocumentListScreen: React.FC = () => {
       return;
     }
     setUploading(true);
+    let localUri: string | undefined;
     try {
       // Upload from a local copy: the picked uri (Android content://, iOS import-mode file) is
       // only guaranteed while the picker session lasts, and the upload waits for the category
@@ -234,6 +238,7 @@ const DocumentListScreen: React.FC = () => {
         );
         return;
       }
+      localUri = copy.localUri;
       await uploadMutation.mutateAsync({
         houseId,
         guestId,
@@ -248,6 +253,8 @@ const DocumentListScreen: React.FC = () => {
         'Could not upload the document. Please try again.',
       );
     } finally {
+      // A resident's document must not stay on this device once uploaded.
+      await discardLocalFile(localUri);
       setUploading(false);
     }
   };

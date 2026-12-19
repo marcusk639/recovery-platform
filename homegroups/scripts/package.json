@@ -15,7 +15,9 @@
     "migrate:claims:dry": "ts-node migrateClaimsAndRoles.ts --dry-run --verbose",
     "users:view": "ts-node viewAndCleanupUsers.ts --verbose",
     "users:cleanup": "ts-node viewAndCleanupUsers.ts --cleanup",
-    "users:cleanup:dry": "ts-node viewAndCleanupUsers.ts --cleanup --dry-run"
+    "users:cleanup:dry": "ts-node viewAndCleanupUsers.ts --cleanup --dry-run",
+    "audit:search": "ts-node auditGroupSearchability.ts",
+    "test:search": "node --require ts-node/register --test groupSearchability.test.ts"
   },
   "dependencies": {
     "axios": "^1.9.0",

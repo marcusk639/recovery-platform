@@ -10,6 +10,9 @@ export const PLATFORM_EVENTS = [
   'charge.dispute.closed',
   'charge.refunded',
   'charge.refund.updated',
+  // Every refund's status changes, for every payment method; charge.refund.updated
+  // is sent only for some, so a pending card refund settles through this one.
+  'refund.updated',
   // A refund that fails after it was made (refundFailure.ts); charge.refund.updated
   // is deprecated and documented only for some payment methods.
   'refund.failed',

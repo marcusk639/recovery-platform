@@ -1,13 +1,4 @@
-import {
-  Component,
-  OnInit,
-  NO_ERRORS_SCHEMA,
-  ViewChild,
-  AfterViewInit,
-  ElementRef,
-  Inject,
-  PLATFORM_ID,
-} from "@angular/core";
+import { Component, OnInit, AfterViewInit, Inject, PLATFORM_ID } from "@angular/core";
 import { isPlatformBrowser } from "@angular/common";
 import policy from "./privacy-policy";
 
@@ -17,7 +8,8 @@ import policy from "./privacy-policy";
   styleUrls: ["./privacy-policy.component.css"],
 })
 export class PrivacyPolicyComponent implements OnInit, AfterViewInit {
-  @ViewChild("policy") policyElement: ElementRef;
+  // Bound in the template, so the server render carries the text too.
+  readonly policyHtml = policy;
 
   constructor(@Inject(PLATFORM_ID) private platformId: Object) {}
 
@@ -25,7 +17,6 @@ export class PrivacyPolicyComponent implements OnInit, AfterViewInit {
 
   ngAfterViewInit() {
     if (!isPlatformBrowser(this.platformId)) return;
-    this.policyElement.nativeElement.innerHTML = policy;
     window.scrollTo(0, 0);
   }
 }

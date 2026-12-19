@@ -1,6 +1,6 @@
 import type Stripe from 'stripe';
 import { callAs } from '../harness/callables';
-import { deleteOpenClocks } from '../harness/clock';
+import { advance, deleteOpenClocks } from '../harness/clock';
 import { deliver } from '../harness/eventPump';
 import { deliverType, DAY_S, docData, eventsOfType, houseStatus, inviteInput, latestInvoiceId, lifecycle, newHouseInput, nowS, operatorMeta, pastTrial } from '../harness/flows';
 import { adminDb, seedConnectedHouse, seedResident } from '../harness/fixtures';
@@ -47,6 +47,27 @@ test('SUB-021: first failure starts 7-day grace from the invoice, and a retry do
   await expect(stripe.invoices.pay(invoice.id as string)).rejects.toMatchObject({ type: 'StripeCardError' });
   await deliverType(stripe, { since, objectId: op.customerId, type: FAILED, count: 2 });
   expect(await graceEndsAt(house.id)).toBe(deadline);
+});
+
+test('SUB-021: a card that fails at renewal starts 7-day grace from the renewal invoice', async () => {
+  const { op, house } = await lifecycle(stripe);
+  const since = nowS() - 5;
+  await pastTrial(stripe, op);
+  const converted = await latestInvoiceId(stripe, op);
+  await deliverType(stripe, { since, objectId: converted, type: SUCCEEDED });
+  await deliverType(stripe, { since, objectId: op.customerId, type: UPDATED });
+  expect(await houseStatus(house.id)).toBe('active');
+
+  const failing = await stripe.paymentMethods.attach('pm_card_chargeCustomerFail', { customer: op.customerId });
+  await stripe.customers.update(op.customerId, { invoice_settings: { default_payment_method: failing.id } });
+  const periodEnd = (await stripe.subscriptions.retrieve(op.subscriptionId)).items.data[0].current_period_end;
+  await advance(stripe, op.clockId, periodEnd + 2 * 3600);
+  const renewal = await latestInvoiceId(stripe, op);
+  expect(renewal).not.toBe(converted);
+  const [failed] = await deliverType(stripe, { since, objectId: renewal, type: FAILED });
+
+  expect(await houseStatus(house.id)).toBe('past_due');
+  expect(Date.parse(await graceEndsAt(house.id))).toBe((finalizedAt(failed) + 7 * DAY_S) * 1000);
 });
 
 test('SUB-022: payment recovered during grace clears it', async () => {

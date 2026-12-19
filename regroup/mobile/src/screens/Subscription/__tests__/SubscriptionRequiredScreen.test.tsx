@@ -52,6 +52,18 @@ describe('SubscriptionRequiredScreen', () => {
     expect(mockNavigate).toHaveBeenCalledWith(Routes.DeleteAccount);
   });
 
+  // OD-3: a lapsed owner or manager may still refund and answer disputes.
+  it('offers a lapsed owner or manager the Payment Dashboard, in its lapsed mode', () => {
+    const screen = render(<SubscriptionRequiredScreen moneyScreens />);
+    fireEvent.press(screen.getByTestId('btn-lapsed-payments'));
+    expect(mockNavigate).toHaveBeenCalledWith(Routes.PaymentDashboard, { lapsed: true });
+  });
+
+  it('offers no money screens to anyone else', () => {
+    const screen = render(<SubscriptionRequiredScreen />);
+    expect(screen.queryByTestId('btn-lapsed-payments')).toBeNull();
+  });
+
   it('labels the deletion link plainly', () => {
     const screen = render(<SubscriptionRequiredScreen />);
     expect(screen.getByText('Delete account')).toBeTruthy();

@@ -14,17 +14,9 @@ import {WebView} from 'react-native-webview';
 import type {WebViewNavigation} from 'react-native-webview';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import functions from '@react-native-firebase/functions';
+import {logger} from '../../utils/logger';
 
 // Types for WebView events
-interface WebViewErrorEvent {
-  nativeEvent: {
-    description?: string;
-    domain?: string;
-    code?: number;
-    url?: string;
-  };
-}
-
 interface WebViewHttpErrorEvent {
   nativeEvent: {
     statusCode: number;
@@ -87,7 +79,7 @@ const SubscriptionWebView: React.FC<SubscriptionWebViewProps> = ({
           const {token} = result.data as {token: string};
           setAuthToken(token);
         } catch (error: any) {
-          console.error('Error fetching auth token:', error);
+          logger.error('Error fetching auth token', error);
           setTokenError('Failed to authenticate. Please try again.');
           onError('Failed to authenticate. Please try again.');
         }
@@ -337,14 +329,14 @@ const SubscriptionWebView: React.FC<SubscriptionWebViewProps> = ({
             allowsBackForwardNavigationGestures={false}
             bounces={false}
             // Error handling
-            onError={(syntheticEvent: WebViewErrorEvent) => {
-              const {nativeEvent} = syntheticEvent;
-              console.error('WebView error:', nativeEvent);
+            onError={() => {
+              // The event carries the page URL, which holds an auth token.
+              logger.error('WebView error');
               onError('Failed to load payment page. Please try again.');
             }}
             onHttpError={(syntheticEvent: WebViewHttpErrorEvent) => {
               const {nativeEvent} = syntheticEvent;
-              console.error('HTTP error:', nativeEvent.statusCode);
+              logger.error('HTTP error', nativeEvent.statusCode);
               if (nativeEvent.statusCode >= 400) {
                 onError('Payment service unavailable. Please try again later.');
               }
