@@ -98,7 +98,7 @@ Status legend: ☐ open · ◐ in progress · ☑ done
   SendGrid v7) (roadmap #13).
 - ☐ **Restricted Stripe key for the portal e2e CI job** (owner; team review S1,
   2026-12-18). Until it's done, the job uses the full-access `sk_test_` sandbox key
-  from repository secrets, which a pull request from this repo can read.
+  from repository secrets, which a pull request from this repo can read and use.
   1. In the Stripe Dashboard, switch to the **regroup-e2e** sandbox
      (`acct_1UUsyi44OQke4tKl`), not regroup-app.com. Go to Developers → API keys →
      Create secret key, choose custom permissions, and name it `regroup-portal-e2e-ci`.
@@ -113,9 +113,8 @@ Status legend: ☐ open · ◐ in progress · ☑ done
   3. Once #413 (which adds `environment: regroup-portal-e2e` to `ci.yml`) is on main and
      a portal e2e run passes with the new key, delete both repository-level
      `REGROUP_PORTAL_E2E_STRIPE_*` secrets and roll the old full-access sandbox key.
-  4. Add required reviewers to the `regroup-portal-e2e` environment (Settings →
-     Environments). With a single reviewer, "prevent self-review" would block your
-     own runs.
+  The environment has no required reviewers, by owner decision (2026-12-12): the
+  restricted key is the protection, so keep its permissions to Charges: Read.
 
 ### Both
 
