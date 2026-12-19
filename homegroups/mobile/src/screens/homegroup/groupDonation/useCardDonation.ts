@@ -1,0 +1,130 @@
+import {useEffect, useRef, useState} from 'react';
+import {Linking} from 'react-native';
+import {useStripe} from '@stripe/stripe-react-native';
+import {completeDonation} from '../../../store/slices/groupsSlice';
+import {useAppDispatch} from '../../../store';
+import {parseDeepLinkUrl} from '../../../utils/url';
+import {logger} from '../../../utils/logger';
+import {
+  DEFAULT_CARD_AMOUNT,
+  canPayByCard,
+  messageOf,
+  sanitizeCardAmount,
+  toCardCents,
+} from './groupDonationRules';
+import {requestPaymentIntent, runPaymentSheet} from './paymentSheet';
+
+type Options = {
+  groupId: string;
+  customerId: string | undefined;
+  onSuccess: (shownAmount: string) => void;
+};
+
+/** A one-time card donation through the group's Stripe Connect account. */
+export function useCardDonation({groupId, customerId, onSuccess}: Options) {
+  const dispatch = useAppDispatch();
+  const stripe = useStripe();
+  const [amount, setAmount] = useState(DEFAULT_CARD_AMOUNT);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [donationId, setDonationId] = useState<string | null>(null);
+
+  const complete = (currentDonationId: string | null) => {
+    setLoading(false);
+    if (!currentDonationId) {
+      logger.error('Completing a donation with no donation ID');
+      setError('Error completing donation: Missing donation ID');
+      return;
+    }
+    dispatch(
+      completeDonation({
+        groupId,
+        amount: parseInt(amount, 10),
+        donationId: currentDonationId,
+      }),
+    );
+    setDonationId(null);
+    // Pinned as-is: the amount resets before the thank-you screen renders,
+    // so it always reads $10 after a card donation.
+    setAmount(DEFAULT_CARD_AMOUNT);
+    onSuccess(DEFAULT_CARD_AMOUNT);
+  };
+
+  const fetchIntent = async () => {
+    const cents = toCardCents(amount);
+    if (cents === null) {
+      setError('Minimum donation is $0.50');
+      return null;
+    }
+    try {
+      const intent = await requestPaymentIntent(groupId, cents);
+      setDonationId(intent.donationId);
+      return intent;
+    } catch (err: unknown) {
+      logger.error('Creating a Stripe payment intent', err);
+      setError(
+        messageOf(err) || 'Could not initiate donation. Please try again.',
+      );
+      return null;
+    }
+  };
+
+  const pay = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const intent = await fetchIntent();
+      if (!intent) {
+        setLoading(false);
+        return;
+      }
+      const sheetError = await runPaymentSheet(
+        stripe,
+        customerId,
+        intent.secret,
+      );
+      if (sheetError) {
+        setError(sheetError);
+        setLoading(false);
+      } else {
+        complete(intent.donationId);
+      }
+    } catch (err: unknown) {
+      setError(messageOf(err) || 'An error occurred during payment');
+      setLoading(false);
+    }
+  };
+
+  // Stripe's return URL brings the redirect status back as a deep link.
+  const onRedirect = useRef((_url: string) => {});
+  onRedirect.current = (url: string) => {
+    if (!url.includes('stripe-redirect')) {
+      return;
+    }
+    const {params} = parseDeepLinkUrl(url);
+    if (params.redirect_status === 'succeeded') {
+      complete(donationId);
+    } else {
+      setError('Payment was cancelled or failed. Please try again.');
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    const subscription = Linking.addEventListener('url', event =>
+      onRedirect.current(event.url),
+    );
+    return () => subscription.remove();
+  }, []);
+
+  return {
+    amount,
+    changeAmount: (text: string) => {
+      setError(null);
+      setAmount(sanitizeCardAmount(text));
+    },
+    loading,
+    error,
+    canPay: canPayByCard(amount),
+    pay,
+  };
+}
