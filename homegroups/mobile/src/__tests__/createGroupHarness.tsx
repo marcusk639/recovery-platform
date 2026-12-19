@@ -52,12 +52,29 @@ jest.mock('@react-native-firebase/auth', () => () => mockAuth);
 
 export const mockHttpsCallable = jest.fn();
 export const mockCallable = jest.fn();
+// Step 4's CreateGroupPaymentNotice fetches the live price on its own mock,
+// so mockCallable stays the referral code's alone.
+export const mockPriceCallable = jest.fn();
 jest.mock('@react-native-firebase/functions', () => () => ({
   httpsCallable: (name: string) => {
     mockHttpsCallable(name);
-    return mockCallable;
+    return name === 'getGroupSubscriptionPrice'
+      ? mockPriceCallable
+      : mockCallable;
   },
 }));
+
+/** What getGroupSubscriptionPrice returns unless a suite says otherwise. */
+export const GROUP_PRICE = {
+  unitAmount: 2400,
+  currency: 'usd',
+  interval: 'year',
+};
+
+/** How many times the flow called the applyReferralCode callable. */
+export const referralCalls = () =>
+  mockHttpsCallable.mock.calls.filter(([name]) => name === 'applyReferralCode')
+    .length;
 
 // Stubs render a host element named after the component, so the layout
 // hashes see where it sits, and record their latest props so suites can
@@ -259,6 +276,7 @@ export function setUp() {
     jest.clearAllMocks();
     mockDispatch.mockImplementation(action => action);
     mockCallable.mockResolvedValue({data: {}});
+    mockPriceCallable.mockResolvedValue({data: GROUP_PRICE});
     mockCreatePaymentMethod.mockResolvedValue(PAYMENT_METHOD);
     resetState();
     jest.spyOn(Alert, 'alert').mockImplementation(() => {});

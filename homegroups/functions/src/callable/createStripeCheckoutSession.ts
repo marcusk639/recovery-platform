@@ -14,6 +14,7 @@ import {
 } from "../utils/stripe";
 import * as admin from "firebase-admin"; // For FieldValue
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 // Hardcoded redirect URLs — never accept these from the client to prevent open redirect attacks.
 const SUCCESS_URL = `${APP_BASE_URL}/subscription/success?session_id={CHECKOUT_SESSION_ID}`;
@@ -123,7 +124,7 @@ export const createStripeCheckoutSession = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error(
+      logFailure(
         `Error creating checkout session for group ${groupId}:`,
         error,
       );

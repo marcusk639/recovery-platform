@@ -10,6 +10,7 @@ import {UserModel} from './UserModel';
 import {Timestamp, UserDocument} from '../types/schema';
 import {GroupModel} from './GroupModel';
 import {FirestoreDocument} from '../types';
+import {logger} from '../utils/logger';
 
 interface SponsorDocument {
   id: string;
@@ -143,7 +144,7 @@ class SponsorModel {
         ),
       );
     } catch (error) {
-      console.error('Error fetching group sponsorships:', error);
+      logger.error('Error fetching group sponsorships', error);
       throw error;
     }
   }
@@ -222,7 +223,7 @@ class SponsorModel {
         solutions: solutionSuccessRates,
       };
     } catch (error) {
-      console.error('Error fetching sponsorship analytics:', error);
+      logger.error('Error fetching sponsorship analytics', error);
       throw error;
     }
   }
@@ -245,7 +246,7 @@ class SponsorModel {
 
       return docRef.id;
     } catch (error) {
-      console.error('Error creating sponsorship:', error);
+      logger.error('Error creating sponsorship', error);
       throw error;
     }
   }
@@ -266,7 +267,7 @@ class SponsorModel {
           updatedAt: firestore.FieldValue.serverTimestamp(),
         });
     } catch (error) {
-      console.error('Error updating sponsorship status:', error);
+      logger.error('Error updating sponsorship status', error);
       throw error;
     }
   }
@@ -291,7 +292,7 @@ class SponsorModel {
         timestamp: doc.data().timestamp.toDate(),
       }));
     } catch (error) {
-      console.error('Error fetching sponsor chat messages:', error);
+      logger.error('Error fetching sponsor chat messages', error);
       throw error;
     }
   }
@@ -316,7 +317,7 @@ class SponsorModel {
           isRead: false,
         });
     } catch (error) {
-      console.error('Error sending sponsor chat message:', error);
+      logger.error('Error sending sponsor chat message', error);
       throw error;
     }
   }
@@ -367,7 +368,7 @@ class SponsorModel {
           (sponsor): sponsor is NonNullable<typeof sponsor> => sponsor !== null,
         );
     } catch (error) {
-      console.error('Error fetching group sponsors:', error);
+      logger.error('Error fetching group sponsors', error);
       throw error;
     }
   }
@@ -443,7 +444,7 @@ class SponsorModel {
         ),
       };
     } catch (error) {
-      console.error('Error requesting sponsorship:', error);
+      logger.error('Error requesting sponsorship', error);
       throw error;
     }
   }
@@ -486,7 +487,7 @@ class SponsorModel {
       await sponsorshipRef.set(sponsorship);
       return {groupId, requestId};
     } catch (error) {
-      console.error('Error accepting sponsorship request:', error);
+      logger.error('Error accepting sponsorship request', error);
       throw error;
     }
   }
@@ -509,7 +510,7 @@ class SponsorModel {
       await requestRef.update({status: 'rejected'});
       return {groupId, requestId};
     } catch (error) {
-      console.error('Error rejecting sponsorship request:', error);
+      logger.error('Error rejecting sponsorship request', error);
       throw error;
     }
   }
@@ -540,7 +541,7 @@ class SponsorModel {
       await userRef.update({sponsorSettings: updatedSettings});
       return {groupId, isAvailable};
     } catch (error) {
-      console.error('Error updating sponsor availability:', error);
+      logger.error('Error updating sponsor availability', error);
       throw error;
     }
   }
@@ -558,7 +559,7 @@ class SponsorModel {
         ...doc.data(),
       })) as Sponsorship[];
     } catch (error) {
-      console.error('Error fetching active sponsorships:', error);
+      logger.error('Error fetching active sponsorships', error);
       throw error;
     }
   }

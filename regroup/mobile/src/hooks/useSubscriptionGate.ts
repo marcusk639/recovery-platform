@@ -6,6 +6,9 @@ import { getDoc } from '@react-native-firebase/firestore';
 import { paywallConfigRef } from '../services/paywall';
 import { toDateSafe } from '../util/firestore';
 import { User } from '../entities/User';
+import { auth } from '../../firebase-setup';
+import { getRolesFromClaims } from '../util/roles';
+import { useHouseMoneyAccess } from '../state/queries/houseTierQueries';
 
 /**
  * Possible outcomes of the subscription gate check.
@@ -21,7 +24,9 @@ export type GateStatus =
 
 export type GateResult =
   | { status: 'allowed' }
-  | { status: 'subscription_required' }
+  // moneyStaff: the caller is the lapsed house's owner or manager (claims plus
+  // myHouseTiers), so they may still refund and answer payment disputes (OD-3).
+  | { status: 'subscription_required'; moneyStaff?: true }
   | { status: 'grace_period'; endsAt: Date }
   | { status: 'grace_expired' }
   | { status: 'loading' };
@@ -66,6 +71,39 @@ export function usePaywallKillSwitch(): {
     isLoading,
   };
 }
+
+/**
+ * Owner decision OD-3: "A lapsed operator should still be able to refund and
+ * answer disputes." True when the gate blocks the app for an owner or manager
+ * of the selected house, who may still open the Payment Dashboard (refunds and
+ * payment-dispute evidence) and nothing else behind the paywall.
+ */
+export function canReachMoneyScreens(gate: GateResult): boolean {
+  return gate.status === 'subscription_required' && gate.moneyStaff === true;
+}
+
+/**
+ * Whether the house's subscription has lapsed past any grace window: the
+ * paywall's terminal state. A screen reachable outside the gate (a root modal)
+ * uses it to keep to what OD-3 allows there.
+ */
+export function isHouseLapsed(house: { subscriptionStatus?: string; guestGraceEndsAt?: unknown }): boolean {
+  return evaluateHouseAccess(house).kind === 'lapsed';
+}
+
+type HouseRole = 'guest' | 'admin' | 'superAdmin' | undefined;
+
+/** The caller's roles by house, from the ID token's claims (never the users doc). */
+function rolesFromToken(token: unknown): Record<string, HouseRole> {
+  const claims = (token as { claims?: unknown } | null | undefined)?.claims;
+  if (!claims || typeof claims !== 'object') return {};
+  return getRolesFromClaims(claims as Parameters<typeof getRolesFromClaims>[0]) as Record<
+    string,
+    HouseRole
+  >;
+}
+
+const isStaffRole = (role: HouseRole) => role === 'admin' || role === 'superAdmin';
 
 type HouseAccess =
   { kind: 'allowed' } | { kind: 'pending' } | { kind: 'grace'; endsAt: Date } | { kind: 'lapsed' };
@@ -131,19 +169,36 @@ function evaluateHouseAccess(house: {
 export function useSubscriptionGate(): GateResult {
   const user = useAppSelector((s) => s.user.user) as Partial<User> | null;
   const anonymous = useAppSelector((s) => s.user.anonymous);
+  const token = useAppSelector((s) => s.user.token);
   const { house, isLoading: houseLoading } = useSelectedHouse();
   const { killSwitchEnabled, isLoading: killSwitchLoading } = usePaywallKillSwitch();
 
-  // Anonymous users — always allowed (pre-auth state)
-  if (anonymous || user?.isAnonymous) {
+  // Roles come from the ID token's claims. The users doc's role flags are
+  // writable by their owner, so they only pick a branch when the token holds
+  // no role for this house yet (XL-12, XL-18).
+  const roles = rolesFromToken(token);
+  const claimRole = house?.id ? roles[house.id] : undefined;
+  const lapsed = !!house && evaluateHouseAccess(house).kind === 'lapsed';
+  const moneyAccess = useHouseMoneyAccess(house?.id ?? '', lapsed && isStaffRole(claimRole));
+
+  // Anonymous sessions (pre-auth state) are always allowed. Firebase Auth and
+  // the sign-in thunks say so, never the users doc: its owner can write
+  // isAnonymous there (XL-12).
+  if (anonymous || auth.currentUser?.isAnonymous === true) {
     return { status: 'allowed' };
   }
 
   // potentialSuperAdmin — mid-onboarding, no house exists yet, so there is
   // nothing to gate on. Scoped to `!orgSetupCompleted`: the flag is set at
   // signup by both funnels and is never cleared, so an unscoped check matched
-  // every operator forever and made the gate below unreachable.
-  if (user?.potentialSuperAdmin && !user?.orgSetupCompleted) {
+  // every operator forever and made the gate below unreachable. Both flags
+  // are on the users doc, so an account the token already makes staff of a
+  // house is never let through this way (XL-12).
+  if (
+    user?.potentialSuperAdmin &&
+    !user?.orgSetupCompleted &&
+    !Object.values(roles).some(isStaffRole)
+  ) {
     return { status: 'allowed' };
   }
 
@@ -171,9 +226,10 @@ export function useSubscriptionGate(): GateResult {
   // They differ only in the terminal screen: an operator can fix billing, so
   // they get subscription_required (which deep-links to the portal); a guest
   // cannot, so they get grace_expired.
-  const isOperator = user?.isAdmin || user?.isSuperAdmin;
+  const isOperator = claimRole ? isStaffRole(claimRole) : !!(user?.isAdmin || user?.isSuperAdmin);
+  const isGuest = claimRole ? claimRole === 'guest' : !!user?.isGuest;
 
-  if (isOperator || user?.isGuest) {
+  if (isOperator || isGuest) {
     if (houseLoading) {
       return { status: 'loading' };
     }
@@ -197,7 +253,10 @@ export function useSubscriptionGate(): GateResult {
     if (access.kind === 'grace') {
       return { status: 'grace_period', endsAt: access.endsAt };
     }
-    return isOperator ? { status: 'subscription_required' } : { status: 'grace_expired' };
+    if (!isOperator) return { status: 'grace_expired' };
+    return moneyAccess === 'yes'
+      ? { status: 'subscription_required', moneyStaff: true }
+      : { status: 'subscription_required' };
   }
 
   // User record loaded but no role flags set — loading / transitional state

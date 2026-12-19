@@ -1,5 +1,6 @@
 # Flow 11 — Guest: home dashboard renders with stat cards
-# Persona: guest-a (resident of test-house-123).
+# Persona: guest-a (resident of test-house-123). Also RES-021: no compliance
+# report export for a resident, in the app or on the server.
 # Run: maestro test -e APP_ID=com.rats.dev.e2e.emu maestro/flows/guest-home.yaml
 appId: ${APP_ID}
 tags:
@@ -29,5 +30,31 @@ tags:
     id: "week-summary-card"
 - assertVisible:
     text: "HEALTH SCORE"
+# RES-021: no compliance report export for a resident (owners and managers
+# only, owner decision 2026-12-15). My Documents sits just above where the
+# card would be. The server refuses a resident's export too.
+- scrollUntilVisible:
+    element:
+      id: "my-documents-card"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- assertNotVisible:
+    id: "export-compliance-report-card"
+- runScript:
+    file: ../scripts/maestro-js/weekly-report-refused.js
+    env:
+      EMAIL: test-guest-a@rats-e2e.com
+      PASSWORD: ${E2E_TEST_PASSWORD}
+      HOUSE_ID: test-house-123
+      GUEST_ID: guest-a
+      RECIPIENT: E2E resident refusal
+- assertTrue: ${output.signedIn}
+- assertTrue: ${output.refusalStatus === 'PERMISSION_DENIED'}
+- runScript:
+    file: ../scripts/maestro-js/weekly-report-recorded.js
+    env:
+      RECIPIENT: E2E resident refusal
+- assertTrue: ${output.weeklyReportCount === 0}
 - runFlow:
     file: ../subflows/logout.yaml

@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   serverTimestamp,
   writeBatch,
 } from '@react-native-firebase/firestore';
@@ -34,12 +35,18 @@ async function completeOxfordOnboarding(
   // read path in src/services/oxford/. See .full-review/01-quality-architecture.md [A1].
   const houseRef = doc(collection(firestore, 'houses'), houseId);
 
-  officers.forEach(officer => {
-    // Deterministic doc ID (the role) makes onboarding idempotent — re-running
-    // overwrites the same officer doc rather than creating a duplicate. Safe
-    // because each house has exactly one officer per role.
-    const ref = doc(collection(houseRef, 'officers'), officer.role);
-    batch.set(ref, {
+  // Deterministic doc ID (the role): each house has exactly one seat per role
+  // (D27, officers/{role}). A missing seat is created with its name; an
+  // existing one only takes the new name, so a re-run never wipes a holder a
+  // manager assigned (userId, guestId, term).
+  const seatRefs = officers.map(officer => doc(collection(houseRef, 'officers'), officer.role));
+  const existing = await Promise.all(seatRefs.map(ref => getDoc(ref)));
+  officers.forEach((officer, i) => {
+    if (existing[i].exists()) {
+      batch.update(seatRefs[i], { name: officer.name });
+      return;
+    }
+    batch.set(seatRefs[i], {
       role: officer.role,
       name: officer.name,
       houseId,

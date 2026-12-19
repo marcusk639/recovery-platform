@@ -8,7 +8,6 @@ import {
   pickLocation,
   press,
   render,
-  resetState,
   setUp,
   toStep2,
   toStep4,
@@ -90,13 +89,12 @@ describe('CreateGroupScreen — layout', () => {
     expect(layoutHash(root)).toBe('01d2d9c7c1b3f91b4a74c2842cf3ad093085120f');
   });
 
-  it('step 4, discount terms and a complete card, while loading', async () => {
-    resetState({user: {id: 'user1', adminGroups: ['g0']}});
+  it('step 4, the price notice and a complete card, while loading', async () => {
     const root = await render();
     await toStep4(root);
     await completeCard();
-    expect(layoutHash(root)).toBe('a37bc3922f1cd0dc23759e1cbcedf1ae84926946');
+    expect(layoutHash(root)).toBe('db4934d4ec19dea8a2019296b7ae913f760df2a9');
     await updateState({status: 'loading'});
-    expect(layoutHash(root)).toBe('0e7f9f228bc29a02f0bb917732650ad0aa030f32');
+    expect(layoutHash(root)).toBe('9e0c318a63d511109ec2d85ce4af5698965df3b5');
   });
 });

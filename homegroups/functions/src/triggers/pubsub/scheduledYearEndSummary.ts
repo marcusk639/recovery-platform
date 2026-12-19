@@ -2,6 +2,7 @@
 import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
+import { logFailure } from "../../utils/logFailure";
 
 // Groups created before this date have had 10+ months to accumulate treasury data.
 // Recomputed at runtime so the cutoff is always relative to the current year.
@@ -64,7 +65,7 @@ export async function sendYearEndSummaries(): Promise<void> {
           },
         });
       } catch (err) {
-        functions.logger.error(
+        logFailure(
           `Year-end FCM send failed for group ${doc.id}`,
           err,
         );

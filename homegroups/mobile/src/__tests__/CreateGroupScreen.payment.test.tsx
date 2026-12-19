@@ -14,12 +14,15 @@ import {
   mockCreatePaymentMethod,
   mockHttpsCallable,
   mockNavigate,
+  mockPriceCallable,
   next,
+  referralCalls,
   render,
   resetState,
   setUp,
   submit,
   submitted,
+  testIDs,
   texts,
   toStep2,
   toStep4,
@@ -38,12 +41,12 @@ const PROGRESS = [
   '4',
   'Payment',
 ];
-const STANDARD =
+// CreateGroupPaymentNotice (#387): the live full price and a 7-day trial for
+// every user, or the trial alone when the price cannot be loaded.
+const NOTICE =
+  'A subscription of $24/year is required to create a new group. Your first 7 days are free, but payment information is needed to activate the subscription.';
+const NOTICE_NO_PRICE =
   'A subscription is required to create a new group. Your first 7 days are free, but payment information is needed to activate the subscription.';
-const DISCOUNT =
-  'Multi-group discount applied! As an existing group admin, your additional group is just $8/year instead of $12/year.';
-const DISCOUNT_TRIAL =
-  'Your first 90 days are free. A payment method is needed to activate after the trial.';
 
 async function succeed(group = {id: 'g1', name: 'Serenity'}) {
   await act(async () => {
@@ -53,16 +56,18 @@ async function succeed(group = {id: 'g1', name: 'Serenity'}) {
 }
 
 describe('CreateGroupScreen — step 4, payment', () => {
-  it('shows the standard terms and the card form', async () => {
+  it('shows the live price notice and the card form', async () => {
     const root = await render();
     await toStep4(root);
     expect(texts(root)).toEqual([
       ...PROGRESS,
       'Payment Information',
-      STANDARD,
+      NOTICE,
       'Back',
       'Create Group',
     ]);
+    expect(mockHttpsCallable).toHaveBeenCalledWith('getGroupSubscriptionPrice');
+    expect(testIDs(root)).toContain('create-group-payment-notice');
     const card = lastProps('CardForm');
     expect(card.testID).toBe('create-group-card-form');
     expect(card.style).toEqual({height: 200, marginBottom: 16});
@@ -73,34 +78,39 @@ describe('CreateGroupScreen — step 4, payment', () => {
     });
   });
 
-  it('offers the multi-group discount to an admin of other groups', async () => {
+  it('shows an admin of other groups the same full price, no discount', async () => {
     resetState({user: {id: 'user1', adminGroups: ['g0']}});
     const root = await render();
     await toStep4(root);
     expect(texts(root)).toEqual([
       ...PROGRESS,
       'Payment Information',
-      DISCOUNT,
-      DISCOUNT_TRIAL,
+      NOTICE,
       'Back',
       'Create Group',
     ]);
-    const price = root.findAll(
-      n => n.type === 'Text' && n.props.children === '$8/year',
-    );
-    expect(price).toHaveLength(1);
+    expect(texts(root).join(' ')).not.toMatch(/\$8|\$12|90 days|discount/i);
   });
 
   it.each([
-    ['no admin groups', {id: 'user1', adminGroups: []}],
-    ['admin groups that are not a list', {id: 'user1', adminGroups: 'g0'}],
-    ['no user', null],
-  ])('shows the standard terms with %s', async (_label, user) => {
-    resetState({user});
+    ['the price call fails', () => Promise.reject(new Error('offline'))],
+    [
+      'the price has an unexpected shape',
+      () => Promise.resolve({data: {unitAmount: 0, currency: 'usd'}}),
+    ],
+    [
+      'the price is not yearly',
+      () =>
+        Promise.resolve({
+          data: {unitAmount: 2400, currency: 'usd', interval: 'month'},
+        }),
+    ],
+  ])('states the trial without an amount when %s', async (_label, price) => {
+    mockPriceCallable.mockImplementation(price);
     const root = await render();
     await toStep4(root);
-    expect(hasText(root, STANDARD)).toBe(true);
-    expect(hasText(root, DISCOUNT)).toBe(false);
+    expect(hasText(root, NOTICE_NO_PRICE)).toBe(true);
+    expect(texts(root).join(' ')).not.toMatch(/\$/);
   });
 
   it('enables Create Group only while the card is complete', async () => {
@@ -205,7 +215,7 @@ describe('CreateGroupScreen — after the group is created', () => {
     await toStep4(root);
     await submit(root);
     await succeed();
-    expect(mockHttpsCallable).not.toHaveBeenCalled();
+    expect(referralCalls()).toBe(0);
     expect(mockNavigate).toHaveBeenCalledTimes(1);
     expect(mockNavigate).toHaveBeenCalledWith('GroupOverview', {
       groupId: 'g1',
@@ -242,7 +252,7 @@ describe('CreateGroupScreen — after the group is created', () => {
     await next(root);
     await submit(root);
     await succeed();
-    expect(mockHttpsCallable).not.toHaveBeenCalled();
+    expect(referralCalls()).toBe(0);
     expect(mockNavigate).toHaveBeenCalledTimes(1);
   });
 
@@ -256,6 +266,7 @@ describe('CreateGroupScreen — after the group is created', () => {
     await next(root);
     await submit(root);
     await succeed();
+    expect(referralCalls()).toBe(1);
     expect(mockCallable).toHaveBeenCalledTimes(1);
     expect(mockNavigate).toHaveBeenCalledWith('GroupOverview', {
       groupId: 'g1',

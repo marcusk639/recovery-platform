@@ -12,6 +12,7 @@ import {
 } from "../utils/stripe";
 import * as admin from "firebase-admin";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface ReactivateSubscriptionData {
   groupId: string;
@@ -145,7 +146,7 @@ export const reactivateGroupSubscription = onCall(
           // limit) must surface so the client can retry intelligently rather
           // than us creating a duplicate subscription.
           if (err?.code !== "resource_missing") {
-            logger.error(
+            logFailure(
               `Error retrieving existing subscription ${existingSubscriptionId} for group ${groupId}:`,
               err,
             );
@@ -275,7 +276,7 @@ export const reactivateGroupSubscription = onCall(
         throw error;
       }
 
-      logger.error(
+      logFailure(
         `Error reactivating subscription for group ${groupId}:`,
         error,
       );

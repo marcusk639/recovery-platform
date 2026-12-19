@@ -163,7 +163,11 @@ describe('initializeTierCustomer with a card that needs 3-D Secure', () => {
     expect(beforeCreate).toHaveBeenCalledTimes(1);
     expect(mockSubscriptionsCreate).toHaveBeenCalledWith(
       expect.objectContaining({ customer: 'cus_3ds', trial_period_days: 7 }),
-      { idempotencyKey: 'tiersub-user_1-traditional-starter-month-1700000000000' },
+      {
+        idempotencyKey: 'tiersub-user_1-traditional-starter-month-1700000000000',
+        timeout: 20_000,
+        maxNetworkRetries: 0,
+      },
     );
     expect(meta).toMatchObject({ customerId: 'cus_3ds', subscriptionId: 'sub_1' });
   });

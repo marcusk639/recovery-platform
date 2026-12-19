@@ -413,8 +413,9 @@ const HandoffConfirmationScreen: React.FC = () => {
               Great work completing your handoff!
             </Text>
             <Text style={styles.upsellBody}>
-              Keep it going — subscribe for $12/year to unlock annual reports,
-              trend analysis, and unlimited handoff history.
+              Keep it going — subscribe to unlock annual reports, trend
+              analysis, and unlimited handoff history. You'll see the price
+              before you pay.
             </Text>
             <TouchableOpacity
               style={styles.upsellCta}

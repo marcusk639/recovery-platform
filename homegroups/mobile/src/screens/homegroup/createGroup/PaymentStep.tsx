@@ -1,7 +1,7 @@
 import React from 'react';
 import {Text, View} from 'react-native';
 import {CardForm, type CardFormView} from '@stripe/stripe-react-native';
-import PaymentDescription from './PaymentDescription';
+import CreateGroupPaymentNotice from './CreateGroupPaymentNotice';
 import {styles} from './styles';
 
 type Props = {onCardChange: (card: CardFormView.Details) => void};
@@ -10,7 +10,7 @@ type Props = {onCardChange: (card: CardFormView.Details) => void};
 const PaymentStep: React.FC<Props> = ({onCardChange}) => (
   <View style={styles.stepContainer}>
     <Text style={styles.stepTitle}>Payment Information</Text>
-    <PaymentDescription />
+    <CreateGroupPaymentNotice />
     <CardForm
       onFormComplete={onCardChange}
       style={styles.cardForm}

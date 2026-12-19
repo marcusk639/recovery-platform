@@ -116,6 +116,33 @@ describe('DrugTestForm', () => {
     expect(getAllByText('Positive').length).toBeGreaterThanOrEqual(1);
   });
 
+  // OD-8 / D23: nobody files a drug test on their own resident record.
+  it("leaves the tester's own resident record out of the list", () => {
+    const { useGuests } = require('../../../state/queries/guestQueries');
+    const original = useGuests.getMockImplementation();
+    useGuests.mockImplementation(() => ({
+      data: {
+        'guest-1': { id: 'guest-1', firstName: 'Alice', lastName: 'Smith', houseId: 'house-1' },
+        'guest-own': {
+          id: 'guest-own',
+          userId: 'user-1',
+          firstName: 'Peer',
+          lastName: 'Leader',
+          houseId: 'house-1',
+        },
+      },
+      isLoading: false,
+      isError: false,
+    }));
+    try {
+      const { getByText, queryByText } = render(<DrugTestForm />, { wrapper });
+      expect(getByText('Alice Smith')).toBeTruthy();
+      expect(queryByText('Peer Leader')).toBeNull();
+    } finally {
+      useGuests.mockImplementation(original);
+    }
+  });
+
   it('renders guest list', () => {
     const { getByText } = render(<DrugTestForm />, { wrapper });
     expect(getByText('Alice Smith')).toBeTruthy();

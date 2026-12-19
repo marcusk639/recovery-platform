@@ -77,8 +77,16 @@ describe('withoutServerOwnedHouseFields', () => {
     const input = staleHouse();
     const out = withoutServerOwnedHouseFields(input);
 
-    expect(out).toEqual({ id: 'h1', name: 'Oak', currentCapacity: 2, phases: {}, rooms: {} });
+    expect(out).toEqual({ id: 'h1', name: 'Oak', phases: {}, rooms: {} });
     expect(input).toEqual(staleHouse());
+  });
+
+  // M7 (2026-12-15): the server counts the house's active residents
+  // (functions onGuestWrite) and the rules refuse any client change to it, so
+  // a whole-house save from a stale copy would fail: the app never sends it.
+  it('drops currentCapacity, which only the server counts', () => {
+    expect(SERVER_OWNED_HOUSE_FIELDS).toContain('currentCapacity');
+    expect(withoutServerOwnedHouseFields({ id: 'h1', currentCapacity: 4 })).toEqual({ id: 'h1' });
   });
 
   it('names exactly the fields the houses update rule refuses to clients', () => {
@@ -93,6 +101,52 @@ describe('withoutServerOwnedHouseFields', () => {
     const fromRules = [...rule![1].matchAll(/['"]([A-Za-z0-9_]+)['"]/g)].map((m) => m[1]).sort();
 
     expect([...SERVER_OWNED_HOUSE_FIELDS].sort()).toEqual(fromRules);
+  });
+});
+
+// OD-5: managers set peerLeadersCanDischarge with its own write; a whole-house
+// save from a stale copy must never carry it back.
+describe('peerLeadersCanDischarge', () => {
+  it('is never part of a whole-house write', () => {
+    const out = withoutServerOwnedHouseFields({ id: 'h1', name: 'Oak', peerLeadersCanDischarge: false });
+    expect(out).toEqual({ id: 'h1', name: 'Oak' });
+  });
+});
+
+// OD-5: the rules refuse a rank-1 (peer leader) house write that changes
+// peerLeadersCanDischarge, failing its whole batch, and an owner's or manager's
+// stale copy must not undo the setting. Every whole-house writer drops it.
+describe('a stale copy never carries peerLeadersCanDischarge', () => {
+  const staleWithSetting = () => ({ ...staleHouse(), peerLeadersCanDischarge: false });
+  const writers: Array<[string, () => Promise<unknown>]> = [
+    ['updateHouse', () => updateHouse('h1', staleWithSetting() as any)],
+    ['finalizeHouseSetup', () => finalizeHouseSetup('h1', staleWithSetting() as any)],
+    ['deleteGuest', () => deleteGuest({ id: 'g1', houseId: 'h1' } as any, staleWithSetting() as any)],
+    ['customizePhase', () => customizePhase({ id: 'g1', phase: 'p' } as any, staleWithSetting() as any)],
+    ['updateDispute', () => updateDispute(staleWithSetting() as any)],
+    [
+      'updateHouseBatch',
+      () => updateHouseBatch(staleWithSetting() as any, staleWithSetting() as any, {}, {}, {}, {}),
+    ],
+  ];
+
+  it.each(writers)('%s after an owner turned the setting on', async (_name, write) => {
+    // The stored house has the setting on; the cached copy still says off.
+    seedDoc('houses/h1', { ...staleHouse(), peerLeadersCanDischarge: true });
+    seedDoc('guests/g1', { id: 'g1', houseId: 'h1' });
+    await write();
+    const writes = houseWrites();
+    expect(writes.length).toBeGreaterThan(0);
+    for (const w of writes) {
+      expect(w.data).not.toHaveProperty('peerLeadersCanDischarge');
+    }
+  });
+
+  // M7: createGuest no longer writes the house at all, so it can't carry it.
+  it('createGuest writes no house doc', async () => {
+    seedDoc('houses/h1', { ...staleHouse(), peerLeadersCanDischarge: true });
+    await createGuest({ id: 'g1', houseId: 'h1' } as any);
+    expect(houseWrites()).toHaveLength(0);
   });
 });
 
@@ -111,11 +165,11 @@ describe('whole-house saves send no server-owned field', () => {
     expect(houseWrites()[0].data).toEqual(expect.objectContaining({ setupComplete: true }));
   });
 
-  it('createGuest', async () => {
+  it('createGuest (writes no house doc at all, M7)', async () => {
     seedDoc('houses/h1', staleHouse());
     await createGuest({ id: 'g1', houseId: 'h1' } as any);
-    expectNoServerOwnedField();
-    expect(houseWrites()[0].data).toEqual(expect.objectContaining({ currentCapacity: 3 }));
+    expect(houseWrites()).toHaveLength(0);
+    expect(getOpLog().map((e) => `${e.op} ${e.path}`)).toEqual(['set guests/g1']);
   });
 
   it('deleteGuest', async () => {
@@ -123,7 +177,7 @@ describe('whole-house saves send no server-owned field', () => {
     seedDoc('guests/g1', { id: 'g1', houseId: 'h1' });
     await deleteGuest({ id: 'g1', houseId: 'h1' } as any, staleHouse() as any);
     expectNoServerOwnedField();
-    expect(houseWrites()[0].data).toEqual(expect.objectContaining({ currentCapacity: 1 }));
+    expect(houseWrites()[0].data).not.toHaveProperty('currentCapacity');
   });
 
   it('customizePhase', async () => {

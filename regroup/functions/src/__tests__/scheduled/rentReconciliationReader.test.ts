@@ -13,6 +13,8 @@ const attemptStore = new FakeRentAttemptStore();
 const mockCreatePaymentIntent = jest.fn();
 
 jest.mock('../../api/firestore', () => ({
+  // No resident payments in flight (residentPaymentHolds.ts).
+  residentPaymentCollection: require('./helpers/fakeApiFirestore').fakeEmptyCollection(),
   guestCollection: { where: jest.fn().mockReturnThis(), get: jest.fn() },
   rentCollectionAttemptCollection: {
     doc: (id?: string) => attemptStore.doc(id),
@@ -28,7 +30,13 @@ jest.mock('../../api/firestore', () => ({
 
 jest.mock('stripe', () =>
   jest.fn().mockImplementation(() => ({
-    paymentIntents: { create: mockCreatePaymentIntent },
+    paymentIntents: {
+      // A stale attempt with no PaymentIntent id is looked up by metadata;
+      // none found means no money moved (staleAttempts.ts).
+      search: jest.fn().mockResolvedValue({ data: [] }),
+      // ...confirmed by a list of the customer's PaymentIntents (round 6).
+      list: jest.fn().mockResolvedValue({ data: [], has_more: false }),
+      create: mockCreatePaymentIntent },
     paymentMethods: { retrieve: jest.fn() },
   })),
 );
@@ -174,6 +182,7 @@ describe('stale in-flight attempts become reconcilable', () => {
       guestId: 'guest-stuck',
       houseId: 'house-1',
       amountCents: 50000,
+      stripeCustomerId: 'cus_guest-stuck', // the customer charged (round 6)
       // ACH confirmed but never settled: the webhook never landed.
       status: 'awaiting_confirmation',
       needsReconciliation: false,
