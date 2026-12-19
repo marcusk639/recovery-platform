@@ -15,6 +15,10 @@ import RatsScrollView from "../../components/rats-scroll-view";
 import ScreenHeader from "../../components/screen-header";
 import RatsButton from "../../components/rats-button/rats-button";
 import { RatsText } from "../../components/rats-text";
+import RatsTextInput from "../../components/rats-text-input/rats-text-input";
+import { parseDollarsField } from "../../util/money";
+import { useRoleToken } from "../../context/auth";
+import { isAdmin } from "../../util/roles";
 
 import { useOxfordGate } from "../../hooks/useOxfordGate";
 import { useSelectedHouse } from "../../hooks/useSelectedHouse";
@@ -36,6 +40,9 @@ type EESRecordWithId = EESRecord & { id: string };
 
 const EESTracker: React.FC<Props> = ({ navigation }) => {
   const { allowed, houseId } = useOxfordGate();
+  // Residents of the house read the EES ledger; only house staff generate
+  // records or mark them paid (rules: ees-records writes are isAdmin).
+  const isStaff = isAdmin(useRoleToken(), houseId);
   // house is still needed for currentCapacity — the gate already ensures
   // the selection is an Oxford house.
   const { house } = useSelectedHouse();
@@ -44,7 +51,11 @@ const EESTracker: React.FC<Props> = ({ navigation }) => {
 
   const weekStart = format(startOfISOWeek(new Date()), "yyyy-MM-dd");
 
-  const [totalExpenses, setTotalExpenses] = useState(0);
+  // The week's house expenses (dollars) the EES splits equally. Nothing set
+  // this before, so every generated record billed $0.00.
+  const [expensesText, setExpensesText] = useState("");
+  const parsedExpenses = parseDollarsField(expensesText);
+  const totalExpenses = parsedExpenses.ok ? parsedExpenses.cents / 100 : 0;
 
   const {
     data: records = [],
@@ -63,8 +74,12 @@ const EESTracker: React.FC<Props> = ({ navigation }) => {
   const guestList = useMemo(() => Object.values(guests) as Guest[], [guests]);
   const residentCount = guestList.length;
   const eesAmount = calculateEES(totalExpenses, residentCount);
+  // house.currentCapacity is the server's count of residents with status
+  // 'active' (M7, functions onGuestWrite), so the warning compares it with the
+  // same count: a discharged resident still listed here is not a mismatch.
+  const activeResidentCount = guestList.filter((g) => g.status === "active").length;
   const bedCapacity = house?.currentCapacity ?? 0;
-  const capacityMismatch = bedCapacity > 0 && residentCount > bedCapacity;
+  const capacityMismatch = bedCapacity > 0 && activeResidentCount > bedCapacity;
 
   const handleMarkPaid = useCallback(
     async (record: EESRecordWithId) => {
@@ -97,6 +112,13 @@ const EESTracker: React.FC<Props> = ({ navigation }) => {
       return;
     }
 
+    if (totalExpenses <= 0) {
+      Alert.alert(
+        "Enter the expenses",
+        "Enter this week's house expenses before generating EES records.",
+      );
+      return;
+    }
     try {
       const amount = calculateEES(totalExpenses, guestList.length);
       await createRecordsMutation.mutateAsync({
@@ -137,6 +159,7 @@ const EESTracker: React.FC<Props> = ({ navigation }) => {
   const renderRecord = useCallback(
     ({ item }: { item: EESRecordWithId }) => (
       <TouchableOpacity
+        disabled={!isStaff}
         onPress={() => handleMarkPaid(item)}
         style={[
           CARD_STYLE,
@@ -183,7 +206,7 @@ const EESTracker: React.FC<Props> = ({ navigation }) => {
         </View>
       </TouchableOpacity>
     ),
-    [handleMarkPaid, getGuestName],
+    [handleMarkPaid, getGuestName, isStaff],
   );
 
   if (!allowed) {
@@ -259,7 +282,7 @@ const EESTracker: React.FC<Props> = ({ navigation }) => {
           />
           {capacityMismatch && (
             <RatsText
-              text={`Warning: resident count (${residentCount}) exceeds bed capacity (${bedCapacity}). Check house data.`}
+              text={`Warning: resident count (${activeResidentCount}) exceeds bed capacity (${bedCapacity}). Check house data.`}
               style={{
                 color: color.red,
                 fontSize: fontSize.small,
@@ -279,21 +302,40 @@ const EESTracker: React.FC<Props> = ({ navigation }) => {
                 marginBottom: normalize(16),
               }}
             />
-            <RatsButton
-              title="Generate EES Records"
-              onPress={handleCreateRecords}
-            />
+            {isStaff ? (
+              <>
+                <RatsTextInput
+                  testID="ees-total-expenses-input"
+                  label="This week's house expenses ($)"
+                  placeholder="0.00"
+                  keyboardType="decimal-pad"
+                  field={{ name: "eesTotalExpenses", value: expensesText }}
+                  customHandleChange={setExpensesText}
+                />
+                <RatsButton
+                  title="Generate EES Records"
+                  onPress={handleCreateRecords}
+                />
+              </>
+            ) : (
+              <RatsText
+                text="House staff generate this week's EES records."
+                style={{ color: color.grey, fontSize: fontSize.small }}
+              />
+            )}
           </View>
         ) : (
           <>
-            <RatsText
-              text="Tap a record to mark as paid"
-              style={{
-                color: color.grey,
-                fontSize: fontSize.small,
-                marginBottom: normalize(8),
-              }}
-            />
+            {isStaff && (
+              <RatsText
+                text="Tap a record to mark as paid"
+                style={{
+                  color: color.grey,
+                  fontSize: fontSize.small,
+                  marginBottom: normalize(8),
+                }}
+              />
+            )}
             <FlatList
               data={records}
               keyExtractor={(item) => item.id}

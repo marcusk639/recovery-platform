@@ -149,6 +149,12 @@ jest.mock("../MiscellaneousHouseForm", () => ({
   MiscellaneousHouseForm: () => null,
 }));
 
+// OD-7: complaints are filed into complaints/{id}, not the house map.
+const mockFileComplaint = jest.fn((_c: any) => Promise.resolve());
+jest.mock("../../../services/complaints", () => ({
+  fileComplaint: (c: any) => mockFileComplaint(c),
+}));
+
 // ─── useUpdateHouse mock ───────────────────────────────────────────────────
 const mockUpdateHouseMutation = {
   isPending: false,
@@ -728,6 +734,25 @@ describe("PersonalScreen", () => {
         expect.anything(),
         "File Complaint",
         true
+      );
+    });
+
+    it("files a complaint into the confidential collection as the signed-in user", async () => {
+      const { getByText } = renderScreen();
+      fireEvent.press(getByText("File complaint"));
+      const form = mockShowFormModal.mock.calls[0][0] as any;
+      await act(async () => {
+        await form.props.onSubmit({ complaint: "Noise after midnight" });
+      });
+      expect(mockFileComplaint).toHaveBeenCalledWith(
+        expect.objectContaining({
+          plaintiffUid: "user-1",
+          houseId: expect.any(String),
+          description: "Noise after midnight",
+        }),
+      );
+      expect(mockUpdateHouseMutation.mutateAsync).not.toHaveBeenCalledWith(
+        expect.objectContaining({ values: expect.objectContaining({ complaints: expect.anything() }) }),
       );
     });
 

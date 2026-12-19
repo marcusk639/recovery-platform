@@ -87,26 +87,70 @@ export async function castVote(
   }
 }
 
+/**
+ * Closes an open vote (XL-32): the closeOxfordVote callable, house admins only
+ * by their live claim, sets closedAt and passed; castOxfordVote then refuses
+ * further ballots. Nothing else closes a vote: the rules deny client updates.
+ */
+export async function closeVote(
+  houseId: string,
+  voteId: string
+): Promise<{ passed: boolean; closedAt: string }> {
+  try {
+    const response = await httpsCallable(functions, "closeOxfordVote")({
+      houseId,
+      voteId,
+    });
+    return response.data as { passed: boolean; closedAt: string };
+  } catch (error) {
+    logException(error, "closeVote failed");
+    throw new Error("Failed to close vote");
+  }
+}
+
 export type VoteResult = "passed" | "failed" | "pending";
 
+/**
+ * The pass threshold closeOxfordVote applies: the vote's own threshold, never
+ * below a simple majority (a minority never passes a vote).
+ */
+export const MIN_PASS_THRESHOLD = 0.5;
+
+export function effectiveThreshold(threshold?: number): number {
+  const t = typeof threshold === "number" && threshold > 0 ? threshold : 0.8;
+  return Math.max(t, MIN_PASS_THRESHOLD);
+}
+
+/**
+ * A closed vote shows the result the server stored when closing it
+ * (closeOxfordVote writes `passed`), so the app never disagrees with it: no
+ * ballots is "did not pass". An open vote is pending.
+ */
 export function calculateResult(
   vote: Vote,
-  threshold: number = 0.8
+  _threshold: number = 0.8
 ): VoteResult {
   if (!vote.closedAt) {
     return "pending";
   }
+  return vote.passed === true ? "passed" : "failed";
+}
 
-  const totalVotes = Object.values(vote.results).reduce(
+/**
+ * What closing an open vote now would produce, by the server's rule: yes over
+ * all ballots (abstain included) against the effective threshold; no ballots
+ * does not pass.
+ */
+export function projectedResult(vote: Vote): "passed" | "failed" {
+  const totalVotes = Object.values(vote.results ?? {}).reduce(
     (sum, count) => sum + count,
     0
   );
   if (totalVotes === 0) {
-    return "pending";
+    return "failed";
   }
-
-  const yesVotes = vote.results["yes"] || 0;
-  const yesRatio = yesVotes / totalVotes;
-
-  return yesRatio >= threshold ? "passed" : "failed";
+  const yesVotes = vote.results?.["yes"] || 0;
+  return yesVotes / totalVotes >= effectiveThreshold(vote.threshold)
+    ? "passed"
+    : "failed";
 }

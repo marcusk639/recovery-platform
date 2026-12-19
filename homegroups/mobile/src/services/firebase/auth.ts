@@ -7,6 +7,7 @@ import {Platform} from 'react-native';
 import UserModel from '../../models/UserModel';
 import {User} from '../../types';
 import functions from '@react-native-firebase/functions';
+import {logger} from '../../utils/logger';
 
 export interface RegisterData {
   email: string;
@@ -48,7 +49,7 @@ export const registerWithEmail = async (
 
     return userCredential;
   } catch (error) {
-    console.error('Error registering user:', error);
+    logger.error('Error registering user', error);
     throw error;
   }
 };
@@ -72,13 +73,13 @@ export const loginWithEmail = async (
       // Sync claims on login to ensure they're fresh
       // This runs in background - don't block login
       syncUserClaims().catch(err =>
-        console.warn('Failed to sync claims on login:', err),
+        logger.warn('Failed to sync claims on login', err),
       );
     }
 
     return userCredential;
   } catch (error) {
-    console.error('Error signing in:', error);
+    logger.error('Error signing in', error);
     throw error;
   }
 };
@@ -88,7 +89,7 @@ export const logoutUser = async (): Promise<void> => {
   try {
     await auth.signOut();
   } catch (error) {
-    console.error('Error signing out:', error);
+    logger.error('Error signing out', error);
     throw error;
   }
 };
@@ -98,7 +99,7 @@ export const resetPassword = async (email: string): Promise<void> => {
   try {
     await auth.sendPasswordResetEmail(email);
   } catch (error) {
-    console.error('Error sending reset email:', error);
+    logger.error('Error sending reset email', error);
     throw error;
   }
 };
@@ -108,7 +109,7 @@ export const getUserProfile = async (userId: string) => {
   try {
     return await UserModel.getById(userId);
   } catch (error) {
-    console.error('Error getting user profile:', error);
+    logger.error('Error getting user profile', error);
     throw error;
   }
 };
@@ -121,16 +122,16 @@ export const refreshAuthToken = async (): Promise<string | null> => {
   try {
     const currentUser = auth.currentUser;
     if (!currentUser) {
-      console.warn('No current user to refresh token for');
+      logger.warn('No current user to refresh token for');
       return null;
     }
 
     // Force token refresh - this will fetch new custom claims
     const token = await currentUser.getIdToken(true);
-    if (__DEV__) console.log('Auth token refreshed successfully');
+    logger.debug('Auth token refreshed successfully');
     return token;
   } catch (error) {
-    console.error('Error refreshing auth token:', error);
+    logger.error('Error refreshing auth token', error);
     throw error;
   }
 };
@@ -152,7 +153,7 @@ export const syncUserClaims = async (): Promise<{
 
     return result.data as {success: boolean; message: string};
   } catch (error) {
-    console.error('Error syncing user claims:', error);
+    logger.error('Error syncing user claims', error);
     throw error;
   }
 };
@@ -171,7 +172,7 @@ export const getUserClaims = async (): Promise<Record<string, any> | null> => {
     const idTokenResult = await currentUser.getIdTokenResult();
     return idTokenResult.claims;
   } catch (error) {
-    console.error('Error getting user claims:', error);
+    logger.error('Error getting user claims', error);
     return null;
   }
 };
@@ -195,10 +196,9 @@ export const withAutoTokenRefresh = async <T>(
         error.code === 'firestore/permission-denied' ||
         error.message?.includes('permission-denied'))
     ) {
-      if (__DEV__)
-        console.log(
-          'Permission denied error detected, syncing claims and retrying...',
-        );
+      logger.debug(
+        'Permission denied error detected, syncing claims and retrying...',
+      );
 
       // First try just refreshing the token (fast path)
       await refreshAuthToken();
@@ -213,10 +213,9 @@ export const withAutoTokenRefresh = async <T>(
           retryError.code === 'firestore/permission-denied' ||
           retryError.message?.includes('permission-denied')
         ) {
-          if (__DEV__)
-            console.log(
-              'Still permission denied after token refresh, syncing claims from server...',
-            );
+          logger.debug(
+            'Still permission denied after token refresh, syncing claims from server...',
+          );
           await syncUserClaims();
 
           // Final retry after full claims sync
@@ -247,64 +246,64 @@ GoogleSignin.configure({
 export const signInWithGoogle =
   async (): Promise<FirebaseAuthTypes.UserCredential> => {
     try {
-      if (__DEV__) console.log('Starting Google Sign-In process...');
+      logger.debug('Starting Google Sign-In process...');
 
       // Get the user ID token
       if (Platform.OS === 'android') {
-        if (__DEV__) console.log('Checking Play Services...');
+        logger.debug('Checking Play Services...');
         await GoogleSignin.hasPlayServices();
-        if (__DEV__) console.log('Play Services check passed');
+        logger.debug('Play Services check passed');
       }
 
-      if (__DEV__) console.log('Attempting Google Sign-In...');
+      logger.debug('Attempting Google Sign-In...');
       const result = await GoogleSignin.signIn();
-      if (__DEV__) console.log('Google Sign-In result:', result);
+      logger.debug('Google Sign-In completed');
 
       const idToken = result.data?.idToken;
-      if (__DEV__) console.log('ID Token received:', idToken ? 'Yes' : 'No');
+      logger.debug('ID Token received', idToken ? 'Yes' : 'No');
 
       if (!idToken) {
-        console.error('No ID token received from Google Sign-In');
+        logger.error('No ID token received from Google Sign-In');
         throw new Error('Google Sign-In failed - no ID token returned');
       }
 
       // Create a Google credential
-      if (__DEV__) console.log('Creating Firebase credential...');
+      logger.debug('Creating Firebase credential...');
       const googleCredential =
         FirebaseAuth.GoogleAuthProvider.credential(idToken);
 
       // Sign in with the credential
-      if (__DEV__) console.log('Signing in with Firebase...');
+      logger.debug('Signing in with Firebase...');
       const userCredential = await auth.signInWithCredential(googleCredential);
-      if (__DEV__) console.log('Firebase sign-in successful');
+      logger.debug('Firebase sign-in successful');
 
       // Check if this is a new user
       if (userCredential.additionalUserInfo?.isNewUser) {
-        if (__DEV__) console.log('New user detected, creating profile...');
+        logger.debug('New user detected, creating profile...');
         // Create user profile using UserModel
         await UserModel.create({
           email: userCredential.user.email || '',
           displayName: userCredential.user.displayName || '',
           photoUrl: userCredential.user.photoURL || null,
         });
-        if (__DEV__) console.log('New user profile created');
+        logger.debug('New user profile created');
       } else {
-        if (__DEV__) console.log('Existing user, updating last login...');
+        logger.debug('Existing user, updating last login...');
         // Update last login time using UserModel
         await UserModel.update(userCredential.user.uid, {
           lastLogin: new Date(),
         });
-        if (__DEV__) console.log('Last login updated');
+        logger.debug('Last login updated');
 
         // Sync claims on login to ensure they're fresh
         syncUserClaims().catch(err =>
-          console.warn('Failed to sync claims on Google login:', err),
+          logger.warn('Failed to sync claims on Google login', err),
         );
       }
 
       return userCredential;
     } catch (error) {
-      console.error('Google sign in error:', error);
+      logger.error('Google sign in error', error);
       throw error;
     }
   };
@@ -364,13 +363,13 @@ export const signInWithApple =
 
         // Sync claims on login to ensure they're fresh
         syncUserClaims().catch(err =>
-          console.warn('Failed to sync claims on Apple login:', err),
+          logger.warn('Failed to sync claims on Apple login', err),
         );
       }
 
       return userCredential;
     } catch (error) {
-      console.error('Apple sign in error:', error);
+      logger.error('Apple sign in error', error);
       throw error;
     }
   };
@@ -404,8 +403,9 @@ export const signInWithFacebook =
       );
 
       // Sign in with the credential
-      const userCredential =
-        await auth.signInWithCredential(facebookCredential);
+      const userCredential = await auth.signInWithCredential(
+        facebookCredential,
+      );
 
       // Check if this is a new user
       if (userCredential.additionalUserInfo?.isNewUser) {
@@ -423,13 +423,13 @@ export const signInWithFacebook =
 
         // Sync claims on login to ensure they're fresh
         syncUserClaims().catch(err =>
-          console.warn('Failed to sync claims on Facebook login:', err),
+          logger.warn('Failed to sync claims on Facebook login', err),
         );
       }
 
       return userCredential;
     } catch (error) {
-      console.error('Facebook sign in error:', error);
+      logger.error('Facebook sign in error', error);
       throw error;
     }
   };

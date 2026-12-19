@@ -60,7 +60,15 @@ export default function DrugTestForm() {
   // returns guests scoped to the houseId, so the local filter is unnecessary.
   // See .full-review/01-quality-architecture.md [A2].
   const { data: guestsMap = {} } = useGuests(currentHouse?.id ?? '');
-  const guests = useMemo(() => Object.values(guestsMap) as any[], [guestsMap]);
+  // Never the tester's own record (owner decision OD-8: a peer leader may file
+  // drug tests, but not on themselves; the rules refuse it, D23).
+  const guests = useMemo(
+    () =>
+      (Object.values(guestsMap) as any[]).filter(
+        (g) => !currentUser?.uid || g.userId !== currentUser.uid,
+      ),
+    [guestsMap, currentUser?.uid],
+  );
   const { mutateAsync, isPending } = useLogDrugTest();
 
   const [selectedGuestId, setSelectedGuestId] = useState<string>('');

@@ -7,6 +7,7 @@ import * as logger from "firebase-functions/logger";
 import { db, auth } from "../utils/firebase";
 import * as admin from "firebase-admin";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 // Define the expected data type for the request
 interface SetAdminData {
@@ -82,7 +83,7 @@ export const setUserAsSuperAdmin = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error(
+      logFailure(
         `Error updating superAdmin for user ${userIdToPromote}:`,
         error,
       );

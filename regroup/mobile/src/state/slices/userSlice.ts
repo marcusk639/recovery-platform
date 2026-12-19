@@ -78,6 +78,18 @@ const initialState: UserState = {
   setupRecoveryFailed: false,
 };
 
+/**
+ * A signed-in account with no users doc (sign-up stopped between the Auth
+ * create and the doc write) gets one built from its Firebase user, so it can
+ * sign in again instead of failing every time.
+ */
+const recreateUserDoc = (firebaseUser: FirebaseUser) =>
+  userService.createAnonUser(
+    userService.convertFirebaseUserToRatsUser({}, {
+      user: firebaseUser,
+    } as UserCredential)
+  );
+
 // Async Thunks
 export const login = createAsyncThunk(
   "user/login",
@@ -87,8 +99,9 @@ export const login = createAsyncThunk(
   ) => {
     let user: any = await userService.signInWithEmail(email, password);
     user = getFirebaseUserFromUserCredential(user);
-    const { user: userEntity, setupRecoveryFailed } =
+    const { user: found, setupRecoveryFailed } =
       await userService.getUserFinishingSetup(user.uid);
+    const userEntity = found ?? (await recreateUserDoc(user));
     const token = await userService.getAuthUser(true);
     dispatch(setSubscriptionStatus(subscriptionStatus(userEntity)));
     return { user: userEntity, token, setupRecoveryFailed };
@@ -114,11 +127,7 @@ export const autoLogin = createAsyncThunk(
     let { user: userEntity, setupRecoveryFailed } =
       await userService.getUserFinishingSetup(signedInUser.uid);
     if (!userEntity) {
-      // Convert Firebase user to our User entity
-      const convertedUser = userService.convertFirebaseUserToRatsUser({}, {
-        user: signedInUser,
-      } as UserCredential);
-      userEntity = await userService.createAnonUser(convertedUser);
+      userEntity = await recreateUserDoc(signedInUser);
     }
     const token = await userService.getAuthUser(true);
     // Hardened 2026-07-05: only the explicit email/password `login` thunk

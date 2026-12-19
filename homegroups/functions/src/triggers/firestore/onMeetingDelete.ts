@@ -2,6 +2,7 @@ import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { db } from "../../utils/firebase";
+import { logFailure } from "../../utils/logFailure";
 
 /**
  * Triggered when a meeting document is deleted.
@@ -89,7 +90,7 @@ export const onMeetingDelete = functionsV1.firestore
 
       return { success: true, deletedCount };
     } catch (error) {
-      functions.logger.error(
+      logFailure(
         `Error deleting instances for meeting ${meetingId}:`,
         error
       );

@@ -7,6 +7,27 @@ This directory contains utility scripts for database migrations and testing in t
 - [Claims & Roles Migration](#claims-and-roles-migration-script) - **Required for Security Rules**
 - [Member Migration](#member-migration-script)
 - [Chat Testing](#chat-functionality-test-script)
+- [Group Search Audit](#group-search-audit)
+
+---
+
+## Group Search Audit
+
+**Files**: `auditGroupSearchability.ts` (runner), `groupSearchability.ts` (checks)
+
+Read-only. Loads every `groups` document and checks that it can be found through the app's group search, by replaying the two search paths:
+
+- **Name search** (`GroupModel.searchGroups`): a prefix query on `name` with the as-typed, lowercase and Title-case variants and a 20-result limit. Flags missing or 1-character names, names with leading whitespace, and groups crowded out by 20 same-prefix groups. A name the user must type with exact capitalization is a warning.
+- **Nearby search** (`searchGroupsByLocation` callable): flags missing or invalid `lat`/`lng`, a missing `geohash`, and a `geohash` that no longer matches `lat`/`lng` (it is set only on create). Invalid `lat`/`lng` (text, null, NaN or out of range) next to a `geohash` is flagged separately because it makes the callable fail for every search covering that area, even when the group has opted out. Groups with `publicProfileEnabled: false` are otherwise reported as opted out, not as errors. A `type` outside the screen's filter list is a warning.
+
+```bash
+npm run audit:search                                  # production, via recovery-connect.json or GOOGLE_APPLICATION_CREDENTIALS
+npm run audit:search -- --json report.json --show-names
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm run audit:search   # emulator
+npm run test:search                                   # unit tests for the checks
+```
+
+Group names are printed only with `--show-names`. Exit code: 0 all searchable, 1 errors found, 2 the run failed. If either search path changes, update `groupSearchability.ts` to match.
 
 ---
 
@@ -43,14 +64,14 @@ npx ts-node migrateClaimsAndRoles.ts --help
 
 ### Options
 
-| Option           | Description                                |
-| ---------------- | ------------------------------------------ |
-| `--dry-run, -d`  | Preview changes without applying           |
-| `--verbose, -v`  | Show detailed output                       |
-| `--users-only`   | Only sync claims (skip member updates)     |
-| `--members-only` | Only update members (skip claims sync)     |
-| `--batch-size N` | Users per batch (default: 50)              |
-| `--delay N`      | Ms between batches (default: 1000)         |
+| Option           | Description                            |
+| ---------------- | -------------------------------------- |
+| `--dry-run, -d`  | Preview changes without applying       |
+| `--verbose, -v`  | Show detailed output                   |
+| `--users-only`   | Only sync claims (skip member updates) |
+| `--members-only` | Only update members (skip claims sync) |
+| `--batch-size N` | Users per batch (default: 50)          |
+| `--delay N`      | Ms between batches (default: 1000)     |
 
 ### Full Documentation
 

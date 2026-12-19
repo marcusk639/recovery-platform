@@ -11,6 +11,8 @@ import {
   selectLegitimateGuests,
 } from '../../util/guestMembership';
 import { eventAgeMinutes, isStaleEvent, RETRY_CUTOFF_MS } from '../../util/eventAge';
+import { occupancyRecountHouses } from '../../houses/occupancy';
+import { recountGuestWriteHouses } from './guestOccupancy';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // onGuestWrite
@@ -49,6 +51,11 @@ import { eventAgeMinutes, isStaleEvent, RETRY_CUTOFF_MS } from '../../util/event
 //   created it.
 // ALL WRITES: re-splits the event's EES week over counted residents (see
 //   resplitEES). Stale events (older than RETRY_CUTOFF_MS) skip this step.
+// CREATE, DELETE, a STATUS change or a MOVE: recounts houses/{houseId}
+//   .currentCapacity, the house's residents with status 'active' (M7,
+//   houses/occupancy.ts); a move recounts both houses (guestOccupancy.ts).
+//   It reads current state, so late events run it too; a late failure is
+//   logged, not retried.
 //
 // Registered with retry: true. A failed ticket settle on a fresh create event
 // is re-thrown at once, before the EES step; the redelivery runs every step
@@ -103,9 +110,18 @@ export const onGuestWrite = onDocumentWritten(
       }
     }
 
+    const recountHouses = occupancyRecountHouses(before, isDelete ? undefined : guestData);
+    const logLateRecount = (err: unknown, h: string) =>
+      logger.error('onGuestWrite: late event; occupancy recount failed, not retried', {
+        ...ageInfo,
+        houseId: h,
+        error: (err as Error).message,
+      });
+
     if (stale && !leaving) {
+      await recountGuestWriteHouses(recountHouses, logLateRecount);
       logger.warn(
-        `onGuestWrite: event older than ${RETRY_CUTOFF_MS / 3600000}h retry cutoff; skipped`,
+        `onGuestWrite: event older than ${RETRY_CUTOFF_MS / 3600000}h retry cutoff; only the occupancy recount ran`,
         ageInfo,
       );
       return;
@@ -160,6 +176,11 @@ export const onGuestWrite = onDocumentWritten(
     if (!stale && houseId) {
       await resplitEES(houseId, event.time).catch((e) => remember('EES recalculation', e));
     }
+
+    await recountGuestWriteHouses(
+      recountHouses,
+      stale ? logLateRecount : (e, h) => remember('occupancy recount', e, h),
+    );
 
     // TypeScript can't see `remember` set failure, so it types it null here.
     // eslint-disable-next-line @typescript-eslint/only-throw-error -- it holds an Error when set

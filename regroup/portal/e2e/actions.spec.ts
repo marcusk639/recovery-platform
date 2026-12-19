@@ -35,11 +35,31 @@ test('discharging writes what the phone writes, and the record and list follow',
 test('a peer leader discharging a manager is refused, and is told so', async ({ page }) => {
   await makeResidentAManager('e2e-guest-b');
   await makePeerLeader('manager');
+  // OD-5: a peer leader is offered Discharge only where the house allows it.
+  await admin().doc('houses/test-house-123').update({ peerLeadersCanDischarge: true });
   await openRecord(page, 'Bob Rivera');
   await page.getByRole('button', { name: 'Discharge' }).click();
   await page.getByTestId('confirm-discharge-button').click();
   await expect(dialog(page)).toBeVisible({ timeout: 15_000 });
   expect((await guest('guest-b').get()).data()!.status).toBe('active');
+});
+
+// Owner decision OD-5: whether peer leaders may discharge is a per-house setting.
+test("a peer leader isn't offered Discharge while the house setting is off", async ({ page }) => {
+  await makePeerLeader('manager');
+  // Only once the tier has answered: while it is checked nobody is offered it.
+  const tiers = page.waitForResponse((r) => r.url().includes('/myHouseTiers') && r.ok());
+  await openRecord(page, 'Bob Rivera');
+  await tiers;
+  await expect(page.getByTestId('record-header')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Discharge' })).toHaveCount(0);
+});
+
+test('a peer leader is offered Discharge where the house allows it', async ({ page }) => {
+  await makePeerLeader('manager');
+  await admin().doc('houses/test-house-123').update({ peerLeadersCanDischarge: true });
+  await openRecord(page, 'Bob Rivera');
+  await expect(page.getByRole('button', { name: 'Discharge' })).toBeVisible({ timeout: 15_000 });
 });
 
 test('a resident who is eligible can be moved up a phase from the record', async ({ page }) => {

@@ -12,9 +12,20 @@ import {
   getDisputeDecisions,
 } from "../api/firestore";
 import { tierAllows } from "../util/tierPricing";
-import { resolveTimeZone } from "../activities/weekSummaryMath";
+import { localDateString, resolveTimeZone, toInstant } from "../activities/weekSummaryMath";
 import { claimsHouseAdminCheck, HouseAdminCheck } from "../activities/activityTrust";
-import { MeetingRow, meetingRowsFor } from "./complianceMeetings";
+import { meetingExportFor } from "./complianceMeetings";
+import {
+  DrugTest,
+  DrugTestExclusions,
+  ExportData,
+  ResidentExport,
+  ResidentRecord,
+  renderCsv,
+  renderPdf,
+} from "./complianceRender";
+import { recordComplianceExport } from "./complianceAudit";
+import { houseTierOf } from "../util/houseRoles";
 import { parseInput } from "../validation";
 
 const complianceExportSchema = z.object({
@@ -33,69 +44,27 @@ const complianceExportSchema = z.object({
     .optional(),
   // Output format. Defaults to "csv" when omitted (handled in code).
   format: z.enum(["csv", "pdf"]).optional(),
+  // Who the export is for and why (owner decision 2026-12-08): required,
+  // stored on the audit record and printed with the Part 2 notice.
+  recipient: z.string().trim().min(1).max(200),
+  purpose: z.string().trim().min(1).max(500),
 });
-
-// Loosely-typed shapes for the data we export. We deliberately do NOT import
-// the mobile entities — the callable owns the field contract it reads.
-interface DrugTest {
-  testDate?: string;
-  result?: string;
-  testType?: string;
-  substancesDetected?: string[];
-  observerName?: string;
-  observedBy?: string;
-  isRandom?: boolean;
-  notes?: string;
-}
-
-
-interface ResidentRecord {
-  firstName?: string;
-  lastName?: string;
-  displayName?: string;
-  moveInDate?: string;
-  intakeDate?: string;
-  moveOutDate?: string;
-  legalStatus?: string;
-  phase?: number | string;
-  houseId?: string;
-  id?: string;
-}
-
-// Escapes a single CSV value: wrap in double-quotes and double any internal
-// quotes when the value contains a comma, quote, or newline.
-function csvEscape(value: string | number | boolean): string {
-  let str = String(value ?? "");
-  // Neutralize spreadsheet formula injection: a cell beginning with =, +, -,
-  // @, or a control char (tab/CR) is interpreted as a formula by Excel/Sheets.
-  // Resident-controlled free text (notes, names, substances) flows into this
-  // court-facing export, so prefix such values with a single quote. RFC-4180
-  // quoting below still applies for commas/quotes/newlines.
-  if (str.length > 0 && /^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  if (/[",\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
-
-function toCsvRow(fields: (string | number | boolean)[]): string {
-  return fields.map(csvEscape).join(",");
-}
-
-function residentLabel(r: ResidentRecord): string {
-  return (
-    r.displayName ||
-    [r.firstName, r.lastName].filter(Boolean).join(" ") ||
-    "Unknown"
-  );
-}
 
 // Returns the date portion (YYYY-MM-DD) of an ISO string, for window compare.
 function datePart(iso?: string): string {
   if (!iso) return "";
   return iso.slice(0, 10);
+}
+
+// A drug test's calendar date in the house's zone. The app writes testDate as
+// a UTC instant (toISOString), so its first 10 chars are the UTC day, which
+// can be the next or previous house-local day; meetings use the local day
+// too. A date-only value is already a calendar date and is kept as it is, and
+// a missing one stays missing (the window check drops it, as before).
+function testLocalDate(testDate: string | undefined, timeZone: string): string | undefined {
+  if (!testDate || /^\d{4}-\d{2}-\d{2}$/.test(testDate)) return testDate;
+  const at = toInstant(testDate);
+  return at ? localDateString(at, timeZone) : testDate;
 }
 
 // Inclusive [startDate, endDate] window check on a date (ISO/date string).
@@ -108,31 +77,44 @@ function inWindow(dateIso: string, start?: string, end?: string): boolean {
   return true;
 }
 
-// In-memory per-resident export bundle. Both the CSV and PDF renderers consume
-// this shared structure so the two formats can never drift apart.
-interface ResidentExport {
-  resident: ResidentRecord;
-  tests: DrugTest[];
-  /** Every logged meeting in range, with its dispute outcome (see complianceMeetings). */
-  meetings: MeetingRow[];
+// This house's drug tests for the export: dated and windowed by the
+// house-local date, as meetings are. Only this house's own records: the
+// drug-tests create rule checks just that the writer administers the
+// record's houseId, not that the resident lives there, so another house's
+// admin can write one naming this resident (meetings are scoped the same
+// way, activityTrust.ts). Returns what of this house's was left out, as
+// counts; tests outside the requested period, and other houses' records, are
+// not counted (the export only says it holds this house's records).
+function drugTestsFor(
+  tests: DrugTest[],
+  houseId: string,
+  timeZone: string,
+  startDate: string | undefined,
+  endDate: string | undefined
+): { tests: DrugTest[]; excluded: DrugTestExclusions } {
+  const own = tests
+    .filter((t) => t.houseId === houseId)
+    .map((t) => ({ ...t, testDate: testLocalDate(t.testDate, timeZone) }));
+  return {
+    tests: own.filter((t) => inWindow(t.testDate ?? "", startDate, endDate)),
+    excluded: { undated: own.filter((t) => !t.testDate).length },
+  };
 }
 
-interface ExportData {
-  residents: ResidentExport[];
-  counts: { residents: number; drugTests: number; meetings: number };
-}
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 // Gathers, per resident, the profile + window-filtered drug tests and meeting
 // activities. Returns the shared structure plus running counts. The only place
-// that touches Firestore for the entitled branch.
+// that reads Firestore for the entitled branch.
 async function gatherExportData(
+  houseId: string,
   residents: ResidentRecord[],
   residentId: string | undefined,
   startDate: string | undefined,
   endDate: string | undefined,
   timeZone: string,
   isHouseAdmin: HouseAdminCheck
-): Promise<ExportData> {
+): Promise<Omit<ExportData, "disclosure">> {
   // Fetch each resident's drug tests + meetings concurrently. The previous
   // serial N+1 (2 awaits per resident, one resident at a time) made a
   // whole-house export's latency scale with resident count and risked the
@@ -141,22 +123,23 @@ async function gatherExportData(
     residents.map(async (resident) => {
       const rid = resident.id ?? residentId ?? "";
 
-      const [tests, meetings] = await Promise.all([
+      const [allTests, allMeetings] = await Promise.all([
         getDrugTestsForGuest(rid) as Promise<DrugTest[]>,
         getMeetingActivitiesForGuest(rid) as Promise<Record<string, unknown>[]>,
       ]);
+      const drugTests = drugTestsFor(allTests, houseId, timeZone, startDate, endDate);
+      const meetings = await meetingExportFor(
+        resident as Record<string, unknown>,
+        rid,
+        allMeetings,
+        { timeZone, startDate, endDate, isHouseAdmin, decisionsFor: getDisputeDecisions }
+      );
 
       return {
         resident,
-        tests: tests.filter((t) =>
-          inWindow(t.testDate ?? "", startDate, endDate)
-        ),
-        meetings: await meetingRowsFor(
-          resident as Record<string, unknown>,
-          rid,
-          meetings,
-          { timeZone, startDate, endDate, isHouseAdmin, decisionsFor: getDisputeDecisions }
-        ),
+        tests: drugTests.tests,
+        meetings: meetings.rows,
+        excluded: { drugTests: drugTests.excluded, meetings: meetings.excluded },
       };
     })
   );
@@ -165,188 +148,16 @@ async function gatherExportData(
     residents: bundles,
     counts: {
       residents: residents.length,
-      drugTests: bundles.reduce((sum, b) => sum + b.tests.length, 0),
+      drugTests: sum(bundles.map((b) => b.tests.length)),
       // Totals follow the counting rule: an approved dispute is listed (with
       // its outcome) but not counted.
-      meetings: bundles.reduce(
-        (sum, b) => sum + b.meetings.filter((m) => m.counted).length,
-        0
-      ),
+      meetings: sum(bundles.map((b) => b.meetings.filter((m) => m.counted).length)),
+    },
+    excluded: {
+      drugTests: sum(bundles.map(({ excluded: { drugTests: d } }) => d.undated)),
+      meetings: sum(bundles.map(({ excluded: { meetings: m } }) => m.untrustedLogger + m.undated)),
     },
   };
-}
-
-// Renders the shared export data as the court-ready CSV string. This is the
-// original CSV layout — output is byte-for-byte unchanged.
-function renderCsv(data: ExportData): string {
-  const lines: string[] = [];
-
-  for (const { resident, tests, meetings } of data.residents) {
-    // Profile header block.
-    lines.push(toCsvRow(["Resident", residentLabel(resident)]));
-    lines.push(toCsvRow(["Move-in", resident.moveInDate ?? ""]));
-    lines.push(toCsvRow(["Intake", resident.intakeDate ?? ""]));
-    lines.push(toCsvRow(["Move-out", resident.moveOutDate ?? ""]));
-    lines.push(toCsvRow(["Legal status", resident.legalStatus ?? "none"]));
-    lines.push(toCsvRow(["Current phase", resident.phase ?? ""]));
-    lines.push("");
-
-    // Drug tests.
-    lines.push("Drug Tests");
-    lines.push(
-      toCsvRow([
-        "Test Date",
-        "Result",
-        "Type",
-        "Substances",
-        "Observer",
-        "Random",
-        "Notes",
-      ])
-    );
-    for (const t of tests) {
-      lines.push(
-        toCsvRow([
-          t.testDate ?? "",
-          t.result ?? "",
-          t.testType ?? "",
-          (t.substancesDetected ?? []).join("; "),
-          t.observerName ?? t.observedBy ?? "",
-          t.isRandom === true,
-          t.notes ?? "",
-        ])
-      );
-    }
-    lines.push("");
-
-    // Meeting attendance.
-    lines.push("Meeting Attendance");
-    lines.push(
-      toCsvRow(["Date", "Meeting", "Type", "Duration", "Verified", "Dispute", "Dispute History"])
-    );
-    for (const m of meetings) {
-      lines.push(
-        toCsvRow([
-          m.date,
-          m.meetingName,
-          m.meetingType,
-          m.duration,
-          m.verified,
-          m.dispute,
-          m.disputeHistory,
-        ])
-      );
-    }
-    lines.push("");
-  }
-
-  return lines.join("\n");
-}
-
-// Renders the shared export data as a court-ready PDF buffer.
-//
-// pdfkit is lazy-loaded here so the CSV and upgrade_required paths never pay its
-// cold-start cost. Only the built-in Helvetica fonts are used (no external font
-// files). The doc stream is collected into a single Buffer.
-//
-// v1 returns the PDF inline as base64. For large multi-resident exports a future
-// improvement is to write the buffer to Cloud Storage and return a short-lived
-// signed URL instead of inlining the bytes.
-async function renderPdf(
-  data: ExportData,
-  houseId: string,
-  startDate: string | undefined,
-  endDate: string | undefined
-): Promise<Buffer> {
-  const PDFDocument = (await import("pdfkit")).default;
-
-  return await new Promise<Buffer>((resolve, reject) => {
-    const doc = new PDFDocument({ size: "LETTER", margin: 50 });
-    const chunks: Buffer[] = [];
-    doc.on("data", (chunk: Buffer) => chunks.push(chunk));
-    doc.on("end", () => resolve(Buffer.concat(chunks)));
-    doc.on("error", reject);
-
-    // Report header.
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(16)
-      .text(`Compliance Report — ${houseId}`);
-    if (startDate || endDate) {
-      doc
-        .font("Helvetica")
-        .fontSize(10)
-        .text(`Period: ${startDate ?? "—"} to ${endDate ?? "—"}`);
-    }
-
-    data.residents.forEach((bundle, index) => {
-      if (index > 0) doc.addPage();
-      const { resident, tests, meetings } = bundle;
-
-      // Resident title.
-      doc.moveDown();
-      doc.font("Helvetica-Bold").fontSize(14).text(residentLabel(resident));
-
-      // Profile block.
-      doc.moveDown(0.5).font("Helvetica").fontSize(10);
-      doc.text(`Move-in: ${resident.moveInDate ?? "—"}`);
-      doc.text(`Intake: ${resident.intakeDate ?? "—"}`);
-      doc.text(`Move-out: ${resident.moveOutDate ?? "—"}`);
-      doc.text(`Legal status: ${resident.legalStatus ?? "none"}`);
-      doc.text(`Current phase: ${resident.phase ?? "—"}`);
-
-      // Drug tests.
-      doc.moveDown().font("Helvetica-Bold").fontSize(12).text("Drug Tests");
-      doc.font("Helvetica").fontSize(9);
-      if (tests.length === 0) {
-        doc.text("No drug tests in range.");
-      } else {
-        for (const t of tests) {
-          const substances = (t.substancesDetected ?? []).join("; ");
-          doc.text(
-            [
-              t.testDate ?? "—",
-              t.result ?? "—",
-              t.testType ?? "—",
-              substances || "—",
-              t.observerName ?? t.observedBy ?? "—",
-              t.isRandom === true ? "Random" : "Scheduled",
-              t.notes ?? "",
-            ]
-              .filter((part) => part !== "")
-              .join(" · ")
-          );
-        }
-      }
-
-      // Meeting attendance.
-      doc
-        .moveDown()
-        .font("Helvetica-Bold")
-        .fontSize(12)
-        .text("Meeting Attendance");
-      doc.font("Helvetica").fontSize(9);
-      if (meetings.length === 0) {
-        doc.text("No meetings in range.");
-      } else {
-        for (const m of meetings) {
-          doc.text(
-            [
-              m.date || "—",
-              m.meetingName || "—",
-              m.meetingType || "—",
-              m.duration !== "" ? String(m.duration) : "—",
-              m.verified ? "Verified" : "Unverified",
-              `Dispute: ${m.dispute}`,
-              ...(m.disputeHistory ? [m.disputeHistory] : []),
-            ].join(" · ")
-          );
-        }
-      }
-    });
-
-    doc.end();
-  });
 }
 
 // Lowest sellable tier whose `features.complianceExport` is true, per house type
@@ -367,8 +178,9 @@ const COMPLIANCE_EXPORT_MIN_TIER: Record<HouseType, string> = {
 //   • caller's tier lacks the capability → "upgrade_required" (which tier unlocks it)
 //   • caller's tier includes it          → real CSV export ({ available: true })
 //
-// The export is read-only — it writes nothing. PII safety: only ids + counts are
-// logged, never resident names, test results, or CSV contents.
+// The export writes only its audit record (complianceExports, complianceAudit.ts).
+// PII safety: only ids + counts are logged or recorded, never resident names,
+// test results, or CSV contents.
 // ─────────────────────────────────────────────────────────────────────────────
 export const complianceExport = onCall(async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Login required");
@@ -379,6 +191,8 @@ export const complianceExport = onCall(async (request) => {
     startDate,
     endDate,
     format: requestedFormat,
+    recipient,
+    purpose,
   } = parseInput<z.infer<
     typeof complianceExportSchema
   >>(complianceExportSchema, request.data);
@@ -387,10 +201,14 @@ export const complianceExport = onCall(async (request) => {
   const house = await getHouse(houseId);
   if (!house) throw new HttpsError("not-found", "House not found");
 
-  if (house.superAdminId !== request.auth.uid) {
+  // Owners (primary or co-owner) and managers only (owner decision
+  // 2026-12-12), by live claims and the house-roles record (util/houseRoles):
+  // peer leaders, residents and a just-revoked token are refused.
+  const callerRole = await houseTierOf(request.auth.uid, houseId);
+  if (callerRole !== "owner" && callerRole !== "manager") {
     throw new HttpsError(
       "permission-denied",
-      "Only the house owner can export compliance data"
+      "Only the house's owners and managers can export compliance data"
     );
   }
 
@@ -460,44 +278,69 @@ export const complianceExport = onCall(async (request) => {
   // Gather the shared in-memory structure once; both renderers consume it.
   // Meeting dates are the house-local date, as in the weekly summaries.
   const { timeZone } = resolveTimeZone((house as { timezone?: unknown }).timezone);
-  const data = await gatherExportData(
-    residents,
-    residentId,
-    startDate,
-    endDate,
-    timeZone,
-    claimsHouseAdminCheck()
-  );
+  const data: ExportData = {
+    disclosure: { recipient, purpose },
+    ...(await gatherExportData(
+      houseId,
+      residents,
+      residentId,
+      startDate,
+      endDate,
+      timeZone,
+      claimsHouseAdminCheck()
+    )),
+  };
+
+  const filenameBase = `compliance-${houseId}${
+    residentId ? "-" + residentId : ""
+  }`;
+  const rendered =
+    format === "pdf"
+      ? { pdfBase64: (await renderPdf(data, houseId, startDate, endDate)).toString("base64") }
+      : { csv: renderCsv(data) };
+
+  // The audit record of this disclosure and each resident's accounting
+  // entry, before anything leaves: none written, no export (complianceAudit.ts).
+  try {
+    await recordComplianceExport({
+      houseId,
+      residentId: residentId ?? null,
+      guestIds: residents.map((r) => r.id).filter((id): id is string => typeof id === "string"),
+      callerUid: request.auth.uid,
+      callerRole,
+      recipient,
+      purpose,
+      format,
+      startDate: startDate ?? null,
+      endDate: endDate ?? null,
+      counts: data.counts,
+      excluded: data.excluded,
+    }, data.residents.flatMap(({ resident, tests, meetings }) =>
+      // One accounting entry per included resident (complianceAudit.ts).
+      typeof resident.id === "string"
+        ? [{ guestId: resident.id, drugTests: tests.length, meetings: meetings.length }]
+        : []
+    ));
+  } catch (err) {
+    logger.error("complianceExport: audit record not written", { houseId, err });
+    throw new HttpsError("internal", "Couldn't prepare the export. Please try again.");
+  }
 
   logger.info("complianceExport: export generated", {
     houseId,
     residentId: residentId ?? null,
     format,
     counts: data.counts,
+    excluded: data.excluded,
   });
-
-  const filenameBase = `compliance-${houseId}${
-    residentId ? "-" + residentId : ""
-  }`;
-
-  if (format === "pdf") {
-    const buffer = await renderPdf(data, houseId, startDate, endDate);
-    return {
-      available: true,
-      format: "pdf" as const,
-      filename: `${filenameBase}.pdf`,
-      pdfBase64: buffer.toString("base64"),
-      counts: data.counts,
-      spec: "RG-SPEC-09",
-    };
-  }
 
   return {
     available: true,
-    format: "csv" as const,
-    filename: `${filenameBase}.csv`,
-    csv: renderCsv(data),
+    format,
+    filename: `${filenameBase}.${format}`,
+    ...rendered,
     counts: data.counts,
+    excluded: data.excluded,
     spec: "RG-SPEC-09",
   };
 });

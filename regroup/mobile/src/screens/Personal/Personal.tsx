@@ -40,6 +40,10 @@ import RatsLoadingIndicator from "../../components/rats-loading-indicator/rats-l
 import { isDemo } from "../../util/user";
 import { canAddHouse } from "../../util/roles";
 import { logException } from "../../util/logging";
+import { fileComplaint as fileComplaintRecord } from "../../services/complaints";
+import { complaintKeys } from "../../state/queries/complaintQueries";
+import { useQueryClient } from "@tanstack/react-query";
+import { auth } from "../../../firebase-setup";
 // Import removed - unsubscribeAllChats does not exist in message service
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useAppSelector, useAppDispatch } from "../../state/store";
@@ -84,6 +88,7 @@ const PersonalScreen: React.FC<PersonalProps> = ({ navigation }) => {
   // were removed in Phase C — reading them here used to silently evaluate
   // to undefined, leaving the update flow's loading/success state broken).
   const updateHouseMutation = useUpdateHouse();
+  const queryClient = useQueryClient();
   const userLoading = useAppSelector((state) => state.user.loading);
   const userUpdatingSuccessful = useAppSelector(
     (state) => state.user.updatingSuccessful
@@ -151,30 +156,26 @@ const PersonalScreen: React.FC<PersonalProps> = ({ navigation }) => {
           if (admin) {
             plaintiffType = admin.superAdmin ? "superAdmin" : "admin";
           }
-          const id = uuid.v4();
-          const complaint: Complaint = {
-            id,
-            plaintiff: guest ? guest.id : admin?.id || "",
-            plaintiffType: plaintiffType as
-              | "admin"
-              | "superAdmin"
-              | "guest"
-              | "supporter"
-              | "anonymous",
-            description: values.complaint,
-            reply: "",
-            houseId: house?.id || "",
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          };
+          // OD-7: complaints are confidential (house staff and the filer
+          // only), so they go to complaints/{id} under the filer's auth uid,
+          // never into the house document every resident reads.
+          const plaintiffUid = auth.currentUser?.uid || user?.uid || user?.id || "";
+          const now = new Date().toISOString();
           try {
-            await updateHouse(house?.id || "", {
-              complaints: { ...house?.complaints, [id]: complaint },
+            await fileComplaintRecord({
+              id: uuid.v4(),
+              houseId: house?.id || "",
+              plaintiffUid,
+              guestId: guest?.id,
+              plaintiffType: (plaintiffType ?? "guest") as Complaint["plaintiffType"],
+              description: values.complaint,
+              now,
             });
+            queryClient.invalidateQueries({ queryKey: complaintKeys.all });
+            notify("Complaint Filed", "Your complaint was sent to the house staff.", [], "succeed");
           } catch (error) {
-            // The "Action Failed" toast fires via the updatingFailed effect
-            // below, which now reflects updateHouseMutation.isError.
             logException(error, "Failed to file complaint");
+            notify("Action Failed", "Your complaint could not be filed. Try again.", [], "fail");
           }
         }}
         header="File Complaint"
@@ -182,7 +183,7 @@ const PersonalScreen: React.FC<PersonalProps> = ({ navigation }) => {
       "File Complaint",
       true
     );
-  }, [showFormModal, house, dismissFormModal, guest, admin, updateHouse]);
+  }, [showFormModal, house, dismissFormModal, guest, admin, user, queryClient, notify]);
 
   const houseMaintenance = useCallback(() => {
     showFormModal(

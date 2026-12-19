@@ -15,9 +15,12 @@ Create them, or the non-throwing design is just a quieter silence.
 | Log message                                            | Means                                                                                                                                                      | Urgency   |
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | `rentAttempts: attempts need reconciliation`           | A charge's Stripe outcome is unknown. Money may have moved with no ledger entry.                                                                           | Same day  |
-| `rentAttempts: in-flight attempt is stale, releasing`  | An attempt sat unsettled past 10 days. Its hold is released, so the resident can be charged again — if the original did settle, that is a duplicate debit. | Same day  |
+| `staleAttempts:` (any)                                 | An in-flight or `charged` attempt passed 10 days and Stripe was asked: still holding (money may have moved), released (no money moved, or applied), or Stripe or the flag write failed. Since 2026-12-12 nothing is released by age alone. | Same day  |
+| `rentApplied:` (any)                                   | A reconciled charge whose payment never lowered `rentOwed` past 3 days (`rentNotApplied`), or its payment or flag could not be read or written. The charge holds until applied. | Same day  |
+| `residentPaymentHolds:` (any)                          | A resident's own payment held past 10 days, an abandoned one that could not be canceled, or a run that skipped a resident because their payments could not be re-read or one could not be canceled. | Same day  |
+| `chargedEscalation:` (any)                             | Stuck `charged` attempts of guests not charged that run could not be escalated, so the manual-payment cap keeps counting them. | Same day  |
 | `scheduledRentCollection: some payments failed`        | One or more charges threw. The job also goes red for this.                                                                                                 | Immediate |
-| `rentAttempts: could not flag stale attempt`           | The flag write itself failed, so the signal above may be missing.                                                                                          | Same day  |
+| `rentAttempts: attempt failure write failed`          | An attempt's failure or skip could not be written; it stays `pending` and holds until the stale check.                                                       | Same day  |
 | `rentAttempts: payments need manual reconciliation`    | A captured payment was quarantined and `rentOwed` was never decremented. Money moved; the balance did not. Highest urgency of the four.                    | Same day  |
 | `scheduledRentCollection: reconciliation sweep failed` | A sweep could not run, so its count is unknown rather than zero. Collection still charged residents; the diagnostic is blind until this clears.            | Same day  |
 
@@ -30,16 +33,21 @@ Replace `CHANNEL_ID` with a notification channel from
 PROJECT=phoenix-cleanhouse
 
 # One log-based metric covering the reconciliation + staleness signals.
+# Created before 2026-12-15? The filter changed (stale releases were replaced by
+# Stripe checks): run this with `update` in place of `create`.
 gcloud logging metrics create rent_reconciliation_needed \
   --project="$PROJECT" \
-  --description="Rent attempts or payments needing reconciliation, released as stale, a stale flag that could not be written, or a sweep that could not run" \
+  --description="Rent attempts or payments needing reconciliation, stale or unapplied holds, resident payment holds, escalation failures, or a sweep that could not run" \
   --log-filter='resource.type="cloud_run_revision"
 AND resource.labels.service_name="scheduledrentcollection"
 AND severity>=ERROR
 AND (jsonPayload.message:"attempts need reconciliation"
      OR jsonPayload.message:"payments need manual reconciliation"
-     OR jsonPayload.message:"in-flight attempt is stale"
-     OR jsonPayload.message:"could not flag stale attempt"
+     OR jsonPayload.message:"staleAttempts:"
+     OR jsonPayload.message:"rentApplied:"
+     OR jsonPayload.message:"residentPaymentHolds:"
+     OR jsonPayload.message:"chargedEscalation:"
+     OR jsonPayload.message:"attempt failure write failed"
      OR jsonPayload.message:"reconciliation sweep failed")'
 
 cat > /tmp/rent-recon-policy.json <<'JSON'
@@ -85,6 +93,38 @@ the count found, `0` is none found, and `null` means that sweep itself failed an
 count is unknown, which is not the same as none. A sweep failure is logged at error
 level ("reconciliation sweep failed", with `sweep: attempts` or `payments`) and the
 day's collection continues, so look for that log line rather than for a failed job.
+
+## Resolving a flagged attempt (clearing the flag is not resolving it)
+
+A flagged attempt keeps holding its amount until the money question is settled, and
+`needsReconciliation` is only the alert: setting it back to `false` silences the sweep
+for that attempt but releases nothing (the scheduler re-flags a hold it finds cleared).
+
+- **Stripe moved money, or may have** (the attempt's `staleCheck.status` is `succeeded`,
+  `processing`, `requires_action`, `requires_capture` or unknown; or `rentNotApplied:
+  true`, meaning Stripe said `succeeded` and the webhook never lowered `rentOwed`): the
+  attempt holds until `payments/{paymentIntentId}` has `rentApplied`. Resolve it by
+  getting the payment applied: resend its `payment_intent.succeeded` event (Stripe
+  Dashboard, Developers, Events, or `stripe events resend <evt_…>`). A failed delivery
+  released its claim (`markEventFailed`), so the webhook processes it again and applies
+  it. Until then autopay won't charge that amount again, **and the resident can't pay
+  that amount by hand either**: the manual-payment cap (`rent/inFlightCap.ts`) counts
+  it, so the app tells them autopay is still processing.
+- **No money moved** (`staleCheck.status` is `canceled`, `requires_payment_method` or
+  `no_payment_intent`): the scheduler has already released it, and so has the cap.
+  Clear the flag once you've checked.
+- **No PaymentIntent at all** (`status: pending`, a `failureReason`, no `paymentIntentId`:
+  the create threw an unknown error, so `markRentAttemptFailed` flagged it): there is no
+  `payment_intent.succeeded` to resend. It clears itself: once it is 24 hours old, the
+  next daily run searches Stripe by `metadata["rentAttemptId"]`. Nothing found releases
+  it (`staleCheck.status: no_payment_intent`), for autopay and for the resident's cap;
+  a PaymentIntent found is handled as above, by its status. No action is needed unless
+  it is still flagged after that run.
+- **A resident's own payment** (`residentPaymentHolds: could not close a record Stripe
+  has no payment for, not charging`): a record with no PaymentIntent couldn't be closed
+  safely (the write failed, or the resident re-tapped and it changed meanwhile), so
+  autopay skipped that guest for the run. The next run decides again; nothing to do
+  unless it repeats.
 
 ## Guests skipped because the house is not ready
 

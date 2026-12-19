@@ -463,6 +463,38 @@ describe('HouseActivity', () => {
     expect(getByTestId('activity-loading')).toBeTruthy();
   });
 
+  // Hooks must run in the same order on every render: the feed's useCallbacks
+  // sat after the loading/error early returns, so the render after loading
+  // threw "Rendered more hooks than during the previous render".
+  it('shows the feed once loading finishes', () => {
+    mockUseHouseActivities.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isError: false,
+      error: null,
+    });
+    const store = buildStore({ 'guest-alice': GUEST_ALICE }, BASE_HOUSE);
+    const queryClient = createQueryClient();
+    const tree = () => (
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <HouseActivity />
+        </QueryClientProvider>
+      </Provider>
+    );
+    const screen = render(tree());
+    expect(screen.getByTestId('activity-loading')).toBeTruthy();
+
+    mockUseHouseActivities.mockReturnValue({
+      data: [SAMPLE_MEETING_ACTIVITY],
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+    screen.rerender(tree());
+    expect(screen.getByText('AA Morning')).toBeTruthy();
+  });
+
   it('shows empty state when no activities are returned', () => {
     mockUseHouseActivities.mockReturnValue({
       data: [],
@@ -540,6 +572,27 @@ describe('HouseActivity', () => {
     const store = buildStore({ 'guest-alice': GUEST_ALICE }, BASE_HOUSE);
     const { getByText } = renderScreen(store);
     expect(getByText('AA Morning')).toBeTruthy();
+  });
+
+  // D17: residents read the house feed; it never names a resident's medication.
+  it('labels a medication activity "Medication", never by the stored name', () => {
+    mockUseHouseActivities.mockReturnValue({
+      data: [
+        {
+          ...SAMPLE_CHORE_ACTIVITY,
+          id: 'act-med',
+          type: ActivityType.MEDICATION,
+          data: { type: 'medication', medicationName: 'Antabuse', dosage: '250mg' },
+        },
+      ],
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+    const store = buildStore({ 'guest-alice': GUEST_ALICE }, BASE_HOUSE);
+    const { getByText, queryByText } = renderScreen(store);
+    expect(getByText('Medication')).toBeTruthy();
+    expect(queryByText(/Antabuse/)).toBeNull();
   });
 
   it('displays hours and job name for work activities', () => {

@@ -16,7 +16,7 @@ import {
   ROW,
   fontFamily,
 } from '../../../styles/theme';
-import { getStartOfWeekInTimezone } from '../../../util/dateWithTimezone';
+import { useCurrentWeek } from '../../../hooks/activity/useCurrentWeek';
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
@@ -209,7 +209,9 @@ const HouseChoreSummary: React.FC = () => {
   const { data: queryGuests } = useGuests(house?.id || '', !!house?.id);
   const guests: Guests = queryGuests || {};
 
-  const weekStart = getStartOfWeekInTimezone(undefined, house?.timezone);
+  // The server's week: Monday in the house's zone, the key of
+  // week-summaries/{guestId}_{startDate} (not date-fns' Sunday default).
+  const weekStart = useCurrentWeek(house?.timezone).startDate;
 
   if (!house) {
     return <RatsLoadingIndicator />;
