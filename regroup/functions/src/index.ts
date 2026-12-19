@@ -23,11 +23,15 @@ export * from './callable/subscriptions';
 
 // Callable functions — Oxford House management
 export * from './callable/oxford';
+export * from './callable/oxfordVoteClose';
 export * from './callable/documentLinks';
 
 // Callable functions — public tier pricing catalog (no auth — see file
 // comment in getTierCatalog.ts for why this callable is deliberately public)
 export * from './callable/getTierCatalog';
+
+// Callable functions — homepage newsletter signup (public, rate-limited; OD-11)
+export * from './callable/newsletter';
 // Public app config: the minimum-version gate (no auth, like getTierCatalog).
 export * from './callable/getAppConfig';
 // The caller's own tier per house, for the operator portal.

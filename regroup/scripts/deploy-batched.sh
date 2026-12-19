@@ -46,9 +46,9 @@ ALL_FUNCTIONS=(
   connectStripeAccount disconnectStripeAccount getStripeAccountStatus
   createOperatorSubscription reactivateOperatorSubscription cancelUserSubscription
   updateSubscriptionGuests updateSubscriptionHouses
-  createBillingPortalSession applyBundleDiscount getTierCatalog getAppConfig myHouseTiers
+  createBillingPortalSession applyBundleDiscount getTierCatalog getAppConfig subscribeToNewsletter myHouseTiers
   getDocumentLink
-  setOxfordEnabled castOxfordVote complianceExport recordWeeklyReportExport rentRoiMetrics
+  setOxfordEnabled castOxfordVote closeOxfordVote complianceExport recordWeeklyReportExport rentRoiMetrics
   deleteAccount
   sendConfirmationEmail
   stripeConnectReauth stripeConnectReturn universal

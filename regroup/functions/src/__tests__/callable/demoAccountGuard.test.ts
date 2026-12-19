@@ -51,6 +51,7 @@ const REFUSED = [
   'createInvitation',
   'redeemInvitation',
   'castOxfordVote',
+  'closeOxfordVote',
   'setOxfordEnabled',
   'connectStripeAccount',
   'createPaymentIntent',
@@ -95,6 +96,8 @@ const ALLOWED = [
   'peekInvitation',
   'previewRentCharges',
   'rentRoiMetrics',
+  // Public and unauthenticated (homepage visitors); limited per IP and address.
+  'subscribeToNewsletter',
   'userIsAtMeeting',
 ];
 

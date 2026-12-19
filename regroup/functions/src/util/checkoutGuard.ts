@@ -3,6 +3,8 @@ import { logger } from 'firebase-functions';
 import { ratsFirestore, userCollection } from '../api/firestore';
 import type { HouseType, TierKey } from '../config';
 import { isTierAvailableForSale } from './tierPricing';
+import { liveClaims, type Claims } from './houseRoleStore';
+import { LOCKED_CREATE_START_MS } from './checkoutTiming';
 
 /**
  * createOperatorSubscription's guard against billing an account twice (launch
@@ -19,7 +21,10 @@ import { isTierAvailableForSale } from './tierPricing';
  * - one Reactivate can't restart (legacy tier-less, or a tier no longer for
  *   sale) is allowed: checkout is the only route back;
  * - a resident or staff account is refused: the app routes it by that role, so
- *   it could never use the plan it paid for.
+ *   it could never use the plan it paid for. The role comes from the account's
+ *   live custom claims as well as the users doc: the doc's isGuest/isAdmin/
+ *   isSuperAdmin are client-writable (firestore.rules users block), so a
+ *   resident could clear them, but not the claims (decision D1a).
  *
  * The check and a short checkout lock are one transaction, so two concurrent
  * calls (two tabs, or two plans, whose Stripe idempotency keys differ) cannot
@@ -67,10 +72,32 @@ export const storedTierOnSale = (houseType: unknown, tier: unknown): boolean => 
   }
 };
 
-/** Why this stored user may not start a new subscription now, or null. */
+/** Whether a claim's house map (or legacy array) names any house. */
+const holdsAnyHouse = (claims: Claims, role: 'admin' | 'superAdmin' | 'guest'): boolean => {
+  const v = claims?.[role];
+  if (Array.isArray(v)) return v.length > 0;
+  return !!v && typeof v === 'object' && Object.values(v).some((held) => held === true);
+};
+
+/**
+ * A resident, or staff who owns no house, by either source. The claims can't
+ * be cleared by the client; the doc flags are kept because the app routes by
+ * them, so an account they mark as a resident could not use a plan either.
+ */
+const residentOrStaff = (user: StoredUser, claims: Claims): boolean =>
+  user.isGuest === true ||
+  (user.isAdmin === true && user.isSuperAdmin !== true) ||
+  holdsAnyHouse(claims, 'guest') ||
+  (holdsAnyHouse(claims, 'admin') && !holdsAnyHouse(claims, 'superAdmin'));
+
+/**
+ * Why this stored user may not start a new subscription now, or null.
+ * `claims`: the account's live custom claims (liveClaims), never client data.
+ */
 export function checkoutRefusal(
   user: StoredUser | null | undefined,
   now: number,
+  claims?: Claims,
 ): CheckoutRefusal | null {
   if (!user) return 'no-account';
   const meta = user.subscriptionMetadata ?? {};
@@ -89,9 +116,7 @@ export function checkoutRefusal(
     // record, refused for the same reason.
     return 'plan-exists';
   }
-  if (user.isGuest === true || (user.isAdmin === true && user.isSuperAdmin !== true)) {
-    return 'not-operator-account';
-  }
+  if (residentOrStaff(user, claims)) return 'not-operator-account';
   if (lockHeld(meta.checkoutStartedAt, now)) return 'checkout-in-progress';
   return null;
 }
@@ -114,9 +139,13 @@ export type CheckoutClaim = { uid: string; startedAt: number; before?: RecordBef
  */
 export async function claimCheckout(uid: string, now: number = Date.now()): Promise<CheckoutClaim> {
   const ref = userCollection.doc(uid);
+  // The Auth record's claims, not the caller's ID token, which keeps a claim
+  // granted or revoked in the last hour out of date. A failed read throws
+  // before the lock is taken (the callable reports it as internal).
+  const claims = await liveClaims(uid);
   return ratsFirestore.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    const refusal = checkoutRefusal(snap.exists ? snap.data() : null, now);
+    const refusal = checkoutRefusal(snap.exists ? snap.data() : null, now, claims);
     if (refusal) {
       logger.info('Checkout refused', { userId: uid, reason: refusal });
       throw new HttpsError('failed-precondition', CHECKOUT_REFUSAL_MESSAGES[refusal], {
@@ -190,28 +219,27 @@ export async function releaseCheckout(claim: CheckoutClaim): Promise<void> {
   }
 }
 
-/** The callables' timeout: the v2 default, as no options override it. */
-export const CALLABLE_TIMEOUT_MS = 60 * 1000;
+export { CALLABLE_TIMEOUT_MS } from './checkoutTiming';
 
 /**
- * Throws unless this checkout still holds its lock and is within the callable's
- * timeout; run just before Stripe creates the subscription. The timeout doesn't
- * stop the callable's code, so a slow checkout can resume after its lock
- * expired and a retry took it over. Each attempt has its own Stripe keys, so
- * without this both would create a subscription. Past the timeout the client
- * already has its error, so the attempt stops either way, and a passing check
- * leaves a minute before anyone can take the lock over.
+ * Throws unless this checkout still holds its lock and is early enough for its
+ * create to end inside the callable (LOCKED_CREATE_START_MS, util/
+ * checkoutTiming); run just before Stripe creates the subscription. The
+ * callable's timeout doesn't stop its code, so a slow checkout can resume
+ * after its lock expired and a retry took it over. Each attempt has its own
+ * Stripe keys, so without this both would create a subscription. A refused
+ * attempt stops before Stripe; a passing one's create (one bounded try, api/
+ * stripe lockedCreate) is over before the callable times out, over a minute
+ * before anyone can take the lock over. The time is read after the lock check.
  */
-export async function assertCheckoutHeld(
-  claim: CheckoutClaim,
-  now: number = Date.now(),
-): Promise<void> {
+export async function assertCheckoutHeld(claim: CheckoutClaim, now?: number): Promise<void> {
   const ref = userCollection.doc(claim.uid);
   const held = await ratsFirestore.runTransaction(
     async (tx) =>
       (await tx.get(ref)).data()?.subscriptionMetadata?.checkoutStartedAt === claim.startedAt,
   );
-  if (held && now - claim.startedAt < CALLABLE_TIMEOUT_MS) return;
+  const at = now ?? Date.now();
+  if (held && at - claim.startedAt < LOCKED_CREATE_START_MS) return;
   logger.warn('Checkout outlived its lock; stopped before Stripe created a subscription', {
     userId: claim.uid,
   });
