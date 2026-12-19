@@ -28,10 +28,12 @@
  * running with this flag first is strongly recommended.
  *
  * Usage (from functions/, after `npm run build`):
- *   node lib/scripts/migrateHouseSubscriptionStatus.js --dry-run
- *   node lib/scripts/migrateHouseSubscriptionStatus.js --dry-run --verify-stripe
- *   node lib/scripts/migrateHouseSubscriptionStatus.js --limit 5
- *   node lib/scripts/migrateHouseSubscriptionStatus.js
+ *   node lib/scripts/migrateHouseSubscriptionStatus.js                  # dry run (the default)
+ *   node lib/scripts/migrateHouseSubscriptionStatus.js --verify-stripe  # dry run, checked against Stripe
+ *   node lib/scripts/migrateHouseSubscriptionStatus.js --apply --limit 5
+ *   node lib/scripts/migrateHouseSubscriptionStatus.js --apply          # writes
+ *
+ * Writes need --apply; --dry-run is still accepted, and both together are refused.
  *
  * --verify-stripe needs STRIPE_SECRET_KEY. Firebase credentials come from
  * GOOGLE_APPLICATION_CREDENTIALS or gcloud ADC.
@@ -44,22 +46,23 @@ import Stripe from 'stripe';
 import { houseCollection, getUser } from '../api/firestore';
 import { operatorStatusToHouseStatus, type HouseSubscriptionStatus } from '../util/entitlement';
 import { STRIPE_API_VERSION } from "../util/stripeApiVersion";
+import { parseHouseSubStatusArgs, type HouseSubStatusArgs } from './houseSubStatusArgs';
 
 // ---------------------------------------------------------------------------
 // CLI flags
 // ---------------------------------------------------------------------------
 
-const args = process.argv.slice(2);
-const DRY_RUN = args.includes('--dry-run');
-const SKIP_EXISTING = args.includes('--skip-existing');
-const VERIFY_STRIPE = args.includes('--verify-stripe');
-const LIMIT_IDX = args.indexOf('--limit');
-const LIMIT = LIMIT_IDX !== -1 ? parseInt(args[LIMIT_IDX + 1], 10) : Infinity;
-
-if (LIMIT_IDX !== -1 && (Number.isNaN(LIMIT) || LIMIT <= 0)) {
-  console.error('Error: --limit must be a positive integer');
+let FLAGS: HouseSubStatusArgs;
+try {
+  FLAGS = parseHouseSubStatusArgs(process.argv.slice(2));
+} catch (err) {
+  console.error((err as Error).message);
   process.exit(1);
 }
+const DRY_RUN = FLAGS.dryRun;
+const SKIP_EXISTING = FLAGS.skipExisting;
+const VERIFY_STRIPE = FLAGS.verifyStripe;
+const LIMIT = FLAGS.limit;
 
 const REAL_STATUSES = new Set<string>(['active', 'trialing', 'past_due', 'canceled', 'unpaid']);
 

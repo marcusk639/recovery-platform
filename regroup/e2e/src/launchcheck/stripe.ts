@@ -94,7 +94,8 @@ export function legacySubscriptionsCheck(
   return {
     name: 'C7b no active/trialing/past_due subs on legacy prices',
     async run() {
-      const live: string[] = [];
+      // Keyed by id: a two-item legacy subscription (house + guest price) is listed under both.
+      const liveById = new Map<string, string>();
       for (const price of legacyPrices) {
         let starting_after: string | undefined;
         for (let page = 0; page < 20; page++) {
@@ -104,15 +105,14 @@ export function legacySubscriptionsCheck(
             limit: 100,
             starting_after,
           });
-          live.push(
-            ...res.data
-              .filter((s) => LIVE_STATUSES.has(s.status))
-              .map((s) => `${s.id} (${s.status})`),
-          );
+          for (const s of res.data) {
+            if (LIVE_STATUSES.has(s.status)) liveById.set(s.id, `${s.id} (${s.status})`);
+          }
           if (!res.has_more || res.data.length === 0) break;
           starting_after = res.data[res.data.length - 1].id;
         }
       }
+      const live = [...liveById.values()];
       return live.length
         ? fail(
             `${live.length} legacy subscription(s) still live: ${live.join(', ')}. Cancel them with npm run ` +

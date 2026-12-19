@@ -44,6 +44,7 @@ import {
 } from '../../store/slices/meetingsSlice';
 import {MeetingInstance} from '../../types';
 import MeetingModal from '../../components/meetings/MeetingModal';
+import {logger} from '../../utils/logger';
 
 type GroupScheduleScreenRouteProp = RouteProp<
   GroupStackParamList,
@@ -129,7 +130,7 @@ const GroupScheduleScreen: React.FC = () => {
         title: `${groupName} - Meeting Guide Export`,
       });
     } catch (error: any) {
-      console.error('Error exporting meeting guide:', error);
+      logger.error('Error exporting meeting guide', error);
       Alert.alert(
         'Export Failed',
         error.message || 'Could not export meeting guide. Please try again.',
@@ -180,7 +181,7 @@ const GroupScheduleScreen: React.FC = () => {
         await dispatch(fetchUpcomingMeetingInstances(groupId)).unwrap();
         await dispatch(fetchGroupById(groupId)).unwrap();
       } catch (error: any) {
-        console.error('Error loading group schedule data:', error);
+        logger.error('Error loading group schedule data', error);
         if (error?.name !== 'ConditionError') {
           Alert.alert(
             'Error',
@@ -223,7 +224,7 @@ const GroupScheduleScreen: React.FC = () => {
       setSelectedMeeting(null);
       loadScheduleData(true);
     } catch (error: any) {
-      console.error('Error saving meeting:', error);
+      logger.error('Error saving meeting', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to save meeting. Please try again.',
