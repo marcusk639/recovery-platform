@@ -19,6 +19,7 @@ import { Guest } from '../entities/Guest';
 import { WeekStats } from '../entities/WeekSummary';
 import { PhaseRule } from '../entities/Phase';
 import { buildWeeklyReportHtml } from './weeklyReportHtml';
+import type { WeeklyReportDisclosure } from './weeklyReportBasis';
 
 // PDF export is offered on Android only, as before the React Native 0.88
 // upgrade. react-native-html-to-pdf 1.3.0 is a TurboModule linked on both
@@ -30,19 +31,25 @@ export function isPDFExportAvailable(): boolean {
 
 /**
  * Generates a PDF compliance report for a guest's week and returns the file path.
+ * Call it through exportRecordedWeeklyReport (weeklyReportRecord.ts), which
+ * records the report on the server first and supplies `disclosure`.
  */
 export async function exportWeeklyReportPDF(
   guest: Guest,
   stats: WeekStats,
   weekStart: string,
   phaseRules: PhaseRule,
+  disclosure: WeeklyReportDisclosure,
 ): Promise<string> {
-  const html = buildWeeklyReportHtml(guest, stats, weekStart, phaseRules);
+  const html = buildWeeklyReportHtml(guest, stats, weekStart, phaseRules, disclosure);
 
   const options = {
     html,
     fileName: `compliance_${guest.id}_${weekStart}`,
-    directory: 'Documents',
+    // No `directory` (M2): 1.3.0 on Android then writes to the app's cacheDir
+    // (getTempFile), not getExternalFilesDir(null)/Documents, so a process
+    // death during the Save dialog leaves nothing in external storage.
+    // GuestHome discards the file once the dialog closes.
   };
 
   if (!isPDFExportAvailable()) {
@@ -51,8 +58,8 @@ export async function exportWeeklyReportPDF(
     );
   }
 
-  // 1.x's named generatePDF takes the same { html, fileName, directory } as
-  // 0.12's default `.convert`.
+  // 1.x's named generatePDF takes the same { html, fileName } as 0.12's
+  // default `.convert`.
   const file = await generatePDF(options);
   return file.filePath;
 }

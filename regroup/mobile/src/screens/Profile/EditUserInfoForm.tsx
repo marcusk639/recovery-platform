@@ -54,6 +54,18 @@ const stats: string[] = [
   "sobrietyDate",
 ];
 
+// The profile fields a resident may change on their own guest record
+// (firestore.rules guests update). Copying the others (date of birth, marital
+// and housing status, ethnicity: nothing reads them from the guest record)
+// made the rules refuse a resident's whole guest update, so the user and guest
+// records diverged (XL-6, decision D3).
+const guestStats: string[] = ["avatar", "phoneNumber", "sobrietyDate"];
+
+// The admins doc is readable by every resident of the staff member's houses
+// (firestore.rules admins read), so it gets only the photo and phone number,
+// never date of birth, sobriety date or marital/housing status (A6).
+const adminStats: string[] = ["avatar", "phoneNumber"];
+
 const EditUserInfoForm = withFormik<EditUserInfoProps, EditUserInfoValues>({
   mapPropsToValues: (props: EditUserInfoProps) => {
     const values: Partial<User> = {};
@@ -118,7 +130,7 @@ const EditUserInfoForm = withFormik<EditUserInfoProps, EditUserInfoValues>({
       // Update guest if exists
       if (guest && updateGuest) {
         const guestUpdates: Partial<Guest> = {};
-        stats.forEach(
+        guestStats.forEach(
           (stat) =>
             ((guestUpdates as Record<string, any>)[stat] = (
               values as Record<string, any>
@@ -130,7 +142,7 @@ const EditUserInfoForm = withFormik<EditUserInfoProps, EditUserInfoValues>({
       // Update admin if exists
       if (admin && updateAdmin) {
         const adminUpdates: Partial<Admin> = {};
-        stats.forEach(
+        adminStats.forEach(
           (stat) =>
             ((adminUpdates as Record<string, any>)[stat] = (
               values as Record<string, any>

@@ -8,6 +8,7 @@ import {
   types,
 } from '@react-native-documents/picker';
 import { readFile } from '@dr.pogodin/react-native-fs';
+import { discardLocalFile } from '../../services/localFiles';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   parseGuestCsvReport,
@@ -57,7 +58,13 @@ const GuestImportScreen: React.FC = () => {
         return;
       }
       // Never log `content`: it holds residents' names and contact details.
-      const content = await readFile(copy.localUri, 'utf8');
+      // Read once, then the copy goes: the list must not stay on this device.
+      let content: string;
+      try {
+        content = await readFile(copy.localUri, 'utf8');
+      } finally {
+        await discardLocalFile(copy.localUri);
+      }
       const report = parseGuestCsvReport(content);
       setRows(report.rows);
       setSkipped(report.skipped);
