@@ -23,6 +23,7 @@ import {
   cardAuthenticationStep,
   isCardAuthenticationFailure,
 } from '../stripe/card-authentication';
+import { AccountKeptFailure, refusedBeforeSubscription } from './checkout-outcome';
 
 @Injectable({
   providedIn: 'root',
@@ -147,9 +148,31 @@ export class AuthService extends BaseFirestoreService<User> {
       ? await this.convertAnonymousUser(user.email, user.password)
       : await this.createUserWithEmail(user.email, user.password);
     const newUser = this.convertFirebaseUserToRatsUser(user, userCredential);
-    await this.create(JSON.parse(JSON.stringify(newUser)), newUser.uid);
+    try {
+      await this.create(JSON.parse(JSON.stringify(newUser)), newUser.uid);
+    } catch (writeError) {
+      if (!user.isAnonymous) {
+        await this.removeFreshAuthUser(userCredential);
+      }
+      throw writeError;
+    }
     this.user = newUser;
     return this.user;
+  }
+
+  /**
+   * Undoes a signup whose users/{uid} write failed: the Auth user was created
+   * a moment ago (so deleting it needs no re-auth), nothing was charged yet,
+   * and without this the email is stuck (in use, but no account record).
+   */
+  private async removeFreshAuthUser(authUser: firebase.User): Promise<void> {
+    try {
+      await authUser.delete();
+    } catch (deleteError) {
+      const code = (deleteError as { code?: unknown })?.code;
+      console.error('Failed signup: could not remove the new Auth user', code);
+    }
+    await this.auth.signOut().catch(() => undefined);
   }
 
   async updateUser(id: string, values: Partial<User>) {
@@ -234,7 +257,7 @@ export class AuthService extends BaseFirestoreService<User> {
         password: _user.password,
       });
     } catch (error) {
-      // abort — no account was created, nothing to clean up
+      // abort: createUser removed any Auth user it made, nothing to clean up
       throw error;
     }
     try {
@@ -252,11 +275,25 @@ export class AuthService extends BaseFirestoreService<User> {
         const kept: CardAuthenticationFailure = { ...error, accountKept: true };
         throw kept;
       }
-      // The Auth user + Firestore doc were already created above. A failed
-      // subscription (a declined card, backend validation, a timeout) must not
-      // leave an orphaned account, or a subscription billing one, behind: the
-      // server removes both before the error surfaces, so the same email can
-      // be retried.
+      if (!refusedBeforeSubscription(error)) {
+        // Ambiguous (a Stripe timeout or 5xx after the create, unwritten
+        // records, a dropped response): a subscription may exist that the
+        // record doesn't name, which deleteAccount wouldn't cancel. Keep the
+        // account, signed in, as above; the retry checks it out as an existing
+        // account, and the server refuses it while that subscription is live.
+        const e = error as { code?: string; message?: string; details?: unknown } | null;
+        const kept: AccountKeptFailure = {
+          code: e?.code,
+          message: e?.message,
+          details: e?.details,
+          accountKept: true,
+        };
+        throw kept;
+      }
+      // The Auth user + Firestore doc were already created above. A checkout
+      // refused before any subscription (a declined card, backend validation)
+      // must not leave an orphaned account behind: deleteAccount removes both,
+      // so the same email can be retried.
       await this.cleanupOrphanedAccount();
       throw error;
     }
