@@ -11,6 +11,7 @@ import * as functionsV1 from "firebase-functions/v1";
 import * as functions from "firebase-functions";
 import {db, messaging} from "../../utils/firebase";
 import * as admin from "firebase-admin";
+import { logFailure } from "../../utils/logFailure";
 
 // Run every hour
 const SCHEDULE = "every 1 hours";
@@ -153,7 +154,7 @@ export const scheduledAdminRequestProcessor = functionsV1.pubsub
 
       return null;
     } catch (error) {
-      functions.logger.error("Error processing admin requests:", error);
+      logFailure("Error processing admin requests:", error);
       throw error;
     }
   });
@@ -343,7 +344,7 @@ async function sendApprovalNotification(
       },
     });
   } catch (error) {
-    functions.logger.error("Error sending approval notification:", error);
+    logFailure("Error sending approval notification:", error);
   }
 }
 
@@ -415,7 +416,7 @@ async function notifyGroupMembersOfNewAdmin(
       },
     });
   } catch (error) {
-    functions.logger.error("Error notifying members of new admin:", error);
+    logFailure("Error notifying members of new admin:", error);
   }
 }
 

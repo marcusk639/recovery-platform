@@ -2,7 +2,6 @@ import { Injectable } from "@angular/core";
 import BaseFirestoreService from "../base-service";
 import { AngularFirestore } from "@angular/fire/firestore";
 import { FormBuilder, FormControl, Validators } from "@angular/forms";
-import firebase from "firebase/app";
 
 @Injectable({
   providedIn: "root",
@@ -24,9 +23,6 @@ export class SubscriptionService extends BaseFirestoreService<any> {
     });
   }
 
-  pushEmail(email: string) {
-    return this.collection
-      .doc("emails")
-      .update({ emails: firebase.firestore.FieldValue.arrayUnion(email) });
-  }
+  // Newsletter signups go through the subscribeToNewsletter callable
+  // (CloudFunctionService, OD-11); the rules refuse client writes here.
 }

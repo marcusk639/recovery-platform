@@ -9,6 +9,8 @@ import {
   findRelevantMeetings,
 } from "../../utils/meetingUtils";
 import { Meeting } from "../../entities/Meeting";
+import { logFailure } from "../../utils/logFailure";
+import * as logger from "firebase-functions/logger";
 
 // Triggered when a new group document is created
 export const onGroupCreateSetGeolocation = functionsV1.firestore
@@ -18,7 +20,7 @@ export const onGroupCreateSetGeolocation = functionsV1.firestore
     const groupData = snapshot.data();
 
     if (!groupData?.lat || !groupData?.lng) {
-      console.log(
+      logger.info(
         `Group ${groupId} created without coordinates. Skipping geohash.`
       );
       return null;
@@ -29,7 +31,7 @@ export const onGroupCreateSetGeolocation = functionsV1.firestore
       const lng = Number(groupData.lng);
       const geohash = geofire.geohashForLocation([lat, lng]);
 
-      console.log(`Generated geohash ${geohash} for new group ${groupId}`);
+      logger.info(`Generated geohash ${geohash} for new group ${groupId}`);
 
       await snapshot.ref.update({
         geohash: geohash,
@@ -38,7 +40,7 @@ export const onGroupCreateSetGeolocation = functionsV1.firestore
       });
       return { success: true, geohash };
     } catch (error) {
-      console.error(`Error setting geohash for group ${groupId}:`, error);
+      logFailure(`Error setting geohash for group ${groupId}:`, error);
       return null; // Don't block other potential triggers
     }
   });
@@ -50,19 +52,19 @@ export const onGroupCreateFetchMeetings = functionsV1.firestore
     const groupId = context.params.groupId;
     const groupData = snapshot.data();
 
-    console.log(
+    logger.info(
       `New group created: ${groupId}. Checking for nearby meetings...`
     );
 
     if (!groupData?.lat || !groupData?.lng) {
-      console.warn(
+      logger.warn(
         `Group ${groupId} does not have location data, skipping meeting fetch.`
       );
       return null;
     }
     // Only fetch for AA groups initially, expand later if needed
     if (groupData.type !== "AA") {
-      console.log(`Group ${groupId} is not type AA, skipping meeting fetch.`);
+      logger.info(`Group ${groupId} is not type AA, skipping meeting fetch.`);
       return null;
     }
 
@@ -72,7 +74,7 @@ export const onGroupCreateFetchMeetings = functionsV1.firestore
       const longitude = Number(groupData.lng);
       const meetingsResponse = await getAAMeetings(latitude, longitude);
 
-      console.log(
+      logger.info(
         `Fetched ${
           meetingsResponse.meetings?.length || 0
         } meetings from Meeting Guide API near group ${groupId}`
@@ -82,7 +84,7 @@ export const onGroupCreateFetchMeetings = functionsV1.firestore
         meetingsResponse.meetings || [],
         groupData
       );
-      console.log(
+      logger.info(
         `Found ${relevantMeetings.length} meetings relevant to group ${groupId}`
       );
 
@@ -125,7 +127,7 @@ export const onGroupCreateFetchMeetings = functionsV1.firestore
 
       if (meetingsCreated > 0) {
         await batch.commit();
-        console.log(
+        logger.info(
           `Created ${meetingsCreated} meeting documents for group ${groupId}`
         );
         await snapshot.ref.update({
@@ -133,14 +135,14 @@ export const onGroupCreateFetchMeetings = functionsV1.firestore
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
       } else {
-        console.log(
+        logger.info(
           `No new relevant meetings found to add for group ${groupId}`
         );
       }
 
       return { success: true, meetingsCreated };
     } catch (error) {
-      console.error(
+      logFailure(
         `Error in onGroupCreateFetchMeetings for group ${groupId}:`,
         error
       );

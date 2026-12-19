@@ -2,6 +2,7 @@ import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import { db } from "../../utils/firebase";
 import { rebuildUserClaims } from "./onMemberWrite";
+import { logFailure } from "../../utils/logFailure";
 
 interface GroupData {
   treasurers?: string[];
@@ -97,7 +98,7 @@ export const onGroupTreasurerUpdate = functionsV1.firestore
             // Rebuild claims for this user
             await rebuildUserClaims(userId);
           } catch (error) {
-            functions.logger.error(
+            logFailure(
               `Error updating treasurer status for user ${userId}:`,
               error
             );

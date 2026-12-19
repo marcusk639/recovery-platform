@@ -145,7 +145,10 @@ This package's `functions/src/index.ts` defines exactly one function:
   `Content-Security-Policy-Report-Only` unless `CSP_ENFORCE=true`, and nothing in the
   repo sets `CSP_ENFORCE`, so it is report-only today. There is no `report-uri` /
   `report-to`, so violations show only in each visitor's devtools console. Static files
-  served by Hosting get no CSP: `firebase.json` has no `headers` block.
+  served by Hosting get no CSP. Because a Report-Only policy's `frame-ancestors` is ignored,
+  clickjacking is stopped by `X-Frame-Options: SAMEORIGIN` (D15): `setSecurityHeaders` in
+  `csp.ts` sends it with the CSP on every `ssr` response, and `firebase.json`'s `**` header
+  sends it for static files (`scripts/__tests__/frame-options.test.mjs`).
 
 **Deployed under the `web` codebase.** `../functions` owns the `default` codebase.
 Firebase deletes any function missing from the codebase being deployed, so if both

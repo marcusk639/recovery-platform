@@ -21,7 +21,12 @@ import { openWebBilling } from '../../services/webBilling';
  *  2. "I've subscribed"     — invalidates React Query user cache so the
  *                             gate re-evaluates without requiring a restart
  *  3. "Sign out"            — dispatches the logout thunk
- *  4. "Delete account"      — opens the Delete account screen, the same one
+ *  4. "Refunds and payment disputes" — only for the house's owner or manager
+ *                             (moneyScreens): opens the Payment Dashboard,
+ *                             where a lapsed operator may still refund and
+ *                             answer payment disputes (owner decision OD-3).
+ *                             The route is a root modal behind RequireHouseRole.
+ *  5. "Delete account"      — opens the Delete account screen, the same one
  *                             Personal offers (password check, deleteAccount
  *                             callable). The gate replaces the whole tab
  *                             navigator, so without this a lapsed operator
@@ -29,7 +34,12 @@ import { openWebBilling } from '../../services/webBilling';
  *                             5.1.1(v)). The route is a root modal, outside
  *                             the gate.
  */
-const SubscriptionRequiredScreen: React.FC = () => {
+interface Props {
+  /** canReachMoneyScreens(gate): the caller may still refund and answer disputes. */
+  moneyScreens?: boolean;
+}
+
+const SubscriptionRequiredScreen: React.FC<Props> = ({ moneyScreens = false }) => {
   const dispatch = useAppDispatch();
   const navigation = useNavigation<any>();
   const queryClient = useQueryClient();
@@ -54,6 +64,10 @@ const SubscriptionRequiredScreen: React.FC = () => {
 
   const handleSignOut = () => {
     dispatch(logout());
+  };
+
+  const handleOpenPayments = () => {
+    navigation.navigate(Routes.PaymentDashboard, { lapsed: true });
   };
 
   const handleDeleteAccount = () => {
@@ -90,6 +104,16 @@ const SubscriptionRequiredScreen: React.FC = () => {
         light
         containerStyle={styles.secondaryButton}
       />
+
+      {moneyScreens && (
+        <RatsButton
+          testID="btn-lapsed-payments"
+          title="Refunds and payment disputes"
+          onPress={handleOpenPayments}
+          light
+          containerStyle={styles.secondaryButton}
+        />
+      )}
 
       <RatsText
         testID="btn-sign-out"

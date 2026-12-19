@@ -4,7 +4,18 @@
 // as the phone sends them. Firestore's own values are kept as they are.
 import * as web from 'firebase/firestore';
 
-const KEPT = [web.FieldValue, web.Timestamp, web.GeoPoint, web.Bytes, web.DocumentReference, Date];
+// FieldPath too: updateDoc's (field, value) pairs and setDoc's { mergeFields }
+// pass through here, and a flattened FieldPath is refused or misread.
+const KEPT = [
+  web.FieldValue,
+  web.FieldPath,
+  web.VectorValue,
+  web.Timestamp,
+  web.GeoPoint,
+  web.Bytes,
+  web.DocumentReference,
+  Date,
+];
 
 const isKept = (value: object) =>
   KEPT.some((type) => typeof type === 'function' && value instanceof (type as abstract new (...args: never[]) => unknown));

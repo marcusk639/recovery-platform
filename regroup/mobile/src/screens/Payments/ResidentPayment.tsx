@@ -26,7 +26,11 @@ import { RootStackParamList, Routes } from '../../navigation/types';
 import { cancelRentReminder } from '../../services/notifications/rentReminder';
 import { useSelectedGuest } from '../../hooks/useSelectedGuest';
 import { useSelectedHouse } from '../../hooks/useSelectedHouse';
-import { ALREADY_PAID_MESSAGE } from '../RentPayment/rentPaymentHelpers';
+import {
+  ALREADY_PAID_MESSAGE,
+  rentPaymentDescription,
+} from '../RentPayment/rentPaymentHelpers';
+import { paymentIntentServerMessage } from '../RentPayment/paymentIntentErrors';
 import type { CreatePaymentIntentResult } from '../../services/payments';
 
 // ---------------------------------------------------------------------------
@@ -212,7 +216,7 @@ const ResidentPayment: React.FC<Props> = ({ navigation, route }) => {
           guestId: guest.id,
           houseId: house.id,
           amountInCents,
-          description: `Rent - ${house.name ?? 'House'}`,
+          description: rentPaymentDescription(house.name),
         });
         if (result.alreadyPaid) {
           // RENT-012: no client secret, so no sheet and no second charge.
@@ -222,9 +226,13 @@ const ResidentPayment: React.FC<Props> = ({ navigation, route }) => {
         }
         clientSecret = result.clientSecret;
       } catch (err: any) {
-        const msg = err?.message?.toLowerCase().includes('network')
-          ? 'Network error. Please check your connection and try again.'
-          : err?.message || 'Unable to initiate payment. Please try again.';
+        // Only refusals the server marked for residents (details.userFacing:
+        // the cap, a card decline) are shown as written; never raw text.
+        const msg =
+          paymentIntentServerMessage(err) ??
+          (err?.message?.toLowerCase().includes('network')
+            ? 'Network error. Please check your connection and try again.'
+            : "Couldn't start the payment. Please try again.");
         setErrorMessage(msg);
         setPaymentState('error');
         return;

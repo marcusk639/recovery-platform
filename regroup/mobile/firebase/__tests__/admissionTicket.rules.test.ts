@@ -70,15 +70,18 @@ beforeEach(() => seed(`houses/${H}`, { id: H, currentCapacity: 3 }));
 afterEach(() => testEnv.clearFirestore());
 
 describe('invited self-create', () => {
-  it('ALLOWS the old-build SignUpForm batch exactly as the app writes it (full-house spread + capacity bump)', async () => {
+  // M7 (2026-12-15): the server counts currentCapacity, so an older build's batch
+  // (whole house with capacity + 1, plus the guest doc) is refused as a whole.
+  // Owner decision: no live users; only test builds older than M7 are affected.
+  it('DENIES the old-build SignUpForm batch exactly as that app writes it (full-house spread + capacity bump)', async () => {
     await ticket();
     const db = invitee();
-    // createGuest re-writes the whole house doc it read, with capacity + 1.
+    // The old createGuest re-wrote the whole house doc it read, with capacity + 1.
     const house = (await getDoc(doc(db, `houses/${H}`))).data()!;
     const batch = writeBatch(db);
     batch.update(doc(db, `houses/${H}`), { ...house, currentCapacity: house.currentCapacity + 1 });
     batch.set(doc(db, 'guests/g1'), SIGNUP_PAYLOAD({}, true));
-    await assertSucceeds(batch.commit());
+    await assertFails(batch.commit());
   });
 
   it('ALLOWS this build, which names the invitee in createdBy/updatedBy', async () => {

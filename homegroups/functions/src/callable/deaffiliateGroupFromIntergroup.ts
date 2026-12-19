@@ -6,6 +6,7 @@ import {
 import { db } from "../utils/firebase";
 import * as admin from "firebase-admin";
 import { requireAuth } from "../utils/callableWrapper";
+import * as logger from "firebase-functions/logger";
 
 interface DeaffiliateGroupData {
   intergroupId: string;
@@ -64,7 +65,7 @@ export const deaffiliateGroupFromIntergroup = onCall(
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     });
 
-    console.log(
+    logger.info(
       `Group ${groupId} deaffiliated from intergroup ${intergroupId}`,
     );
     return { success: true };

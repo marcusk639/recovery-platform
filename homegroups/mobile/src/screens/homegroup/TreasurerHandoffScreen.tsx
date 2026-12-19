@@ -21,6 +21,7 @@ import functions from '@react-native-firebase/functions';
 import {GroupStackParamList} from '../../types/navigation';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {selectGroupById, fetchGroupById} from '../../store/slices/groupsSlice';
+import {logger} from '../../utils/logger';
 
 type TreasurerHandoffScreenRouteProp = RouteProp<
   GroupStackParamList,
@@ -119,7 +120,7 @@ const TreasurerHandoffScreen: React.FC = () => {
 
       setMembers(membersList);
     } catch (error) {
-      console.error('Error loading data:', error);
+      logger.error('Error loading data', error);
       Alert.alert('Error', 'Failed to load member data.');
     } finally {
       setIsLoading(false);
@@ -137,7 +138,7 @@ const TreasurerHandoffScreen: React.FC = () => {
           setPendingHandoff(data?.pendingTreasurerHandoff || null);
         },
         error => {
-          console.error('Error subscribing to handoff changes:', error);
+          logger.error('Error subscribing to handoff changes', error);
         },
       );
 
@@ -185,7 +186,7 @@ const TreasurerHandoffScreen: React.FC = () => {
               setSelectedMember(null);
               setMessage('');
             } catch (error: any) {
-              console.error('Error initiating handoff:', error);
+              logger.error('Error initiating handoff', error);
               Alert.alert(
                 'Error',
                 error.message || 'Failed to initiate transfer.',
@@ -221,7 +222,7 @@ const TreasurerHandoffScreen: React.FC = () => {
                 [{text: 'OK', onPress: () => navigation.goBack()}],
               );
             } catch (error: any) {
-              console.error('Error accepting handoff:', error);
+              logger.error('Error accepting handoff', error);
               Alert.alert(
                 'Error',
                 error.message || 'Failed to accept transfer.',
@@ -254,7 +255,7 @@ const TreasurerHandoffScreen: React.FC = () => {
 
               Alert.alert('Declined', 'You have declined the treasurer role.');
             } catch (error: any) {
-              console.error('Error declining handoff:', error);
+              logger.error('Error declining handoff', error);
               Alert.alert(
                 'Error',
                 error.message || 'Failed to decline transfer.',
@@ -287,7 +288,7 @@ const TreasurerHandoffScreen: React.FC = () => {
 
               Alert.alert('Cancelled', 'Transfer request has been cancelled.');
             } catch (error: any) {
-              console.error('Error cancelling handoff:', error);
+              logger.error('Error cancelling handoff', error);
               Alert.alert(
                 'Error',
                 error.message || 'Failed to cancel transfer.',

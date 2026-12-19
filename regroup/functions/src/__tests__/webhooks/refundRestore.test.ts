@@ -1,13 +1,23 @@
 // A refunded rent payment puts the refunded amount back on the balance, once
 // per refunded cent (#198; owner decision 2026-11-09).
 jest.mock("firebase-admin", () => ({
-  firestore: { FieldValue: { increment: (n: number) => ({ __increment: n }) } },
+  firestore: {
+    FieldValue: {
+      increment: (n: number) => ({ __increment: n }),
+      delete: () => ({ __delete: true }),
+    },
+  },
 }));
 jest.mock("firebase-functions", () => ({
   logger: { info: jest.fn(), warn: jest.fn() },
 }));
 
-import { rentDecrementCents, restoreRefundedRent } from "../../webhooks/refundRestore";
+import {
+  rentAppliedFields,
+  rentDecrementCents,
+  restoreRefundedRent,
+} from "../../webhooks/refundRestore";
+import { restoreDisputedRent } from "../../webhooks/disputeRentRestore";
 
 type Doc = Record<string, any>;
 
@@ -17,10 +27,12 @@ function fakeDb(docs: Record<string, Doc>) {
   const apply = (path: string, data: Doc) => {
     const target = (docs[path] = docs[path] ?? {});
     for (const [key, value] of Object.entries(data)) {
-      target[key] =
-        value && typeof value === "object" && "__increment" in value
-          ? (target[key] ?? 0) + value.__increment
-          : value;
+      if (value && typeof value === "object" && "__delete" in value) delete target[key];
+      else
+        target[key] =
+          value && typeof value === "object" && "__increment" in value
+            ? (target[key] ?? 0) + value.__increment
+            : value;
     }
   };
   return {
@@ -150,5 +162,67 @@ describe("rentDecrementCents: a refund handled before the payment (review)", () 
 
   it("ignores a refund figure that isn't a number", () => {
     expect(rentDecrementCents(15000, "x")).toEqual({ decrement: 15000, alreadyRestored: 0 });
+  });
+});
+
+// XL-3: a client could create payments/{pi} before paying with server-only
+// restore fields pre-set; payment_intent.succeeded writes or clears them.
+describe("rentAppliedFields: restore fields a client pre-set", () => {
+  const NOW = 5_000_000;
+  const hostile = {
+    guestId: "g1",
+    amount: 15000,
+    status: "pending",
+    refundRestoredCents: 9_999_999,
+    disputeRestoredCents: 9_999_999,
+    disputeRestores: { dp_1: 0 },
+    refundRestoreEventMs: 9_999_999_999,
+    refundRestoreAsOfMs: 9_999_999_999,
+  };
+  // The succeeded transaction's write, as a merge onto the pre-set record.
+  const applySucceeded = async (docs: Record<string, Doc>) => {
+    const payment = docs["payments/pi_1"];
+    const { alreadyRestored } = rentDecrementCents(15000, payment.refundedAmountCents);
+    await fakeDb(docs).runTransaction(async (txn: any) =>
+      txn.set(
+        { path: "payments/pi_1" },
+        rentAppliedFields(15000, alreadyRestored, payment.refundRestoreAsOfMs, NOW),
+      ),
+    );
+  };
+
+  it("lets a later refund put the rent back", async () => {
+    const docs = { "payments/pi_1": { ...hostile }, "guests/g1": { rentOwed: 0 } };
+    await applySucceeded(docs);
+    expect(docs["payments/pi_1"]).toMatchObject({
+      rentApplied: true,
+      refundRestoredCents: 0,
+      disputeRestoredCents: 0,
+    });
+    expect(await restoreRefundedRent(fakeDb(docs), "pi_1", 15000, NOW / 1000 + 10)).toBe(15000);
+    expect(docs["guests/g1"].rentOwed).toBe(15000);
+  });
+
+  it("lets a lost dispute put the rent back, even under a pre-set dispute id", async () => {
+    const docs = { "payments/pi_1": { ...hostile }, "guests/g1": { rentOwed: 0 } };
+    await applySucceeded(docs);
+    expect(docs["payments/pi_1"].disputeRestores).toBeUndefined();
+    expect(await restoreDisputedRent(fakeDb(docs), "pi_1", "dp_1", 15000)).toBe(15000);
+    expect(docs["guests/g1"].rentOwed).toBe(15000);
+  });
+
+  it("clears the restore and reconcile times, which no client may set", () => {
+    const fields = rentAppliedFields(15000, 0, 9_999_999_999, NOW);
+    expect(fields.refundRestoreEventMs).toEqual({ __delete: true });
+    expect(fields.refundRestoreAsOfMs).toEqual({ __delete: true });
+    expect(rentAppliedFields(15000, 0, "x", NOW).refundRestoreAsOfMs).toEqual({ __delete: true });
+  });
+
+  it("keeps what a refund or failed refund handled first recorded", () => {
+    // charge.refunded landed first (#198): netted out, recorded as restored.
+    const fields = rentAppliedFields(15000, 5000, NOW - 1000, NOW);
+    expect(fields.refundRestoredCents).toBe(5000);
+    // A failed refund reconciled first read Stripe in the past: kept.
+    expect("refundRestoreAsOfMs" in fields).toBe(false);
   });
 });

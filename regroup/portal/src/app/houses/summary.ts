@@ -21,6 +21,10 @@ export interface HouseSummary {
   overdueFromDischargedCents: number;
   applicationsWaiting: Cell<number>;
   openDisputes: Cell<number>;
+  // The caller is an owner or manager here, so a lapsed house still offers its
+  // refunds and payment disputes (OD-3). The paywall decides again from the
+  // phone's gate when the link is followed.
+  lapsedPayments?: boolean;
 }
 
 export interface Total<T> {

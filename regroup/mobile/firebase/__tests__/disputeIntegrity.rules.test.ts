@@ -16,7 +16,8 @@
  * caller as disputer; -> deleted is allowed from anywhere; nothing leaves
  * deleted or an approved resolution except through an admin. house.disputes
  * is maintained by the onActivityWritten Cloud Function; residents may update
- * only complaints, issues and currentCapacity on the house document, never
+ * only issues on the house document (complaints left the list with OD-7,
+ * currentCapacity with M7), never
  * house.disputes.
  *
  * Requires the Firestore emulator on port 8080:

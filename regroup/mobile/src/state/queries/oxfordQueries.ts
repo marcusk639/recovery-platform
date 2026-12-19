@@ -11,6 +11,7 @@ import {
   getVotes as getHouseVotes,
   createVote as createHouseVote,
   castVote as castHouseVote,
+  closeVote as closeHouseVote,
 } from "../../services/oxford/votes";
 import {
   getEESRecords,
@@ -313,6 +314,23 @@ export const useCastHouseVote = () => {
     }) => castHouseVote(houseId, voteId, guestId, choice),
 
     onError: (error) => logException(error),
+    onSettled: (_data, _error, { houseId }) => {
+      queryClient.invalidateQueries({
+        queryKey: oxfordKeys.votesByHouse(houseId),
+      });
+    },
+  });
+};
+
+/**
+ * Close an open vote (house admins; closeOxfordVote callable, XL-32).
+ */
+export const useCloseHouseVote = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ houseId, voteId }: { houseId: string; voteId: string }) =>
+      closeHouseVote(houseId, voteId),
     onSettled: (_data, _error, { houseId }) => {
       queryClient.invalidateQueries({
         queryKey: oxfordKeys.votesByHouse(houseId),

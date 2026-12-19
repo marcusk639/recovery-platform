@@ -475,6 +475,9 @@ jest.mock('@react-native-documents/picker', () => {
   );
   return {
     pick: jest.fn(() => Promise.resolve([])),
+    saveDocuments: jest.fn(({ sourceUris }) =>
+      Promise.resolve(sourceUris.map((uri) => ({ uri: `content://mock/saved/${uri.split('/').pop()}`, name: 'saved.pdf', error: null }))),
+    ),
     keepLocalCopy: jest.fn(({ files }) =>
       Promise.resolve(
         files.map((f) => ({ status: 'success', sourceUri: f.uri, localUri: `file:///mock/caches/${f.fileName}` })),

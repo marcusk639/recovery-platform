@@ -73,6 +73,7 @@ import {
 } from "../../util/paymentDisplay";
 import { paymentDisplayStatus } from "../../util/paymentStatus";
 import { Guest } from "../../entities/Guest";
+import { isHouseLapsed } from "../../hooks/useSubscriptionGate";
 import {
   color,
   normalize,
@@ -85,9 +86,10 @@ type DateFilter = "week" | "month" | "all";
 
 interface Props {
   navigation: NativeStackNavigationProp<RootStackParamList>;
+  route?: { params?: RootStackParamList[Routes.PaymentDashboard] };
 }
 
-const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
+const PaymentDashboard: React.FC<Props> = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const { house } = useSelectedHouse();
   // React Query is the source of truth for guests; see .full-review [A2].
@@ -97,7 +99,16 @@ const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
     useFailedPayments(house?.id ?? "");
   // Peer leaders do not record payments at launch (owner decision 2026-11-10);
   // the rules refuse it (payments create, guest rentOwed).
-  const canRecordPayments = useMayEditRentMoney(house?.id ?? "");
+  // A lapsed house's owner or manager reaches this screen only to refund and
+  // answer payment disputes (OD-3); recording payments and the balance
+  // details stay behind the paywall.
+  // The paywall's "Refunds and payment disputes" opens it with lapsed; a
+  // notification tap opens it without, so the house's own status counts too.
+  const lapsed = route?.params?.lapsed === true || (!!house && isHouseLapsed(house));
+  // Owners and managers: refunds and payment-dispute evidence, lapsed or not.
+  const mayHandleMoney = useMayEditRentMoney(house?.id ?? "");
+  // Recording payments and resolving failed ones stay behind the paywall.
+  const canRecordPayments = mayHandleMoney && !lapsed;
 
   const [dateFilter, setDateFilter] = useState<DateFilter>("month");
   const [showManualModal, setShowManualModal] = useState(false);
@@ -193,7 +204,7 @@ const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
   // payment is disputed).
   const { data: openDisputes = [] } = useDisputeEvidence(
     house?.id ?? "",
-    canRecordPayments && allPayments.some((p) => p.disputed === true),
+    mayHandleMoney && allPayments.some((p) => p.disputed === true),
   );
   const evidenceDispute = openDisputes.find(
     (d) => d.disputeId === evidenceFor,
@@ -436,6 +447,7 @@ const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
               style={styles.stat}
               testID="outstanding-stat"
               accessibilityRole="button"
+              disabled={lapsed}
               onPress={() => navigation.navigate(Routes.BalanceDashboard)}
             >
               <RatsText
@@ -558,7 +570,7 @@ const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
                         style={styles.statusText}
                       />
                     </View>
-                    {canRecordPayments && openDispute && (
+                    {mayHandleMoney && openDispute && (
                       <TouchableOpacity
                         testID={`dispute-evidence-button-${item.id}`}
                         onPress={() => setEvidenceFor(openDispute.disputeId)}
@@ -571,7 +583,7 @@ const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
                         />
                       </TouchableOpacity>
                     )}
-                    {canRecordPayments && canRefundPayment(item) && (
+                    {mayHandleMoney && canRefundPayment(item) && (
                       <TouchableOpacity
                         testID={`refund-button-${item.id}`}
                         onPress={() => setRefunding(item)}
@@ -614,7 +626,7 @@ const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
         houseId={house?.id ?? ""}
       />
 
-      {refunding && canRecordPayments && (
+      {refunding && mayHandleMoney && (
         <RefundPaymentModal
           key={refunding.id}
           payment={refunding}
@@ -624,7 +636,7 @@ const PaymentDashboard: React.FC<Props> = ({ navigation }) => {
         />
       )}
 
-      {evidenceDispute && canRecordPayments && (
+      {evidenceDispute && mayHandleMoney && (
         <DisputeEvidenceModal
           key={evidenceDispute.disputeId}
           dispute={evidenceDispute}

@@ -81,6 +81,8 @@ describe('a higher tier may', () => {
   });
 
   it("ALLOWS any staff departing or deleting a resident's record", async () => {
+    // OD-5: rank-1 departures need the house's peerLeadersCanDischarge setting.
+    await seed(`houses/${H}`, { id: H, peerLeadersCanDischarge: true });
     await assertSucceeds(updateDoc(doc(db('pl'), 'guests/res-doc'), { status: 'discharged' }));
     await seed('guests/res-doc', resident('res'));
     await assertSucceeds(deleteDoc(doc(db('pl'), 'guests/res-doc')));
@@ -134,6 +136,8 @@ describe('re-activation is rank-checked too (verifier X4)', () => {
 
 describe('rank edge cases (S3)', () => {
   it('a target with no record ranks 0: any staff may depart it', async () => {
+    // OD-5: rank-1 departures need the house's peerLeadersCanDischarge setting.
+    await seed(`houses/${H}`, { id: H, peerLeadersCanDischarge: true });
     await seed('guests/new-doc', resident('nobody'));
     await assertSucceeds(updateDoc(doc(db('pl'), 'guests/new-doc'), { status: 'inactive' }));
   });

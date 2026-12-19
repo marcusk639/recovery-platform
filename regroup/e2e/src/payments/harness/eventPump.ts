@@ -1,24 +1,60 @@
 import Stripe from 'stripe';
 import { pinnedStripeApiVersion } from '../../launchConfig';
-import { FUNCTIONS_BASE, LOCAL_WEBHOOK_SECRET_FILE, readConfigFile } from './guards';
+import {
+  FUNCTIONS_BASE,
+  LOCAL_CONNECT_WEBHOOK_SECRET_FILE,
+  LOCAL_WEBHOOK_SECRET_FILE,
+  readConfigFile,
+} from './guards';
 
 const PATHS = { platform: 'stripeEvents', connect: 'handleStripeConnectWebhook' } as const;
+export type Endpoint = keyof typeof PATHS;
+const SECRET_FILES: Record<Endpoint, string> = {
+  platform: LOCAL_WEBHOOK_SECRET_FILE,
+  connect: LOCAL_CONNECT_WEBHOOK_SECRET_FILE,
+};
 const RELATED_FIELDS = ['id', 'customer', 'subscription', 'payment_intent', 'charge', 'account'];
 
-/** Signs an event the way Stripe does and posts it to the emulated webhook. */
-export async function deliver(
-  event: Stripe.Event | object,
-  opts: { endpoint?: keyof typeof PATHS; secret?: string } = {},
+/** The endpoint's signing secret, as the emulator holds it (assertEmulatorSecrets). Never logged. */
+export const endpointSecret = (endpoint: Endpoint): string => readConfigFile(SECRET_FILES[endpoint]);
+
+/**
+ * The bytes the pump sends: pretty-printed, as Stripe sends events. They differ from
+ * JSON.stringify of the parsed body, so a webhook that verified a re-serialized body
+ * instead of the raw one would refuse every delivery in the suite.
+ */
+export const wireBody = (event: object): string => JSON.stringify(event, null, 2);
+
+/** A Stripe-Signature header over `payload`; `timestamp` (seconds) defaults to now. */
+export const signatureHeader = (payload: string, secret: string, timestamp?: number): string =>
+  Stripe.webhooks.generateTestHeaderString({ payload, secret, ...(timestamp ? { timestamp } : {}) });
+
+/** Posts a body with a given signature header to the emulated endpoint. */
+export async function post(
+  endpoint: Endpoint,
+  body: string,
+  signature: string,
 ): Promise<{ status: number; body: string }> {
-  const payload = JSON.stringify(event);
-  const secret = opts.secret ?? readConfigFile(LOCAL_WEBHOOK_SECRET_FILE);
-  const header = Stripe.webhooks.generateTestHeaderString({ payload, secret });
-  const res = await fetch(`${FUNCTIONS_BASE}/${PATHS[opts.endpoint ?? 'platform']}`, {
+  const res = await fetch(`${FUNCTIONS_BASE}/${PATHS[endpoint]}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'stripe-signature': header },
-    body: payload,
+    headers: { 'content-type': 'application/json', 'stripe-signature': signature },
+    body,
   });
   return { status: res.status, body: await res.text() };
+}
+
+/**
+ * Signs an event the way Stripe does and posts it to the emulated webhook, with that
+ * endpoint's own secret unless `secret` says otherwise.
+ */
+export async function deliver(
+  event: Stripe.Event | object,
+  opts: { endpoint?: Endpoint; secret?: string; timestamp?: number } = {},
+): Promise<{ status: number; body: string }> {
+  const endpoint = opts.endpoint ?? 'platform';
+  const payload = wireBody(event);
+  const secret = opts.secret ?? endpointSecret(endpoint);
+  return post(endpoint, payload, signatureHeader(payload, secret, opts.timestamp));
 }
 
 function relatesTo(event: Stripe.Event, objectId: string): boolean {

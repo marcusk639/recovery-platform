@@ -4,6 +4,7 @@ import moment from "moment-timezone";
 import { db } from "../../utils/firebase";
 import { MeetingDocument } from "../../entities/Meeting";
 import { generateInstancesForMeeting } from "../../utils/meetingUtils";
+import { logFailure } from "../../utils/logFailure";
 
 export const generateDailyMeetingInstances = functionsV1.pubsub
   .schedule("0 2 * * *") // Run daily at 2:00 AM UTC (avoids midnight edge cases)
@@ -54,7 +55,7 @@ export const generateDailyMeetingInstances = functionsV1.pubsub
               );
               totalInstancesCreated += count;
             } catch (meetingError) {
-              functions.logger.error(
+              logFailure(
                 `Error generating instances for meeting ${meetingDoc.id}:`,
                 meetingError,
               );
@@ -70,7 +71,7 @@ export const generateDailyMeetingInstances = functionsV1.pubsub
       );
       return null;
     } catch (error) {
-      functions.logger.error(
+      logFailure(
         "Error in generateDailyMeetingInstances job:",
         error,
       );
