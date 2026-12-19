@@ -81,6 +81,12 @@ jest.mock('../../util/email', () => ({ sendEmail: jest.fn(), regroupEmail: 'x@y.
 jest.mock('../../api/stripeDeletion', () => ({ closeOperatorBilling: jest.fn() }));
 jest.mock('../../util/operatorHouses', () => ({ setOperatorHousesStatus: jest.fn() }));
 jest.mock('../../util/houseRoles', () => ({ isPrimaryOwner: jest.fn() }));
+// The account's live custom claims, which checkoutGuard reads (D1a); none by default.
+const mockLiveClaims = jest.fn(async (_uid: string): Promise<Record<string, unknown>> => ({}));
+jest.mock('../../util/houseRoleStore', () => ({
+  ...jest.requireActual('../../util/houseRoleStore'),
+  liveClaims: (uid: string) => mockLiveClaims(uid),
+}));
 jest.mock('../../util/salesSwitch', () => ({ isSalesOpen: async () => true }));
 const mockGrantClaim = jest.fn().mockResolvedValue(true);
 jest.mock('../../util/superAdminClaim', () => ({
@@ -90,6 +96,8 @@ jest.mock('../../util/superAdminClaim', () => ({
 import { createOperatorSubscription } from '../../callable/subscriptions';
 import {
   assertCheckoutHeld,
+  CALLABLE_TIMEOUT_MS,
+  CHECKOUT_LOCK_MS,
   CHECKOUT_REFUSAL_MESSAGES,
   releaseCheckout,
 } from '../../util/checkoutGuard';
@@ -208,6 +216,51 @@ describe('createOperatorSubscription refuses an account that already has a plan'
   });
 });
 
+// D1a: the users doc's isGuest/isAdmin/isSuperAdmin are client-writable, so a
+// resident could clear them; the live claims can't be cleared from the client.
+describe('createOperatorSubscription decides the role from the live claims too', () => {
+  it('refuses a resident who cleared the doc flags but holds a guest claim', async () => {
+    storeUser(NEVER_SUBSCRIBED, { isGuest: false, isAdmin: false, houseId: '' });
+    mockLiveClaims.mockResolvedValueOnce({ guest: { h1: true }, admin: {}, superAdmin: {} });
+    await refusedWith('not-operator-account');
+    expect(mockLiveClaims).toHaveBeenCalledWith('user-1');
+  });
+
+  it('refuses a legacy array-shaped guest claim', async () => {
+    storeUser(NEVER_SUBSCRIBED);
+    mockLiveClaims.mockResolvedValueOnce({ guest: ['h1'] });
+    await refusedWith('not-operator-account');
+  });
+
+  it('refuses staff (an admin claim with no superAdmin claim) whose doc flags are cleared', async () => {
+    storeUser(NEVER_SUBSCRIBED, { isAdmin: false, isSuperAdmin: true });
+    mockLiveClaims.mockResolvedValueOnce({ admin: { h1: true }, superAdmin: {} });
+    await refusedWith('not-operator-account');
+  });
+
+  it('does not take the lock when the claims cannot be read', async () => {
+    storeUser(NEVER_SUBSCRIBED);
+    mockLiveClaims.mockRejectedValueOnce(new Error('auth unavailable'));
+    await expect(checkout()).rejects.toThrow('auth unavailable');
+    expect(mockTxUpdate).not.toHaveBeenCalled();
+    expect(mockInitializeTierCustomer).not.toHaveBeenCalled();
+  });
+
+  it('checks out an owner of a house (admin and superAdmin claims) with no plan', async () => {
+    storeUser(NEVER_SUBSCRIBED);
+    mockLiveClaims.mockResolvedValueOnce({ admin: { h1: true }, superAdmin: { h1: true } });
+    await checkout();
+    expect(mockInitializeTierCustomer).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks out an account whose claims name no house (a discharged resident)', async () => {
+    storeUser(NEVER_SUBSCRIBED);
+    mockLiveClaims.mockResolvedValueOnce({ guest: {}, admin: {}, superAdmin: {} });
+    await checkout();
+    expect(mockInitializeTierCustomer).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('createOperatorSubscription allows an account with no live plan', () => {
   it('checks out an existing account that never subscribed', async () => {
     storeUser(NEVER_SUBSCRIBED, { potentialSuperAdmin: true });
@@ -282,15 +335,25 @@ describe("releaseCheckout", () => {
   });
 });
 
-// Run just before Stripe creates the subscription. Past the callable's 60s
-// timeout the client already has its error, so the attempt stops: a passing
-// check then leaves a minute before anyone can take the 2-minute lock over.
+// A subscription create under the lock (api/stripe lockedCreate) starts at
+// most LOCKED_CREATE_START_MS after the lock was taken, and its one bounded try
+// ends before the callable times out (past it Cloud Run throttles the CPU, so a
+// create could go out late) and so long before a retry can take the lock over.
+it("bounds a locked subscription create inside the callable and the lock", () => {
+  const { LOCKED_CREATE_TIMEOUT_MS } = jest.requireActual("../../api/stripe");
+  const { LOCKED_CREATE_START_MS } = jest.requireActual("../../util/checkoutTiming");
+  expect(LOCKED_CREATE_START_MS + LOCKED_CREATE_TIMEOUT_MS).toBeLessThan(CALLABLE_TIMEOUT_MS);
+  expect(CALLABLE_TIMEOUT_MS).toBeLessThan(CHECKOUT_LOCK_MS);
+});
+
+// Run just before Stripe creates the subscription; it admits a create only
+// while that create can end inside the callable (35 s after the lock).
 describe("assertCheckoutHeld", () => {
   const claim = { uid: "user-1", startedAt: 111_000 };
 
-  it("passes while this checkout holds its lock, within the callable's timeout", async () => {
+  it("passes while this checkout holds its lock, early enough for its create", async () => {
     storeUser({ ...NEVER_SUBSCRIBED, checkoutStartedAt: 111_000 });
-    await expect(assertCheckoutHeld(claim, 111_000 + 59_000)).resolves.toBeUndefined();
+    await expect(assertCheckoutHeld(claim, 111_000 + 34_000)).resolves.toBeUndefined();
   });
 
   it("refuses once a later checkout has taken the lock", async () => {
@@ -301,6 +364,15 @@ describe("assertCheckoutHeld", () => {
   it("refuses past the callable's timeout, though the lock is still its own", async () => {
     storeUser({ ...NEVER_SUBSCRIBED, checkoutStartedAt: 111_000 });
     await expect(assertCheckoutHeld(claim, 111_000 + 60_000)).rejects.toMatchObject({
+      code: "aborted",
+    });
+  });
+
+  // A create that passed at 59 s could still be in flight when the callable
+  // times out and its CPU is throttled.
+  it("refuses a create too late to end inside the callable", async () => {
+    storeUser({ ...NEVER_SUBSCRIBED, checkoutStartedAt: 111_000 });
+    await expect(assertCheckoutHeld(claim, 111_000 + 35_000)).rejects.toMatchObject({
       code: "aborted",
     });
   });

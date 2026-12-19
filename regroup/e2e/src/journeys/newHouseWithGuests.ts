@@ -1,16 +1,16 @@
 import { randomUUID } from 'crypto';
 import { getAuth } from 'firebase-admin/auth';
 import { callAs, signIn } from '../payments/harness/callables';
-import { adminApp, seedOperator } from '../payments/harness/fixtures';
+import { adminApp, adminDb, seedOperator } from '../payments/harness/fixtures';
 import {
   commitAs,
   DocWrite,
   encodeFields,
-  getFieldsAs,
   setDoc,
   updateFields,
 } from '../payments/harness/firestoreRest';
 import { assertEmulatorEnv, MANUAL_PROJECT, PAYMENTS_PROJECT } from '../payments/harness/guards';
+import { waitFor } from '../payments/harness/waitFor';
 
 // Makes a house with residents the way the app does: createHouses, an invitation per
 // resident, redeemInvitation, then the writes SignUpForm and NewAccountForm make, as
@@ -173,20 +173,12 @@ async function joinHouse(opts: {
   await mustCall(uid, 'redeemInvitation', { token });
   await signIn(email, password);
 
-  // SignUpForm: createGuest writes the whole house back with currentCapacity + 1.
+  // SignUpForm: createGuest writes the guest doc only. The house's currentCapacity is
+  // the server's count of its active residents (M7, functions onGuestWrite); the rules
+  // refuse any client change to it.
   const guestId = randomUUID();
   const guestPath = `guests/${guestId}`;
-  const house = await getFieldsAs(uid, `houses/${houseId}`);
-  // The app writes currentCapacity + 1, so a missing or non-integer value is a bug to report,
-  // not something to default: the app would write NaN.
-  const stored = (house.currentCapacity as { integerValue?: string } | undefined)?.integerValue;
-  if (stored === undefined) throw new Error(`houses/${houseId} has no integer currentCapacity`);
-  const capacity = Number(stored);
   await mustCommit('creating the guest', uid, [
-    updateFields(`houses/${houseId}`, {
-      ...house,
-      ...encodeFields({ currentCapacity: capacity + 1 }),
-    }),
     setDoc(guestPath, guestDoc({ id: guestId, uid, houseId, email, person })),
   ]);
   await mustCommit('linking the user', uid, [
@@ -241,6 +233,13 @@ export async function newHouseWithGuests(opts: {
       }),
     );
   }
+  // onGuestWrite recounts after each guest write, so wait for it to count everyone.
+  const counted = () =>
+    adminDb()
+      .doc(`houses/${houseId}`)
+      .get()
+      .then((snap) => snap.get('currentCapacity') as unknown);
+  await waitFor(counted, (n) => n === joined.length);
   return {
     house: { id: houseId, name },
     operator: { uid: operator.uid, email: operatorEmail },

@@ -24,13 +24,14 @@ jest.mock("../EditUserInfoFormView", () => (props: any) => {
 const mockUnwrap = jest.fn(() => Promise.resolve({ id: "user-1" }));
 const mockDispatch = jest.fn(() => ({ unwrap: mockUnwrap }));
 let mockUserAsGuest: any = null;
+let mockUserAsAdmin: any = null;
 jest.mock("../../../state/store", () => ({
   useAppDispatch: () => mockDispatch,
   useAppSelector: (selector: any) =>
     selector({
       user: { user: { id: "user-1" } },
       guests: { userAsGuest: mockUserAsGuest },
-      admin: { userAsAdmin: null },
+      admin: { userAsAdmin: mockUserAsAdmin },
     }),
 }));
 
@@ -46,8 +47,9 @@ const mockGuestMutateAsync = jest.fn((_args: any) => Promise.resolve({}));
 jest.mock("../../../state/queries/guestQueries", () => ({
   useUpdateGuest: () => ({ mutateAsync: mockGuestMutateAsync }),
 }));
+const mockAdminMutateAsync = jest.fn((_args: any) => Promise.resolve({}));
 jest.mock("../../../state/queries/adminQueries", () => ({
-  useUpdateAdmin: () => ({ mutateAsync: jest.fn() }),
+  useUpdateAdmin: () => ({ mutateAsync: mockAdminMutateAsync }),
 }));
 jest.mock("../../../hooks/useSelectedHouse", () => ({
   useSelectedHouse: () => ({ house: null }),
@@ -89,6 +91,54 @@ describe("EditUserInfoFormWrapper", () => {
     expect("rentOwed" in payload.updatedGuest).toBe(false);
     expect("choreFees" in payload.updatedGuest).toBe(false);
     mockUserAsGuest = null;
+  });
+
+  // XL-6 / D3: the rules let a resident change only some profile fields on
+  // their guest record; sending the others refused the whole guest update.
+  it("copies to the guest record only the profile fields a resident may change there", async () => {
+    mockUserAsGuest = { id: "guest-1", houseId: "house-1" };
+    render(<EditUserInfoFormWrapper navigation={{ goBack: jest.fn() } as any} />);
+
+    act(() => {
+      capturedProps.setFieldValue("maritalStatus", "single");
+      capturedProps.setFieldValue("housingStatus", "stable");
+      capturedProps.setFieldValue("phoneNumber", "5551234567");
+    });
+    act(() => {
+      capturedProps.handleSubmit();
+    });
+
+    await waitFor(() => expect(mockGuestMutateAsync).toHaveBeenCalled());
+    const { updatedGuest } = mockGuestMutateAsync.mock.calls[0][0] as any;
+    expect(updatedGuest.phoneNumber).toBe("5551234567");
+    for (const field of ["dateOfBirth", "maritalStatus", "housingStatus", "ethnicity"]) {
+      expect(field in updatedGuest).toBe(false);
+    }
+    mockUserAsGuest = null;
+  });
+
+  // Every resident of the house can read the admins doc: it gets the photo
+  // and phone only, never date of birth or sobriety date.
+  it("copies to the admins record only the photo and phone number", async () => {
+    mockUserAsAdmin = { id: "admin-1", houseIds: ["house-1"] };
+    render(<EditUserInfoFormWrapper navigation={{ goBack: jest.fn() } as any} />);
+
+    act(() => {
+      capturedProps.setFieldValue("sobrietyDate", "2020-01-01");
+      capturedProps.setFieldValue("maritalStatus", "single");
+      capturedProps.setFieldValue("phoneNumber", "5551234567");
+    });
+    act(() => {
+      capturedProps.handleSubmit();
+    });
+
+    await waitFor(() => expect(mockAdminMutateAsync).toHaveBeenCalled());
+    const { updates } = mockAdminMutateAsync.mock.calls[0][0] as any;
+    expect(updates.phoneNumber).toBe("5551234567");
+    for (const field of ["dateOfBirth", "sobrietyDate", "maritalStatus", "housingStatus", "ethnicity"]) {
+      expect(field in updates).toBe(false);
+    }
+    mockUserAsAdmin = null;
   });
 
   it("unwraps the updateUser thunk dispatch instead of resolving to the raw action envelope", async () => {

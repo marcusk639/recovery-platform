@@ -7,6 +7,7 @@ import { useMayEditGuestMoney } from '../../state/queries/houseTierQueries';
 import GuestUpdateFormView from './GuestUpdateFormView';
 import { Guest } from '../../entities/Guest';
 import {
+  choreFeeCreditWarning,
   GuestFormValues,
   guestMoneyUpdate,
   guestToFormValues,
@@ -132,15 +133,21 @@ const GuestUpdateForm = withFormik<GuestUpdateProps, GuestFormValues>({
         setSubmitting(false);
         return;
       }
-      await saveGuest(
-        props,
-        {
-          payload: result.payload,
-          authoritativeFields: result.authoritativeFields,
-          moneyEdits: result.moneyEdits,
-        },
-        setStatus,
-      );
+      const args: SaveArgs = {
+        payload: result.payload,
+        authoritativeFields: result.authoritativeFields,
+        moneyEdits: result.moneyEdits,
+      };
+      // OD-4: lowering chore fees leaves a rent credit in place; say so first.
+      const creditWarning = choreFeeCreditWarning(props.guest, result.moneyEdits);
+      if (creditWarning) {
+        Alert.alert('Rent credit', creditWarning, [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Save', onPress: () => saveGuest(props, args, setStatus) },
+        ]);
+        return;
+      }
+      await saveGuest(props, args, setStatus);
     } finally {
       setSubmitting(false);
     }

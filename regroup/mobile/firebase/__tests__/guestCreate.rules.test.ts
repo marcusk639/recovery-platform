@@ -135,13 +135,16 @@ describe('guests create — invite signup still works', () => {
     await assertSucceeds(setDoc(doc(ctx.firestore(), 'guests/g1'), guestFor(RESIDENT_UID)));
   });
 
-  it('ALLOWS the SignUpForm batch: own guest doc plus the house currentCapacity bump', async () => {
+  // M7 (2026-12-15): the server counts currentCapacity (functions onGuestWrite).
+  // An older build's batch, guest doc plus capacity bump, is refused as a whole;
+  // this build writes the guest doc alone (the test above).
+  it("DENIES an older build's SignUpForm batch: own guest doc plus the house currentCapacity bump", async () => {
     const ctx = testEnv.authenticatedContext(RESIDENT_UID, { guest: { [HOUSE_ID]: true } });
     const db = ctx.firestore();
     const batch = writeBatch(db);
     batch.update(doc(db, `houses/${HOUSE_ID}`), { currentCapacity: 4 });
     batch.set(doc(db, 'guests/g1'), guestFor(RESIDENT_UID));
-    await assertSucceeds(batch.commit());
+    await assertFails(batch.commit());
   });
 
   it('ALLOWS a senior peer (guest + admin claims) to create their own guest doc', async () => {
@@ -179,5 +182,47 @@ describe('guests create — admin flows still work', () => {
   it('ALLOWS a superAdmin of the house to create a guest doc', async () => {
     const ctx = testEnv.authenticatedContext(ADMIN_UID, { superAdmin: { [HOUSE_ID]: true } });
     await assertSucceeds(setDoc(doc(ctx.firestore(), 'guests/g1'), guestFor(RESIDENT_UID)));
+  });
+});
+
+// M7 follow-up (2026-12-15): occupancy counts status == 'active' only, while
+// claims, rent and EES treated a doc with no status as active. Every guest
+// create must now name its status; an invited self-create must say 'active'.
+describe('guests create — status is required', () => {
+  const withoutStatus = (userId: string | undefined) => {
+    const { status: _status, ...rest } = guestFor(userId);
+    return rest;
+  };
+
+  it('DENIES an invited self-create with no status', async () => {
+    const ctx = testEnv.authenticatedContext(RESIDENT_UID, { guest: { [HOUSE_ID]: true } });
+    await assertFails(setDoc(doc(ctx.firestore(), 'guests/g1'), withoutStatus(RESIDENT_UID)));
+  });
+
+  it("ALLOWS an invited self-create with status 'active'", async () => {
+    const ctx = testEnv.authenticatedContext(RESIDENT_UID, { guest: { [HOUSE_ID]: true } });
+    await assertSucceeds(
+      setDoc(doc(ctx.firestore(), 'guests/g1'), { ...guestFor(RESIDENT_UID), status: 'active' }),
+    );
+  });
+
+  it('DENIES an invited self-create with any other status', async () => {
+    const ctx = testEnv.authenticatedContext(RESIDENT_UID, { guest: { [HOUSE_ID]: true } });
+    await assertFails(
+      setDoc(doc(ctx.firestore(), 'guests/g1'), { ...guestFor(RESIDENT_UID), status: 'inactive' }),
+    );
+  });
+
+  it('DENIES an admin create (intake, import or for an account) with no status', async () => {
+    const ctx = testEnv.authenticatedContext(ADMIN_UID, { admin: { [HOUSE_ID]: true } });
+    await assertFails(setDoc(doc(ctx.firestore(), 'guests/intake1'), withoutStatus(undefined)));
+    await assertFails(setDoc(doc(ctx.firestore(), 'guests/g2'), withoutStatus(RESIDENT_UID)));
+  });
+
+  it('DENIES an admin create whose status is not a string', async () => {
+    const ctx = testEnv.authenticatedContext(ADMIN_UID, { admin: { [HOUSE_ID]: true } });
+    await assertFails(
+      setDoc(doc(ctx.firestore(), 'guests/intake1'), { ...guestFor(undefined), status: true }),
+    );
   });
 });

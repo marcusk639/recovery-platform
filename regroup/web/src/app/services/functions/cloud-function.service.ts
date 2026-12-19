@@ -85,4 +85,14 @@ export class CloudFunctionService {
   createBillingPortalSession(returnUrl: string): Promise<{ url: string }> {
     return this.functions.httpsCallable('createBillingPortalSession')({ returnUrl }).toPromise();
   }
+
+  /**
+   * Newsletter signup (OD-11), regroup/functions `subscribeToNewsletter`: the
+   * server stores the email (the rules refuse every client write to
+   * `subscriptions`). `{ ok: true }` for a new or repeat signup; fails with
+   * `invalid-argument` (bad email) or `resource-exhausted` (rate limited).
+   */
+  subscribeToNewsletter(email: string): Promise<{ ok: true }> {
+    return this.functions.httpsCallable('subscribeToNewsletter')({ email }).toPromise();
+  }
 }

@@ -91,6 +91,10 @@ export class House extends BaseEntity {
   subscriptionStatus?: SubscriptionStatus = undefined;
   guestGraceEndsAt?: string = undefined;
   isDemoHouse: boolean = false;
+  // OD-5: peer leaders may discharge residents only when true (absent = off).
+  // Written on its own (services/peerLeaderDischarge.ts); no default, so a
+  // new House() never carries it.
+  peerLeadersCanDischarge?: boolean;
   // House model type — gates Oxford House features
   houseType: 'traditional' | 'oxford' = 'traditional';
   oxfordOnboardingComplete?: boolean = undefined;

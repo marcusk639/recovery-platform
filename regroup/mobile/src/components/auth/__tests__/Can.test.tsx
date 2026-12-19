@@ -197,3 +197,25 @@ describe('can (the check behind Can, for code that is not rendering)', () => {
     expect(can('admin' as any, 'house:settings', { houseTier: 'peerLeader' })).toBe(false);
   });
 });
+
+// OD-5a: a peer leader's guest delete (and its guest-archive write) is a
+// departure the rules refuse unless the house allows it; the app never offers
+// "Remove from home" to the admin claim at all, only to the owner and to the
+// resident leaving themselves.
+describe('guest:delete (Remove from home)', () => {
+  const { can: canDo } = require('../can');
+  const other = { guestUserId: 'resident-uid', userId: 'staff-uid' };
+
+  it('is never offered to a peer leader or manager (the admin claim)', () => {
+    expect(canDo('admin', 'guest:delete', other)).toBe(false);
+  });
+
+  it('is offered to the owner', () => {
+    expect(canDo('superAdmin', 'guest:delete', other)).toBe(true);
+  });
+
+  it('is offered to a resident only for leaving themselves', () => {
+    expect(canDo('guest', 'guest:delete', { guestUserId: 'r', userId: 'r' })).toBe(true);
+    expect(canDo('guest', 'guest:delete', other)).toBe(false);
+  });
+});

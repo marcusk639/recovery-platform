@@ -4,9 +4,10 @@
  * as plainly as possible, so run this file first when a rent test fails oddly.
  */
 import type Stripe from 'stripe';
+import { pinnedStripeApiVersion } from '../../launchConfig';
 import { callAs } from '../harness/callables';
 import { advance, clockedOperator, deleteOpenClocks } from '../harness/clock';
-import { deliver, fetchEvents } from '../harness/eventPump';
+import { deliver, endpointSecret, fetchEvents, post, signatureHeader, wireBody } from '../harness/eventPump';
 import { adminDb, seedConnectedHouse, seedOperator, seedResident } from '../harness/fixtures';
 import { assertSafeTarget } from '../harness/guards';
 import { waitFor } from '../harness/waitFor';
@@ -34,7 +35,9 @@ test('one real rent payment reaches the ledger through a delivered event', async
   const intent = await callAs(resident.uid, 'createPaymentIntent', { amount: 5000, guestId: resident.guestId, houseId: house.id });
   expect(intent.errorCode).toBeUndefined();
   const piId = (intent.data as { clientSecret: string }).clientSecret.split('_secret_')[0];
-  await stripe.paymentIntents.confirm(piId, { payment_method: 'pm_card_visa' });
+  const confirmed = await stripe.paymentIntents.confirm(piId, { payment_method: 'pm_card_visa' });
+  // rentOwed is USD cents: createPaymentIntent must charge in USD whatever the client sends.
+  expect(confirmed.currency).toBe('usd');
 
   const events = await fetchEvents(stripe, { since, objectId: piId, types: ['payment_intent.succeeded'] });
   expect(events).toHaveLength(1);
@@ -42,7 +45,35 @@ test('one real rent payment reaches the ledger through a delivered event', async
 
   expect(await waitFor(() => rentOwed(resident.guestId), (owed) => owed === 10000)).toBe(10000);
   const payment = (await adminDb().doc(`payments/${piId}`).get()).data();
-  expect(payment).toMatchObject({ status: 'succeeded', amount: 5000, guestId: resident.guestId, houseId: house.id, rentApplied: true });
+  expect(payment).toMatchObject({ status: 'succeeded', amount: 5000, currency: 'usd', guestId: resident.guestId, houseId: house.id, rentApplied: true });
+});
+
+const marker = async (id: string) => (await adminDb().doc(`webhookEvents/${id}`).get()).data()?.status;
+/** An event no handler acts on, so only verification decides the answer. */
+const inertEvent = (id: string) => ({ id, object: 'event', type: 'customer.created', livemode: false, created: nowS(), api_version: pinnedStripeApiVersion(), data: { object: { id: 'cus_nobody', object: 'customer' } } });
+
+test('the webhook verifies the bytes it received, not a re-serialized body', async () => {
+  // Signed over the compact form and sent pretty-printed: a webhook that re-serialized the
+  // parsed body would compute the compact form, match the signature and accept it.
+  const reserialized = inertEvent(`evt_reserialized_${Date.now()}`);
+  const compact = JSON.stringify(reserialized);
+  expect(wireBody(reserialized)).not.toBe(compact);
+  const refused = await post('platform', wireBody(reserialized), signatureHeader(compact, endpointSecret('platform')));
+  expect(refused.status).toBe(400);
+  expect(await marker(reserialized.id)).toBeUndefined();
+
+  // The pump signs and sends the same pretty bytes, which only a raw-body check accepts.
+  const raw = inertEvent(`evt_raw_${Date.now()}`);
+  expect((await deliver(raw)).status).toBe(200);
+  expect(await waitFor(() => marker(raw.id), (status) => status === 'done')).toBe('done');
+});
+
+test('a signature older than the tolerance is refused, so a captured delivery cannot be replayed', async () => {
+  const replay = inertEvent(`evt_replay_${Date.now()}`);
+  // Stripe's default tolerance is 300 s; this one was signed ten minutes ago.
+  const res = await deliver(replay, { timestamp: nowS() - 600 });
+  expect(res.status).toBe(400);
+  expect(await marker(replay.id)).toBeUndefined();
 });
 
 test('a wrong signature is refused and writes nothing', async () => {

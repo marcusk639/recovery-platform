@@ -35,6 +35,7 @@ import {
   writeInvitationMembership,
   guestRecordExists,
 } from "../../services/invitationMembership";
+import { accountCreatedBySignUp } from "./resumableSignUp";
 
 export interface SignUpFormProps {
   createUser: (user: User) => any;
@@ -101,9 +102,14 @@ const SignUpForm = withFormik<SignUpFormProps, SignUpFormValues>({
     const newUser = user ? cloneDeep(user) : new User();
     mapValuesToUser(values, newUser, signUpRole);
     handleUserInvitation(newUser, invitation);
+    // A retry after the account was created resumes at the invitation steps
+    // (redeemInvitation repeats safely for the account that redeemed it).
+    const resumed = invitation
+      ? accountCreatedBySignUp(user, newUser.email)
+      : null;
     let createdUser: User;
     try {
-      createdUser = await createUser(newUser as User);
+      createdUser = resumed ?? (await createUser(newUser as User));
     } catch (error: any) {
       logException(error);
       props.setError(

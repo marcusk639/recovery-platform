@@ -10,6 +10,8 @@ import { DrugTest, DrugTestResult } from '../../entities/DrugTest';
 import RatsText from '../../components/rats-text/rats-text';
 import RatsLoadingIndicator from '../../components/rats-loading-indicator/rats-loading-indicator';
 import ScreenHeader from '../../components/screen-header';
+import { useGuest } from '../../state/queries/guestQueries';
+import { residentName } from './residentName';
 
 const RESULT_COLORS: Record<DrugTestResult, string> = {
   negative: '#4CAF50',
@@ -85,6 +87,9 @@ export default function DrugTestHistory() {
   );
   const { data: positiveCount, isLoading: countLoading } =
     usePositiveTestCount(houseId, guestId);
+  // Whose history this is (staff only, guardedScreens).
+  const { data: guest } = useGuest(guestId);
+  const resident = residentName(guest);
 
   const isLoading = testsLoading || countLoading;
 
@@ -125,6 +130,14 @@ export default function DrugTestHistory() {
   return (
     <View style={styles.container}>
       <ScreenHeader renderBackButton header="Test History" />
+      {resident && (
+        <RatsText
+          translate={false}
+          text={resident}
+          style={styles.resident}
+          testID="drug-test-history-resident"
+        />
+      )}
 
       {/* Summary Stats */}
       <View style={styles.statsRow}>
@@ -157,6 +170,7 @@ export default function DrugTestHistory() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  resident: { fontSize: 17, fontWeight: '600', color: '#333', paddingHorizontal: 16, paddingTop: 12 },
   statsRow: {
     flexDirection: 'row',
     paddingHorizontal: 12,

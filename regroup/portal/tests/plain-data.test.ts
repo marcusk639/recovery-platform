@@ -1,4 +1,4 @@
-import { arrayUnion, deleteField, GeoPoint, increment, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { arrayUnion, deleteField, FieldPath, GeoPoint, increment, serverTimestamp, Timestamp, vector } from 'firebase/firestore';
 import { plainData } from '../src/adapter/firebase/plain-data';
 
 class Entity {
@@ -31,4 +31,17 @@ test("Firestore's own values pass through untouched", () => {
 });
 test('plain values and undefined are left as they are', () => {
   expect(plainData({ a: 1, b: 'x', c: null, d: undefined, e: true })).toEqual({ a: 1, b: 'x', c: null, d: undefined, e: true });
+});
+test('field paths and vectors pass through, so updateDoc(ref, new FieldPath(...), v) and mergeFields work', () => {
+  const path = new FieldPath('rooms', '2A');
+  const embedding = vector([0.5, 1]);
+  // updateDoc's field/value pairs and setDoc's options go through plainData too.
+  const [field, value, options] = [path, embedding, { mergeFields: [path] }].map(plainData) as [
+    unknown,
+    unknown,
+    { mergeFields: unknown[] },
+  ];
+  expect(field).toBe(path);
+  expect(value).toBe(embedding);
+  expect(options.mergeFields[0]).toBe(path);
 });

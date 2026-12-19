@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { app } from "./firebase";
+import { logger } from "./logger";
 
 // Mirrors formatAnnualPrice in mobile's groupOverviewRules.ts; the two
 // packages share no code.
@@ -48,7 +49,7 @@ export function useGroupSubscriptionPrice(enabled) {
         }
       })
       .catch((error) => {
-        console.warn("Loading group subscription price failed:", error);
+        logger.warn("Loading group subscription price", error);
         if (active) {
           setState({ price: null, failed: true });
         }

@@ -135,6 +135,57 @@ describe("LoginComponent", () => {
     }
   });
 
+  // A failed sign-in always says why, and never whether the email has an account.
+  describe("when sign-in fails", () => {
+    const failWith = async (error: any) => {
+      (TestBed.inject(AuthService) as any).login = () => Promise.reject(error);
+      const navigate = spyOn(TestBed.inject(Router), "navigate");
+      spyOn(console, "error");
+      await component.onSubmit();
+      fixture.detectChanges();
+      expect(navigate).not.toHaveBeenCalled();
+      expect(component.loading).toBe(false);
+      return component.error;
+    };
+    const INVALID = "Email or password is incorrect.";
+
+    for (const code of [
+      "auth/invalid-credential",
+      "auth/invalid-login-credentials",
+      "auth/wrong-password",
+      "auth/user-not-found",
+      "auth/invalid-email",
+      "auth/user-disabled",
+    ]) {
+      it(`shows the same credentials message for ${code}`, async () => {
+        expect(await failWith({ code })).toBe(INVALID);
+      });
+    }
+
+    it("says to wait after too many attempts", async () => {
+      const message = await failWith({ code: "auth/too-many-requests" });
+      expect(message).toContain("Too many sign-in attempts");
+      expect(message).not.toBe(INVALID);
+    });
+
+    it("says the connection failed on a network error", async () => {
+      expect(await failWith({ code: "auth/network-request-failed" })).toContain("connection");
+    });
+
+    it("shows a generic message for an error with no code", async () => {
+      expect(await failWith(new Error("boom"))).toBe("Sign-in failed. Please try again.");
+    });
+
+    it("shows a generic message for any other code", async () => {
+      expect(await failWith({ code: "auth/internal-error" })).toBe("Sign-in failed. Please try again.");
+    });
+
+    it("renders the message", async () => {
+      await failWith({ code: "auth/invalid-credential" });
+      expect(fixture.nativeElement.textContent).toContain(INVALID);
+    });
+  });
+
   describe("the Sign Up link", () => {
     const withParams = (params: { [key: string]: string }) =>
       ((TestBed.inject(ActivatedRoute) as any).snapshot = {
