@@ -1,4 +1,5 @@
 import {
+  act,
   advance,
   byTestID,
   completeDonation,
@@ -135,6 +136,12 @@ describe('GroupDonationScreen — card payment', () => {
     // A comma-decimal region's iOS decimal pad types ",".
     ['9,99', 999],
     ['12,5', 1250],
+    // Arabic and Persian keyboards: "٫" is the decimal point, and digits may
+    // be Arabic-Indic or Persian. "12٫50" must not become $1250.
+    ['12٫50', 1250],
+    ['١٢٫٥٠', 1250],
+    ['۱۲٫۵۰', 1250],
+    ['١٬٠٠٠', 100000],
   ])('charges %p as %p cents', async (typed, cents) => {
     const root = await openCard(typed);
     await pay(root);
@@ -288,6 +295,38 @@ describe('GroupDonationScreen — Stripe redirect links', () => {
       amount: 12.5,
       donationId: 'don_1',
     });
+  });
+
+  // 3-D Secure: Stripe's return link can arrive while the sheet is still
+  // open, and the sheet then resolves as succeeded too. That is one payment,
+  // so it is completed (and the treasury credited) once, and the screen goes
+  // back once.
+  it('completes once when the redirect and the sheet both succeed', async () => {
+    let finishSheet!: (result: {error?: undefined}) => void;
+    mockPresentPaymentSheet.mockReturnValue(
+      new Promise(resolve => {
+        finishSheet = resolve;
+      }),
+    );
+    const root = await openCard('40');
+    await tap(root, PAY);
+    await emitUrl(`${REDIRECT}succeeded`);
+    await act(async () => {
+      finishSheet({});
+      await new Promise(resolve => setImmediate(resolve));
+    });
+    expect(completeDonation).toHaveBeenCalledTimes(1);
+    expect(completeDonation).toHaveBeenCalledWith({
+      groupId: 'g1',
+      amount: 40,
+      donationId: 'don_1',
+    });
+    expect(texts(root)).toContain('Thank You!');
+    expect(texts(root)).not.toContain(
+      'Error completing donation: Missing donation ID',
+    );
+    advance(2000);
+    expect(mockGoBack).toHaveBeenCalledTimes(1);
   });
 
   it('shows a failed redirect and re-enables Pay', async () => {

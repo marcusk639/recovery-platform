@@ -21,14 +21,33 @@ export function parseCustomAmount(value: string | undefined): number | null {
 }
 
 /**
+ * Arabic-script keyboards: Arabic-Indic (U+0660-0669) and Persian
+ * (U+06F0-06F9) digits become 0-9, the Arabic decimal separator "٫" (U+066B)
+ * becomes ".", and the Arabic thousands separator "٬" (U+066C) is dropped.
+ */
+function toAsciiNumber(text: string): string {
+  return text
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/٫/g, '.')
+    .replace(/٬/g, '');
+}
+
+/**
  * The card amount field keeps digits and the first decimal point, with at most
- * two decimal places, so "12.50" stays "12.50". The iOS decimal pad shows ","
- * in many regions, so a lone comma followed by at most two digits (and no dot)
- * is the decimal point: "9,99" is 9.99, not 999. Other commas group thousands.
+ * two decimal places, so "12.50" stays "12.50". The field's
+ * keyboardType="numeric" is iOS's decimal pad, which shows the region's
+ * decimal separator ("," in many regions, "٫" in Arabic ones) and can type
+ * Arabic-Indic or Persian digits; on Android it is a decimal number keyboard
+ * whose keys depend on the keyboard app, and React Native filters none of
+ * them. So those digits and "٫" are read as ASCII first, and a lone comma
+ * followed by at most two digits (and no dot) is the decimal point: "9,99" is
+ * 9.99, not 999. Other commas, and every "٬", group thousands.
  */
 export function sanitizeCardAmount(text: string): string {
-  const decimalComma = /^[^.,]*,\d{0,2}\D*$/.test(text);
-  const normalized = decimalComma ? text.replace(',', '.') : text;
+  const ascii = toAsciiNumber(text);
+  const decimalComma = /^[^.,]*,\d{0,2}\D*$/.test(ascii);
+  const normalized = decimalComma ? ascii.replace(',', '.') : ascii;
   const [whole, ...rest] = normalized.replace(/[^0-9.]/g, '').split('.');
   return rest.length ? `${whole}.${rest.join('').slice(0, 2)}` : whole;
 }

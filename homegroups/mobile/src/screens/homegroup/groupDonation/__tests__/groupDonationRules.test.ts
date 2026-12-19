@@ -57,7 +57,10 @@ describe('sanitizeCardAmount', () => {
     expect(sanitizeCardAmount('..5')).toBe('.5');
   });
 
-  // The iOS decimal pad shows the region's separator, "," in many regions.
+  // keyboardType="numeric" is UIKeyboardTypeDecimalPad on iOS (RN 0.72's
+  // RCTConvert.m), which shows the region's decimal separator, "," in many
+  // regions. On Android it is a signed decimal number keyboard, and RN's
+  // ReactEditText accepts any character the keyboard app sends.
   it('reads a lone comma with at most two digits after it as the decimal point', () => {
     expect(sanitizeCardAmount('9,99')).toBe('9.99');
     expect(sanitizeCardAmount('9,5')).toBe('9.5');
@@ -71,6 +74,31 @@ describe('sanitizeCardAmount', () => {
     expect(sanitizeCardAmount('1,000,000')).toBe('1000000');
     expect(sanitizeCardAmount('1,000.50')).toBe('1000.50');
     expect(sanitizeCardAmount('1,5,0')).toBe('150');
+  });
+
+  // Arabic and Persian keyboards type "٫" (U+066B) as the decimal point and
+  // may type Arabic-Indic (U+0660-0669) or Persian (U+06F0-06F9) digits.
+  it('reads the Arabic decimal separator "٫" as the decimal point', () => {
+    expect(sanitizeCardAmount('12٫50')).toBe('12.50');
+    expect(sanitizeCardAmount('12٫5')).toBe('12.5');
+    expect(sanitizeCardAmount('12٫505')).toBe('12.50');
+    expect(sanitizeCardAmount('٫5')).toBe('.5');
+    expect(sanitizeCardAmount('9٫')).toBe('9.');
+  });
+
+  it('reads Arabic-Indic and Persian digits as 0-9', () => {
+    expect(sanitizeCardAmount('٠١٢٣٤٥٦٧٨٩')).toBe('0123456789');
+    expect(sanitizeCardAmount('۰۱۲۳۴۵۶۷۸۹')).toBe('0123456789');
+    expect(sanitizeCardAmount('١٢٫٥٠')).toBe('12.50');
+    expect(sanitizeCardAmount('۱۲٫۵۰')).toBe('12.50');
+    expect(sanitizeCardAmount('1٢.5٠')).toBe('12.50');
+  });
+
+  it('strips the Arabic thousands separator "٬", even before two digits', () => {
+    expect(sanitizeCardAmount('١٬٠٠٠')).toBe('1000');
+    expect(sanitizeCardAmount('1٬000٫50')).toBe('1000.50');
+    expect(sanitizeCardAmount('1٬50')).toBe('150');
+    expect(sanitizeCardAmount('1٬5')).toBe('15');
   });
 });
 

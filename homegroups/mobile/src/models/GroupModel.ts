@@ -23,6 +23,7 @@ import {
   trackActivity,
 } from '../services/activityTracker';
 import {logger} from '../utils/logger';
+import {creditDonationOnce} from './donationCredit';
 
 /**
  * Group model for managing group data
@@ -405,37 +406,18 @@ export class GroupModel {
     }
   }
 
+  /**
+   * Credits the treasury for a succeeded card donation, once per donation
+   * however often it is called, with the amount charged (see
+   * creditDonationOnce). `amount` is what the app showed, in dollars.
+   */
   static async completeDonation(
     groupId: string,
     amount: number,
     donationId: string,
   ): Promise<HomeGroup | null> {
     try {
-      const groupRef = firestore().collection('groups').doc(groupId);
-      const donationRef = groupRef.collection('donations').doc(donationId);
-
-      // First check if the donation document exists
-      const donationDoc = await donationRef.get();
-      if (!donationDoc.exists) {
-        logger.error('Donation document not found', donationId);
-        throw new Error('Donation record not found');
-      }
-
-      // Update the group's treasury balance
-      await groupRef.update({
-        'treasury.balance': firestore.FieldValue.increment(amount),
-        'treasury.monthlyIncome': firestore.FieldValue.increment(amount),
-        'treasury.summary.monthlyIncome':
-          firestore.FieldValue.increment(amount),
-        'treasury.summary.lastUpdated': firestore.FieldValue.serverTimestamp(),
-      });
-
-      // Update the donation document
-      await donationRef.update({
-        status: 'completed',
-        completedAt: firestore.FieldValue.serverTimestamp(),
-      });
-
+      await creditDonationOnce(groupId, donationId, amount);
       return GroupModel.getById(groupId);
     } catch (error) {
       logger.error('Error completing donation', error);

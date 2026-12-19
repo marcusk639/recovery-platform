@@ -29,6 +29,9 @@ export function useCardDonation({groupId, customerId, onSuccess}: Options) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [donationId, setDonationId] = useState<string | null>(null);
+  // With 3-D Secure, Stripe's return link and the payment sheet both report
+  // the same payment as succeeded; only the first report completes it.
+  const completedIds = useRef(new Set<string>());
 
   const complete = (currentDonationId: string | null) => {
     setLoading(false);
@@ -37,6 +40,10 @@ export function useCardDonation({groupId, customerId, onSuccess}: Options) {
       setError('Error completing donation: Missing donation ID');
       return;
     }
+    if (completedIds.current.has(currentDonationId)) {
+      return;
+    }
+    completedIds.current.add(currentDonationId);
     dispatch(
       completeDonation({
         groupId,
