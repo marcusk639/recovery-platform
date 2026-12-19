@@ -4,6 +4,7 @@ import type { MoneyEdits } from '../../services/guest';
 import {
   asCents,
   centsToDollars,
+  formatCents,
   parseDollarsField,
 } from '../../util/money';
 
@@ -112,4 +113,19 @@ export function guestMoneyUpdate(
     authoritativeFields,
     moneyEdits,
   };
+}
+
+/**
+ * Owner decision OD-4 ("use rent first"): a combined rent + chore-fee payment
+ * pays rentOwed first, so a resident can hold a rent credit (rentOwed < 0)
+ * while their chore fees stay. Clearing or lowering the fees leaves that credit
+ * in place; this is what staff are told before saving such an edit, or null.
+ * The credit is the rent owed after this save (its own rentOwed edit, if any).
+ */
+export function choreFeeCreditWarning(guest: Guest, moneyEdits: MoneyEdits): string | null {
+  const fees = moneyEdits.choreFees;
+  if (!fees || fees.to >= fees.from) return null;
+  const rentOwed = moneyEdits.rentOwed?.to ?? storedCents(guest, 'rentOwed');
+  if (rentOwed >= 0) return null;
+  return `This resident has a rent credit of ${formatCents(asCents(-rentOwed))} from a combined payment. Clearing the fees leaves that credit in place.`;
 }

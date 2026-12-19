@@ -10,7 +10,7 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
 import { RootStackParamList } from "../../navigation/types";
 
 import RatsScrollView from "../../components/rats-scroll-view";
@@ -21,13 +21,17 @@ import { RatsText } from "../../components/rats-text";
 import { useAppSelector } from "../../state/store";
 import { useOxfordGate } from "../../hooks/useOxfordGate";
 import { Vote, VoteType } from "../../entities/oxford/Vote";
-import { calculateResult, VoteResult } from "../../services/oxford/votes";
+import { calculateResult, effectiveThreshold, VoteResult } from "../../services/oxford/votes";
 import {
   useHouseVotes,
   useCreateHouseVote,
   useCastHouseVote,
+  useCloseHouseVote,
 } from "../../state/queries/oxfordQueries";
+import { useRoleToken } from "../../context/auth";
+import { isAdmin } from "../../util/roles";
 import { logException } from "../../util/logging";
+import { toDateSafe } from "../../util/firestore";
 import { color, normalize, fontSize, CARD_STYLE } from "../../styles/theme";
 
 interface Props {
@@ -38,7 +42,8 @@ const THRESHOLD = 0.8;
 
 const RESULT_CONFIG: Record<VoteResult, { bg: string; label: string }> = {
   passed: { bg: color.green, label: "PASSED" },
-  failed: { bg: color.red, label: "FAILED" },
+  // A closed vote shows the server's stored `passed` (calculateResult).
+  failed: { bg: color.red, label: "DID NOT PASS" },
   pending: { bg: color.grey, label: "PENDING" },
 };
 
@@ -61,6 +66,9 @@ const Voting: React.FC<Props> = ({ navigation }) => {
 
   const createMutation = useCreateHouseVote();
   const castMutation = useCastHouseVote();
+  const closeMutation = useCloseHouseVote();
+  // House admins close votes (closeOxfordVote checks the live admin claim).
+  const isStaff = isAdmin(useRoleToken(), houseId);
 
   const handleCreate = async () => {
     if (!houseId) {
@@ -124,6 +132,41 @@ const Voting: React.FC<Props> = ({ navigation }) => {
     [houseId, userAsGuest?.id, castMutation]
   );
 
+  const handleCloseVote = useCallback(
+    (vote: Vote) => {
+      if (!houseId || closeMutation.isPending) {
+        return;
+      }
+      Alert.alert(
+        "Close this vote?",
+        "No more ballots can be cast once the vote is closed.",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Close vote",
+            style: "destructive",
+            onPress: async () => {
+              try {
+                const result = await closeMutation.mutateAsync({
+                  houseId,
+                  voteId: vote.id,
+                });
+                Alert.alert(
+                  "Vote closed",
+                  result.passed ? "The vote passed." : "The vote did not pass."
+                );
+              } catch (err) {
+                logException(err, "Voting: close vote failed");
+                Alert.alert("Error", "Failed to close the vote. Please try again.");
+              }
+            },
+          },
+        ]
+      );
+    },
+    [houseId, closeMutation]
+  );
+
   const getTally = (
     vote: Vote
   ): { yes: number; no: number; abstain: number; total: number } => {
@@ -155,7 +198,8 @@ const Voting: React.FC<Props> = ({ navigation }) => {
     ({ item }: { item: Vote }) => {
       const result = calculateResult(item, item.threshold);
       const resultConfig = RESULT_CONFIG[result];
-      const thresholdPercent = Math.round(item.threshold * 100);
+      // The threshold closing applies (never below a majority).
+      const thresholdPercent = Math.round(effectiveThreshold(item.threshold) * 100);
       const tally = getTally(item);
       const yesPercent = getYesPercent(item);
       const currentChoice = getCurrentVoterChoice(item);
@@ -379,12 +423,31 @@ const Voting: React.FC<Props> = ({ navigation }) => {
             </View>
           )}
 
+          {!isClosed && isStaff && (
+            <TouchableOpacity
+              testID={`close-vote-${item.id}`}
+              // One close at a time: a second tap mid-close would hit a
+              // vote the server already closed.
+              disabled={closeMutation.isPending}
+              onPress={() => handleCloseVote(item)}
+              style={{ alignSelf: "flex-end", marginTop: normalize(12), padding: normalize(4) }}
+            >
+              <RatsText
+                translate={false}
+                text="Close vote"
+                style={{ color: color.red, fontSize: fontSize.small }}
+              />
+            </TouchableOpacity>
+          )}
+
           {isClosed && (
             <RatsText
-              text={`Closed: ${format(
-                parseISO(item.closedAt!),
-                "MMM d, yyyy"
-              )}`}
+              // The server stamps closedAt (closeOxfordVote): read it as a
+              // Timestamp or an ISO string alike.
+              text={(() => {
+                const closed = toDateSafe(item.closedAt);
+                return closed ? `Closed: ${format(closed, "MMM d, yyyy")}` : "Closed";
+              })()}
               style={{
                 color: color.grey,
                 fontSize: fontSize.extraSmall,
@@ -395,7 +458,7 @@ const Voting: React.FC<Props> = ({ navigation }) => {
         </View>
       );
     },
-    [userAsGuest, handleCastVote]
+    [userAsGuest, handleCastVote, isStaff, handleCloseVote, closeMutation.isPending]
   );
 
   if (!allowed) {

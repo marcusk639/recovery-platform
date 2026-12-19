@@ -36,6 +36,11 @@ export interface FinancialRecord {
   approvedBy?: string;
   approvedAt?: string;
   rejectionReason?: string;
+  // D27: who last edited the figures (auth uid); nobody approves their own edit
+  lastEditedBy?: string;
+  // D27: who rejected the record, and when (auth uid, ISO time)
+  rejectedBy?: string;
+  rejectedAt?: string;
   chapterId?: string;
   beginningCheckingBalance: number;
   endingCheckingBalance: number;

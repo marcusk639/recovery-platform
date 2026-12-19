@@ -14,7 +14,6 @@ import StatSummaryScreen, {
 } from "../../../components/StatSummaryScreen";
 import { RatsStatCard } from "../../../components/rats-stat-card";
 import { RatsText } from "../../../components/rats-text";
-import RatsTextInput from "../../../components/rats-text-input/rats-text-input";
 import RatsButton from "../../../components/rats-button/rats-button";
 // Phase 3.3: Migrated from 1 HOC layer to Context hooks
 // Removed: withPopover
@@ -47,19 +46,21 @@ interface Props {
 // doesn't re-render ModalProvider, so a controlled input driven by the outer
 // screen's state would never reflect keystrokes. See FinancialRecordDetail's
 // RejectRecordForm for the same pattern.
+//
+// No name or dose (decision D17): an activity is readable by every resident of
+// the house and the house feed shows it, so a log records only that the
+// medication was taken, which is all the week summary counts.
 interface MedicationFormProps {
-  onSubmit: (medicationName: string, dosage: string) => Promise<void>;
+  onSubmit: () => Promise<void>;
 }
 
 const MedicationForm: React.FC<MedicationFormProps> = ({ onSubmit }) => {
-  const [medicationName, setMedicationName] = useState("");
-  const [dosage, setDosage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handlePress = async () => {
     setIsSubmitting(true);
     try {
-      await onSubmit(medicationName, dosage);
+      await onSubmit();
     } finally {
       setIsSubmitting(false);
     }
@@ -67,19 +68,10 @@ const MedicationForm: React.FC<MedicationFormProps> = ({ onSubmit }) => {
 
   return (
     <View>
-      <RatsTextInput
-        testID="medication-name-input"
-        placeholder="Medication name"
-        label="Medication name"
-        field={{ name: "medicationName", value: medicationName }}
-        customHandleChange={setMedicationName}
-      />
-      <RatsTextInput
-        testID="medication-dosage-input"
-        placeholder="Dosage"
-        label="Dosage"
-        field={{ name: "dosage", value: dosage }}
-        customHandleChange={setDosage}
+      <RatsText
+        translate={false}
+        text="Record that the medication was taken today. Other residents of the house can see your activity log, so no medication name or dose is saved."
+        style={{ fontSize: fontSize.medium }}
       />
       <RatsButton
         testID="submit-medication-button"
@@ -127,12 +119,9 @@ const GuestMedicationSummary: React.FC<Props> = ({ navigation }) => {
   // update medication through this screen. There's no per-guest medication
   // registry field on the Guest entity (unlike jobs/chores), so both actions
   // log a real MEDICATION activity via the same activity system the
-  // chore/work screens use — this one asks for name/dosage since neither is
-  // implied by any existing field.
-  const submitMedicationActivity = async (
-    medicationName: string,
-    dosage: string
-  ) => {
+  // chore/work screens use. It records no name or dose (D17): every resident
+  // of the house can read the activity.
+  const submitMedicationActivity = async () => {
     if (!guest || !house) return;
     const currentUser = auth.currentUser;
     if (!currentUser) return;
@@ -142,11 +131,7 @@ const GuestMedicationSummary: React.FC<Props> = ({ navigation }) => {
         guestId: guest.id,
         houseId: house.id,
         type: ActivityType.MEDICATION,
-        data: {
-          type: "medication",
-          medicationName: medicationName || undefined,
-          dosage: dosage || undefined,
-        },
+        data: { type: "medication" },
         loggedBy: currentUser.uid,
       });
       dismissFormModal();
