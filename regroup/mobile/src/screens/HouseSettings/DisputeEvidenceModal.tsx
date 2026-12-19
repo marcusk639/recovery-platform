@@ -12,6 +12,7 @@ import { format } from 'date-fns';
 import { RatsText } from '../../components/rats-text';
 import RatsButton from '../../components/rats-button/rats-button';
 import { logException } from '../../util/logging';
+import { discardLocalFile } from '../../services/localFiles';
 import { asCents, formatCents } from '../../util/money';
 import { disputeEvidenceKeys } from '../../state/queries/disputeEvidenceQueries';
 import {
@@ -82,6 +83,7 @@ const DisputeEvidenceModal: React.FC<Props> = ({ dispute, houseId, onClose }) =>
       return;
     }
     const mimeType = file.type;
+    let localUri: string | undefined;
     try {
       // A local copy: the picked uri lasts only as long as the picker session.
       const [copy] = await keepLocalCopy({
@@ -89,6 +91,7 @@ const DisputeEvidenceModal: React.FC<Props> = ({ dispute, houseId, onClose }) =>
         destination: 'cachesDirectory',
       });
       if (copy.status === 'error') throw new Error('keepLocalCopy failed');
+      localUri = copy.localUri;
       await add.mutateAsync({
         houseId,
         disputeId: dispute.disputeId,
@@ -101,6 +104,9 @@ const DisputeEvidenceModal: React.FC<Props> = ({ dispute, houseId, onClose }) =>
     } catch (err) {
       logException(err, 'DisputeEvidenceModal: add');
       setProblem(evidenceErrorMessage(err));
+    } finally {
+      // Never leave the evidence file behind on the device.
+      await discardLocalFile(localUri);
     }
   };
 

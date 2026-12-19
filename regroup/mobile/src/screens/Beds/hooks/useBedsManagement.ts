@@ -272,17 +272,11 @@ export const useBedsManagement = () => {
         ].guestId = null;
       }
 
-      // Assign to new bed
+      // Assign to new bed. An occupant of that bed is left without one: this
+      // is also AssignGuest's "Leave Empty", which leaves the moved resident's
+      // old bed empty. Swapping is moveGuest's job ("Swap Beds").
       const roomBeds = roomsClone[selectedBed.roomId].beds;
-      const currentGuestId = roomBeds[selectedBed.bed.id].guestId;
       roomBeds[selectedBed.bed.id].guestId = guest.id;
-
-      // If bed was occupied, move that guest to old bed
-      if (currentGuestId && currentGuestBed) {
-        roomsClone[currentGuestBed.roomId].beds[
-          currentGuestBed.bed.id
-        ].guestId = currentGuestId;
-      }
 
       try {
         await updateHouseMutation.mutateAsync({

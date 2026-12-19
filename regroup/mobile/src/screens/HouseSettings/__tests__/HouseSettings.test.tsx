@@ -457,6 +457,53 @@ describe('HouseSettings', () => {
       }
     });
 
+    // OD-5: owners and managers decide whether peer leaders may discharge.
+    it('offers the peer-leader discharge setting to an owner and a manager, not a peer leader', () => {
+      const owner = renderScreen(buildStore());
+      expect(owner.getByTestId('house-settings-peerLeaderDischarge-row')).toBeTruthy();
+      owner.unmount();
+
+      const ownerRole = mockRole;
+      mockRole = { 'house-1': 'admin' };
+      try {
+        const manager = renderScreen(buildStore());
+        expect(manager.getByTestId('house-settings-peerLeaderDischarge-row')).toBeTruthy();
+        manager.unmount();
+
+        mockMayViewHouseMoney = false;
+        const peerLeader = renderScreen(buildStore());
+        expect(peerLeader.queryByTestId('house-settings-peerLeaderDischarge-row')).toBeNull();
+      } finally {
+        mockRole = ownerRole;
+        mockMayViewHouseMoney = true;
+      }
+    });
+
+    // XL-25: e2e asserts a row is absent by id (iOS merges a row's texts into
+    // one accessibility label, so a text match passes vacuously).
+    it('gives the owner-only rows stable ids, and a manager none of them', () => {
+      const owner = renderScreen(buildStore());
+      for (const id of [
+        'house-settings-details-row',
+        'house-settings-adminManagement-row',
+        'house-settings-payments-row',
+      ]) {
+        expect(owner.getByTestId(id)).toBeTruthy();
+      }
+      owner.unmount();
+
+      const ownerRole = mockRole;
+      mockRole = { 'house-1': 'admin' };
+      try {
+        const manager = renderScreen(buildStore());
+        expect(manager.queryByTestId('house-settings-details-row')).toBeNull();
+        expect(manager.queryByTestId('house-settings-adminManagement-row')).toBeNull();
+        expect(manager.queryByTestId('house-settings-payments-row')).toBeNull();
+      } finally {
+        mockRole = ownerRole;
+      }
+    });
+
     // P5 Tasks 17 and 18: entry points for two screens nothing opened.
     it('renders the CSV import entry next to Guests', () => {
       const store = buildStore();

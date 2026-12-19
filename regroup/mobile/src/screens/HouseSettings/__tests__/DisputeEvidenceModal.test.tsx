@@ -26,6 +26,7 @@ import { Alert } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { errorCodes, keepLocalCopy, pick } from '@react-native-documents/picker';
+import { unlink } from '@dr.pogodin/react-native-fs';
 import DisputeEvidenceModal, { disputeTimeline } from '../DisputeEvidenceModal';
 import type { DisputeEvidence } from '../../../services/disputeEvidence';
 
@@ -115,6 +116,25 @@ describe('DisputeEvidenceModal', () => {
       }),
     );
     expect(Alert.alert).toHaveBeenCalledWith('Evidence added', expect.any(String));
+  });
+
+  // M6: the local copy is deleted once the upload is done, or has failed.
+  it('deletes the local copy after the upload, and after a refusal', async () => {
+    pickMock.mockResolvedValue([
+      { uri: 'content://x', name: 'Smith lease.pdf', type: 'application/pdf', size: 1000 },
+    ]);
+    const { getByTestId } = show();
+    fireEvent.press(getByTestId('evidence-add-communication'));
+    await waitFor(() =>
+      expect(unlink).toHaveBeenCalledWith('/mock/caches/communication-evidence'),
+    );
+
+    (unlink as jest.Mock).mockClear();
+    mockAdd.mockRejectedValueOnce(new Error('refused'));
+    fireEvent.press(getByTestId('evidence-add-communication'));
+    await waitFor(() =>
+      expect(unlink).toHaveBeenCalledWith('/mock/caches/communication-evidence'),
+    );
   });
 
   it('refuses a HEIC photo or a file too big before uploading anything', async () => {

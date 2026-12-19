@@ -14,6 +14,8 @@ const webFirestore = vi.hoisted(() => ({
   onSnapshot: vi.fn(),
   // plain-data keeps instances of these as they are.
   FieldValue: class {},
+  FieldPath: class {},
+  VectorValue: class {},
   Timestamp: class {},
   GeoPoint: class {},
   Bytes: class {},

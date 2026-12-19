@@ -241,7 +241,8 @@ export type RootStackParamList = {
   // Payment screens
   [Routes.ResidentPayment]: { amount?: number };
   [Routes.PaymentHistory]: undefined;
-  [Routes.PaymentDashboard]: undefined;
+  // lapsed: opened from the paywall (OD-3): refunds and payment disputes only.
+  [Routes.PaymentDashboard]: { lapsed?: boolean } | undefined;
   [Routes.RentPayment]: undefined;
   [Routes.PaymentWebView]: {
     paymentUrl: string;
@@ -261,7 +262,8 @@ export type RootStackParamList = {
   [Routes.GuestImport]: undefined;
 
   // Document screens
-  [Routes.Documents]: { houseId: string; guestId?: string; title: string };
+  // readOnly: a peer leader's own documents (D24): no upload or delete.
+  [Routes.Documents]: { houseId: string; guestId?: string; title: string; readOnly?: boolean };
 
   // Balance screens
   [Routes.BalanceDashboard]: undefined;

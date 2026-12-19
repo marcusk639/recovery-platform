@@ -3,7 +3,7 @@
 // Removed: withFormModal, withLoadingModal HOCs
 // Added: useModal hook for modal and loading state functionality
 import React, { useCallback, useMemo, useEffect } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useModal } from '../../context';
@@ -39,6 +39,11 @@ import { useMayViewHouseMoney } from '../../state/queries/houseTierQueries';
 import { useRoleToken } from '../../context/auth';
 import { can } from '../../components/auth/can';
 import { Routes, RootStackParamList } from '../../navigation/types';
+import {
+  peerLeadersMayDischarge,
+  setPeerLeadersCanDischarge,
+} from '../../services/peerLeaderDischarge';
+import { logException } from '../../util/logging';
 
 interface Props {
   navigation: NativeStackNavigationProp<RootStackParamList>;
@@ -103,6 +108,35 @@ const HouseSettings: React.FC<Props> = (props) => {
   const updatingHouseSuccessful = updateHouseMutation.isSuccess;
   const updatingHouseFailed = updateHouseMutation.isError;
   const error = updateHouseMutation.error;
+
+  // OD-5: owners and managers decide whether peer leaders may discharge.
+  const peerLeaderDischargeOn = peerLeadersMayDischarge(house);
+  const togglePeerLeaderDischarge = useCallback(() => {
+    if (!house?.id) return;
+    const houseIdToSet = house.id;
+    const next = !peerLeaderDischargeOn;
+    Alert.alert(
+      'Peer leaders can discharge',
+      next
+        ? 'Let peer leaders discharge residents in this house? They still cannot discharge themselves, other peer leaders or staff.'
+        : 'Stop peer leaders discharging residents in this house? Owners and managers still can.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: next ? 'Turn on' : 'Turn off',
+          onPress: async () => {
+            try {
+              await setPeerLeadersCanDischarge(houseIdToSet, next);
+              queryClient.invalidateQueries({ queryKey: houseKeys.detail(houseIdToSet) });
+            } catch (err) {
+              logException(err, 'HouseSettings: peer leader discharge setting failed');
+              Alert.alert('Not saved', "Couldn't change this setting. Try again.");
+            }
+          },
+        },
+      ],
+    );
+  }, [house?.id, peerLeaderDischargeOn, queryClient]);
 
   const initializeHouseSetup = useCallback(() => {
     dispatch(startHouseSetup({ house, guests, admins }));
@@ -290,6 +324,16 @@ const HouseSettings: React.FC<Props> = (props) => {
               iconName: 'balance-scale',
               color: color.medium_grey,
             },
+            // OD-5: whether peer leaders may discharge residents.
+            peerLeaderDischarge: {
+              action: togglePeerLeaderDischarge,
+              label: 'Peer leaders can discharge',
+              description: peerLeaderDischargeOn
+                ? 'On: peer leaders may discharge residents'
+                : 'Off: only owners and managers discharge residents',
+              iconName: 'user-times',
+              color: color.medium_grey,
+            },
             // Peer leaders get no Reports (portal spec §5, owner 2026-11-09);
             // AdminReport is registered at manager rank.
             reports: {
@@ -324,6 +368,8 @@ const HouseSettings: React.FC<Props> = (props) => {
       mayViewHouseMoney,
       isOwner,
       rentOn,
+      togglePeerLeaderDischarge,
+      peerLeaderDischargeOn,
     ],
   );
 
@@ -372,7 +418,10 @@ const HouseSettings: React.FC<Props> = (props) => {
                         ? 'guest-import-section'
                         : key === 'balances'
                           ? 'balances-section'
-                          : undefined
+                          : // Every other row gets a stable id too, so e2e can
+                            // assert a row is absent by id: iOS merges a row's
+                            // texts into one label, so a text match can't (XL-25).
+                            `house-settings-${key}-row`
               }
             />
           );

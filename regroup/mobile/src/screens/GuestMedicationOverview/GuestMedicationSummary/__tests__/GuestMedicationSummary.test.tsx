@@ -395,24 +395,20 @@ describe("GuestMedicationSummary", () => {
       );
       const formElement = mockShowFormModal.mock.calls[0][0];
       const { getByTestId: getByTestIdInModal } = render(formElement);
-      expect(getByTestIdInModal("medication-name-input")).toBeTruthy();
       expect(getByTestIdInModal("submit-medication-button")).toBeTruthy();
     });
 
-    it("logs a MEDICATION activity with the entered name/dosage and dismisses the modal on submit", async () => {
+    // D17: every resident of the house can read every activity, so a log
+    // carries no medication name or dose: only that it was taken.
+    it("logs a MEDICATION activity with no name or dosage and dismisses the modal on submit", async () => {
       const { getByTestId } = renderScreen();
       fireEvent.press(getByTestId("log-medication-button"));
       const formElement = mockShowFormModal.mock.calls[0][0];
-      const { getByTestId: getByTestIdInModal } = render(formElement);
+      const { getByTestId: getByTestIdInModal, queryByTestId: queryInModal } =
+        render(formElement);
 
-      fireEvent.changeText(
-        getByTestIdInModal("medication-name-input"),
-        "Ibuprofen"
-      );
-      fireEvent.changeText(
-        getByTestIdInModal("medication-dosage-input"),
-        "200mg"
-      );
+      expect(queryInModal("medication-name-input")).toBeNull();
+      expect(queryInModal("medication-dosage-input")).toBeNull();
 
       await act(async () => {
         fireEvent.press(getByTestIdInModal("submit-medication-button"));
@@ -424,10 +420,7 @@ describe("GuestMedicationSummary", () => {
           houseId: "house-1",
           type: "medication",
           loggedBy: "user-1",
-          data: expect.objectContaining({
-            medicationName: "Ibuprofen",
-            dosage: "200mg",
-          }),
+          data: { type: "medication" },
         })
       );
       await waitFor(() => expect(mockDismissFormModal).toHaveBeenCalled());
