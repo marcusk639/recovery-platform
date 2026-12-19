@@ -60,6 +60,8 @@ export { getStripeAccountInfo } from "./callable/getStripeAccountInfo";
 export { getStripeAccountDetails } from "./callable/getStripeAccountDetails";
 export { getStripeAccountMetrics } from "./callable/getStripeAccountMetrics";
 export { searchGroupsByLocation } from "./callable/searchGroupsByLocation";
+export { searchGroupsByName } from "./callable/searchGroupsByName";
+export { getMessagingProfiles } from "./callable/getMessagingProfiles";
 export { requestAdminAccessWithSubscription } from "./callable/requestAdminAccessWithSubscription";
 export { createGroupWithSubscription } from "./callable/createGroupWithSubscription";
 export { banUser } from "./callable/banUser";
