@@ -1,6 +1,7 @@
 import {
   canReceiveDonations,
   enabledPaymentMethods,
+  formatAnnualPrice,
   formatShortDate,
   hasPendingAdminRequest,
   isGroupAdmin,
@@ -127,6 +128,26 @@ describe('upcomingInstances', () => {
 
   it('returns an empty list when there are no ids', () => {
     expect(upcomingInstances(undefined, {})).toEqual([]);
+  });
+});
+
+describe('formatAnnualPrice', () => {
+  it('formats whole US dollar amounts without cents', () => {
+    expect(formatAnnualPrice({unitAmount: 2400, currency: 'usd'})).toBe(
+      '$24/year',
+    );
+  });
+
+  it('keeps cents when the amount has them', () => {
+    expect(formatAnnualPrice({unitAmount: 1250, currency: 'usd'})).toBe(
+      '$12.50/year',
+    );
+  });
+
+  it('spells out other currencies by code', () => {
+    expect(formatAnnualPrice({unitAmount: 2000, currency: 'eur'})).toBe(
+      '20.00 EUR/year',
+    );
   });
 });
 

@@ -24,6 +24,7 @@ import {
   selectAuthError,
   clearError,
 } from '../../store/slices/authSlice';
+import {logger} from '../../utils/logger';
 
 type RootStackParamList = {
   Login: undefined;
@@ -96,7 +97,7 @@ const LoginScreen = () => {
     try {
       await dispatch(signIn({email, password})).unwrap();
     } catch (error) {
-      console.error('Login error:', error);
+      logger.error('Login error', error);
       // Alert.alert('Login Failed', 'Please check your email and password');
     }
   };

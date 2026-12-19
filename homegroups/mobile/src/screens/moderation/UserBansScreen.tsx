@@ -25,6 +25,7 @@ import {
   selectReportsError,
 } from '../../store/slices/reportsSlice';
 import {UserBan} from '../../models/ReportModel';
+import {logger} from '../../utils/logger';
 
 type UserBansScreenRouteProp = RouteProp<GroupStackParamList, 'UserBans'>;
 type UserBansScreenNavigationProp = StackNavigationProp<
@@ -70,7 +71,7 @@ const UserBansScreen: React.FC = () => {
     try {
       await dispatch(fetchGroupBans(groupId)).unwrap();
     } catch (err) {
-      console.error('Error refreshing bans:', err);
+      logger.error('Error refreshing bans', err);
     } finally {
       setRefreshing(false);
     }

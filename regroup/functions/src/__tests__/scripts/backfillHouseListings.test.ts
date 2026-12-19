@@ -72,6 +72,17 @@ it('lists a past-due house whose grace runs and drops one whose grace ended', as
   expect(mem.get('house-listings/ended')).toBeUndefined();
 });
 
+// M7 (2026-12-15): the public bed count is the server's count of active
+// residents, never the house doc's client-writable currentCapacity.
+it('counts beds from the house\'s active residents, not the house doc', async () => {
+  mem.seed('houses/beds', listed({ maximumCapacity: 4, currentCapacity: 0 }));
+  mem.seed('guests/a', { houseId: 'beds', status: 'active' });
+  mem.seed('guests/b', { houseId: 'beds', status: 'discharged' });
+  mem.seed('guests/c', { houseId: 'other', status: 'active' });
+  await run(memDb, true);
+  expect(mem.get('house-listings/beds')).toMatchObject({ currentCapacity: 1, openBeds: 3 });
+});
+
 it('reads only the fields a listing is made from', async () => {
   seedAll();
   await run(memDb, false);
