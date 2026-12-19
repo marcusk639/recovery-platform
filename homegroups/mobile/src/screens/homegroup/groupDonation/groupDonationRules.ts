@@ -20,15 +20,30 @@ export function parseCustomAmount(value: string | undefined): number | null {
   return num > 0 ? num : null;
 }
 
-/** The card amount field keeps digits only, so "12.50" becomes "1250". */
-export const sanitizeCardAmount = (text: string) => text.replace(/[^0-9]/g, '');
+/**
+ * The card amount field keeps digits and the first decimal point, with at most
+ * two decimal places, so "12.50" stays "12.50". The iOS decimal pad shows ","
+ * in many regions, so a lone comma followed by at most two digits (and no dot)
+ * is the decimal point: "9,99" is 9.99, not 999. Other commas group thousands.
+ */
+export function sanitizeCardAmount(text: string): string {
+  const decimalComma = /^[^.,]*,\d{0,2}\D*$/.test(text);
+  const normalized = decimalComma ? text.replace(',', '.') : text;
+  const [whole, ...rest] = normalized.replace(/[^0-9.]/g, '').split('.');
+  return rest.length ? `${whole}.${rest.join('').slice(0, 2)}` : whole;
+}
 
-export const canPayByCard = (amount: string) =>
-  Boolean(amount) && !(parseInt(amount, 10) < 1);
+/** The card amount in dollars, or NaN when it is empty or not a number. */
+export function parseCardDollars(amount: string): number {
+  return /^(\d+\.?\d*|\.\d+)$/.test(amount) ? Number(amount) : NaN;
+}
 
-/** Whole dollars to cents, or null below Stripe's minimum. */
+/** Pay is enabled from $1 (NaN compares false). */
+export const canPayByCard = (amount: string) => parseCardDollars(amount) >= 1;
+
+/** Dollars to whole cents, or null when invalid or below Stripe's minimum. */
 export function toCardCents(amount: string): number | null {
-  const cents = parseInt(amount, 10) * 100;
+  const cents = Math.round(parseCardDollars(amount) * 100);
   return isNaN(cents) || cents < MIN_CARD_CENTS ? null : cents;
 }
 

@@ -9,6 +9,7 @@ import {
   DEFAULT_CARD_AMOUNT,
   canPayByCard,
   messageOf,
+  parseCardDollars,
   sanitizeCardAmount,
   toCardCents,
 } from './groupDonationRules';
@@ -39,7 +40,7 @@ export function useCardDonation({groupId, customerId, onSuccess}: Options) {
     dispatch(
       completeDonation({
         groupId,
-        amount: parseInt(amount, 10),
+        amount: parseCardDollars(amount),
         donationId: currentDonationId,
       }),
     );
