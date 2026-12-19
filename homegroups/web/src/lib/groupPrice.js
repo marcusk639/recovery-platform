@@ -1,0 +1,62 @@
+import { useEffect, useState } from "react";
+import { getFunctions, httpsCallable } from "firebase/functions";
+import { app } from "./firebase";
+
+// Mirrors formatAnnualPrice in mobile's groupOverviewRules.ts; the two
+// packages share no code.
+
+/** "$24" or "$12.50" for US dollars; other currencies as "20.00 EUR". */
+export function formatPriceAmount({ unitAmount, currency }) {
+  const major = unitAmount / 100;
+  if (currency.toLowerCase() === "usd") {
+    return `$${Number.isInteger(major) ? major : major.toFixed(2)}`;
+  }
+  return `${major.toFixed(2)} ${currency.toUpperCase()}`;
+}
+
+export function formatAnnualPrice(price) {
+  return `${formatPriceAmount(price)}/year`;
+}
+
+const isPrice = (data) =>
+  typeof data?.unitAmount === "number" && typeof data?.currency === "string";
+
+/**
+ * The annual group price checkout charges, loaded once `enabled` is true
+ * (the callable needs a signed-in user). `failed` means it could not be
+ * loaded; callers must not take payment without showing a price.
+ */
+export function useGroupSubscriptionPrice(enabled) {
+  const [state, setState] = useState({ price: null, failed: false });
+
+  useEffect(() => {
+    if (!enabled) {
+      return undefined;
+    }
+    let active = true;
+    httpsCallable(
+      getFunctions(app),
+      "getGroupSubscriptionPrice",
+    )({})
+      .then(({ data }) => {
+        if (active) {
+          setState(
+            isPrice(data)
+              ? { price: data, failed: false }
+              : { price: null, failed: true },
+          );
+        }
+      })
+      .catch((error) => {
+        console.warn("Loading group subscription price failed:", error);
+        if (active) {
+          setState({ price: null, failed: true });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [enabled]);
+
+  return state;
+}

@@ -98,38 +98,78 @@ export function disputeHistoryNote(decisions: Data[]): string {
 const hasDecisions = (m: Data) =>
   m.status === 'disputed' || m.status === 'resolved' || legacyUpheld(m) || m.reopenedBy != null;
 
+/**
+ * This house's meetings in the requested period that the export leaves out,
+ * and why, as counts only (the export states them; it never shows the
+ * records). Out-of-period and withdrawn (deleted) meetings are not
+ * exclusions, and nothing is counted or said about another house's records:
+ * the export only says it holds this house's.
+ */
+export interface MeetingExclusions {
+  /** Logged in this house by neither the resident nor a current house admin. */
+  untrustedLogger: number;
+  /** Neither a timestamp nor a loggedAt to date it by. */
+  undated: number;
+}
+
+type MeetingOpts = {
+  timeZone: string;
+  startDate?: string;
+  endDate?: string;
+  isHouseAdmin: HouseAdminCheck;
+  /** Reads an activity's decision log (for the Dispute History column). */
+  decisionsFor?: (activityId: string) => Promise<Data[]>;
+};
+
 export async function meetingRowsFor(
   resident: Data,
   residentId: string,
   meetings: Data[],
-  opts: {
-    timeZone: string;
-    startDate?: string;
-    endDate?: string;
-    isHouseAdmin: HouseAdminCheck;
-    /** Reads an activity's decision log (for the Dispute History column). */
-    decisionsFor?: (activityId: string) => Promise<Data[]>;
-  },
+  opts: MeetingOpts,
 ): Promise<MeetingRow[]> {
+  return (await meetingExportFor(resident, residentId, meetings, opts)).rows;
+}
+
+/** The rows, plus what was left out (see MeetingExclusions). */
+export async function meetingExportFor(
+  resident: Data,
+  residentId: string,
+  meetings: Data[],
+  opts: MeetingOpts,
+): Promise<{ rows: MeetingRow[]; excluded: MeetingExclusions }> {
   const guest = trustedGuestFrom(residentId, resident);
-  if (!guest) return [];
-  const { trusted } = await trustedActivities(
+  // A resident record with no house: none of its meetings is this house's.
+  if (!guest) return { rows: [], excluded: { untrustedLogger: 0, undated: 0 } };
+  const dateOf = (m: Data) => {
+    const at = toInstant(m.timestamp) ?? toInstant(m.loggedAt);
+    return at ? { at, date: localDateString(at, opts.timeZone) } : null;
+  };
+  // Undated meetings have no period to fall outside, so they are kept to be
+  // counted as left out.
+  const inPeriod = (m: Data) => {
+    const d = dateOf(m);
+    return !d || !((opts.startDate && d.date < opts.startDate) || (opts.endDate && d.date > opts.endDate));
+  };
+  const { trusted, excluded } = await trustedActivities(
     meetings,
     guest,
     opts.isHouseAdmin,
     // Deleted activities were withdrawn and are not listed, except disputes
     // upheld the old way (status deleted by resolveDispute, which also set
     // disputeResolvedAt): the court should see that record and its outcome.
-    (a) => a.status !== 'deleted' || legacyUpheld(a),
+    // Only the requested period is considered, so the counts are its own.
+    (a) => (a.status !== 'deleted' || legacyUpheld(a)) && inPeriod(a),
   );
 
+  let undated = 0;
   const rows: Array<MeetingRow & { at: number }> = [];
   for (const m of trusted) {
-    const at = toInstant(m.timestamp) ?? toInstant(m.loggedAt);
-    if (!at) continue;
-    const date = localDateString(at, opts.timeZone);
-    if (opts.startDate && date < opts.startDate) continue;
-    if (opts.endDate && date > opts.endDate) continue;
+    const dated = dateOf(m);
+    if (!dated) {
+      undated++;
+      continue;
+    }
+    const { at, date } = dated;
     const data = (m.data ?? {}) as Data;
     const counted = countsTowardSummary(m);
     const decisions =
@@ -146,5 +186,8 @@ export async function meetingRowsFor(
       disputeHistory: disputeHistoryNote(decisions),
     });
   }
-  return rows.sort((a, b) => a.at - b.at).map(({ at: _at, ...row }) => row);
+  return {
+    rows: rows.sort((a, b) => a.at - b.at).map(({ at: _at, ...row }) => row),
+    excluded: { untrustedLogger: excluded.untrustedLogger, undated },
+  };
 }

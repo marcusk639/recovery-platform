@@ -32,10 +32,10 @@ import {
   selectGroupsStatus,
   selectGroupsError,
 } from '../../store/slices/groupsSlice';
-import {selectUser} from '../../store/slices/authSlice';
 import {streetTypes} from '../../utils/locationUtils';
 import ErrorBoundary from '../../components/error/ErrorBoundary';
 import {CardForm, useStripe} from '@stripe/stripe-react-native';
+import CreateGroupPaymentNotice from './createGroup/CreateGroupPaymentNotice';
 
 // Interface for meeting form data
 type MeetingFormData = Meeting;
@@ -51,16 +51,6 @@ const CreateGroupScreen: React.FC = () => {
   const status = useAppSelector(selectGroupsStatus);
   const error = useAppSelector(selectGroupsError);
   const isLoading = status === 'loading';
-  const currentUser = useAppSelector(selectUser);
-
-  // Determine if user already admins other groups (multi-group discount applies)
-  const adminGroups: string[] =
-    currentUser &&
-    'adminGroups' in currentUser &&
-    Array.isArray((currentUser as any).adminGroups)
-      ? (currentUser as any).adminGroups
-      : [];
-  const isMultiGroupUser = adminGroups.length > 0;
 
   // Step management
   const [currentStep, setCurrentStep] = useState<number>(1);
@@ -1189,26 +1179,7 @@ const CreateGroupScreen: React.FC = () => {
   const renderStep4 = () => (
     <View style={styles.stepContainer}>
       <Text style={styles.stepTitle}>Payment Information</Text>
-      {isMultiGroupUser ? (
-        <>
-          <Text style={styles.paymentDescription}>
-            Multi-group discount applied! As an existing group admin, your
-            additional group is just{' '}
-            <Text style={styles.discountPriceText}>$8/year</Text> instead of
-            $12/year.
-          </Text>
-          <Text style={styles.paymentDescription}>
-            Your first 90 days are free. A payment method is needed to activate
-            after the trial.
-          </Text>
-        </>
-      ) : (
-        <Text style={styles.paymentDescription}>
-          A subscription is required to create a new group. Your first 7 days
-          are free, but payment information is needed to activate the
-          subscription.
-        </Text>
-      )}
+      <CreateGroupPaymentNotice />
       <CardForm
         onFormComplete={setCardDetails}
         style={styles.cardForm}
@@ -1643,16 +1614,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     padding: 8,
-  },
-  paymentDescription: {
-    fontSize: 14,
-    color: '#757575',
-    marginBottom: 16,
-    textAlign: 'center',
-  },
-  discountPriceText: {
-    fontWeight: '700',
-    color: '#4CAF50',
   },
   cardForm: {
     height: 200, // Adjust height as needed

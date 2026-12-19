@@ -145,15 +145,16 @@ describe("memberRecords", () => {
     expect(mockTxDelete.mock.calls[0][0].path).toBe("guests/g1");
     const [houseRef, update] = mockTxUpdate.mock.calls[0];
     expect(houseRef.path).toBe("houses/h1");
-    expect(update.currentCapacity).toBe(2);
     expect(update.rooms.r1.beds.b1.guestId).toBeNull();
     expect(update.rooms.r1.beds.b2.guestId).toBe("g2");
   });
 
-  it("never drives currentCapacity below zero", async () => {
+  // M7 (2026-12-15): currentCapacity is the server's count of active
+  // residents. Deleting the guest doc fires onGuestWrite, which recounts it.
+  it("leaves currentCapacity to the occupancy recount: it writes only the beds", async () => {
     arrange(0);
     await dischargeResident("g1", NOW);
-    expect(mockTxUpdate.mock.calls[0][1].currentCapacity).toBe(0);
+    expect(Object.keys(mockTxUpdate.mock.calls[0][1])).toEqual(["rooms"]);
   });
 
   it("discharging an already-deleted guest is a no-op", async () => {
