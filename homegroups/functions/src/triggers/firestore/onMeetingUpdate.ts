@@ -8,6 +8,7 @@ import {
   MeetingInstanceDocument,
 } from "../../entities/Meeting";
 import { generateInstancesForMeeting } from "../../utils/meetingUtils";
+import { logFailure } from "../../utils/logFailure";
 
 export const updateFutureMeetingInstances = functionsV1.firestore
   .document("meetings/{meetingId}")
@@ -202,7 +203,7 @@ export const updateFutureMeetingInstances = functionsV1.firestore
       }
       return { success: true };
     } catch (error) {
-      functions.logger.error(
+      logFailure(
         `Error processing update trigger for meeting ${meetingId}:`,
         error,
       );

@@ -6,6 +6,7 @@ import {
 import * as logger from "firebase-functions/logger";
 import { auth } from "../utils/firebase";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 /**
  * Creates a custom auth token for the authenticated user.
@@ -37,7 +38,7 @@ export const createWebAuthToken = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error(`Error creating web auth token for user ${userId}:`, error);
+      logFailure(`Error creating web auth token for user ${userId}:`, error);
       throw new HttpsError(
         "internal",
         "Failed to create authentication token.",

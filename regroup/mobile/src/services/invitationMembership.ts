@@ -92,8 +92,9 @@ export function buildInvitationMembership(
  * record: an admins list query is refused). `create` is the in-flight or
  * settled create; it is stored BEFORE it is awaited, so a double tap shares
  * one create. `failed` marks an ambiguous failure, after which a resident
- * create is re-sent only if the record isn't there: createGuest also adds one
- * to the house's currentCapacity. Forgotten once the write finishes, and on
+ * create is re-sent only if the record isn't there: createGuest overwrites the
+ * whole record (an older build also added one to the house's currentCapacity;
+ * the server counts it now, M7). Forgotten once the write finishes, and on
  * an app restart: see SETUP_UNFINISHED's advice.
  */
 interface Pending {

@@ -423,7 +423,7 @@ const boundingBoxCoordinates = function (center, radius) {
 const geohashQuery = function (geohash, bits) {
   const precision = Math.ceil(bits / g_BITS_PER_CHAR);
   if (geohash.length < precision) {
-    console.warn(
+    logger.warn(
       "geohash.length < precision: " +
         geohash.length +
         " < " +
@@ -446,7 +446,7 @@ const geohashQuery = function (geohash, bits) {
   const endValue = startValue + (1 << unusedBits);
   /* jshint bitwise: true*/
   if (endValue >= g_BASE32.length) {
-    console.warn(
+    logger.warn(
       "endValue > 31: endValue=" +
         endValue +
         " < " +

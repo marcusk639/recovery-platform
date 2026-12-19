@@ -7,6 +7,7 @@ import * as logger from "firebase-functions/logger";
 import { db } from "../utils/firebase";
 import { assertGroupActive } from "../utils/subscriptionGuard";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface GetMemberEngagementMetricsData {
   groupId: string;
@@ -164,7 +165,7 @@ export const getMemberEngagementMetrics = onCall(
       return result;
     } catch (error: any) {
       if (error instanceof HttpsError) throw error;
-      logger.error(
+      logFailure(
         `Error computing engagement metrics for group ${groupId}:`,
         error,
       );

@@ -5,10 +5,9 @@ import { format, parseISO } from 'date-fns';
 import { makePeerLeader, setWeekStats, weekStart } from './fixtures';
 import { admin, expect, reseed, signInAs, test } from './helpers';
 import { HOUSE } from './later-fixtures';
+import { exportButton, exportWeeklyReport, printView } from './weekly-report';
 
 const RECORD = `/houses/${HOUSE}/residents/guest-a`;
-const exportButton = (page: Page) => page.getByTestId('export-compliance-report');
-const printView = (page: Page) => page.frameLocator('[data-testid="print-view"]');
 
 test.beforeEach(() => reseed());
 
@@ -71,6 +70,9 @@ test("the 4-week compliance counts this week's summaries", async ({ page }) => {
 
 test('a peer leader gets neither the report nor the export', async ({ page }) => {
   await makePeerLeader('manager');
+  // Discharge shows a peer leader only where the house allows it (OD-5); here it
+  // marks that the record has settled on the peer leader's view.
+  await admin().doc(`houses/${HOUSE}`).update({ peerLeadersCanDischarge: true });
   await signInAs(page, 'manager');
   await page.goto(`/houses/${HOUSE}/reports`);
   await expect(page.getByText("This page isn't available for your role.")).toBeVisible({
@@ -97,7 +99,7 @@ test("exporting a resident's compliance report opens the phone's report to print
     primarySupporterMet: 1,
   });
   await openRecord(page);
-  await exportButton(page).click();
+  await exportWeeklyReport(page);
   const body = printView(page).locator('body');
   await expect(body).toContainText('Weekly Compliance Report', { timeout: 15_000 });
   await expect(body).toContainText('Resident: Test GuestA');
@@ -119,7 +121,7 @@ test('with no week data the export says so', async ({ page }) => {
     .get();
   await Promise.all(summaries.docs.map((d) => d.ref.delete()));
   await openRecord(page);
-  await exportButton(page).click();
+  await exportWeeklyReport(page);
   await expect(page.getByRole('alertdialog')).toContainText(
     'Unable to generate report: missing guest or week data.',
     {
@@ -135,7 +137,7 @@ test("a name with markup doesn't run in the print view", async ({ page }) => {
   });
   await setWeekStats('guest-a', { choresCompleted: 1 });
   await openRecord(page);
-  await exportButton(page).click();
+  await exportWeeklyReport(page);
   await expect(printView(page).locator('body')).toContainText('Weekly Compliance Report', {
     timeout: 15_000,
   });
@@ -150,7 +152,7 @@ test("a name with markup doesn't run in the print view", async ({ page }) => {
 test("a week's figure that isn't a number prints as such and fails", async ({ page }) => {
   await setWeekStats('guest-a', { hoursWorked: '<b>5</b>' as unknown as number, choresCompleted: 1 });
   await openRecord(page);
-  await exportButton(page).click();
+  await exportWeeklyReport(page);
   const body = printView(page).locator('body');
   await expect(body).toContainText('Weekly Compliance Report', { timeout: 15_000 });
   await expect(printView(page).locator('tr', { hasText: 'Work Hours' })).toHaveText(/Work Hours\s*0\s*NaN\s*FAIL/);

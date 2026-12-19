@@ -80,6 +80,8 @@ const signupGuest = {
   firstName: 'New',
   lastName: 'Resident',
   email: 'new@example.com',
+  // Every guest create names its status, as the app does (M7 follow-up).
+  status: 'active',
 };
 
 describe('guests self-create payment fields', () => {

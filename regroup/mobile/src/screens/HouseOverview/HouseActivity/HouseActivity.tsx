@@ -49,7 +49,8 @@ function getActivityLabel(activity: Activity): string {
     case ActivityType.CHORE:
       return data.choreName || 'Chore';
     case ActivityType.MEDICATION:
-      return data.medicationName || 'Medication';
+      // Never the stored name: residents read this feed (D17).
+      return 'Medication';
     case ActivityType.PRIMARY_SUPPORTER:
       return `Met with ${data.supporterName || 'Supporter'}`;
     default:
@@ -201,6 +202,55 @@ const HouseActivity: React.FC = () => {
     refetch,
   } = useHouseActivities(house?.id || '', 50, !!house?.id);
 
+  // Before any early return: hooks must run in the same order on every render.
+  // Wrap in useCallback so FlatList cell memoization isn't invalidated on
+  // every 30s poll tick (useHouseActivities refetch produces a new
+  // activities array reference even when content is unchanged).
+  const renderItem = useCallback(
+    (info: ListRenderItemInfo<Activity>) => {
+      const activity = info.item;
+      const guest = guests[activity.guestId];
+      const guestName = guest
+        ? `${guest.firstName || ''} ${guest.lastName || ''}`.trim()
+        : '';
+      return <ActivityRow activity={activity} guestName={guestName} />;
+    },
+    [guests],
+  );
+
+  const renderEmpty = useCallback(
+    () => (
+      <View style={EMPTY_CONTAINER} testID="activity-empty">
+        <RatsIcon
+          name="clipboard-list"
+          size={normalize(40)}
+          style={{ color: color.medium_grey, marginBottom: normalize(12) }}
+          solid
+        />
+        <RatsText
+          translate={false}
+          text="No activity yet"
+          style={{
+            fontSize: fontSize.medium,
+            color: color.dark_grey,
+            fontFamily: fontFamily.bold,
+          }}
+        />
+        <RatsText
+          translate={false}
+          text="Activities logged by residents will appear here."
+          style={{
+            fontSize: fontSize.regular,
+            color: color.grey,
+            marginTop: normalize(8),
+            textAlign: 'center',
+          }}
+        />
+      </View>
+    ),
+    [],
+  );
+
   if (!house) {
     return <RatsLoadingIndicator />;
   }
@@ -253,53 +303,6 @@ const HouseActivity: React.FC = () => {
 
   const activityList: Activity[] = activities || [];
 
-  // Wrap in useCallback so FlatList cell memoization isn't invalidated on
-  // every 30s poll tick (useHouseActivities refetch produces a new
-  // activities array reference even when content is unchanged).
-  const renderItem = useCallback(
-    (info: ListRenderItemInfo<Activity>) => {
-      const activity = info.item;
-      const guest = guests[activity.guestId];
-      const guestName = guest
-        ? `${guest.firstName || ''} ${guest.lastName || ''}`.trim()
-        : '';
-      return <ActivityRow activity={activity} guestName={guestName} />;
-    },
-    [guests],
-  );
-
-  const renderEmpty = useCallback(
-    () => (
-      <View style={EMPTY_CONTAINER} testID="activity-empty">
-        <RatsIcon
-          name="clipboard-list"
-          size={normalize(40)}
-          style={{ color: color.medium_grey, marginBottom: normalize(12) }}
-          solid
-        />
-        <RatsText
-          translate={false}
-          text="No activity yet"
-          style={{
-            fontSize: fontSize.medium,
-            color: color.dark_grey,
-            fontFamily: fontFamily.bold,
-          }}
-        />
-        <RatsText
-          translate={false}
-          text="Activities logged by residents will appear here."
-          style={{
-            fontSize: fontSize.regular,
-            color: color.grey,
-            marginTop: normalize(8),
-            textAlign: 'center',
-          }}
-        />
-      </View>
-    ),
-    [],
-  );
 
   return (
     <View style={{ flex: 1, backgroundColor: color.light_grey }}>

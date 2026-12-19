@@ -71,8 +71,13 @@ import {
   ALREADY_PAID_MESSAGE,
   formatCurrency,
   formatCentsAsCurrency,
+  formatBalanceCents,
+  rentPaymentDescription,
 } from "./rentPaymentHelpers";
 import PaymentRow from "./PaymentRow";
+import { paymentIntentServerMessage } from "./paymentIntentErrors";
+import RentAmountField from "./RentAmountField";
+import { centsToAmountText, checkPaymentAmount } from "./paymentAmount";
 import ChargeRow from "../Payments/ChargeRow";
 import { buildHistoryItems } from "../Payments/paymentHistoryItems";
 import { useResidentCharges } from "../../state/queries/rentChargeQueries";
@@ -129,6 +134,15 @@ const RentPaymentScreen: React.FC<Props> = ({ navigation, guest, house }) => {
   const choreFees = guest.choreFees ?? 0;
   const totalDue = rentOwed + choreFees;
 
+  // The resident may pay part of the balance (owner, 2026-12-17). The field
+  // starts at all of it; the server still caps and refuses (marked) anything more.
+  const dueCents = Math.round(totalDue);
+  const [amountText, setAmountText] = useState(() =>
+    centsToAmountText(Math.max(dueCents, 0))
+  );
+  const amountCheck = checkPaymentAmount(amountText, dueCents);
+  const payCents = amountCheck.cents;
+
   // Rent amount to show in breakdown (based on rentFrequency). Unlike
   // rentOwed/choreFees, house.monthlyRent/weeklyRent are genuinely stored in
   // dollars (confirmed via HouseInfo.tsx/IntroHouseSummary.tsx) — formatCurrency
@@ -178,7 +192,7 @@ const RentPaymentScreen: React.FC<Props> = ({ navigation, guest, house }) => {
   } = usePaymentSheet();
 
   const handlePayNow = useCallback(async () => {
-    if (paymentInProgress.current || totalDue <= 0) return;
+    if (paymentInProgress.current || totalDue <= 0 || payCents === null) return;
     paymentInProgress.current = true;
     setIsPaying(true);
     setPaymentError(null);
@@ -186,7 +200,7 @@ const RentPaymentScreen: React.FC<Props> = ({ navigation, guest, house }) => {
     setAlreadyPaid(false);
 
     try {
-      const amountInCents = Math.round(totalDue);
+      const amountInCents = payCents;
 
       // Step 1 — create the PaymentIntent via the Cloud Function.
       let clientSecret: string;
@@ -195,6 +209,7 @@ const RentPaymentScreen: React.FC<Props> = ({ navigation, guest, house }) => {
           guestId: guest.id,
           houseId: house.id,
           amountInCents,
+          description: rentPaymentDescription(house.name),
         });
         if (intentResult.alreadyPaid) {
           // RENT-012: this amount was already paid today. No sheet, nothing
@@ -213,7 +228,12 @@ const RentPaymentScreen: React.FC<Props> = ({ navigation, guest, house }) => {
       } catch (err: any) {
         const raw: string = err?.message ?? "";
         const lower = raw.toLowerCase();
-        if (lower.includes("not found") || lower.includes("not deployed")) {
+        // The callable's refusals written for residents (the balance cap,
+        // autopay still processing) are shown as they are; nothing else is.
+        const serverMessage = paymentIntentServerMessage(err);
+        if (serverMessage) {
+          setPaymentError(serverMessage);
+        } else if (lower.includes("not found") || lower.includes("not deployed")) {
           setPaymentError(
             "Online payments are not yet available. Please contact your house manager."
           );
@@ -295,8 +315,10 @@ const RentPaymentScreen: React.FC<Props> = ({ navigation, guest, house }) => {
     }
   }, [
     totalDue,
+    payCents,
     guest,
     house.id,
+    house.name,
     rentLabel,
     initPaymentSheet,
     presentPaymentSheet,
@@ -373,7 +395,7 @@ const RentPaymentScreen: React.FC<Props> = ({ navigation, guest, house }) => {
             />
             <RatsText
               translate={false}
-              text={formatCentsAsCurrency(rentOwed)}
+              text={formatBalanceCents(rentOwed)}
               style={[styles.lineValue, rentOwed > 0 && styles.amountDue]}
             />
           </View>
@@ -409,11 +431,21 @@ const RentPaymentScreen: React.FC<Props> = ({ navigation, guest, house }) => {
             />
             <RatsText
               translate={false}
-              text={formatCentsAsCurrency(totalDue)}
+              text={formatBalanceCents(totalDue)}
               style={[styles.totalValue, totalDue > 0 && styles.totalAmountDue]}
             />
           </View>
         </View>
+
+        {/* ── Amount to pay ───────────────────────────────────────────────── */}
+        {!allPaidUp && !paymentSuccess ? (
+          <RentAmountField
+            value={amountText}
+            onChangeText={setAmountText}
+            error={amountCheck.error}
+            editable={!isPaying}
+          />
+        ) : null}
 
         {/* ── All Paid Up State ──────────────────────────────────────────── */}
         {allPaidUp ? (
@@ -567,9 +599,9 @@ const RentPaymentScreen: React.FC<Props> = ({ navigation, guest, house }) => {
           ) : (
             <RatsButton
               onPress={handlePayNow}
-              title={`Pay ${formatCentsAsCurrency(totalDue)} Now`}
+              title={`Pay ${formatCentsAsCurrency(payCents ?? 0)} Now`}
               containerStyle={styles.payButton}
-              disabled={isPaying || stripeLoading}
+              disabled={isPaying || stripeLoading || payCents === null}
               testID="pay-now-button"
             />
           )}

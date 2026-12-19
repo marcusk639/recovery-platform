@@ -5,6 +5,7 @@ import { onRequest } from "firebase-functions/v2/https";
 import { Request, Response } from "express";
 import { createHmac, timingSafeEqual } from "crypto";
 import { MEETING_ATTENDANCE_SUBCOLLECTION } from "../utils/meetingAttendance";
+import { logFailure } from "../utils/logFailure";
 
 // Fixed-salt used only to normalize string lengths before timingSafeEqual — not a secret.
 const TIMING_SAFE_COMPARISON_SALT = "timing-safe-comparison-salt-v1";
@@ -122,7 +123,7 @@ export async function getMeetingAttendanceHandler(
       truncated,
     });
   } catch (err) {
-    logger.error("getMeetingAttendance error", err);
+    logFailure("getMeetingAttendance error", err);
     res.status(500).json({ error: "Internal server error" });
   }
 }

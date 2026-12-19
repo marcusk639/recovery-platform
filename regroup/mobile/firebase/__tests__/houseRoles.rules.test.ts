@@ -20,7 +20,7 @@ import {
   assertFails,
   RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteField, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -68,7 +68,38 @@ describe('houseType is server-only', () => {
     const d = db('res', RESIDENT);
     const house = (await getDoc(doc(d, `houses/${H}`))).data()!;
     await assertSucceeds(
-      updateDoc(doc(d, `houses/${H}`), { ...house, currentCapacity: house.currentCapacity + 1 }),
+      updateDoc(doc(d, `houses/${H}`), { ...house, issues: { i1: { description: 'leak' } } }),
+    );
+  });
+});
+
+// M7 (2026-12-15): currentCapacity is the house's active residents, counted by
+// the functions' onGuestWrite. No client changes it, the owner included.
+describe('currentCapacity is server-only', () => {
+  it.each([
+    ['the owner (superAdmin)', 'owner', OWNER],
+    ['a manager', 'manager', MANAGER],
+    ['a peer leader', 'pl', PEER],
+    ['a resident', 'res', RESIDENT],
+  ])('DENIES %s changing currentCapacity', async (_label, uid, claims) => {
+    await assertFails(updateDoc(doc(db(uid, claims), `houses/${H}`), { currentCapacity: 4 }));
+  });
+
+  it('DENIES the owner removing currentCapacity', async () => {
+    await assertFails(
+      updateDoc(doc(db('owner', OWNER), `houses/${H}`), { currentCapacity: deleteField() }),
+    );
+  });
+
+  it('ALLOWS a whole-house save that carries the stored count unchanged', async () => {
+    const d = db('owner', OWNER);
+    const house = (await getDoc(doc(d, `houses/${H}`))).data()!;
+    await assertSucceeds(updateDoc(doc(d, `houses/${H}`), { ...house, name: 'Renamed' }));
+  });
+
+  it('ALLOWS a resident writing issues, the field left on their list', async () => {
+    await assertSucceeds(
+      updateDoc(doc(db('res', RESIDENT), `houses/${H}`), { issues: { i1: { description: 'x' } } }),
     );
   });
 });

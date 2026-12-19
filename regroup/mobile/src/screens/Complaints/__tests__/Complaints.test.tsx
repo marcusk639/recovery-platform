@@ -60,8 +60,20 @@ jest.mock('../../../services/house', () => ({
 // Residents add complaints only to the house's map, and the rules refuse
 // deleting a complaints/{id} record that doesn't exist.
 const mockRemoveComplaint = jest.fn();
+// OD-7: complaints are read from complaints/{id}: staff by house, anyone
+// else only their own.
+const mockListHouseComplaints = jest.fn((_houseId: string) => Promise.resolve([] as any[]));
+const mockListMyComplaints = jest.fn((_houseId: string, _uid: string) =>
+  Promise.resolve([] as any[]),
+);
+const mockReplyToComplaint = jest.fn(() => Promise.resolve());
+const mockDeleteComplaint = jest.fn(() => Promise.resolve());
 jest.mock('../../../services/complaints', () => ({
   removeComplaint: (...args: unknown[]) => mockRemoveComplaint(...args),
+  listHouseComplaints: (...args: [string]) => mockListHouseComplaints(...args),
+  listMyComplaints: (...args: [string, string]) => mockListMyComplaints(...args),
+  replyToComplaint: (...args: unknown[]) => (mockReplyToComplaint as any)(...args),
+  deleteComplaint: (...args: unknown[]) => (mockDeleteComplaint as any)(...args),
 }));
 
 // ─── Display util mock ────────────────────────────────────────────────────────
@@ -118,6 +130,7 @@ jest.mock('../../../context/auth', () => ({
   AuthConsumer: ({ children }: { children: (ctx: any) => React.ReactNode }) =>
     children({ token: { role: { 'house-1': 'admin' } } }),
   AuthProvider: ({ children }: any) => children,
+  useRoleToken: () => ({ role: { 'house-1': 'admin' } }),
 }));
 
 // ─── Navigation mock ──────────────────────────────────────────────────────────
@@ -466,6 +479,61 @@ describe('ComplaintScreen', () => {
   });
 
   // ─── Complaint data rendering ─────────────────────────────────────────────
+  // OD-7: complaints are confidential to house staff and the complainant.
+  describe('confidentiality (OD-7)', () => {
+    const { isAdmin } = require('../../../util/roles');
+    afterEach(() => {
+      isAdmin.mockReturnValue(true);
+    });
+
+    it('a resident sees only their own complaints, read by plaintiff, never the house map', async () => {
+      isAdmin.mockReturnValue(false);
+      mockListMyComplaints.mockResolvedValueOnce([
+        makeComplaint('mine', { plaintiff: 'admin-user-1', description: 'My own complaint' }),
+      ]);
+      const store = buildStore({
+        complaints: { legacy: makeComplaint('legacy', { description: 'Someone else complained' }) },
+      });
+      const { findByText, queryByText } = renderScreen(store);
+      expect(await findByText('My own complaint')).toBeTruthy();
+      expect(queryByText('Someone else complained')).toBeNull();
+      expect(mockListMyComplaints).toHaveBeenCalledWith('house-1', 'admin-user-1');
+      expect(mockListHouseComplaints).not.toHaveBeenCalled();
+    });
+
+    it("a resident never sees another resident's complaint or name", async () => {
+      isAdmin.mockReturnValue(false);
+      mockListMyComplaints.mockResolvedValueOnce([]);
+      const store = buildStore({
+        complaints: { c1: makeComplaint('c1', { description: 'About Bob' }) },
+        guests: { 'guest-1': GUEST_1, 'guest-2': GUEST_2 },
+      });
+      const { queryByText } = renderScreen(store);
+      await waitFor(() => expect(mockListMyComplaints).toHaveBeenCalled());
+      expect(queryByText('About Bob')).toBeNull();
+      expect(queryByText('Alice Smith')).toBeNull();
+    });
+
+    it('staff see every filed complaint, and the old map ones during the transition', async () => {
+      mockListHouseComplaints.mockResolvedValueOnce([
+        makeComplaint('filed', {
+          plaintiff: 'uid-bob',
+          guestId: 'guest-2',
+          description: 'Filed in the collection',
+        }),
+      ]);
+      const store = buildStore({
+        complaints: { legacy: makeComplaint('legacy', { description: 'Old map complaint' }) },
+        guests: { 'guest-1': GUEST_1, 'guest-2': GUEST_2 },
+      });
+      const { findByText, getByText } = renderScreen(store);
+      expect(await findByText('Filed in the collection')).toBeTruthy();
+      expect(getByText('Old map complaint')).toBeTruthy();
+      expect(getByText('Bob Jones')).toBeTruthy();
+      expect(mockListHouseComplaints).toHaveBeenCalledWith('house-1');
+    });
+  });
+
   describe('complaint rendering', () => {
     it('renders a complaint description', () => {
       const complaint = makeComplaint('c1', {

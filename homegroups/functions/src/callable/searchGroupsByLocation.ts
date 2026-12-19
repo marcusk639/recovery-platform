@@ -13,6 +13,7 @@ import {
   pickPublicGroupFields,
   rateLimitSignedOut,
 } from "../utils/publicGroupSearch";
+import { logFailure } from "../utils/logFailure";
 
 // Define the expected input data structure
 interface SearchGroupsData {
@@ -145,7 +146,7 @@ export const searchGroupsByLocation = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error("Error in searchGroupsByLocation:", error);
+      logFailure("Error in searchGroupsByLocation:", error);
       throw new HttpsError(
         "internal",
         "Error searching for groups by location.",

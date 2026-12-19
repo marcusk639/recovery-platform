@@ -108,7 +108,7 @@ export function RecoverySection({ guest, fullView }: { guest: any; fullView: boo
   );
 }
 
-export function OpenItemsSection(props: { guest: any; houseId: string; onDocuments: (() => void) | null }) {
+export function OpenItemsSection(props: { guest: any; houseId: string; onDocuments: (() => void) | null; ownRecord?: boolean }) {
   const { guest, houseId } = props;
   const disputes = useOpenDisputes(houseId, true);
   const mine = Object.values(disputes.data ?? {}).filter(
@@ -127,20 +127,23 @@ export function OpenItemsSection(props: { guest: any; houseId: string; onDocumen
           </HouseLink>
         )}
       </Field>
-      <Field label="Staff notes">
-        <HouseLink
-          href={`${residentPath(houseId, guest.id)}/notes`}
-          route={Routes.StaffNotes}
-          params={{ houseId, guestId: guest.id, type: 'resident_note', guestName: `${guest.firstName ?? ''} ${guest.lastName ?? ''}`.trim() }}
-          style={link}>
-          Staff notes
-        </HouseLink>
-      </Field>
+      {/* Not on a peer leader's own record (D26). */}
+      {!props.ownRecord && (
+        <Field label="Staff notes">
+          <HouseLink
+            href={`${residentPath(houseId, guest.id)}/notes`}
+            route={Routes.StaffNotes}
+            params={{ houseId, guestId: guest.id, type: 'resident_note', guestName: `${guest.firstName ?? ''} ${guest.lastName ?? ''}`.trim() }}
+            style={link}>
+            Staff notes
+          </HouseLink>
+        </Field>
+      )}
       <Field label="Emergency contact">{guest.emergencyContactName || guest.emergencyContactPhone ? 'On file' : 'Missing'}</Field>
       {props.onDocuments && (
         <p style={{ margin: '8px 0 0' }}>
           <button type="button" onClick={props.onDocuments} style={{ font: 'inherit', cursor: 'pointer' }}>
-            Documents
+            {props.ownRecord ? 'My Documents' : 'Documents'}
           </button>
         </p>
       )}

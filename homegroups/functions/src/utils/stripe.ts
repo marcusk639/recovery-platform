@@ -1,4 +1,6 @@
 import Stripe from "stripe";
+import { logFailure } from "./logFailure";
+import * as logger from "firebase-functions/logger";
 
 // --- Environment Variable Names (Use uppercase by convention) ---
 const STRIPE_TEST_SECRET_KEY_ENV = "STRIPE_TEST_SECRET_KEY";
@@ -80,7 +82,7 @@ function checkRequiredEnvVars(): void {
   const missing = required.filter((name) => !process.env[name]);
   if (missing.length > 0) {
     const message = `Required environment variables not configured: ${missing.join(", ")}`;
-    console.error(message);
+    logger.error(message);
     throw new Error(message);
   }
 }
@@ -90,7 +92,7 @@ if (!webhookSecret) {
   const webhookEnv = isTestMode
     ? STRIPE_TEST_WEBHOOK_SECRET_ENV
     : STRIPE_WEBHOOK_SECRET_ENV;
-  console.warn(
+  logger.warn(
     `Stripe webhook secret (${webhookEnv}) is not configured. Platform webhook verification will fail.`,
   );
 }
@@ -98,7 +100,7 @@ if (!connectWebhookSecret) {
   const connectWebhookEnv = isTestMode
     ? STRIPE_TEST_CONNECT_WEBHOOK_SECRET_ENV
     : STRIPE_CONNECT_WEBHOOK_SECRET_ENV;
-  console.warn(
+  logger.warn(
     `Stripe Connect webhook secret (${connectWebhookEnv}) is not configured. Connect webhook verification will fail.`,
   );
 }
@@ -106,13 +108,13 @@ if (!priceIdMember) {
   const priceEnv = isTestMode
     ? STRIPE_TEST_PRICE_ID_MEMBER_ENV
     : STRIPE_PRICE_ID_MEMBER_ENV;
-  console.warn(`Stripe Price ID for members (${priceEnv}) is not configured.`);
+  logger.warn(`Stripe Price ID for members (${priceEnv}) is not configured.`);
 }
 if (!productIdGroup) {
   const productEnv = isTestMode
     ? STRIPE_TEST_PRODUCT_ID_GROUP_ENV
     : STRIPE_PRODUCT_ID_GROUP_ENV;
-  console.warn(
+  logger.warn(
     `Stripe Product ID for Groups (${productEnv}) is not configured.`,
   );
 }
@@ -210,7 +212,7 @@ export async function getDefaultPriceForProduct(
 
     return defaultPriceId;
   } catch (error: any) {
-    console.error(
+    logFailure(
       `Error fetching default price for product ${productId}:`,
       error,
     );

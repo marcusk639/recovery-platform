@@ -165,12 +165,19 @@ function setupRoute(params = { houseId: "house-1", recordId: "rec-1" }) {
 }
 
 function setupRole(
-  overrides: Partial<{ canCreate: boolean; canApprove: boolean }> = {}
+  overrides: Partial<{
+    canCreate: boolean;
+    canApprove: boolean;
+    canApproveRecord: (r: unknown) => boolean;
+  }> = {}
 ) {
+  const canApprove = overrides.canApprove ?? true;
   mockUseTreasuryRole.mockReturnValue({
     role: "treasurer",
     canCreate: false,
-    canApprove: true,
+    canApprove,
+    // D27: approve and reject are per record (no self-approval).
+    canApproveRecord: () => canApprove,
     canViewDrafts: true,
     isLoading: false,
     ...overrides,
@@ -224,6 +231,16 @@ describe("FinancialRecordDetail", () => {
     setupRole({ canApprove: false });
     const { queryByTestId } = render(<FinancialRecordDetail />);
     expect(queryByTestId("btn-approve")).toBeNull();
+  });
+
+  // D27 (OD-10): nobody approves or rejects a record they submitted or last
+  // edited, so a treasurer who edited the figures sees neither button.
+  it("hides Approve and Reject on a record the approver submitted or last edited", () => {
+    setupRecord({ ...BASE_RECORD, status: "submitted" });
+    setupRole({ canApprove: true, canApproveRecord: () => false });
+    const { queryByTestId } = render(<FinancialRecordDetail />);
+    expect(queryByTestId("btn-approve")).toBeNull();
+    expect(queryByTestId("btn-reject")).toBeNull();
   });
 
   it("renders Reject button when status=submitted and canApprove=true", () => {
@@ -315,6 +332,19 @@ describe("FinancialRecordDetail", () => {
     });
     const { getByText } = render(<FinancialRecordDetail />);
     expect(getByText("Missing receipts")).toBeTruthy();
+  });
+
+  // D27 (OD-10, Q-B): rejectionReason stays on the record through a correction
+  // and resubmit, so it is shown only while the record is rejected.
+  it("does not show a stale rejection reason once the record is resubmitted", () => {
+    setupRecord({
+      ...BASE_RECORD,
+      status: "submitted",
+      rejectionReason: "Missing receipts",
+    });
+    const { queryByText, queryByTestId } = render(<FinancialRecordDetail />);
+    expect(queryByText("Missing receipts")).toBeNull();
+    expect(queryByTestId("rejection-section")).toBeNull();
   });
 
   it("shows Edit & Resubmit button when status=rejected and canCreate=true", () => {
