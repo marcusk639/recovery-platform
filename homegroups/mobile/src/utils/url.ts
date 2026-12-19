@@ -1,3 +1,4 @@
+import {logger} from './logger';
 /**
  * Parses a deep link URL and returns the path and query parameters
  * @param url The URL to parse
@@ -22,7 +23,7 @@ export const parseDeepLinkUrl = (
       const params = parseQueryString(parsedUrl.search.substring(1));
       return {path, params};
     } catch (e) {
-      console.error('Error parsing universal link URL:', e);
+      logger.error('Error parsing universal link URL', e);
       return {path: '', params: {}};
     }
   }

@@ -50,7 +50,7 @@ mobile/src/
   types/         # TypeScript types (schema.ts = Firestore doc shapes)
 
 functions/src/
-  callable/      # Client-invoked Cloud Functions (95 total)
+  callable/      # Client-invoked Cloud Functions (94 total)
   triggers/
     auth/        # Auth event triggers (onUserCreated)
     firestore/   # Firestore document write triggers (17 active + 2 commented out: onGroupAdminUpdate, onGroupCreateFetchMeetings)

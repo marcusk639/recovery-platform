@@ -219,6 +219,26 @@ describe('every grant path records the tier', () => {
     expect(roleOf('new')).toMatchObject({ tier: 'peerLeader', via: 'addGuestAuthorization' });
   });
 
+  it("addGuestAuthorization (resident) goes by the caller's live tier, not a stale token", async () => {
+    const grant = (c: Caller) =>
+      run(addGuestAuthorization, { userId: 'new', houseId: H, isAdmin: false }, c);
+    // Revoked: the token still carries the admin claim, the live claims don't
+    // (a stale manager record alone grants nothing).
+    mem.seed(`house-roles/${H}_ex-manager`, { tier: 'manager', via: 'invitation' });
+    for (const uid of ['ex-peer', 'ex-manager']) {
+      mockUsers[uid] = {};
+      await expect(grant({ uid, token: { admin: { [H]: true } } })).rejects.toMatchObject(denied);
+    }
+    await expect(grant(as('r3', { guest: { [H]: true } }))).rejects.toMatchObject(denied);
+    expect(mockAddHouseRoles).not.toHaveBeenCalled();
+    expect(roleOf('new')).toBeUndefined();
+    // Live staff may make a resident (a peer leader may grant only that).
+    await expect(grant(PEER)).resolves.toBe(true);
+    await expect(grant(MANAGER)).resolves.toBe(true);
+    expect(mockAddHouseRoles).toHaveBeenCalledWith('new', [H], ['guest']);
+    expect(roleOf('new')).toMatchObject({ tier: 'resident', via: 'addGuestAuthorization' });
+  });
+
   it('a grant never lowers a stored tier', async () => {
     await run(addGuestAuthorization, { userId: 'manager', houseId: H, isAdmin: false }, OWNER);
     expect(roleOf('manager').tier).toBe('manager');
