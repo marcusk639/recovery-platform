@@ -6,6 +6,9 @@ const app = () => admin().doc('houses/test-house-123/applications/test-app-1');
 const APP_URL = '/houses/test-house-123/applications/test-app-1';
 const dialog = (page: Page) => page.getByRole('alertdialog');
 const capacity = async () => (await admin().doc('houses/test-house-123').get()).data()!.currentCapacity;
+// M7: the server's onGuestWrite counts the house's residents with status 'active'.
+const activeResidents = async () =>
+  (await admin().collection('guests').where('houseId', '==', 'test-house-123').where('status', '==', 'active').get()).size;
 const guestsWithEmail = async (email: string) =>
   (await admin().collection('guests').where('houseId', '==', 'test-house-123').where('email', '==', email).get()).size;
 
@@ -63,7 +66,7 @@ test('rejecting asks first, then records the note', async ({ page }) => {
 });
 
 test('approving leads into intake, which admits the resident', async ({ page }) => {
-  const capacityBefore = await capacity();
+  const activeBefore = await activeResidents();
   await approveIntoIntake(page);
   expect((await app().get()).data()!.status).toBe('approved');
   await fillIntake(page, 'nora.newcomer@rats-e2e.invalid');
@@ -76,7 +79,9 @@ test('approving leads into intake, which admits the resident', async ({ page }) 
   expect(guest.houseId).toBe('test-house-123');
   expect(guest.infoEntered).toBe(true);
   expect(guest.intakeCompletedBy).toBe(await uidOf('manager'));
-  expect(await capacity()).toBe(capacityBefore + 1);
+  // The trigger recounts after the guest write, so wait for it. A cold
+  // functions emulator can take well over the default 5 s.
+  await expect.poll(capacity, { timeout: 30_000 }).toBe(activeBefore + 1);
 });
 
 test('leaving intake half done asks first, and Stay keeps what was typed', async ({ page }) => {

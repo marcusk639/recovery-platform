@@ -113,5 +113,6 @@ export function useHouseSummary(houseId: string): HouseSummary {
     overdueFromDischargedCents: view === 'full' ? overdueFromDischarged(guests) : 0,
     applicationsWaiting: applicationsWaitingCell,
     openDisputes: cellFrom(disputesQuery, (disputes) => countOpenDisputes({ disputes } as any)),
+    lapsedPayments: view === 'full',
   };
 }
