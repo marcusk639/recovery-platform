@@ -8,6 +8,7 @@ import { db } from "../utils/firebase";
 import { productIdGroup } from "../utils/stripe";
 import { getGroupAnnualPrice } from "../utils/groupPrice";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 // Multi-group discount price ID.
 // Set the environment variable STRIPE_PRICE_ID_GROUP_ADDITIONAL to a Stripe
@@ -152,7 +153,7 @@ export const getMultiGroupPricing = onCall(
         throw error;
       }
 
-      logger.error("Error in getMultiGroupPricing:", error);
+      logFailure("Error in getMultiGroupPricing:", error);
 
       throw new HttpsError("internal", "Failed to fetch multi-group pricing.");
     }

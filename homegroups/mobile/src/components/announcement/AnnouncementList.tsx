@@ -29,6 +29,7 @@ import {
   selectMemberById,
   selectMemberByUserId,
 } from '../../store/slices/membersSlice';
+import {logger} from '../../utils/logger';
 
 interface AnnouncementListProps {
   groupId: string;
@@ -115,7 +116,7 @@ const AnnouncementList: React.FC<AnnouncementListProps> = ({
       setCreateModalVisible(false);
       resetForm();
     } catch (err: any) {
-      console.error('Error creating announcement:', err);
+      logger.error('Error creating announcement', err);
       Alert.alert(
         'Error',
         err.message || 'Could not create announcement. Please try again.',
@@ -134,7 +135,7 @@ const AnnouncementList: React.FC<AnnouncementListProps> = ({
         }),
       ).unwrap();
     } catch (err: any) {
-      console.error('Error toggling pin:', err);
+      logger.error('Error toggling pin', err);
       Alert.alert(
         'Error',
         err.message || 'Could not update announcement. Please try again.',

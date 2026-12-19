@@ -38,6 +38,19 @@ import {
   type ConnectAccountStatus,
 } from "../util/connectAccountStatus";
 import { refuseDemoAccount } from "../util/demoAccount";
+import {
+  closeResidentPayment,
+  markResidentPaymentCreated,
+  markResidentPaymentFailed,
+  markResidentPaymentKeySpent,
+} from "../rent/residentPayments";
+import {
+  RESTART_MESSAGE,
+  isSpentKeyError,
+  refuseUntracked,
+  sanitizedCreateError,
+  startResidentPayment,
+} from "../rent/startResidentPayment";
 
 // ── Schemas ────────────────────────────────────────────────────────────────────
 /**
@@ -151,7 +164,8 @@ export const createPaymentIntent = onCall(
     if (!house.stripeAccountId || house.stripeStatus !== "active") {
       throw new HttpsError(
         "failed-precondition",
-        "House has no active Stripe account",
+        "This house isn't set up for online payments yet. Please contact your house manager.",
+        { userFacing: true },
       );
     }
 
@@ -202,6 +216,8 @@ export const createPaymentIntent = onCall(
       throw new HttpsError(
         "failed-precondition",
         "This balance can't be paid online right now. Please contact your house manager.",
+        // Written for residents: the app may show it as it is.
+        { userFacing: true },
       );
     }
     // Rounded up because the app rounds a fractional legacy balance up to charge it.
@@ -210,18 +226,35 @@ export const createPaymentIntent = onCall(
       throw new HttpsError(
         "failed-precondition",
         "Nothing is owed right now, so there is nothing to pay.",
+        { userFacing: true },
       );
     }
     if (amount > owedCents) {
       throw new HttpsError(
         "failed-precondition",
         `This payment is more than the $${(owedCents / 100).toFixed(2)} owed. Please enter a smaller amount.`,
+        { userFacing: true },
       );
     }
 
     // ── 4. Build idempotency key ──────────────────────────────────────────────
     const dayKey = new Date().toISOString().slice(0, 10); // e.g. "2026-01-28"
     const idempotencyKey = clientKey ?? `${guestId}-${houseId}-${dayKey}`;
+
+    // ── 4b. Record, then less the guest's autopay still in flight ─────────────
+    // rentOwed doesn't show an autopay charge until the webhook applies it. The
+    // record is written before the cap reads anything, so this payment and an
+    // autopay charge always see each other; the daily job holds the record's
+    // amount (rent/startResidentPayment.ts). No record, no charge. A recorded
+    // same-key replay goes on to step 6; a closed record gets a successor key.
+    const { record, idempotencyKey: createKey } = await startResidentPayment({
+      baseKey: idempotencyKey,
+      guestId,
+      houseId,
+      amount,
+      initiatedByUid: request.auth.uid,
+      now: new Date(),
+    });
 
     // ── 5. Create PaymentIntent ───────────────────────────────────────────────
     // amount is already integer cents (validated above).
@@ -248,6 +281,8 @@ export const createPaymentIntent = onCall(
             guestId,
             houseId,
             ...(guestData.userId ? { guestUserId: guestData.userId } : {}),
+            // The record the autopay job holds this payment by.
+            residentPaymentId: record.id,
             // The margin inside the fee: a refund or lost dispute gives the
             // house back only this part (webhooks/houseShare.ts).
             platformMarginCents: String(fee.marginCents),
@@ -272,10 +307,18 @@ export const createPaymentIntent = onCall(
           transfer_data: { destination: house.stripeAccountId },
           application_fee_amount: fee.totalCents,
         },
-        { idempotencyKey },
+        { idempotencyKey: createKey },
       );
     } catch (err) {
-      throw mapStripeError(err);
+      // A reused record whose key Stripe won't take again: marked spent, so
+      // the next tap uses a successor key (round 4, C).
+      if (!record.created && isSpentKeyError(err)) {
+        await markResidentPaymentKeySpent(record.id, new Date().toISOString());
+        throw new HttpsError("failed-precondition", RESTART_MESSAGE, { userFacing: true });
+      }
+      await markResidentPaymentFailed(record, err);
+      // Sanitized: a card error's cardholder text, else a generic message (round 5, I4).
+      throw sanitizedCreateError(err, { guestId, recordId: record.id });
     }
 
     // ── 6. A replayed key whose intent is already paid (RENT-012) ─────────────
@@ -289,7 +332,8 @@ export const createPaymentIntent = onCall(
       try {
         current = await stripe.paymentIntents.retrieve(paymentIntent.id);
       } catch (err) {
-        throw mapStripeError(err);
+        // Sanitized like the create (round 6): never Stripe's text.
+        throw sanitizedCreateError(err, { guestId, recordId: record.id }, "read-back");
       }
       if (current.status === "succeeded") {
         logger.info("createPaymentIntent: replayed key, intent already paid", {
@@ -297,6 +341,31 @@ export const createPaymentIntent = onCall(
         });
         return { alreadyPaid: true };
       }
+      if (current.status === "canceled") {
+        // Autopay canceled this sheet's PaymentIntent before charging
+        // (residentPaymentHolds.ts): its secret would open a dead sheet. The
+        // record is closed, so the next tap starts afresh under a new key.
+        await closeResidentPayment(record.id, "canceled");
+        throw new HttpsError(
+          "failed-precondition",
+          "This payment was canceled. Please tap Pay again to start a new one.",
+          { userFacing: true },
+        );
+      }
+    }
+
+    // ── 7. Tracked by an open record, or taken back (round 4, A) ──────────────
+    // Written back in a transaction that reads `open`: a PaymentIntent on a
+    // closed or freed record is invisible to autopay, so it is canceled
+    // before its secret leaves.
+    const tracking = await markResidentPaymentCreated(record.id, paymentIntent);
+    if (tracking !== "tracked") {
+      throw await refuseUntracked(
+        (id) => stripe.paymentIntents.cancel(id),
+        paymentIntent.id,
+        record.id,
+        tracking,
+      );
     }
 
     return { clientSecret: paymentIntent.client_secret };

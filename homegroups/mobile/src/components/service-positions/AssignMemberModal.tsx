@@ -16,6 +16,7 @@ import {
 import {updateServicePosition} from '../../store/slices/servicePositionsSlice';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {GroupMember} from '../../types';
+import {logger} from '../../utils/logger';
 
 interface AssignMemberModalProps {
   visible: boolean;
@@ -70,7 +71,7 @@ const AssignMemberModal: React.FC<AssignMemberModalProps> = ({
 
       onClose();
     } catch (error: any) {
-      console.error('Error unassigning member:', error);
+      logger.error('Error unassigning member', error);
     } finally {
       setIsUnassigning(false);
     }
@@ -97,7 +98,7 @@ const AssignMemberModal: React.FC<AssignMemberModalProps> = ({
 
       onClose();
     } catch (error: any) {
-      console.error('Error assigning member:', error);
+      logger.error('Error assigning member', error);
       // Error is handled by the thunk
     } finally {
       setIsSaving(false);

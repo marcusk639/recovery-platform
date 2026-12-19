@@ -12,6 +12,15 @@ jest.mock("firebase-functions/v2/https", () => {
 jest.mock("firebase-functions", () => ({
   logger: { info: jest.fn(), error: jest.fn(), warn: jest.fn() },
 }));
+// Each export writes its audit record; compliance.audit.test.ts covers it.
+// The exporter's live house tier (util/houseRoles); owners and managers export.
+const mockHouseTier = jest.fn(async (_uid: string, _houseId: string) => "owner");
+jest.mock("../../util/houseRoles", () => ({
+  houseTierOf: (uid: string, houseId: string) => mockHouseTier(uid, houseId),
+}));
+jest.mock("../../callable/complianceAudit", () => ({
+  recordComplianceExport: jest.fn(async () => undefined),
+}));
 
 const mockGetHouse = jest.fn();
 const mockGetUser = jest.fn();
@@ -33,8 +42,10 @@ import { complianceExport } from "../../callable/compliance";
 import { HttpsError } from "firebase-functions/v2/https";
 
 const fakeAuth = { uid: "op-1" };
-const call = (data: unknown, auth: object | null = fakeAuth) =>
-  (complianceExport as unknown as Function)({ data, auth: auth ?? undefined });
+// Every export names its recipient and purpose (compliance.disclosure.test.ts).
+const BASIS = { recipient: "County Drug Court", purpose: "Compliance report" };
+const call = (data: object, auth: object | null = fakeAuth) =>
+  (complianceExport as unknown as Function)({ data: { ...BASIS, ...data }, auth: auth ?? undefined });
 
 const baseHouse = { houseType: "traditional", superAdminId: "op-1" };
 
@@ -58,8 +69,9 @@ describe("complianceExport — auth guards", () => {
     });
   });
 
-  it("throws permission-denied when caller is not the house owner", async () => {
-    mockGetHouse.mockResolvedValue({ ...baseHouse, superAdminId: "other" });
+  it("throws permission-denied when caller is neither an owner nor a manager", async () => {
+    mockGetHouse.mockResolvedValue(baseHouse);
+    mockHouseTier.mockResolvedValueOnce("peerLeader");
     await expect(call({ houseId: "house-1" })).rejects.toMatchObject({
       code: "permission-denied",
     });
@@ -130,6 +142,7 @@ describe("complianceExport — entitled CSV export", () => {
     ]);
     mockGetDrugTestsForGuest.mockResolvedValue([
       {
+        houseId: "house-1",
         testDate: "2026-06-01",
         result: "negative",
         testType: "urine",
@@ -210,8 +223,8 @@ describe("complianceExport — entitled CSV export", () => {
       { id: "g1", displayName: "Jane", houseId: "house-1", phase: 1, userId: "resident-uid" },
     ]);
     mockGetDrugTestsForGuest.mockResolvedValue([
-      { testDate: "2026-05-01", result: "positive", testType: "urine" }, // before window
-      { testDate: "2026-06-15", result: "negative", testType: "urine" }, // in window
+      { houseId: "house-1", testDate: "2026-05-01", result: "positive", testType: "urine" }, // before window
+      { houseId: "house-1", testDate: "2026-06-15", result: "negative", testType: "urine" }, // in window
     ]);
     mockGetMeetingActivitiesForGuest.mockResolvedValue([
       {
@@ -239,6 +252,54 @@ describe("complianceExport — entitled CSV export", () => {
     expect(result.csv).not.toContain("positive");
   });
 
+  it("windows and prints a timestamped drug test by its house-local date", async () => {
+    entitledTraditional();
+    mockGetHouse.mockResolvedValue({ ...baseHouse, timezone: "America/Los_Angeles" });
+    mockGetGuestsForHouse.mockResolvedValue([
+      { id: "g1", displayName: "Jane", houseId: "house-1", phase: 1 },
+    ]);
+    // The app writes testDate as new Date().toISOString(), a UTC instant.
+    mockGetDrugTestsForGuest.mockResolvedValue([
+      // 8pm June 30 in Los Angeles: in the June window.
+      { houseId: "house-1", testDate: "2026-07-01T03:00:00.000Z", result: "negative", testType: "urine" },
+      // 10pm May 31 in Los Angeles: before the window.
+      { houseId: "house-1", testDate: "2026-06-01T05:00:00.000Z", result: "positive", testType: "urine" },
+    ]);
+    mockGetMeetingActivitiesForGuest.mockResolvedValue([]);
+
+    const result = await call({
+      houseId: "house-1",
+      startDate: "2026-06-01",
+      endDate: "2026-06-30",
+    });
+    expect(result.counts).toMatchObject({ drugTests: 1 });
+    expect(result.csv).toContain("2026-06-30,negative");
+    expect(result.csv).not.toContain("positive");
+    expect(result.csv).not.toContain("T03:00:00");
+  });
+
+  it("leaves out a drug test another house recorded for this resident", async () => {
+    entitledTraditional();
+    mockGetGuestsForHouse.mockResolvedValue([
+      { id: "g1", displayName: "Jane", houseId: "house-1", phase: 1 },
+    ]);
+    // The drug-tests create rule asks only that the writer administers the
+    // record's houseId, so an admin of another house can write a test naming
+    // this house's resident. It is not this house's record and must not reach
+    // this house's court export.
+    mockGetDrugTestsForGuest.mockResolvedValue([
+      { houseId: "house-1", testDate: "2026-06-10", result: "negative", testType: "urine" },
+      { houseId: "house-2", testDate: "2026-06-11", result: "positive", testType: "urine" },
+      { testDate: "2026-06-12", result: "positive", testType: "urine" },
+    ]);
+    mockGetMeetingActivitiesForGuest.mockResolvedValue([]);
+
+    const result = await call({ houseId: "house-1" });
+    expect(result.counts).toMatchObject({ drugTests: 1 });
+    expect(result.csv).toContain("2026-06-10,negative");
+    expect(result.csv).not.toContain("positive");
+  });
+
   it("escapes CSV values containing commas by quoting them", async () => {
     entitledTraditional();
     mockGetGuestsForHouse.mockResolvedValue([
@@ -246,6 +307,7 @@ describe("complianceExport — entitled CSV export", () => {
     ]);
     mockGetDrugTestsForGuest.mockResolvedValue([
       {
+        houseId: "house-1",
         testDate: "2026-06-05",
         result: "negative",
         testType: "urine",
@@ -289,7 +351,7 @@ describe("complianceExport — PHI scoping (no cross-house leak)", () => {
     ]);
     mockGetDrugTestsForGuest.mockImplementation(async (rid: string) =>
       rid === "g1"
-        ? [{ testDate: "2026-06-01", result: "negative", testType: "urine" }]
+        ? [{ houseId: "house-1", testDate: "2026-06-01", result: "negative", testType: "urine" }]
         : [],
     );
     mockGetMeetingActivitiesForGuest.mockResolvedValue([]);
@@ -349,6 +411,7 @@ describe("complianceExport — CSV formula injection", () => {
     ]);
     mockGetDrugTestsForGuest.mockResolvedValue([
       {
+        houseId: "house-1",
         testDate: "2026-06-05",
         result: "negative",
         testType: "urine",
@@ -389,6 +452,7 @@ describe("complianceExport — entitled PDF export", () => {
     ]);
     mockGetDrugTestsForGuest.mockResolvedValue([
       {
+        houseId: "house-1",
         testDate: "2026-06-01",
         result: "negative",
         testType: "urine",

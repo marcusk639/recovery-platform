@@ -34,28 +34,48 @@ import {
   paymentsCollection,
   rentCollectionAttemptCollection,
 } from '../api/firestore';
+import { ReconciledAttempt, reconciledAttemptsHolding } from './rentApplied';
+import { IntentLookup, StaleAttempt, staleAttemptHolds } from './staleAttempts';
 
 export type RentAttemptStatus = 'pending' | 'awaiting_confirmation' | 'charged' | 'failed';
 
-/** Statuses whose amount is still committed and must suppress a re-charge. */
+/**
+ * Statuses whose amount is still committed and must suppress a re-charge.
+ * A `charged` attempt not yet reconciled by the webhook holds its amount too;
+ * chargedAttempts.ts reads those per guest.
+ */
 export const IN_FLIGHT_STATUSES: readonly RentAttemptStatus[] = [
   'pending',
   'awaiting_confirmation',
 ];
 
 /**
- * How long an in-flight attempt keeps suppressing charges before it is treated
- * as abandoned.
- *
- * Without a cutoff a single undelivered webhook would suppress a resident's
- * rent collection FOREVER — a permanent silent lockout, which is a worse
- * failure than the double charge this guard exists to prevent. 10 days covers
- * ACH's 3–5 business days plus a weekend and a holiday.
- *
- * A stale attempt is logged at ERROR and released. It does not mean no money
- * moved — it means nobody knows, which is what `needsReconciliation` is for.
+ * How long an in-flight attempt holds before Stripe is asked what became of
+ * it. 10 days covers ACH's 3–5 business days plus a weekend and a holiday.
+ * Age alone never releases it (owner decision 2026-12-12, staleAttempts.ts):
+ * only Stripe saying no money moved does; either way it is flagged
+ * `needsReconciliation`, so a hold is never silent.
  */
 export const STALE_IN_FLIGHT_MS = 10 * 24 * 60 * 60 * 1000;
+
+/**
+ * An attempt with no PaymentIntent id (the create threw an unknown error, or
+ * the job stopped before it returned) is asked about sooner, from the next
+ * daily run: a search by metadata.rentAttemptId, and when that is empty a
+ * list of the charged customer's PaymentIntents (Search has no documented
+ * lag bound in an outage; a list is read-after-write consistent). None found
+ * by either releases it; one that can't be confirmed holds (staleAttempts.ts).
+ * Round 5, I3; round 6.
+ */
+export const NO_INTENT_CHECK_MS = 24 * 60 * 60 * 1000;
+
+/** Whether the scheduler asks Stripe about this unreconciled attempt now (an unreadable createdAt: yes). */
+export function staleCheckDue(data: Record<string, unknown>, nowMs: number): boolean {
+  const createdAt = Date.parse(typeof data.createdAt === 'string' ? data.createdAt : '');
+  if (!Number.isFinite(createdAt)) return true;
+  const noIntent = typeof data.paymentIntentId !== 'string' || data.paymentIntentId === '';
+  return nowMs - createdAt > (noIntent ? NO_INTENT_CHECK_MS : STALE_IN_FLIGHT_MS);
+}
 
 /** Minimal shape used so a test double does not have to be a DocumentReference. */
 export interface RentAttemptRef {
@@ -75,34 +95,46 @@ export function isDeterministicDecline(err: unknown): boolean {
   return e?.type === 'StripeCardError' || e?.raw?.type === 'card_error';
 }
 
+/** What the in-flight pass found: amounts still committed per guest. */
+export interface InFlightScan {
+  byGuest: Map<string, number>;
+}
+
 /**
- * Cents already committed per guest, keyed by guestId.
+ * The webhook's payment_intent.succeeded stamps `reconciledAt`, whatever
+ * status the job wrote (its own update can land after the webhook's). A
+ * stamped attempt still holds its amount until its payment has rentApplied
+ * (rentApplied.ts).
+ */
+const isReconciled = (data: Record<string, unknown>) => data.reconciledAt != null;
+
+/**
+ * Cents already committed per guest, keyed by guestId, by pending and
+ * awaiting_confirmation attempts (unreconciled `charged` ones: chargedAttempts.ts).
  *
  * Single-field `in` query on `status`, which Firestore indexes automatically —
  * unlike the balance-keyed guest selection it cannot be broken by an
  * undeployed composite index. It is also bounded by genuinely in-flight
  * charges rather than by everything that happened this month.
  */
-/** What the in-flight pass found: amounts still committed, plus the abandoned. */
-export interface InFlightScan {
-  byGuest: Map<string, number>;
-  /**
-   * Attempts released by the staleness cutoff. Released is NOT resolved — the
-   * Stripe outcome is unknown, so these must be FLAGGED, not just dropped.
-   */
-  staleRefs: RentAttemptRef[];
-}
-
-export async function loadInFlightCentsByGuest(now: Date): Promise<InFlightScan> {
+export async function loadInFlightCentsByGuest(
+  now: Date,
+  lookup: IntentLookup,
+): Promise<InFlightScan> {
   const snapshot = await rentCollectionAttemptCollection
     .where('status', 'in', IN_FLIGHT_STATUSES as RentAttemptStatus[])
     .get();
 
   const byGuest = new Map<string, number>();
-  const staleRefs: RentAttemptRef[] = [];
+  const reconciled: ReconciledAttempt[] = [];
+  const stale: StaleAttempt[] = [];
 
   for (const doc of snapshot.docs) {
     const data = doc.data() ?? {};
+    if (isReconciled(data)) {
+      reconciled.push({ id: doc.id, ref: doc.ref, data });
+      continue;
+    }
     const guestId = data.guestId as string | undefined;
     const amountCents = data.amountCents as number | undefined;
 
@@ -113,57 +145,32 @@ export async function loadInFlightCentsByGuest(now: Date): Promise<InFlightScan>
       continue;
     }
 
-    const createdAt = Date.parse((data.createdAt as string) ?? '');
-    const isStale = !Number.isFinite(createdAt) || now.getTime() - createdAt > STALE_IN_FLIGHT_MS;
+    const isStale = staleCheckDue(data, now.getTime());
 
     if (isStale) {
-      // Released deliberately, but it is NOT resolved — the Stripe outcome is
-      // unknown and a human has to settle it. Collect the ref so the caller can
-      // set needsReconciliation; this branch used to only log, which left the
-      // reader permanently blind to the one case it exists for.
-      logger.error('rentAttempts: in-flight attempt is stale, releasing', {
-        attemptId: doc.id,
-        guestId,
-        createdAt: (data.createdAt as string) ?? null,
-      });
-      if (data.needsReconciliation !== true) {
-        staleRefs.push(doc.ref);
-      }
+      // Stripe decides, and the attempt is flagged either way (staleAttempts.ts).
+      stale.push({ id: doc.id, ref: doc.ref, data });
       continue;
     }
 
     byGuest.set(guestId, (byGuest.get(guestId) ?? 0) + (amountCents as number));
   }
 
-  return { byGuest, staleRefs };
-}
-
-/**
- * Mark released-but-unresolved attempts for reconciliation.
- *
- * Separate from the scan on purpose: the scan is a read, this is a write, and
- * conflating them is how the staleness branch ended up logging without ever
- * recording anything. Never throws — a failed flag must not stop collection.
- */
-export async function flagStaleForReconciliation(
-  refs: readonly RentAttemptRef[],
-): Promise<number> {
-  let flagged = 0;
-  for (const ref of refs) {
-    try {
-      await ref.update({
-        needsReconciliation: true,
-        staleReleasedAt: new Date().toISOString(),
-      });
-      flagged += 1;
-    } catch (err) {
-      logger.error('rentAttempts: could not flag stale attempt', {
-        attemptId: ref.id,
-        err: (err as Error)?.message,
-      });
-    }
+  const held = await reconciledAttemptsHolding(reconciled, now);
+  for (const { id, data } of reconciled) {
+    if (!held.has(id) || typeof data.guestId !== 'string') continue;
+    const amount = Number.isFinite(data.amountCents) ? (data.amountCents as number) : Infinity;
+    byGuest.set(data.guestId, (byGuest.get(data.guestId) ?? 0) + amount);
   }
-  return flagged;
+  await Promise.all(
+    stale.map(async (attempt) => {
+      if (!(await staleAttemptHolds(attempt, now, lookup))) return;
+      const guestId = attempt.data.guestId as string;
+      byGuest.set(guestId, (byGuest.get(guestId) ?? 0) + (attempt.data.amountCents as number));
+    }),
+  );
+
+  return { byGuest };
 }
 
 /**
@@ -179,8 +186,10 @@ export async function recordRentAttempt(params: {
   houseId: string;
   amountCents: number;
   nowIso: string;
+  /** The customer charged: lets the stale check list their PaymentIntents. */
+  stripeCustomerId?: string;
 }): Promise<RentAttemptRef> {
-  const { guestId, houseId, amountCents, nowIso } = params;
+  const { guestId, houseId, amountCents, nowIso, stripeCustomerId } = params;
   const ref = rentCollectionAttemptCollection.doc();
 
   await ref.create({
@@ -191,6 +200,7 @@ export async function recordRentAttempt(params: {
     source: 'scheduledRentCollection',
     needsReconciliation: false,
     createdAt: nowIso,
+    ...(stripeCustomerId ? { stripeCustomerId } : {}),
   });
 
   return ref;
@@ -202,8 +212,9 @@ export async function markRentAttemptCharged(
   intent: { id: string; status: string },
   context: { guestId: string },
 ): Promise<void> {
-  // `succeeded` is settled; `processing` (ACH) and `requires_action` are still
-  // in flight and must keep suppressing charges until the webhook lands.
+  // `succeeded` is charged, `processing` (ACH) and `requires_action` are not
+  // yet. Either way the amount keeps suppressing charges until the webhook
+  // lands and stamps reconciledAt (loadInFlightCentsByGuest, chargedAttempts.ts).
   const settled = intent.status === 'succeeded';
 
   try {
@@ -266,18 +277,27 @@ export async function markRentAttemptFailed(
  * NOT throw: a permanently red scheduled job gets ignored, which would
  * reproduce the same silence this is meant to break, just from the other side.
  *
- * CLEARING CONTRACT: an attempt is cleared ONLY by setting
- * `needsReconciliation: false`. `reconciledAt` has no effect on an attempt. The
+ * CLEARING CONTRACT: an attempt's flag is cleared ONLY by setting
+ * `needsReconciliation: false`. `reconciledAt` does not clear the flag (it
+ * only releases the attempt's amount: loadInFlightCentsByGuest, chargedAttempts.ts). The
  * sibling reportPaymentsNeedingReconciliation below clears the opposite way.
+ *
+ * Clearing the flag releases nothing. An attempt whose money moved or may
+ * have moved holds (here, in chargedAttempts.ts, and in the manual-payment cap,
+ * rent/inFlightCap.ts) until payments/{id}.rentApplied; only the scheduler's
+ * stale check finding that no money moved releases one by age
+ * (staleAttempts.ts STALE_RELEASES). While it holds, the resident can't pay
+ * that amount by hand. Resolve it by getting the payment applied (resend its
+ * payment_intent.succeeded event): rent-collection-alerts.md, "Resolving a
+ * flagged attempt".
  *
  * DO NOT "harmonise" this query with that one by adding
  * `.where('reconciledAt', '==', null)`. Firestore's `== null` matches only an
  * existing null field, never a missing one, and no attempt carrying
- * `needsReconciliation: true` has a `reconciledAt` field at all: the only two
- * writers of that flag — flagStaleForReconciliation above and
- * markRentAttemptFailed — never write it. (The field does appear on attempts;
- * stripeWebhook.ts writes it as a server timestamp on a successful reconcile,
- * but those carry the flag `false`, and a timestamp is not null regardless.)
+ * `needsReconciliation: true` has a null `reconciledAt`: the flag's writers
+ * (staleAttempts.ts, markRentAttemptFailed, rentApplied.ts) never write one,
+ * and where the field exists it is the webhook's server timestamp, which is
+ * not null.
  * Adding the clause would match nothing and silence this sweep permanently.
  */
 export async function reportAttemptsNeedingReconciliation(): Promise<number> {

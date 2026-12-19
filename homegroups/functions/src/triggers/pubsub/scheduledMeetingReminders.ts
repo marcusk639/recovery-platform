@@ -6,6 +6,7 @@ import * as functionsV1 from "firebase-functions/v1";
 import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
 import { db, messaging } from "../../utils/firebase";
+import { logFailure } from "../../utils/logFailure";
 
 /**
  * Scheduled function that runs at the top of every hour.
@@ -141,7 +142,7 @@ export const scheduledMeetingReminders = functionsV1.pubsub
 
       return null;
     } catch (error) {
-      functions.logger.error("Error during meeting reminder check:", error);
+      logFailure("Error during meeting reminder check:", error);
       return null;
     }
   });

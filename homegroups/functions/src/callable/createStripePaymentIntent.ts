@@ -9,6 +9,7 @@ import { stripe, PLATFORM_FEE_PERCENT } from "../utils/stripe";
 import * as admin from "firebase-admin";
 import { Donation } from "../entities/Group";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface PaymentIntentData {
   groupId: string;
@@ -145,7 +146,7 @@ export const createStripePaymentIntent = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error("Error creating Stripe PaymentIntent:", error);
+      logFailure("Error creating Stripe PaymentIntent:", error);
       throw new HttpsError("internal", "Failed to initiate payment.");
     }
   },

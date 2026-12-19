@@ -22,6 +22,7 @@ import {
 } from "../utils/stripeUtils";
 import { db } from "../utils/firebase";
 import * as admin from "firebase-admin";
+import { logFailure } from "../utils/logFailure";
 
 /**
  * Platform Webhook Handler
@@ -128,7 +129,7 @@ async function handleWebhook(
     await processedRef.update({ status: "processed" }).catch(() => {});
     res.status(200).send({ received: true });
   } catch (error: any) {
-    functions.logger.error(
+    logFailure(
       `${logPrefix} Error handling webhook ${event.type}:`,
       error,
     );
