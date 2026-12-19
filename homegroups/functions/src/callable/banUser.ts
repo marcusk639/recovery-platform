@@ -9,6 +9,7 @@ import * as admin from "firebase-admin";
 import { z } from "zod";
 import { assertGroupActive } from "../utils/subscriptionGuard";
 import { requireAuth, validateData } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface BanUserData {
   userId: string;
@@ -179,7 +180,7 @@ export const banUser = onCall(
         throw error;
       }
 
-      logger.error("Error banning user:", error);
+      logFailure("Error banning user:", error);
 
       throw new HttpsError(
         "internal",

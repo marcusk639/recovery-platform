@@ -7,6 +7,7 @@ import * as logger from "firebase-functions/logger";
 import { db } from "../utils/firebase";
 import { assertGroupActive } from "../utils/subscriptionGuard";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface GetGroupDashboardMetricsData {
   groupId: string;
@@ -234,7 +235,7 @@ export const getGroupDashboardMetrics = onCall(
         throw error;
       }
 
-      logger.error(
+      logFailure(
         `Error computing dashboard metrics for group ${groupId}:`,
         error,
       );
