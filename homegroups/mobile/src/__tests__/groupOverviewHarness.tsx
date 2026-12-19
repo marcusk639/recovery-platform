@@ -245,17 +245,6 @@ export function stubCallables(stubs: Record<string, CallableStub>) {
 }
 
 export function setUp() {
-  // The first render of the screen in a worker compiles React Native's lazily
-  // required modules. On a busy CI runner that took over 20s, so it happens
-  // here, with its own allowance, instead of inside the first test.
-  beforeAll(async () => {
-    mockDispatch.mockReturnValue(ok);
-    stubCallables({});
-    resetState();
-    await render();
-    unmountAll();
-    jest.clearAllMocks();
-  }, 60000);
   beforeEach(() => {
     jest.clearAllMocks();
     mockDispatch.mockReturnValue(ok);
