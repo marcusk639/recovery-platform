@@ -34,6 +34,7 @@ import {
   createSubscription,
   createTierSubscription,
   initializeTierCustomer,
+  LOCKED_CREATE_TIMEOUT_MS,
   TRIAL_PERIOD_DAYS,
 } from "../../api/stripe";
 
@@ -166,6 +167,30 @@ describe("initializeTierCustomer — oxfordEnabled", () => {
       expect.objectContaining({ trial_period_days: 7 }),
       expect.objectContaining({ idempotencyKey: expect.any(String) }),
     );
+  });
+});
+
+// Under the checkout lock: one bounded try, so a create that passed
+// assertCheckoutHeld can't finish after the lock expired and a retry took it.
+describe("createTierSubscription under the checkout lock", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.STRIPE_SECRET_KEY = "sk_test";
+    process.env.STRIPE_PRICE_TRAD_STARTER = "price_starter";
+  });
+
+  it("sends one try with a bounded timeout", async () => {
+    mockSubscriptionsCreate.mockResolvedValue({
+      id: "sub_1",
+      status: "trialing",
+      items: { data: [{ id: "si_1" }] },
+    });
+    await createTierSubscription("cus_1", "traditional", "starter", "user_1", "month", "key_1");
+    expect(mockSubscriptionsCreate).toHaveBeenCalledWith(expect.anything(), {
+      idempotencyKey: "key_1",
+      timeout: LOCKED_CREATE_TIMEOUT_MS,
+      maxNetworkRetries: 0,
+    });
   });
 });
 

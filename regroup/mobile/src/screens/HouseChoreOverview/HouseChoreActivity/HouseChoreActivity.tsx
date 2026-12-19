@@ -14,7 +14,7 @@ import {
   ROW,
   fontFamily,
 } from '../../../styles/theme';
-import { getStartOfWeekInTimezone } from '../../../util/dateWithTimezone';
+import { useCurrentWeek } from '../../../hooks/activity/useCurrentWeek';
 import { Guests } from '../../../types';
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
@@ -171,7 +171,9 @@ const HouseChoreActivity: React.FC = () => {
   const { data: queryGuests } = useGuests(house?.id || '', !!house?.id);
   const guests: Guests = queryGuests || {};
 
-  const weekStart = getStartOfWeekInTimezone(undefined, house?.timezone);
+  // The server's week: Monday in the house's zone, the key of
+  // week-summaries/{guestId}_{startDate} (not date-fns' Sunday default).
+  const weekStart = useCurrentWeek(house?.timezone).startDate;
   const guestList = Object.values(guests) as Guest[];
   const activeGuests = guestList.filter(
     g => g.status === 'active' || !g.status,

@@ -102,6 +102,8 @@ describe('ordinary staff creates and links still work', () => {
   });
 
   it('ALLOWS a peer leader linking a blank doc to a plain resident, and re-activating it', async () => {
+    // OD-5: rank-1 departures need the house's peerLeadersCanDischarge setting.
+    await seed(`houses/${H}`, { id: H, peerLeadersCanDischarge: true });
     await assertSucceeds(updateDoc(doc(db('pl'), 'guests/blank'), { userId: 'res' }));
     await assertSucceeds(
       updateDoc(doc(db('pl'), 'guests/blank-out'), { userId: 'res2', status: 'active' }),

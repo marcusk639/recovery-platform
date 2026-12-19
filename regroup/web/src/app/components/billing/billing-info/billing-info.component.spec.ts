@@ -47,6 +47,30 @@ describe('BillingInfoComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('shows a card error from createPaymentMethod and disables confirm', async () => {
+    component.initialSubscription = true;
+    component.setLoading = () => {};
+    (component as any).stripeService = {
+      stripe: {
+        createPaymentMethod: () =>
+          ({
+            toPromise: () =>
+              Promise.resolve({ error: { message: 'Your card number is incomplete.' } }),
+          }) as any,
+      },
+    };
+    component.stripeTest.get('name').setValue('Test User');
+
+    await component.buy();
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('#card-errors').textContent).toContain(
+      'Your card number is incomplete.',
+    );
+    expect((TestBed.inject(ModalService) as any).disableConfirm).toBe(true);
+  });
+
   it('forwards houseType, tier, and billingInterval to subscribeOperator', async () => {
     const authService = TestBed.inject(AuthService) as any;
     authService.subscribeOperator = jasmine.createSpy('subscribeOperator').and.resolveTo({});
@@ -83,14 +107,14 @@ describe('BillingInfoComponent', () => {
   it('retries as the kept account after a failed 3-D Secure step', async () => {
     const authService = TestBed.inject(AuthService) as any;
     const kept = { id: 'uid-new', email: 'a@b.com', subscriptionMetadata: { status: '' } };
-    authService.subscribeOperator = jasmine
-      .createSpy('subscribeOperator')
-      .and.rejectWith({
-        message: 'We are unable to authenticate.',
-        cardAuthenticationFailed: true,
-        accountKept: true,
-      });
-    authService.subscribeExistingOperator = jasmine.createSpy('subscribeExistingOperator').and.resolveTo({});
+    authService.subscribeOperator = jasmine.createSpy('subscribeOperator').and.rejectWith({
+      message: 'We are unable to authenticate.',
+      cardAuthenticationFailed: true,
+      accountKept: true,
+    });
+    authService.subscribeExistingOperator = jasmine
+      .createSpy('subscribeExistingOperator')
+      .and.resolveTo({});
     authService.signedInAccount = jasmine.createSpy('signedInAccount').and.resolveTo(kept);
     authService.clearCachedDetails = () => {};
     component.initialSubscription = true;
@@ -107,6 +131,37 @@ describe('BillingInfoComponent', () => {
     await component.buy();
     expect(component.existingAccount).toBe(true);
     expect(component.user as any).toBe(kept);
+
+    await component.buy();
+    expect(authService.subscribeOperator).toHaveBeenCalledTimes(1);
+    expect(authService.subscribeExistingOperator.calls.mostRecent().args[0]).toBe(kept);
+  });
+
+  // XL-2: an ambiguous failure (no 3-D Secure) keeps the account too.
+  it('retries as the kept account after a checkout that failed ambiguously', async () => {
+    const authService = TestBed.inject(AuthService) as any;
+    const kept = { id: 'uid-new', email: 'a@b.com', subscriptionMetadata: { status: '' } };
+    authService.subscribeOperator = jasmine
+      .createSpy('subscribeOperator')
+      .and.rejectWith({ code: 'internal', message: 'internal', accountKept: true });
+    authService.subscribeExistingOperator = jasmine
+      .createSpy('subscribeExistingOperator')
+      .and.resolveTo({});
+    authService.signedInAccount = jasmine.createSpy('signedInAccount').and.resolveTo(kept);
+    authService.clearCachedDetails = () => {};
+    component.initialSubscription = true;
+    component.setLoading = () => {};
+    component.setBillingCompleted = () => {};
+    (component as any).stripeService = {
+      stripe: {
+        createPaymentMethod: () =>
+          ({ toPromise: () => Promise.resolve({ paymentMethod: { id: 'pm_1' } }) }) as any,
+      },
+    };
+    component.stripeTest.get('name').setValue('Test User');
+
+    await component.buy();
+    expect(component.existingAccount).toBe(true);
 
     await component.buy();
     expect(authService.subscribeOperator).toHaveBeenCalledTimes(1);

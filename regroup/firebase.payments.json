@@ -2,15 +2,20 @@
   "functions": [
     {
       "source": "functions",
-      "codebase": "default"
+      "codebase": "default",
+      "predeploy": [
+        "node \"$PROJECT_DIR/scripts/refuse-emulator-deploy.js\" firebase.payments.json"
+      ]
     }
   ],
   "firestore": {
     "rules": "mobile/firebase/firestore.rules",
-    "indexes": "mobile/firebase/firestore.indexes.json"
+    "indexes": "mobile/firebase/firestore.indexes.json",
+    "predeploy": ["node \"$PROJECT_DIR/scripts/refuse-emulator-deploy.js\" firebase.payments.json"]
   },
   "storage": {
-    "rules": "mobile/firebase/storage.rules"
+    "rules": "mobile/firebase/storage.rules",
+    "predeploy": ["node \"$PROJECT_DIR/scripts/refuse-emulator-deploy.js\" firebase.payments.json"]
   },
   "emulators": {
     "auth": {

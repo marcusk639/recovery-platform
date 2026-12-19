@@ -17,6 +17,7 @@ import firestore from '@react-native-firebase/firestore';
 import {GroupStackParamList} from '../../types/navigation';
 import {BylawDocument} from '../../types/schema';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {logger} from '../../utils/logger';
 
 type EditBylawsRouteProp = RouteProp<GroupStackParamList, 'EditBylaws'>;
 type EditBylawsNavigationProp = StackNavigationProp<GroupStackParamList>;
@@ -49,7 +50,7 @@ const EditBylawsScreen: React.FC = () => {
         setContent(data.content || '');
       }
     } catch (error) {
-      console.error('Error loading bylaw:', error);
+      logger.error('Error loading bylaw', error);
     } finally {
       setLoading(false);
     }

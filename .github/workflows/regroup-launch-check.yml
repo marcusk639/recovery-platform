@@ -10,11 +10,16 @@ name: Regroup launch check
 # subscriptions), so it stays red until those are done; the job summary lists
 # each result. Webhook drift has its own job (stripe-webhook-drift.yml).
 #
-# Needs one repository secret, a restricted key on acct_1GfryQKsstp3aqoP with
+# Needs one secret, a restricted key on acct_1GfryQKsstp3aqoP with
 # Read on Customer portal, Subscriptions, Prices and the account itself
 # (regroup/docs/operations/environment-and-secrets.md):
 #   STRIPE_LAUNCHCHECK_KEY  rk_live_
 # An unset secret fails the run rather than skipping the Stripe group.
+#
+# The job runs in the stripe-live environment, which admits only main, so a
+# workflow_dispatch on another branch (that branch's code) can't run it. Set
+# the key as an environment secret there, not a repository secret: any
+# workflow on any branch can read a repository secret.
 
 on:
   schedule:
@@ -32,6 +37,7 @@ jobs:
   launch-check:
     name: Production launch tasks (web and Stripe)
     runs-on: ubuntu-latest
+    environment: stripe-live
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

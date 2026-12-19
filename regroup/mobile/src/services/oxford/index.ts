@@ -19,7 +19,6 @@ import {
   setDoc,
   updateDoc,
   where,
-  writeBatch,
   type QueryConstraint,
 } from "@react-native-firebase/firestore";
 import { firestore } from "../../../firebase-setup";
@@ -32,6 +31,7 @@ import {
   EESTransaction,
   FinancialRecord,
 } from "../../entities/oxford";
+import { seatsOnly } from "./officerSeats";
 
 // NOTE: Screen components import directly from subcollection modules
 // (e.g., import { castVote } from '../../services/oxford/votes').
@@ -45,8 +45,8 @@ export async function getOfficers(houseId: string): Promise<Officer[]> {
     const snapshot = await getDocs(
       collection(doc(collection(firestore, "houses"), houseId), "officers"),
     );
-    return snapshot.docs.map(
-      (officer) => ({ ...officer.data(), id: officer.id }) as Officer,
+    return seatsOnly(
+      snapshot.docs.map((officer) => ({ ...officer.data(), id: officer.id }) as Officer),
     );
   } catch (error) {
     logException(error);
@@ -62,8 +62,8 @@ export async function getActiveOfficers(houseId: string): Promise<Officer[]> {
         where("isActive", "==", true),
       ),
     );
-    return snapshot.docs.map(
-      (officer) => ({ ...officer.data(), id: officer.id }) as Officer,
+    return seatsOnly(
+      snapshot.docs.map((officer) => ({ ...officer.data(), id: officer.id }) as Officer),
     );
   } catch (error) {
     logException(error);
@@ -71,43 +71,8 @@ export async function getActiveOfficers(houseId: string): Promise<Officer[]> {
   }
 }
 
-export async function createOfficer(
-  officer: Omit<Officer, "id">,
-): Promise<Officer> {
-  try {
-    const officersRef = collection(
-      doc(collection(firestore, "houses"), officer.houseId),
-      "officers",
-    );
-
-    // Deactivate any existing active officer holding this role first, so
-    // creating a new officer never leaves two people simultaneously active
-    // for the same office (e.g. two active Treasurers).
-    const existingActive = await getDocs(
-      query(
-        officersRef,
-        where("role", "==", officer.role),
-        where("isActive", "==", true),
-      ),
-    );
-
-    const batch = writeBatch(firestore);
-
-    existingActive.docs.forEach((activeOfficer) => {
-      batch.update(activeOfficer.ref, { isActive: false });
-    });
-
-    const ref = doc(officersRef);
-    const newOfficer: Officer = { ...officer, id: ref.id };
-    batch.set(ref, newOfficer);
-
-    await batch.commit();
-    return newOfficer;
-  } catch (error) {
-    logException(error);
-    throw new Error("Failed to create officer");
-  }
-}
+// D27: seats are officers/{role}; writers live in ./officerSeats.
+export { createOfficer, renewOfficerTerm } from "./officerSeats";
 
 export async function updateOfficer(
   id: string,

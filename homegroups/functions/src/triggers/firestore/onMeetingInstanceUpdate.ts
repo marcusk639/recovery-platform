@@ -2,6 +2,7 @@ import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import { db, messaging } from "../../utils/firebase";
 import { MeetingInstanceDocument } from "../../entities/Meeting";
+import { logFailure } from "../../utils/logFailure";
 
 interface MemberData {
   userId: string;
@@ -208,7 +209,7 @@ export const onMeetingInstanceUpdate = functionsV1.firestore
 
       return null;
     } catch (error) {
-      functions.logger.error(
+      logFailure(
         `Error sending meeting change notifications for instance ${instanceId}:`,
         error
       );

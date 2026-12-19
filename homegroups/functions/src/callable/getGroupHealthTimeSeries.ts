@@ -7,6 +7,7 @@ import * as logger from "firebase-functions/logger";
 import { db } from "../utils/firebase";
 import { assertGroupActive } from "../utils/subscriptionGuard";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface GetGroupHealthTimeSeriesData {
   groupId: string;
@@ -282,7 +283,7 @@ export const getGroupHealthTimeSeries = onCall(
       return result;
     } catch (error: any) {
       if (error instanceof HttpsError) throw error;
-      logger.error(
+      logFailure(
         `Error computing health time series for group ${groupId}:`,
         error,
       );

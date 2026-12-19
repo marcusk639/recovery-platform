@@ -77,6 +77,17 @@ describe('getUserFinishingSetup', () => {
     expect(getOpLog()).toEqual([{ op: 'get', path: 'users/u1' }]);
   });
 
+  // An Auth account whose users doc was never written (sign-up stopped
+  // between the Auth create and the doc write) must reach the login thunks'
+  // recreate-the-doc branch instead of throwing on every sign-in.
+  it('returns no user, without throwing, when the users doc is missing', async () => {
+    expect(await getUserFinishingSetup('u1')).toEqual({
+      user: undefined,
+      setupRecoveryFailed: false,
+    });
+    expect(getOpLog()).toEqual([{ op: 'get', path: 'users/u1' }]);
+  });
+
   it('does not call the server for a completed operator whose token has every claim', async () => {
     seedDoc('users/u1', {
       id: 'u1',

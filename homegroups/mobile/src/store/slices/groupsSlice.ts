@@ -14,6 +14,7 @@ import functions from '@react-native-firebase/functions';
 import {trackActivity} from '../../services/activityTracker';
 import {syncUserClaims} from '../../services/firebase/auth';
 import {setUser} from './authSlice';
+import {logger} from '../../utils/logger';
 
 // Define proper entity types
 interface GroupEntity extends HomeGroup {
@@ -176,6 +177,25 @@ export const fetchGroupById = createAsyncThunk(
   },
 );
 
+/**
+ * Re-reads a group even when the cached copy is fresh (fetchGroupById skips
+ * fresh groups), e.g. to see a grant made by another client.
+ */
+export const refreshGroupById = createAsyncThunk(
+  'groups/refreshGroupById',
+  async (groupId: string, {rejectWithValue}) => {
+    try {
+      const group = await GroupModel.getById(groupId);
+      if (!group) {
+        return rejectWithValue('Group not found');
+      }
+      return group;
+    } catch (error: any) {
+      return rejectWithValue(error.message || 'Failed to fetch group');
+    }
+  },
+);
+
 export const createGroup = createAsyncThunk(
   'groups/create',
   async (
@@ -221,7 +241,7 @@ export const createGroup = createAsyncThunk(
 
       return group;
     } catch (error: any) {
-      console.error('Error creating group with subscription:', error);
+      logger.error('Error creating group with subscription', error);
       return rejectWithValue(
         error.message || 'Failed to create group with subscription.',
       );
@@ -311,10 +331,10 @@ export const joinGroup = createAsyncThunk(
       try {
         // Sync claims via Cloud Function and refresh token
         await syncUserClaims();
-        console.log('Claims synced after joining group');
+        logger.debug('Claims synced after joining group');
       } catch (claimsError) {
         // Log but don't fail - claims will eventually sync
-        console.warn('Failed to sync claims after joining group:', claimsError);
+        logger.warn('Failed to sync claims after joining group', claimsError);
       }
 
       // Fetch updated group data
@@ -340,10 +360,10 @@ export const leaveGroup = createAsyncThunk(
       try {
         // Sync claims via Cloud Function and refresh token
         await syncUserClaims();
-        console.log('Claims synced after leaving group');
+        logger.debug('Claims synced after leaving group');
       } catch (claimsError) {
         // Log but don't fail - claims will eventually sync
-        console.warn('Failed to sync claims after leaving group:', claimsError);
+        logger.warn('Failed to sync claims after leaving group', claimsError);
       }
 
       return groupId;
@@ -494,6 +514,10 @@ export const searchGroupsByLocation = createAsyncThunk(
   },
 );
 
+/** Why requestGroupAdminAccess failed: the callable's code and message. */
+export type AdminGrantFailure = {code: string | undefined; message: string};
+const GRANT_FAILED = 'Failed to request admin access with subscription.';
+
 // Add the requestGroupAdminAccess thunk
 export const requestGroupAdminAccess = createAsyncThunk(
   'groups/requestGroupAdminAccess',
@@ -530,16 +554,18 @@ export const requestGroupAdminAccess = createAsyncThunk(
       const {success, group} = response.data;
 
       if (!success || !group) {
-        return rejectWithValue(
-          'Failed to request admin access with subscription.',
-        );
+        return rejectWithValue({
+          code: undefined,
+          message: GRANT_FAILED,
+        } as AdminGrantFailure);
       }
       return group;
     } catch (error: any) {
-      console.error('Error requesting admin access with subscription:', error);
-      return rejectWithValue(
-        error.message || 'Failed to request admin access with subscription.',
-      );
+      logger.error('Error requesting admin access with subscription', error);
+      return rejectWithValue({
+        code: typeof error?.code === 'string' ? error.code : undefined,
+        message: error?.message || GRANT_FAILED,
+      } as AdminGrantFailure);
     }
   },
 );
@@ -577,7 +603,11 @@ const groupsSlice = createSlice({
         // the uid it was read for must still be the signed-in one. Anything
         // else describes someone else's membership, or a past state of this
         // user's, and is dropped rather than rendered.
-        if (!stillTracked || issuedForUid !== userId || userId !== signedInUid()) {
+        if (
+          !stillTracked ||
+          issuedForUid !== userId ||
+          userId !== signedInUid()
+        ) {
           state.error = null;
           return;
         }
@@ -645,6 +675,10 @@ const groupsSlice = createSlice({
         }
 
         state.error = null;
+      })
+      .addCase(refreshGroupById.fulfilled, (state, action) => {
+        groupsAdapter.upsertOne(state.groups, action.payload);
+        state.lastFetched[action.payload.id!] = Date.now();
       })
       .addCase(fetchGroupById.rejected, (state, action) => {
         state.status = 'failed';
@@ -847,10 +881,10 @@ const groupsSlice = createSlice({
 
         state.error = null;
       })
-      .addCase(requestGroupAdminAccess.rejected, (state, action) => {
-        state.status = 'failed';
-        state.error =
-          (action.payload as string) || 'Failed to request admin access';
+      // The claim flow reports a failed grant itself (and may recover it), so
+      // this sets no global error: GroupListScreen alerts on any error.
+      .addCase(requestGroupAdminAccess.rejected, state => {
+        state.status = 'succeeded';
       })
 
       // Complete donation

@@ -372,6 +372,7 @@ const GuestWorkSummary: React.FC<Props> = ({ navigation }) => {
             leftButtonProps={{ disabled: buttonDisabled }}
             leftButtonTestID="add-hours-button"
             rightButtonTestID="add-job-button"
+            rightButtonNeedsAdmin
           />
         </View>
       </RatsStatCard>

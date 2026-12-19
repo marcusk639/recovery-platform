@@ -7,6 +7,7 @@ import * as logger from "firebase-functions/logger";
 import { db, messaging } from "../utils/firebase";
 import { pruneStaleTokens } from "../utils/fcm";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface SendAnnouncementNotificationData {
   groupId: string;
@@ -218,7 +219,7 @@ export const sendAnnouncementNotification = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error("Error sending announcement notification:", error);
+      logFailure("Error sending announcement notification:", error);
       // Do NOT leak `(error as Error).message` to the client — that exposes
       // internal Firestore/FCM error fragments (D-27).
       throw new HttpsError(

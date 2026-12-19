@@ -221,11 +221,7 @@ export const createInvitation = onCall({ secrets: [SENDGRID_API_KEY] }, async (r
   // operator lapsing after the invite went out.
   await enforceHouseEntitlement(house, input.houseId);
 
-  // Resident capacity (util/inviteCapacity): counts existing residents and
-  // pending invitations, so many invitations cannot all be accepted past the cap.
-  await assertSlotForRole(input.houseId, input.role);
-
-  // ── Build + write the invitation doc ─────────────────────────────────
+  // ── Build the invitation doc ─────────────────────────────────────────
   const token = generateInvitationToken();
   const now = new Date();
   const invitation: Invitation = {
@@ -240,7 +236,14 @@ export const createInvitation = onCall({ secrets: [SENDGRID_API_KEY] }, async (r
       initialPhase: input.initialPhase,
     }),
   };
-  await admin.firestore().collection('invitations').doc(token).set(invitation);
+  // Resident capacity (util/inviteCapacity): counts the residents living in
+  // the houses and pending invitations, so many invitations cannot all be
+  // accepted past the cap. The invitation is written in the same transaction
+  // as those reads, so two concurrent invitations cannot both take the last slot.
+  const invitationRef = admin.firestore().collection('invitations').doc(token);
+  await assertSlotForRole(input.houseId, input.role, undefined, (tx) =>
+    tx.set(invitationRef, invitation),
+  );
 
   // ── Send the email via the extracted helper ──────────────────────────
   const link = buildInviteLink(token, webBaseUrl());

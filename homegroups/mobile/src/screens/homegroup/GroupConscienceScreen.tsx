@@ -20,6 +20,7 @@ import {useAppSelector} from '../../store';
 import {selectGroupById} from '../../store/slices/groupsSlice';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {format} from 'date-fns';
+import {logger} from '../../utils/logger';
 
 type GroupConscienceRouteProp = RouteProp<
   GroupStackParamList,
@@ -74,7 +75,7 @@ const GroupConscienceScreen: React.FC = () => {
       }));
       setVotes(loaded);
     } catch (error) {
-      console.error('Error loading votes:', error);
+      logger.error('Error loading votes', error);
       Alert.alert('Error', 'Failed to load votes. Please try again.');
     } finally {
       setLoading(false);
@@ -99,7 +100,7 @@ const GroupConscienceScreen: React.FC = () => {
       // Refresh to show updated selection
       await loadVotes();
     } catch (error: any) {
-      console.error('Error casting vote:', error);
+      logger.error('Error casting vote', error);
       Alert.alert('Error', error.message || 'Failed to cast vote.');
     } finally {
       setCastingVote(null);
@@ -125,7 +126,7 @@ const GroupConscienceScreen: React.FC = () => {
                 'Vote closed and results sent to members.',
               );
             } catch (error: any) {
-              console.error('Error closing vote:', error);
+              logger.error('Error closing vote', error);
               Alert.alert('Error', error.message || 'Failed to close vote.');
             }
           },

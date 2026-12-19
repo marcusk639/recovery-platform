@@ -37,8 +37,18 @@ const mockTicketSet = jest.fn();
 const mockTicketGet = jest.fn().mockResolvedValue({ exists: false });
 const mockTicketDelete = jest.fn();
 
+// Residents living in the house now, for the resident cap (util/residentCapacity):
+// accounts with a house-roles record and the guest claim for the house.
+let mockResidentCount = 0;
+const mockResidentUid = (i: number) => `resident-${i}`;
+
 jest.mock('firebase-admin', () => ({
-  auth: jest.fn(() => ({ setCustomUserClaims: mockSetCustomUserClaims })),
+  auth: jest.fn(() => ({
+    setCustomUserClaims: mockSetCustomUserClaims,
+    getUsers: async (ids: Array<{ uid: string }>) => ({
+      users: ids.map(({ uid }) => ({ uid, customClaims: { guest: { 'house-1': true } } })),
+    }),
+  })),
   firestore: () => ({
     // A transaction runs its reads and writes against the same doc mocks.
     runTransaction: async (fn: (tx: unknown) => Promise<unknown>) =>
@@ -65,8 +75,36 @@ jest.mock('firebase-admin', () => ({
           }),
         };
       if (name === 'houses') return { doc: (_id: string) => ({ get: mockHouseGet }) };
+      // The resident cap's reads, made in its transaction.
+      if (name === 'users')
+        return {
+          doc: (id: string) => ({
+            get: async () => {
+              const user = await mockGetUser(id);
+              return { exists: !!user, data: () => user };
+            },
+          }),
+        };
+      if (name === 'house-roles')
+        return {
+          where: (_f: string, _op: string, houseId: string) => ({
+            get: async () => ({
+              docs: Array.from({ length: houseId === 'house-1' ? mockResidentCount : 0 }, (_, i) => ({
+                id: `${houseId}_${mockResidentUid(i)}`,
+                data: () => ({ houseId, tier: 'resident' }),
+              })),
+            }),
+          }),
+        };
       if (name === 'invitations')
         return {
+          where: (_f: string, _op: string, houseId: string) => ({
+            get: async () => ({
+              docs: ((await mockGetInvitationsForHouse(houseId)) ?? []).map(
+                (d: Record<string, unknown>) => ({ id: d.id ?? d.token, data: () => d }),
+              ),
+            }),
+          }),
           doc: (id: string) => ({
             get: mockInvitationsDocGet,
             set: mockInvitationsSet,
@@ -179,6 +217,7 @@ beforeEach(() => {
   mockGetHouse.mockResolvedValue(undefined);
   mockGetUser.mockResolvedValue(undefined);
   mockGetInvitationsForHouse.mockResolvedValue([]);
+  mockResidentCount = 0;
 });
 
 describe('createInvitation — happy path', () => {
@@ -648,6 +687,12 @@ describe('resident capacity enforcement', () => {
     maxResidents,
     houses: { 'house-1': { numberOfGuests: existing } },
   });
+  // The plan, and `existing` residents living in the house (the cap counts
+  // these; the numberOfGuests counter is only incremented at redeem).
+  const withPlan = (maxResidents: number | null, existing: number) => {
+    mockGetUser.mockResolvedValue({ subscriptionMetadata: ownerMeta(maxResidents, existing) });
+    mockResidentCount = existing;
+  };
 
   describe('createInvitation', () => {
     it('DENY: refused when existing residents are already at the limit', async () => {
@@ -655,7 +700,44 @@ describe('resident capacity enforcement', () => {
         exists: true,
         data: () => ({ ownerId: 'owner-uid' }),
       });
+      withPlan(10, 10);
+
+      await expect(
+        call(
+          createInvitation,
+          { email: 'x@x.com', houseId: 'house-1', role: 'guest' },
+          { uid: 'owner-uid', token: {} },
+        ),
+      ).rejects.toMatchObject({ code: 'failed-precondition' });
+      expect(mockInvitationsSet).not.toHaveBeenCalled();
+    });
+
+    // OD-2: the cap counts the residents living there now, not the stored
+    // numberOfGuests counter, which no departure ever lowered.
+    it('ALLOW: a house that was full and whose residents all left can invite again', async () => {
+      mockHouseGet.mockResolvedValue({
+        exists: true,
+        data: () => ({ ownerId: 'owner-uid' }),
+      });
       mockGetUser.mockResolvedValue({ subscriptionMetadata: ownerMeta(10, 10) });
+      mockResidentCount = 0;
+
+      const result = await call(
+        createInvitation,
+        { email: 'x@x.com', houseId: 'house-1', role: 'guest' },
+        { uid: 'owner-uid', token: {} },
+      );
+      expect(result).toEqual({ token: 'TEST_TOKEN_FIXED' });
+      expect(mockInvitationsSet).toHaveBeenCalledTimes(1);
+    });
+
+    it('DENY: a full house refuses though its counter says it is empty', async () => {
+      mockHouseGet.mockResolvedValue({
+        exists: true,
+        data: () => ({ ownerId: 'owner-uid' }),
+      });
+      mockGetUser.mockResolvedValue({ subscriptionMetadata: ownerMeta(10, 0) });
+      mockResidentCount = 10;
 
       await expect(
         call(
@@ -672,7 +754,7 @@ describe('resident capacity enforcement', () => {
         exists: true,
         data: () => ({ ownerId: 'owner-uid' }),
       });
-      mockGetUser.mockResolvedValue({ subscriptionMetadata: ownerMeta(10, 9) });
+      withPlan(10, 9);
 
       const result = await call(
         createInvitation,
@@ -689,7 +771,7 @@ describe('resident capacity enforcement', () => {
         data: () => ({ ownerId: 'owner-uid' }),
       });
       // 8 accepted + 2 pending == 10, already at the cap of 10.
-      mockGetUser.mockResolvedValue({ subscriptionMetadata: ownerMeta(10, 8) });
+      withPlan(10, 8);
       mockGetInvitationsForHouse.mockResolvedValue([
         { role: 'guest', expiresAt: future() },
         { role: 'senior-peer', expiresAt: future() },
@@ -710,7 +792,7 @@ describe('resident capacity enforcement', () => {
         exists: true,
         data: () => ({ ownerId: 'owner-uid' }),
       });
-      mockGetUser.mockResolvedValue({ subscriptionMetadata: ownerMeta(10, 8) });
+      withPlan(10, 8);
       mockGetInvitationsForHouse.mockResolvedValue([
         { role: 'guest', expiresAt: new Date(Date.now() - 1000).toISOString() },
         { role: 'guest', redeemedAt: new Date().toISOString(), expiresAt: future() },
@@ -770,7 +852,7 @@ describe('resident capacity enforcement', () => {
         exists: true,
         data: () => ({ ownerId: 'owner-uid' }),
       });
-      mockGetUser.mockResolvedValue({ subscriptionMetadata: ownerMeta(10, 10) });
+      withPlan(10, 10);
 
       const result = await call(
         createInvitation,
@@ -799,7 +881,7 @@ describe('resident capacity enforcement', () => {
         data: () => ({ ...VALID_GUEST }),
       });
       mockGetHouse.mockResolvedValue({ ownerId: 'owner-uid' });
-      mockGetUser.mockResolvedValue({ subscriptionMetadata: ownerMeta(10, 10) });
+      withPlan(10, 10);
 
       await expect(
         call(
@@ -821,7 +903,7 @@ describe('resident capacity enforcement', () => {
         data: () => ({ ...VALID_GUEST }),
       });
       mockGetHouse.mockResolvedValue({ ownerId: 'owner-uid' });
-      mockGetUser.mockResolvedValue({ subscriptionMetadata: ownerMeta(10, 5) });
+      withPlan(10, 5);
       mockCreateClaims.mockResolvedValue({ guest: ['house-1'] });
 
       const result = await call(
@@ -848,7 +930,7 @@ describe('resident capacity enforcement', () => {
         data: () => ({ ...VALID_GUEST }),
       });
       mockGetHouse.mockResolvedValue({ ownerId: 'owner-uid' });
-      mockGetUser.mockResolvedValue({ subscriptionMetadata: ownerMeta(10, 5) });
+      withPlan(10, 5);
       mockCreateClaims.mockResolvedValue({ guest: ['house-1'] });
       mockOccupancyFails = true;
       try {
@@ -881,7 +963,7 @@ describe('resident capacity enforcement', () => {
         data: () => ({ ...VALID_GUEST }),
       });
       mockGetHouse.mockResolvedValue({ ownerId: 'owner-uid' });
-      mockGetUser.mockResolvedValue({ subscriptionMetadata: ownerMeta(10, 9) });
+      withPlan(10, 9);
       mockGetInvitationsForHouse.mockResolvedValue([{ ...VALID_GUEST }]);
       mockCreateClaims.mockResolvedValue({ guest: ['house-1'] });
 
@@ -907,7 +989,7 @@ describe('resident capacity enforcement', () => {
         data: () => ({ ...VALID_GUEST }),
       });
       mockGetHouse.mockResolvedValue({ ownerId: 'owner-uid' });
-      mockGetUser.mockResolvedValue({ subscriptionMetadata: ownerMeta(10, 9) });
+      withPlan(10, 9);
       mockGetInvitationsForHouse.mockResolvedValue([
         { ...VALID_GUEST },
         { ...VALID_GUEST, token: 'OTHER_TOKEN', invitedEmail: 'bob@x.com' },

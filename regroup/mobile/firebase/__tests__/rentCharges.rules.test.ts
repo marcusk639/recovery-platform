@@ -401,6 +401,14 @@ describe('guests: deleting a resident record', () => {
   });
 
   it('a peer leader can delete a resident record that owes nothing', async () => {
+    // OD-5: rank-1 departures need the house's peerLeadersCanDischarge setting.
+    await rules.env().withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(
+        doc(ctx.firestore(), `houses/${HOUSE}`),
+        { peerLeadersCanDischarge: true },
+        { merge: true },
+      );
+    });
     await owing({});
     await assertSucceeds(deleteDoc(doc(as(PEER), 'guests/gResident')));
   });
@@ -426,6 +434,14 @@ describe('guests: deleting a resident record', () => {
   });
 
   it('a peer leader can delete a resident record paid in full across rent and chore fees', async () => {
+    // OD-5: rank-1 departures need the house's peerLeadersCanDischarge setting.
+    await rules.env().withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(
+        doc(ctx.firestore(), `houses/${HOUSE}`),
+        { peerLeadersCanDischarge: true },
+        { merge: true },
+      );
+    });
     // A payment comes off rentOwed only, so paying both leaves rent -$50 and chore fees $50.
     await owing({ rentOwed: -5000, choreFees: 5000 });
     await assertSucceeds(deleteDoc(doc(as(PEER), 'guests/gResident')));
@@ -486,6 +502,14 @@ describe('guests: moving a resident to another house', () => {
   });
 
   it('a peer leader can move a resident who owes nothing', async () => {
+    // OD-5: rank-1 departures need the house's peerLeadersCanDischarge setting.
+    await rules.env().withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(
+        doc(ctx.firestore(), `houses/${HOUSE}`),
+        { peerLeadersCanDischarge: true },
+        { merge: true },
+      );
+    });
     await owing({});
     await assertSucceeds(updateDoc(doc(inBoth(PEER), 'guests/gResident'), { houseId: OTHER_HOUSE }));
   });

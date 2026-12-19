@@ -494,6 +494,20 @@ describe("castOxfordVote — miscellaneous", () => {
     ).rejects.toMatchObject({ code: "not-found" });
   });
 
+  // XL-32: closeOxfordVote makes the tally final.
+  it("refuses a ballot on a closed vote and changes nothing", async () => {
+    mockGetHouse.mockResolvedValue(oxfordHouse);
+    mockVoteDocUpdate.mockClear();
+    mockVoteDocGet.mockResolvedValue(
+      mockVoteSnap({ results: { yes: 1 }, voterIds: [], closedAt: "2026-12-01T00:00:00.000Z" }),
+    );
+
+    await expect(
+      castVoteCall({ houseId: "house-1", voteId: "v1", choice: "yes" }),
+    ).rejects.toMatchObject({ code: "failed-precondition", message: "This vote is closed." });
+    expect(mockVoteDocUpdate).not.toHaveBeenCalled();
+  });
+
   it("rejects an invalid choice value", async () => {
     mockGetHouse.mockResolvedValue(oxfordHouse);
     await expect(
