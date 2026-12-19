@@ -60,6 +60,8 @@ React Navigation with nested navigators: `AppNavigator` → `AuthNavigator` or `
 
 The `sentAt` field is a Unix timestamp (`number`), not a `Date` or Firestore `Timestamp`. Defined in `src/types/index.ts` (`DirectMessage`); the Firestore doc types in `src/types/schema.ts` (`DirectMessageDocument`) use `Timestamp`.
 
+`users/{uid}` is readable only by its owner. Another member's name, photo and DM consent come from the `getMessagingProfiles` callable (`src/models/messagingProfiles.ts`), which returns them only for people who share a group with the caller; `checkCanMessage` and the inbox use it. Don't read another user's `users` doc from the app.
+
 ### QR Code Meeting Check-In
 
 - `src/screens/homegroup/MeetingQRCodeScreen.tsx` generates a deep link URL for a specific meeting on the current day and renders it as a QR code for secretaries to share.

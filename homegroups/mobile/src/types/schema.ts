@@ -439,6 +439,8 @@ export interface ServicePositionDocument {
     oneDay?: boolean;
   };
   termHistory?: TermHistoryRecord[];
+  /** The treasurer handoff that last moved this position (see firestore.rules). */
+  lastHandoffId?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

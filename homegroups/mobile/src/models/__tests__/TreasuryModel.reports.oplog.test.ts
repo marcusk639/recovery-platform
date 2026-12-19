@@ -87,6 +87,38 @@ describe('getTreasuryStats', () => {
     expect(stats).toMatchObject({balance: 0, prudentReserve: 600});
     expect(getOpLog()).toEqual([{op: 'get', path: 'treasury_overviews/g1'}]);
   });
+
+  // onTransactionWrite creates the overview on a group's first transaction
+  // without a prudentReserve field; the screen calls prudentReserve.toFixed.
+  const seedTriggerOverview = (lastMonthReset: Date) =>
+    seedDoc('treasury_overviews/g1', {
+      groupId: 'g1',
+      balance: 12.34,
+      monthlyIncome: 12.34,
+      monthlyExpenses: 0,
+      lastUpdated: new Date(),
+      lastMonthReset,
+    });
+
+  it('defaults the reserve when the trigger-created overview has none', async () => {
+    seedTriggerOverview(new Date());
+
+    const stats = await TreasuryModel.getTreasuryStats('g1');
+
+    expect(stats.prudentReserve).toBe(600);
+    expect(stats.availableFunds).toBeCloseTo(12.34 - 600);
+    expect(getOpLog()).toEqual([{op: 'get', path: 'treasury_overviews/g1'}]);
+  });
+
+  it('defaults the reserve on the monthly-reset path too', async () => {
+    seedTriggerOverview(new Date('2020-01-01T00:00:00.000Z'));
+
+    const stats = await TreasuryModel.getTreasuryStats('g1');
+
+    expect(stats).toMatchObject({monthlyIncome: 0, prudentReserve: 600});
+    expect(stats.availableFunds).toBeCloseTo(12.34 - 600);
+    expect(getOpLog()).toEqual([{op: 'get', path: 'treasury_overviews/g1'}]);
+  });
 });
 
 describe('updatePrudentReserve', () => {

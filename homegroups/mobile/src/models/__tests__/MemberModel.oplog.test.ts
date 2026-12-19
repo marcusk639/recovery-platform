@@ -38,14 +38,15 @@ describe('addMember', () => {
     seedDoc('users/u1', {homeGroups: []});
   });
 
-  it('writes the member, bumps the count and links the group to the user', async () => {
+  // memberCount is kept by the server (onMemberWrite recounts the group): the
+  // groups rule lets only admins update a group, so a member's join can't.
+  it('writes the member and links the group to the user, without touching the group', async () => {
     await MemberModel.addMember('g1', 'u1', user);
 
     const log = getOpLog();
     expect(log.map(e => [e.op, e.path])).toEqual([
       ['getDocs', 'members'],
       ['set', 'members/g1_u1'],
-      ['update', 'groups/g1'],
       ['update', 'users/u1'],
     ]);
     expect(log[0].constraints).toEqual([
@@ -65,10 +66,6 @@ describe('addMember', () => {
       joinedAt: {__ts: expect.any(Number)},
     });
     expect(log[2].data).toEqual({
-      memberCount: {__fv: 'increment', n: 1},
-      updatedAt: SERVER_TS,
-    });
-    expect(log[3].data).toEqual({
       homeGroups: {__fv: 'arrayUnion', items: ['g1']},
       updatedAt: SERVER_TS,
     });
@@ -93,7 +90,7 @@ describe('addMember', () => {
 });
 
 describe('removeMember', () => {
-  it('removes a non-admin member, decrements the count and unlinks the group', async () => {
+  it('removes a non-admin member and unlinks the group, without touching the group', async () => {
     seedDoc('members/g1_u1', {groupId: 'g1', userId: 'u1', isAdmin: false});
     seedDoc('groups/g1', {admins: ['u9'], memberCount: 3});
     seedDoc('users/u1', {homeGroups: ['g1']});
@@ -104,14 +101,9 @@ describe('removeMember', () => {
     expect(log.map(e => [e.op, e.path])).toEqual([
       ['get', 'members/g1_u1'],
       ['delete', 'members/g1_u1'],
-      ['update', 'groups/g1'],
       ['update', 'users/u1'],
     ]);
     expect(log[2].data).toEqual({
-      memberCount: {__fv: 'increment', n: -1},
-      updatedAt: SERVER_TS,
-    });
-    expect(log[3].data).toEqual({
       homeGroups: {__fv: 'arrayRemove', items: ['g1']},
       updatedAt: SERVER_TS,
     });

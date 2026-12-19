@@ -6,6 +6,7 @@ import {
 } from '@reduxjs/toolkit';
 import {addUserScopeReset} from '../userScope';
 import {MemberModel} from '../../models/MemberModel';
+import SponsorModel from '../../models/SponsorModel';
 import {
   Sponsorship,
   SponsorshipAnalytics,
@@ -125,8 +126,8 @@ const convertToSponsorshipEntity = (
     sponsorship.status === 'completed'
       ? 'ended'
       : sponsorship.status === 'terminated'
-      ? 'ended'
-      : sponsorship.status,
+        ? 'ended'
+        : sponsorship.status,
   createdAt: sponsorship.createdAt.toISOString(),
   updatedAt: sponsorship.updatedAt.toISOString(),
 });
@@ -137,17 +138,10 @@ export const fetchGroupSponsorships = createAsyncThunk<
   {rejectValue: string}
 >('sponsorship/fetchGroupSponsorships', async (groupId, {rejectWithValue}) => {
   try {
-    const snapshot = await getDocs(
-      query(
-        collection(getFirestore(), 'sponsorships'),
-        where('groupId', '==', groupId),
-      ),
-    );
-
-    return snapshot.docs.map(sponsorship => ({
-      id: sponsorship.id,
-      ...sponsorship.data(),
-    })) as Sponsorship[];
+    // Only the signed-in user's own sponsorships: the rules deny the rest.
+    // The model also converts Timestamps to Dates, which the fulfilled
+    // reducer's toISOString() calls need.
+    return await SponsorModel.getInstance().getGroupSponsorships(groupId);
   } catch (error: unknown) {
     return rejectWithValue(extractError(error, 'Failed to fetch sponsorships'));
   }
@@ -159,74 +153,9 @@ export const fetchSponsorshipAnalytics = createAsyncThunk<
   {rejectValue: string}
 >('sponsorship/fetchAnalytics', async (groupId, {rejectWithValue}) => {
   try {
-    const sponsorshipsRef = query(
-      collection(getFirestore(), 'sponsorships'),
-      where('groupId', '==', groupId),
-    );
-
-    const sponsorshipsSnapshot = await getDocs(sponsorshipsRef);
-    const sponsorships = sponsorshipsSnapshot.docs.map(snap => ({
-      id: snap.id,
-      ...snap.data(),
-    })) as Sponsorship[];
-
-    const successfulSponsorships = sponsorships.filter(
-      s => s.status === 'completed',
-    ).length;
-    const successRate =
-      sponsorships.length > 0
-        ? (successfulSponsorships / sponsorships.length) * 100
-        : 0;
-
-    const completedSponsorships = sponsorships.filter(
-      s => s.status === 'completed' && s.endDate,
-    );
-    const durations = completedSponsorships.map(s => {
-      const start = s.startDate.getTime();
-      const end = s.endDate!.getTime();
-      return (end - start) / (1000 * 60 * 60 * 24);
-    });
-    const averageDuration =
-      durations.length > 0
-        ? durations.reduce((a, b) => a + b, 0) / durations.length
-        : 0;
-
-    const challengesRef = collection(
-      getFirestore(),
-      'groups',
-      groupId,
-      'challenges',
-    );
-    const challengesSnapshot = await getDocs(challengesRef);
-    const challenges = challengesSnapshot.docs.map(snap => snap.data());
-    const challengeCounts = challenges.reduce((acc, challenge) => {
-      acc[challenge.type] = (acc[challenge.type] || 0) + 1;
-      return acc;
-    }, {});
-    const commonChallenges = Object.entries(challengeCounts)
-      .map(([challenge, count]) => ({challenge, count}))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 5);
-
-    const solutionsRef = collection(
-      getFirestore(),
-      'groups',
-      groupId,
-      'solutions',
-    );
-    const solutionsSnapshot = await getDocs(solutionsRef);
-    const solutions = solutionsSnapshot.docs.map(snap => snap.data());
-    const solutionSuccessRates = solutions.map(solution => ({
-      solution: solution.description,
-      successRate: solution.successRate,
-    }));
-
-    return {
-      successRate,
-      averageDuration,
-      commonChallenges,
-      solutions: solutionSuccessRates,
-    };
+    // From the getGroupSponsorshipAnalytics callable: the rules deny the
+    // client the group-wide sponsorship reads these aggregates need.
+    return await SponsorModel.getInstance().getSponsorshipAnalytics(groupId);
   } catch (error: unknown) {
     return rejectWithValue(extractError(error, 'Failed to fetch analytics'));
   }
@@ -679,8 +608,8 @@ const sponsorshipSlice = createSlice({
             status === 'completed'
               ? 'ended'
               : status === 'terminated'
-              ? 'ended'
-              : status;
+                ? 'ended'
+                : status;
           if (status !== 'active') {
             sponsorship.endDate = new Date().toISOString();
           }

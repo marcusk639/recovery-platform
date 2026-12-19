@@ -108,6 +108,13 @@ export interface AuthState {
   user: AuthUser | null;
   onboardingComplete: boolean | null; // null = not checked yet
   onboardingData: OnboardingData | null;
+  /**
+   * Set only when onboarding completes in this session, and cleared once
+   * MainTabNavigator has routed by it. Unlike onboardingData (reloaded from
+   * the user doc on every launch), it never survives a launch: the store is
+   * not persisted.
+   */
+  onboardingRoute: OnboardingData | null;
   users: ReturnType<typeof usersAdapter.getInitialState>;
   status: 'idle' | 'loading' | 'succeeded' | 'failed';
   error: string | null;
@@ -122,6 +129,7 @@ const initialState: AuthState = {
   user: null,
   onboardingComplete: null,
   onboardingData: null,
+  onboardingRoute: null,
   users: usersAdapter.getInitialState(),
   status: 'idle',
   error: null,
@@ -800,6 +808,9 @@ const authSlice = createSlice({
     ) => {
       state.onboardingData = action.payload;
     },
+    clearOnboardingRoute: state => {
+      state.onboardingRoute = null;
+    },
     setPendingNavigation: (
       state,
       action: PayloadAction<{route: string; params: any} | null>,
@@ -958,6 +969,7 @@ const authSlice = createSlice({
         // Reset onboarding state so new users see onboarding flow
         state.onboardingComplete = null;
         state.onboardingData = null;
+        state.onboardingRoute = null;
         state.user = null;
         state.isAuthenticated = false;
       })
@@ -1041,6 +1053,7 @@ const authSlice = createSlice({
       .addCase(completeOnboarding.fulfilled, (state, action) => {
         state.onboardingComplete = true;
         state.onboardingData = action.payload;
+        state.onboardingRoute = action.payload;
         state.status = 'succeeded';
         state.error = null;
       })
@@ -1056,6 +1069,7 @@ const authSlice = createSlice({
       .addCase(signUpAndCompleteOnboarding.fulfilled, (state, action) => {
         state.onboardingComplete = true;
         state.onboardingData = action.payload.onboardingData;
+        state.onboardingRoute = action.payload.onboardingData;
         state.isAuthenticated = true;
         state.status = 'succeeded';
         state.error = null;
@@ -1089,6 +1103,8 @@ export const selectPendingNavigation = (state: RootState) =>
   state.auth.pendingNavigation;
 export const selectOnboardingData = (state: RootState) =>
   state.auth.onboardingData;
+export const selectOnboardingRoute = (state: RootState) =>
+  state.auth.onboardingRoute;
 
 export const {
   clearError,
@@ -1102,6 +1118,7 @@ export const {
   setError,
   setOnboardingComplete,
   setOnboardingData,
+  clearOnboardingRoute,
 } = authSlice.actions;
 
 export default authSlice.reducer;

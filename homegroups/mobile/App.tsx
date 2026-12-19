@@ -36,6 +36,7 @@ import {
 } from './src/services/notifications';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {configureFastImage} from './src/config/fastImageDefaults';
+import {registerDevMenuItems} from './src/utils/devMenu';
 
 configureFastImage();
 
@@ -58,6 +59,7 @@ const AppContent: React.FC = () => {
     if (navigationRef.current) {
       NotificationHandler.setNavigationRef(navigationRef.current);
     }
+    registerDevMenuItems(() => navigationRef.current);
   }, []);
 
   // --- Set up notification handlers (once navigation is ready) ---

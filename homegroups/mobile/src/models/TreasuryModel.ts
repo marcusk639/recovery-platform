@@ -27,6 +27,10 @@ import {
 import {getAuth} from '@react-native-firebase/auth';
 import {TransactionDocument} from '../types/schema';
 
+// onTransactionWrite creates a group's overview on its first transaction
+// without a prudentReserve, so a missing value falls back to this.
+const DEFAULT_PRUDENT_RESERVE = 600;
+
 /**
  * Treasury model for managing financial data
  */
@@ -124,6 +128,7 @@ export class TreasuryModel {
       }
 
       const data = overviewDoc.data() as TreasuryOverviewDocument;
+      const prudentReserve = data.prudentReserve ?? DEFAULT_PRUDENT_RESERVE;
 
       // Check if we need to reset monthly stats
       if (
@@ -136,8 +141,8 @@ export class TreasuryModel {
         balance: data.balance,
         monthlyIncome: data.monthlyIncome,
         monthlyExpenses: data.monthlyExpenses,
-        prudentReserve: data.prudentReserve,
-        availableFunds: data.balance - data.prudentReserve,
+        prudentReserve,
+        availableFunds: data.balance - prudentReserve,
         lastUpdated: data.lastUpdated.toDate(),
         groupId: data.groupId,
         lastMonthReset: data.lastMonthReset?.toDate(),
@@ -178,12 +183,13 @@ export class TreasuryModel {
     data: TreasuryOverviewDocument,
   ): TreasuryStats {
     const now = new Date();
+    const prudentReserve = data.prudentReserve ?? DEFAULT_PRUDENT_RESERVE;
     return {
       balance: data.balance,
       monthlyIncome: 0,
       monthlyExpenses: 0,
-      prudentReserve: data.prudentReserve,
-      availableFunds: data.balance - data.prudentReserve,
+      prudentReserve,
+      availableFunds: data.balance - prudentReserve,
       lastUpdated: now,
       groupId: data.groupId,
       lastMonthReset: now,
@@ -440,7 +446,7 @@ export class TreasuryModel {
    */
   private static defaultTreasuryStats(
     groupId: string,
-    prudentReserve: number = 600,
+    prudentReserve: number = DEFAULT_PRUDENT_RESERVE,
   ): TreasuryStats {
     const now = new Date();
     return {

@@ -41,38 +41,42 @@ Tags: every flow has `upgrade`; plus `read-only`, `writes-data`, `stripe`, `navi
 - `upgrade-open-group.yaml` (`GROUP_NAME`), `upgrade-open-tile.yaml` (`TILE`), `upgrade-back.yaml` (header back by its "Go back" label), `upgrade-meetings-tab.yaml`, `upgrade-onboarding-start.yaml` (`INTENT`), `upgrade-onboarding-auth.yaml`.
 - `upgrade-open-tile.yaml` centres the tile before tapping it: the overview scrolls under the tab bar, and an uncentred Treasury tile's centre landed on the Meetings tab. For `announcements` and `treasury` it then dismisses the one-time FeatureTooltip modal by its `feature-tooltip-<featureId>` testID. While that modal is up, iOS exposes nothing else on screen, and its title text never matches because the label starts with an icon glyph.
 
-## Validation status (iOS 2026-12-15, Android 2026-12-17, Debug builds on homegroups-e2e)
+## Validation status (2026-12-18, both platforms, Debug builds on homegroups-e2e)
 
-iOS: iPhone 17 Pro simulator (iOS 27.0 runtime, Xcode 27.3). Android: Pixel emulator `hg-e2e-api36`
-(API 36, 3-button navigation), the Debug APK from 2026-12-09 (no native change since; JS from
-Metro). The app at PR #406's tip (960e1b67, which includes this upgrade) plus the group-link fix
-below; on Android also the Treasury fix below. #405's rules deployed to homegroups-e2e (including
-the `treasury_overviews` fix). homegroups-e2e was re-seeded after each run.
+The whole suite, Stripe excluded, in the order under "Controller setup and order", on an iPhone 17
+Pro simulator (iOS 27.0, Xcode 27.3) and the Pixel emulator `hg-e2e-api36` (API 36, the Debug APK
+from 2026-12-09; no native change since, JS from Metro). The app at PR #406's tip (which includes
+this upgrade), with #405's and #411's rules and callables deployed to homegroups-e2e. Re-seeded
+before and after each platform. No physical phone was connected, so this pass doesn't cover push
+delivery, Google and Apple sign-in, the camera or universal links (the runbook's steps 2-5).
 
-| Flow                         | iOS                                                                                         | Android API 36                                                                               |
-| ---------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| meeting-finder-map           | pass                                                                                        | pass                                                                                         |
-| qr-screen-renders            | pass                                                                                        | pass                                                                                         |
-| nav-chat-info-back           | pass                                                                                        | pass                                                                                         |
-| nav-meetings-tab-detail      | pass (`-e MEETING_LAT=39.7817 -e MEETING_LNG=-89.6501`, Springfield IL)                     | pass (same inputs)                                                                           |
-| nav-onboarding-seeker        | pass                                                                                        | pass                                                                                         |
-| layout-open-items            | pass; the screenshot shows the Add Meeting sheet's focused Address field under the keyboard | pass; same Address field under the keyboard                                                  |
-| smoke-signed-in-tour         | pass                                                                                        | pass with the Treasury fix; Treasury crashed without it (below)                              |
-| nav-group-link               | pass with the linking fix; fails without it (checked both ways on the simulator)            | pass                                                                                         |
-| auth-password-masked         | pass                                                                                        | pass                                                                                         |
-| nav-sobriety-tracker-back    | pass                                                                                        | pass                                                                                         |
-| layout-keyboard              | pass; both inputs sit above the keyboard                                                    | pass; the chat composer sits above the keyboard; the invite code input isn't focused (below) |
-| android-notification-prompt  | n/a                                                                                         | pass                                                                                         |
-| chat-send-photo              | pass (`xcrun simctl addmedia booted <photo.jpg>` first)                                     | pass (`adb push` and a media scan first)                                                     |
-| hermes-dates                 | pass; dates read correctly, with the two known date bugs below                              | pass                                                                                         |
-| treasury-add-entry           | pass                                                                                        | pass                                                                                         |
-| treasurer-handoff-completion | pass (setup for nav-handoff-back)                                                           | not run (it hardcodes the iOS app id, and the flow it sets up is blocked)                    |
-| nav-onboarding-member-join   | **blocked**: onboarding group search is denied before sign-in (below)                       | not run (same block)                                                                         |
-| nav-onboarding-admin-claim   | **blocked**: same                                                                           | not run (same block)                                                                         |
-| nav-onboarding-create        | **blocked**: same                                                                           | not run (same block)                                                                         |
-| nav-handoff-back             | **blocked**: a non-admin treasurer can't complete a handoff (below)                         | not run (same block)                                                                         |
-| layout-keyboard-dm           | **blocked**: DMs can't be opened (below)                                                    | **blocked**: same                                                                            |
-| stripe flows                 | not run (need Stripe test keys on the e2e callables)                                        | not run                                                                                      |
+This Xcode ships no Simulator.app, so the simulator runs headless and draws no software keyboard:
+the iOS keyboard screenshots show a focused field with no keyboard. Android shows the keyboard.
+
+| Flow                         | iOS                                                  | Android API 36                                            |
+| ---------------------------- | ---------------------------------------------------- | --------------------------------------------------------- |
+| auth-password-masked         | pass                                                 | pass                                                      |
+| smoke-signed-in-tour         | pass                                                 | pass                                                      |
+| nav-meetings-tab-detail      | pass                                                 | pass                                                      |
+| nav-sobriety-tracker-back    | pass                                                 | pass                                                      |
+| nav-chat-info-back           | pass                                                 | pass                                                      |
+| qr-screen-renders            | pass                                                 | pass                                                      |
+| meeting-finder-map           | pass                                                 | pass                                                      |
+| layout-keyboard              | pass; no software keyboard drawn (below)             | pass; the chat composer sits above the keyboard           |
+| layout-open-items            | pass                                                 | pass; the Add Meeting Address field is under the keyboard |
+| nav-onboarding-seeker        | pass                                                 | pass                                                      |
+| android-notification-prompt  | n/a                                                  | pass                                                      |
+| chat-send-photo              | pass                                                 | pass                                                      |
+| hermes-dates                 | pass; the two known date bugs below                  | pass                                                      |
+| treasury-add-entry           | pass                                                 | pass                                                      |
+| nav-group-link               | pass                                                 | pass                                                      |
+| layout-keyboard-dm           | pass; no software keyboard drawn (below)             | pass; the DM composer sits above the keyboard             |
+| nav-onboarding-member-join   | pass                                                 | pass                                                      |
+| nav-onboarding-admin-claim   | pass                                                 | pass                                                      |
+| nav-onboarding-create        | pass                                                 | pass after the flow presses the search key (below)        |
+| treasurer-handoff-completion | pass                                                 | pass after the flow fixes below                           |
+| nav-handoff-back             | pass (`-e HANDOFF_SETUP=1`)                          | pass (same)                                               |
+| stripe flows                 | not run (need Stripe test keys on the e2e callables) | not run                                                   |
 
 Findings. The blank band under headers and the group link were upgrade regressions, both fixed;
 the rest predate the upgrade (`main` has the same code and rules):
@@ -90,11 +94,21 @@ the rest predate the upgrade (`main` has the same code and rules):
   `GroupTreasuryScreen` called `prudentReserve.toFixed` on `undefined` (a render error). Seen on
   Android because the iOS run had added e2e-admin-group's first transaction. A missing reserve now
   reads as 600, the no-overview default.
-- **Direct messages can't be opened:** Member Details -> Message (`checkCanMessage`) and the
-  Messages inbox (`getConversationsForUser`) both read the other member's `users/{uid}` doc, which
-  the rules allow only to its owner or a super admin. Message shows "Cannot Message: Error checking
-  permissions", and the inbox lists no DM rows. Needs an owner decision (for example a callable or
-  a readable public profile subset).
+- **Direct messages couldn't be opened, fixed (#406 + #411):** Member Details -> Message
+  (`checkCanMessage`) and the Messages inbox (`getConversationsForUser`) read the other member's
+  `users/{uid}` doc, which only its owner may read. Owner decision: the `getMessagingProfiles`
+  callable returns name, photo and DM consent for people who share a group (by `members` docs);
+  `users` rules are unchanged. The inbox lists only unread DMs, so the DM flow's thread needs
+  `unreadCounts[<persona uid>] >= 1`. On Android the DM composer sits above the keyboard
+  (2026-12-18); the headless iOS simulator draws no keyboard.
+- **Onboarding "Can't find your group?" sits under the keyboard (Android, and any real phone):**
+  after a search with no result, the button is below the empty state and the keyboard covers it
+  until the person presses the search key. `nav-onboarding-create.yaml` now presses Enter before
+  tapping it. The empty state also says "No groups found near this location" after a name search.
+  Not fixed.
+- **Flow fixes for Android:** `treasurer-handoff-completion.yaml` takes `APP_ID` (it hardcoded the
+  iOS bundle id), and `subflows/logout.yaml` scrolls for up to 30 s (12 s didn't reach Sign Out on
+  Android's longer Profile page).
 - **Android, Enter Invite Code:** the input has `autoFocus` but isn't focused when the modal opens,
   so no keyboard comes up (iOS focuses it). Minor.
 
@@ -106,15 +120,25 @@ the rest predate the upgrade (`main` has the same code and rules):
 - **Treasury, any group with no transactions:** opening it alerted `[firestore/permission-denied]`.
   `TreasuryModel.getTreasuryStats` reads `treasury_overviews/{groupId}`, which doesn't exist until
   the group's first transaction, and the read rule `isGroupMember(resource.data.groupId)` errors on
-  a missing doc. Fixed on PR #405; deployed to homegroups-e2e only.
-- **Onboarding group search never finds a group:** "Find My Group" and "Set Up My Group" run
-  `GroupModel.searchGroups` (a `groups` query) before sign-in, and the `groups` read rule requires
-  `request.auth != null`, so it fails with permission-denied and shows "No groups found". Needs an
-  owner decision (for example a callable that returns only public group fields).
-- **A non-admin treasurer can't complete a handoff:** `TreasurerHandoffModel.completeHandoff`
-  updates the handoff and `servicePositions/{positionId}` in one batch, and `servicePositions`
-  allows updates only to group admins, so the batch fails ("Failed to complete handoff"). Needs an
-  owner decision (a narrow rule for the outgoing treasurer, or a callable).
+  a missing doc. Fixed on PR #405; deployed to homegroups-e2e and production.
+- **Onboarding group search never found a group, fixed (#406 + #411):** the search ran a `groups`
+  query before sign-in, which the rules deny. Signed out, the app now calls the
+  `searchGroupsByName` callable (public fields only); `searchGroupsByLocation` no longer requires
+  sign-in. The first e2e run found the callable capped `limit` at 20 while onboarding asks for 50;
+  the cap is now 50.
+- **Joining a group failed for non-admins, fixed (#406 + #411):** after writing the members doc
+  the app incremented `groups/{id}.memberCount`, which only admins may update, so joins from
+  onboarding, Group Search and the overview failed halfway ("Failed to complete action"), and
+  leaving did the same. Owner decision: `onMemberWrite` recounts the group's members on every join
+  and leave, and the app no longer writes the count.
+- **Onboarding forgot the person who signed in to join, fixed on #406:** after sign-in the app
+  completed onboarding as a signed-out seeker (a stale `user` in `handleAuthSuccess`), so the
+  choice was never saved and the app opened the group list instead of the joined group. It now
+  reads the user from Firebase Auth.
+- **A non-admin treasurer couldn't complete a handoff, fixed (#406 + #411):** the batch updates
+  `servicePositions/{positionId}`, which only admins could update. Owner decision: a rule lets the
+  outgoing treasurer move the position they hold to the incoming treasurer in the batch that
+  completes their accepted handoff (`lastHandoffId`), and nothing else.
 - **Sobriety dates:** "Since 1/14/2020" for a stored `2020-01-15T00:00:00Z` in US time zones (the
   known day-early date-only bug), and "6 years, 11 months, 7 days" where the day part is total days
   mod 30.
