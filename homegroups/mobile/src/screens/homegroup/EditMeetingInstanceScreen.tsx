@@ -26,6 +26,7 @@ import {MeetingInstance} from '../../types';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import moment from 'moment';
+import {logger} from '../../utils/logger';
 
 /** Returns true if `now` is within [scheduledAt - 30min, scheduledAt + 30min]. */
 function isWithinCheckInWindow(scheduledAt: Date): boolean {
@@ -153,7 +154,7 @@ const EditMeetingInstanceScreen: React.FC = () => {
         );
       }
     } catch (error: any) {
-      console.error('Check-in error:', error);
+      logger.error('Check-in error', error);
       Alert.alert('Check-In Failed', error.message || 'Unable to check in. Please try again.');
     } finally {
       setIsCheckingIn(false);
@@ -258,7 +259,7 @@ const EditMeetingInstanceScreen: React.FC = () => {
       Alert.alert('Success', 'Meeting instance updated successfully.');
       navigation.goBack();
     } catch (error: any) {
-      console.error('Error updating instance:', error);
+      logger.error('Error updating instance', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to update meeting instance.',

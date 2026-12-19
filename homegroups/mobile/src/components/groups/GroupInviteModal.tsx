@@ -15,6 +15,7 @@ import {
 import functions from '@react-native-firebase/functions';
 import auth from '@react-native-firebase/auth';
 import Clipboard from '@react-native-clipboard/clipboard';
+import {logger} from '../../utils/logger';
 
 interface GroupInviteModalProps {
   visible: boolean;
@@ -60,7 +61,7 @@ const GroupInviteModal: React.FC<GroupInviteModalProps> = ({
       setInviteCode(code);
       setInviteLink(link);
     } catch (error: any) {
-      console.error('Error generating invite link/code:', error);
+      logger.error('Error generating invite link/code', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to generate invite details. Please try again.',
@@ -112,7 +113,7 @@ const GroupInviteModal: React.FC<GroupInviteModalProps> = ({
       );
       setEmail(''); // Clear email field on success
     } catch (error: any) {
-      console.error('Error sending email invite:', error);
+      logger.error('Error sending email invite', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to send invitation. Please try again.',
@@ -139,7 +140,7 @@ const GroupInviteModal: React.FC<GroupInviteModalProps> = ({
         title: `Invite to ${groupName}`,
       });
     } catch (error) {
-      console.error('Error sharing invite:', error);
+      logger.error('Error sharing invite', error);
       // Alert.alert('Error', 'Failed to share invitation.'); // Optional: Alert user
     }
   };

@@ -62,6 +62,7 @@ import {
   fetchGroupById,
 } from '../../store/slices/groupsSlice';
 import ReportContentModal from '../../components/moderation/ReportContentModal';
+import {logger} from '../../utils/logger';
 
 type GroupChatScreenRouteProp = RouteProp<GroupStackParamList, 'GroupChat'>;
 type GroupChatScreenNavigationProp = StackNavigationProp<GroupStackParamList>;
@@ -182,7 +183,7 @@ const GroupChatScreen: React.FC = () => {
       } catch (err: any) {
         // Ignore ConditionError - this just means data was already cached
         if (err?.name !== 'ConditionError') {
-          console.error('Error loading group data:', err);
+          logger.error('Error loading group data', err);
         } else {
           membershipChecked.current = true;
         }
@@ -251,7 +252,7 @@ const GroupChatScreen: React.FC = () => {
           // Chat is already initialized, which is fine
           return;
         }
-        console.error('Error initializing chat:', err);
+        logger.error('Error initializing chat', err);
         Alert.alert('Error', 'Failed to load chat. Please try again.');
       }
     };
@@ -316,7 +317,7 @@ const GroupChatScreen: React.FC = () => {
         try {
           dispatch(markMessageAsRead({groupId, messageId: msg.id}));
         } catch (error) {
-          console.error('Error marking message as read:', error);
+          logger.error('Error marking message as read', error);
         }
       }
     },
@@ -421,7 +422,7 @@ const GroupChatScreen: React.FC = () => {
         throw error;
       }
     } catch (error) {
-      console.error('Error sending message:', error);
+      logger.error('Error sending message', error);
       Alert.alert('Error', 'Failed to send message. Please try again.');
     }
   };
@@ -441,7 +442,7 @@ const GroupChatScreen: React.FC = () => {
         }),
       ).unwrap();
     } catch (error) {
-      console.error('Error loading earlier messages:', error);
+      logger.error('Error loading earlier messages', error);
     } finally {
       setLoadingEarlier(false);
     }
@@ -471,7 +472,7 @@ const GroupChatScreen: React.FC = () => {
       setSelectedMessage(null);
       fadeAnim.setValue(0);
     } catch (error) {
-      console.error('Error adding reaction:', error);
+      logger.error('Error adding reaction', error);
       Alert.alert('Error', 'Failed to add reaction. Please try again.');
     }
   };
@@ -510,7 +511,7 @@ const GroupChatScreen: React.FC = () => {
                 duration: 3000,
               });
             } catch (error) {
-              console.error('Error deleting message:', error);
+              logger.error('Error deleting message', error);
               Alert.alert(
                 'Error',
                 'Failed to delete message. Please try again.',
@@ -558,7 +559,7 @@ const GroupChatScreen: React.FC = () => {
         otherUserPhotoURL: senderMember?.photoUrl || undefined,
       });
     } catch (error) {
-      console.error('Error starting direct message:', error);
+      logger.error('Error starting direct message', error);
       Alert.alert('Error', 'Failed to start conversation. Please try again.');
     }
   };
