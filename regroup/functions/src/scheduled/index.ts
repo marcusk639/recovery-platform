@@ -73,6 +73,7 @@ export * from "./scheduledRentCollection";
 export * from "./rentChargeJob";
 export * from "./demoAccountRestore";
 export * from "./houseListingGrace";
+export * from "./houseOccupancySweep";
 export * from "./abandonedCheckoutSweep";
 export * from "./disputeEvidence";
 export * from "./refundPaybackRetry";

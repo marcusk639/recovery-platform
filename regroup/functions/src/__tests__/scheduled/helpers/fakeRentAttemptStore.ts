@@ -45,6 +45,11 @@ export class FakeRentAttemptStore {
 
     return {
       id: docId,
+      // For transactions (fakeApiFirestore.fakeRatsFirestore).
+      get: async () => {
+        const data = store.docs.get(docId);
+        return { id: docId, exists: data !== undefined, data: () => (data ? { ...data } : undefined) };
+      },
       create: async (data: Record<string, unknown>) => {
         callOrder.push('firestore:create');
         if (store.failCreate) {
@@ -62,14 +67,18 @@ export class FakeRentAttemptStore {
     };
   }
 
-  where(field: string, op: string, value: unknown) {
+  where(field: string, op: string, value: unknown, earlier: Array<[string, string, unknown]> = []) {
     const store = this;
+    const filters: Array<[string, string, unknown]> = [...earlier, [field, op, value]];
+    const passes = (data: Record<string, unknown>, [f, o, v]: [string, string, unknown]) =>
+      o === 'in'
+        ? (v as unknown[]).includes(data[f])
+        : o === '>='
+          ? // String range, as on the ISO createdAt (chargedEscalation.ts).
+            typeof data[f] === 'string' && (data[f] as string) >= (v as string)
+          : data[f] === v;
     const matches = () =>
-      [...store.docs.entries()].filter(([, data]) =>
-        op === 'in'
-          ? (value as unknown[]).includes(data[field])
-          : data[field] === value,
-      );
+      [...store.docs.entries()].filter(([, data]) => filters.every((filter) => passes(data, filter)));
 
     // Mirrors the Firestore Query surface the production code actually uses:
     // .get(), .count().get(), and .select(...).limit(n).get().
@@ -92,6 +101,8 @@ export class FakeRentAttemptStore {
     });
 
     const build = (fields?: string[], limit?: number) => ({
+      // Chained filters (rent/inFlightCap.ts: guestId == and status in).
+      where: (f: string, o: string, v: unknown) => store.where(f, o, v, filters),
       get: async () =>
         snapshotOf(limit === undefined ? matches() : matches().slice(0, limit), fields),
       select: (...f: string[]) => build(f, limit),

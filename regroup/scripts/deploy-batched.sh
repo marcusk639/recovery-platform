@@ -48,7 +48,7 @@ ALL_FUNCTIONS=(
   updateSubscriptionGuests updateSubscriptionHouses
   createBillingPortalSession applyBundleDiscount getTierCatalog getAppConfig subscribeToNewsletter myHouseTiers
   getDocumentLink
-  setOxfordEnabled castOxfordVote closeOxfordVote complianceExport rentRoiMetrics
+  setOxfordEnabled castOxfordVote closeOxfordVote complianceExport recordWeeklyReportExport rentRoiMetrics
   deleteAccount
   sendConfirmationEmail
   stripeConnectReauth stripeConnectReturn universal
@@ -59,7 +59,7 @@ ALL_FUNCTIONS=(
   onActivityWritten onGuestLinkedRestamp onHouseRentSettingsWrite onHouseListingSync
   onUserAdminProfileSync onUserPushTokenClaim
   updateDisputes warmWebsite officerTermReminder weeklyTransfers restoreDemoAccount
-  overdueRentNotification scheduledRentCollection rentCharges houseListingGraceSweep
+  overdueRentNotification scheduledRentCollection rentCharges houseListingGraceSweep houseOccupancySweep
   abandonedCheckoutSweep
   submitPaymentDisputeEvidence
   refundPaybackRetry
