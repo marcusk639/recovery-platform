@@ -29,6 +29,7 @@ import {trackLogin} from '../services/activityTracker';
 // Auth utilities
 import {refreshAuthToken} from '../services/firebase/auth';
 import {FEATURE_FLAGS} from '../config/featureFlags';
+import {logger} from '../utils/logger';
 
 // Local storage key for anonymous/seeker onboarding completion
 const ANONYMOUS_ONBOARDING_KEY = '@onboarding_complete_anonymous';
@@ -66,13 +67,13 @@ const AppNavigator: React.FC = () => {
           currentUser &&
           now - lastTokenRefresh.current > MIN_REFRESH_INTERVAL_MS
         ) {
-          console.log('App came to foreground, refreshing auth token...');
+          logger.debug('App came to foreground, refreshing auth token...');
           try {
             await refreshAuthToken();
             lastTokenRefresh.current = now;
-            console.log('Auth token refreshed on app foreground');
+            logger.debug('Auth token refreshed on app foreground');
           } catch (error) {
-            console.warn('Failed to refresh token on foreground:', error);
+            logger.warn('Failed to refresh token on foreground', error);
           }
         }
       }
@@ -103,7 +104,7 @@ const AppNavigator: React.FC = () => {
           // Record initial token refresh time
           lastTokenRefresh.current = Date.now();
         } catch (error) {
-          console.error('Error checking onboarding status:', error);
+          logger.error('Error checking onboarding status', error);
         }
       } else {
         // User is not authenticated - check local storage for anonymous onboarding
@@ -119,7 +120,7 @@ const AppNavigator: React.FC = () => {
             dispatch(setOnboardingComplete(false));
           }
         } catch (error) {
-          console.error('Error checking anonymous onboarding:', error);
+          logger.error('Error checking anonymous onboarding', error);
           dispatch(setOnboardingComplete(false));
         }
       }

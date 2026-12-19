@@ -14,6 +14,7 @@ import functions from '@react-native-firebase/functions';
 import {trackActivity} from '../../services/activityTracker';
 import {syncUserClaims} from '../../services/firebase/auth';
 import {setUser} from './authSlice';
+import {logger} from '../../utils/logger';
 
 // Define proper entity types
 interface GroupEntity extends HomeGroup {
@@ -240,7 +241,7 @@ export const createGroup = createAsyncThunk(
 
       return group;
     } catch (error: any) {
-      console.error('Error creating group with subscription:', error);
+      logger.error('Error creating group with subscription', error);
       return rejectWithValue(
         error.message || 'Failed to create group with subscription.',
       );
@@ -330,10 +331,10 @@ export const joinGroup = createAsyncThunk(
       try {
         // Sync claims via Cloud Function and refresh token
         await syncUserClaims();
-        console.log('Claims synced after joining group');
+        logger.debug('Claims synced after joining group');
       } catch (claimsError) {
         // Log but don't fail - claims will eventually sync
-        console.warn('Failed to sync claims after joining group:', claimsError);
+        logger.warn('Failed to sync claims after joining group', claimsError);
       }
 
       // Fetch updated group data
@@ -359,10 +360,10 @@ export const leaveGroup = createAsyncThunk(
       try {
         // Sync claims via Cloud Function and refresh token
         await syncUserClaims();
-        console.log('Claims synced after leaving group');
+        logger.debug('Claims synced after leaving group');
       } catch (claimsError) {
         // Log but don't fail - claims will eventually sync
-        console.warn('Failed to sync claims after leaving group:', claimsError);
+        logger.warn('Failed to sync claims after leaving group', claimsError);
       }
 
       return groupId;
@@ -560,7 +561,7 @@ export const requestGroupAdminAccess = createAsyncThunk(
       }
       return group;
     } catch (error: any) {
-      console.error('Error requesting admin access with subscription:', error);
+      logger.error('Error requesting admin access with subscription', error);
       return rejectWithValue({
         code: typeof error?.code === 'string' ? error.code : undefined,
         message: error?.message || GRANT_FAILED,
@@ -602,7 +603,11 @@ const groupsSlice = createSlice({
         // the uid it was read for must still be the signed-in one. Anything
         // else describes someone else's membership, or a past state of this
         // user's, and is dropped rather than rendered.
-        if (!stillTracked || issuedForUid !== userId || userId !== signedInUid()) {
+        if (
+          !stillTracked ||
+          issuedForUid !== userId ||
+          userId !== signedInUid()
+        ) {
           state.error = null;
           return;
         }
