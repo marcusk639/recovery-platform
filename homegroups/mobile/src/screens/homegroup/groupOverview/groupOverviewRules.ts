@@ -77,6 +77,18 @@ export function upcomingInstances(
     .slice(0, UPCOMING_LIMIT);
 }
 
+export type AnnualPrice = {unitAmount: number; currency: string};
+
+/** "$24/year" for US dollars; other currencies as "20.00 EUR/year". */
+export function formatAnnualPrice({unitAmount, currency}: AnnualPrice): string {
+  const major = unitAmount / 100;
+  if (currency.toLowerCase() === 'usd') {
+    const dollars = Number.isInteger(major) ? `${major}` : major.toFixed(2);
+    return `$${dollars}/year`;
+  }
+  return `${major.toFixed(2)} ${currency.toUpperCase()}/year`;
+}
+
 export function formatShortDate(date: Date): string {
   return date.toLocaleDateString('en-US', {
     month: 'short',
