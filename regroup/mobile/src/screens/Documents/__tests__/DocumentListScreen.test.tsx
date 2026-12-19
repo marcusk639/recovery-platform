@@ -8,6 +8,7 @@
 import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
+import { unlink } from '@dr.pogodin/react-native-fs';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -40,18 +41,14 @@ jest.mock('@react-navigation/native', () => {
   return {
     ...actual,
     useNavigation: () => ({ goBack: jest.fn() }),
-    useRoute: () => ({
-      params: {
-        houseId: 'house-1',
-        guestId: 'guest-1',
-        title: 'Resident Documents',
-      },
-    }),
+    useRoute: () => ({ params: mockRouteParams }),
   };
 });
 
 // The caller's role in house-1: an admin unless a test says otherwise.
 let mockRole: Record<string, string> = { 'house-1': 'admin' };
+const BASE_ROUTE_PARAMS = { houseId: 'house-1', guestId: 'guest-1', title: 'Resident Documents' };
+let mockRouteParams: Record<string, unknown> = BASE_ROUTE_PARAMS;
 jest.mock('../../../context/auth', () => ({
   useRoleToken: () => ({ claims: {}, role: mockRole }),
 }));
@@ -264,6 +261,37 @@ describe('DocumentListScreen', () => {
     });
   });
 
+  // M6: the picker's local copy of a resident's document is deleted once the
+  // upload is done, whether it succeeded or not.
+  describe('local copy cleanup', () => {
+    async function pickAndChooseFirstCategory() {
+      const alertSpy = jest.spyOn(Alert, 'alert');
+      (DocumentPicker.pick as jest.Mock).mockResolvedValueOnce([
+        { uri: 'content://doc/1', name: 'lease.pdf', type: 'application/pdf' },
+      ]);
+      const screen = render(<DocumentListScreen />);
+      fireEvent.press(screen.getByTestId('upload-document-button'));
+      await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Choose Category', expect.any(String), expect.any(Array)));
+      const buttons = alertSpy.mock.calls.find(([title]) => title === 'Choose Category')![2] as any[];
+      await buttons[0].onPress();
+      return alertSpy;
+    }
+
+    it('deletes the local copy after the upload', async () => {
+      mockMutateAsync.mockResolvedValueOnce(undefined);
+      await pickAndChooseFirstCategory();
+      await waitFor(() => expect(unlink).toHaveBeenCalledWith('/mock/caches/lease.pdf'));
+      expect(mockMutateAsync).toHaveBeenCalledTimes(1);
+    });
+
+    it('deletes the local copy when the upload fails', async () => {
+      mockMutateAsync.mockRejectedValueOnce(new Error('upload failed'));
+      const alertSpy = await pickAndChooseFirstCategory();
+      await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Upload Failed', expect.any(String)));
+      await waitFor(() => expect(unlink).toHaveBeenCalledWith('/mock/caches/lease.pdf'));
+    });
+  });
+
   describe('delete', () => {
     beforeEach(() => {
       (documentQueries.useDocuments as jest.Mock).mockReturnValue({
@@ -321,6 +349,31 @@ describe('DocumentListScreen', () => {
       );
       expect(Linking.openURL).not.toHaveBeenCalled();
     });
+  });
+});
+
+// D24: a peer leader (admin claim) opening their own documents from GuestHome's
+// My Documents gets them read-only: the rules refuse a rank-1 delete of their
+// own record's documents.
+describe('DocumentListScreen opened read-only (a peer leader\'s own record)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockRole = { 'house-1': 'admin' };
+    mockRouteParams = { ...BASE_ROUTE_PARAMS, title: 'My Documents', readOnly: true };
+    (documentQueries.useDocuments as jest.Mock).mockReturnValue({
+      data: [mockDoc],
+      isLoading: false,
+    });
+  });
+  afterEach(() => {
+    mockRouteParams = BASE_ROUTE_PARAMS;
+  });
+
+  it('offers no upload and no delete, even with the admin claim', () => {
+    const { queryByTestId, getByTestId } = render(<DocumentListScreen />);
+    expect(getByTestId(`document-row-${mockDoc.id}`)).toBeTruthy();
+    expect(queryByTestId('upload-document-button')).toBeNull();
+    expect(queryByTestId(`document-delete-${mockDoc.id}`)).toBeNull();
   });
 });
 

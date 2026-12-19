@@ -10,7 +10,6 @@ import { User } from '../../entities/User';
 import RatsScrollView from '../../components/rats-scroll-view';
 import ScreenHeader from '../../components/screen-header';
 import HelpIcon from '../../components/help-icon';
-import { toArray } from 'lodash';
 // Phase 3.3: Migrated from 3 HOC layers to Context hooks
 // Removed: withFormModal, withNotifier, withPopover
 // Added: useModal, useNotification hooks
@@ -22,7 +21,7 @@ import ConfirmationButtons from '../../components/confirmation-buttons';
 import RatsSearchBar from '../../components/rats-search-bar';
 import { Complaint } from '../../entities/Complaint';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AuthConsumer } from '../../context/auth';
+import { AuthConsumer, useRoleToken } from '../../context/auth';
 import { isAdmin } from '../../util/roles';
 import {
   ComplaintFilterFormValues,
@@ -35,6 +34,13 @@ import { useSelectedHouse } from '../../hooks/useSelectedHouse';
 import { useGuests } from '../../state/queries/guestQueries';
 import { useUpdateHouse } from '../../state/queries/houseQueries';
 import { logException } from '../../util/logging';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  ComplaintView,
+  complaintKeys,
+  useComplaints,
+} from '../../state/queries/complaintQueries';
+import { deleteComplaint, replyToComplaint } from '../../services/complaints';
 
 interface Props {
   navigation: NativeStackNavigationProp<RootStackParamList>;
@@ -73,11 +79,40 @@ const ComplaintScreen: React.FC<Props> = ({ navigation }) => {
   const { data: guests = {} } = useGuests(house?.id ?? '');
   const admins = useAppSelector(state => state.admin.houseAdmins);
 
-  // Derived data
-  const complaints = house?.complaints ? toArray(house.complaints) : [];
+  // OD-7: house staff see every complaint; anyone else only their own
+  // (complaints/{id}, plaintiff == their auth uid). Staff still see the old
+  // house map's complaints until they are cleared.
+  const isStaff = isAdmin(useRoleToken(), house?.id ?? '');
+  const user = useAppSelector(state => state.user.user) as
+    | { uid?: string; id?: string }
+    | null;
+  const uid = user?.uid || user?.id || undefined;
+  const queryClient = useQueryClient();
+  const { complaints } = useComplaints(house, isStaff, uid);
+  const refreshComplaints = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: complaintKeys.all }),
+    [queryClient],
+  );
+
+  // Who filed it: a collection complaint names the filer's auth uid (and
+  // guestId); an old map complaint names a guest or admin record id.
+  const complainantOf = useCallback(
+    (complaint: ComplaintView) => {
+      const guestList = Object.values(guests || {}) as any[];
+      const adminList = Object.values(admins || {}) as any[];
+      return (
+        (complaint.guestId && (guests as any)?.[complaint.guestId]) ||
+        (guests as any)?.[complaint.plaintiff] ||
+        (admins as any)?.[complaint.plaintiff] ||
+        guestList.find(g => g?.userId && g.userId === complaint.plaintiff) ||
+        adminList.find(a => a?.userId && a.userId === complaint.plaintiff)
+      );
+    },
+    [guests, admins],
+  );
 
   const removeComplaint = useCallback(
-    (complaint: Complaint) => () => {
+    (complaint: ComplaintView) => () => {
       if (!house) return;
 
       return Alert.alert(
@@ -88,16 +123,19 @@ const ComplaintScreen: React.FC<Props> = ({ navigation }) => {
           {
             text: 'Continue',
             onPress: async () => {
-              // Residents add complaints only to the house's map, so that is
-              // the only copy to remove (the rules refuse deleting a missing
-              // complaints/{id} record).
-              const updatedComplaints = { ...house.complaints };
-              delete updatedComplaints[complaint.id];
               try {
-                await updateHouseMutation.mutateAsync({
-                  houseId: house.id,
-                  values: { complaints: updatedComplaints },
-                });
+                if (complaint.legacy) {
+                  // An old complaint lives only in the house's map.
+                  const updatedComplaints = { ...house.complaints };
+                  delete updatedComplaints[complaint.id];
+                  await updateHouseMutation.mutateAsync({
+                    houseId: house.id,
+                    values: { complaints: updatedComplaints },
+                  });
+                } else {
+                  await deleteComplaint(complaint.id);
+                  refreshComplaints();
+                }
                 notify(
                   'Complaint Removed',
                   'Complaint was successfully removed',
@@ -113,7 +151,7 @@ const ComplaintScreen: React.FC<Props> = ({ navigation }) => {
         ],
       );
     },
-    [updateHouseMutation, house, notify],
+    [updateHouseMutation, house, notify, refreshComplaints],
   );
 
   const handleReplySubmission = useCallback(
@@ -124,19 +162,25 @@ const ComplaintScreen: React.FC<Props> = ({ navigation }) => {
       setError(null);
 
       try {
-        await updateHouseMutation.mutateAsync({
-          houseId: house.id,
-          values: {
-            complaints: {
-              ...house.complaints,
-              [values.id]: {
-                ...house.complaints[values.id],
-                reply: values.reply,
-                updatedAt: getCurrentTime(),
+        if (house.complaints?.[values.id]) {
+          // An old complaint lives only in the house's map.
+          await updateHouseMutation.mutateAsync({
+            houseId: house.id,
+            values: {
+              complaints: {
+                ...house.complaints,
+                [values.id]: {
+                  ...house.complaints[values.id],
+                  reply: values.reply,
+                  updatedAt: getCurrentTime(),
+                },
               },
             },
-          },
-        });
+          });
+        } else {
+          await replyToComplaint(values.id, values.reply, getCurrentTime());
+          refreshComplaints();
+        }
 
         notify(
           'Reply Submitted',
@@ -149,13 +193,12 @@ const ComplaintScreen: React.FC<Props> = ({ navigation }) => {
         setError('Something went wrong');
       }
     },
-    [updateHouseMutation, house, dismissFormModal, notify],
+    [updateHouseMutation, house, dismissFormModal, notify, refreshComplaints],
   );
 
   const renderModalForm = useCallback(
-    (complaint: Complaint) => {
-      const complaintUser =
-        guests?.[complaint.plaintiff] || admins?.[complaint.plaintiff];
+    (complaint: ComplaintView) => {
+      const complaintUser = complainantOf(complaint);
 
       return (
         <RatsScrollView
@@ -218,11 +261,11 @@ const ComplaintScreen: React.FC<Props> = ({ navigation }) => {
         </RatsScrollView>
       );
     },
-    [guests, admins, dismissFormModal, handleReplySubmission],
+    [complainantOf, dismissFormModal, handleReplySubmission],
   );
 
-  const replyToComplaint = useCallback(
-    (complaint: Complaint) => () => {
+  const openReply = useCallback(
+    (complaint: ComplaintView) => () => {
       showFormModal(renderModalForm(complaint), 'Complaint Reply', true);
     },
     [showFormModal, renderModalForm],
@@ -262,24 +305,22 @@ const ComplaintScreen: React.FC<Props> = ({ navigation }) => {
   );
 
   const nameMatchesTerm = useCallback(
-    (complaint: Complaint) => {
-      const complaintUser =
-        guests?.[complaint.plaintiff] || admins?.[complaint.plaintiff];
+    (complaint: ComplaintView) => {
+      const complaintUser = complainantOf(complaint);
       const name = complaintUser
         ? complaintUser.firstName + ' ' + complaintUser.lastName
         : '';
       return name.toLowerCase().includes(searchTerm.toLowerCase());
     },
-    [guests, admins, searchTerm],
+    [complainantOf, searchTerm],
   );
 
   const renderComplaint = useCallback(
-    (info: ListRenderItemInfo<Complaint>) => {
+    (info: ListRenderItemInfo<ComplaintView>) => {
       if (!house) return null;
 
       const complaint = info.item;
-      const complaintUser =
-        guests?.[complaint.plaintiff] || admins?.[complaint.plaintiff];
+      const complaintUser = complainantOf(complaint);
       const repliedTo = complaint.reply && complaint.reply.length > 0;
 
       return (
@@ -337,7 +378,7 @@ const ComplaintScreen: React.FC<Props> = ({ navigation }) => {
                         disabled: Boolean(
                           complaint.reply && complaint.reply.length > 0,
                         ),
-                        onPress: replyToComplaint(complaint),
+                        onPress: openReply(complaint),
                         title: 'REPLY',
                       }
                     : undefined
@@ -348,13 +389,13 @@ const ComplaintScreen: React.FC<Props> = ({ navigation }) => {
         </View>
       );
     },
-    [guests, admins, house, removeComplaint, replyToComplaint],
+    [complainantOf, house, removeComplaint, openReply],
   );
 
   const renderComplaintList = useCallback(
-    (complaintsToRender: Complaint[]) => {
+    (complaintsToRender: ComplaintView[]) => {
       return (
-        <RatsFlatList<Complaint>
+        <RatsFlatList<ComplaintView>
           scrollEnabled
           contentContainerStyle={{ backgroundColor: color.light_grey }}
           renderItem={renderComplaint}
@@ -373,8 +414,7 @@ const ComplaintScreen: React.FC<Props> = ({ navigation }) => {
 
   const renderComplaints = useCallback(() => {
     let filteredComplaints = complaints.filter(complaint => {
-      const complaintUser =
-        guests?.[complaint.plaintiff] || admins?.[complaint.plaintiff];
+      const complaintUser = complainantOf(complaint);
 
       if (filters) {
         if (filters.guest) {
@@ -397,8 +437,7 @@ const ComplaintScreen: React.FC<Props> = ({ navigation }) => {
     return renderComplaintList(sortedComplaints);
   }, [
     complaints,
-    guests,
-    admins,
+    complainantOf,
     filters,
     searchTerm,
     nameMatchesTerm,

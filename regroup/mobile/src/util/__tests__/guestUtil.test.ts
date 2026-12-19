@@ -710,7 +710,8 @@ describe('filterActivities', () => {
     expect(result[0].id).toBe('a1');
   });
 
-  it('filters by medicationName search term', () => {
+  // D17: searching the house-wide feed must not find a resident by their drug.
+  it('does not match a medication name in the search', () => {
     const activities = [
       makeActivity({
         id: 'a1',
@@ -729,8 +730,7 @@ describe('filterActivities', () => {
       undefined,
       'Antabuse',
     );
-    expect(result).toHaveLength(1);
-    expect(result[0].id).toBe('a1');
+    expect(result).toHaveLength(0);
   });
 
   it('filters by supporterName search term', () => {

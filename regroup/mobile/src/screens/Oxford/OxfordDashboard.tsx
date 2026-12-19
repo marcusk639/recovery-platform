@@ -7,6 +7,8 @@
  */
 
 import React, { useMemo, useCallback, useEffect } from "react";
+import { houseOxfordActive } from "../../hooks/useOxfordGate";
+import { useHouseMoneyAccess } from "../../state/queries/houseTierQueries";
 import {
   View,
   ScrollView,
@@ -94,8 +96,17 @@ const OxfordDashboard: React.FC<Props> = ({ navigation }) => {
 
   // The upgrade card's price, trial and CTA come from the catalog (Launch P5
   // Task 12), fetched only while that card is what this screen shows.
+  // The operator's own Oxford plan flag, or (for residents and peer-leader
+  // officers, whose user docs don't carry it) an entitled Oxford house (OD-1a).
+  const oxfordOn = !!subscriptionMetadata?.oxfordEnabled || houseOxfordActive(house);
+  // Onboarding writes officer seats and the first house meeting. Seats are
+  // assigned by owners and managers only (D27, owner decision OD-10: rules
+  // callerRank >= 2), so only they, or the operator's own Oxford plan, run it;
+  // a peer leader waits for staff as a resident does.
+  const mayManageSeats = useHouseMoneyAccess(house?.id ?? "") === "yes";
+  const mayOnboard = !!subscriptionMetadata?.oxfordEnabled || mayManageSeats;
   const showsUpgradeCard =
-    !!house && house.houseType === "oxford" && !subscriptionMetadata?.oxfordEnabled;
+    !!house && house.houseType === "oxford" && !oxfordOn;
   const { data: catalog, isPending: catalogPending } = useTierCatalog(showsUpgradeCard);
   const oxfordFromCents = lowestMonthlyCents(catalog, "oxford");
   const trialDays =
@@ -124,7 +135,8 @@ const OxfordDashboard: React.FC<Props> = ({ navigation }) => {
   const shouldRedirectToOnboarding =
     !!house &&
     house.houseType === "oxford" &&
-    !!subscriptionMetadata?.oxfordEnabled &&
+    !!oxfordOn &&
+    mayOnboard &&
     !house.oxfordOnboardingComplete;
 
   useEffect(() => {
@@ -152,7 +164,22 @@ const OxfordDashboard: React.FC<Props> = ({ navigation }) => {
     return null;
   }
 
-  if (!subscriptionMetadata?.oxfordEnabled) {
+  if (oxfordOn && !house.oxfordOnboardingComplete) {
+    return (
+      <View style={styles.container} testID="oxford-setup-pending">
+        <ScreenHeader header="Oxford House" renderBackButton />
+        <View style={styles.emptyState}>
+          <RatsText
+            text="Your house staff are still setting up Oxford House features."
+            style={styles.emptyText}
+            translate={false}
+          />
+        </View>
+      </View>
+    );
+  }
+
+  if (!oxfordOn) {
     return (
       <View style={styles.container} testID="oxford-upgrade-prompt">
         <ScreenHeader header="Oxford House" renderBackButton />

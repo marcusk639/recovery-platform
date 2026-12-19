@@ -26,6 +26,7 @@ import {
   selectReferralError,
 } from '../../store/slices/referralSlice';
 import {selectGroupById} from '../../store/slices/groupsSlice';
+import {logger} from '../../utils/logger';
 
 type ReferralDashboardRouteProp = RouteProp<
   GroupStackParamList,
@@ -105,7 +106,7 @@ const ReferralDashboardScreen: React.FC = () => {
         title: 'Join me on Homegroups',
       });
     } catch (err: any) {
-      console.error('Share error:', err);
+      logger.error('Share error', err);
     }
   };
 

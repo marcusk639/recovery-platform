@@ -118,7 +118,7 @@ export async function handleCheckoutSessionCompleted(
       existingSubscriptionId !== upgradeSubscriptionId
     ) {
       await stripe.subscriptions.cancel(existingSubscriptionId).catch((e) => {
-        logger.info(`Could not cancel old subscription: ${e.message}`, {
+        logger.info("Could not cancel old subscription", e, {
           intergroupId,
         });
       });

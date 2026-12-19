@@ -31,6 +31,7 @@ import {
   getActiveOfficers,
   getOfficers,
   removeOfficer,
+  renewOfficerTerm,
   updateOfficer,
 } from '../oxford';
 import { Officer } from '../../entities/oxford';
@@ -45,24 +46,38 @@ beforeEach(() => {
 });
 
 describe('reads', () => {
+  // D27: seats are officers/{role}; ids are the role, not auto ids.
   it('getOfficers reads the whole subcollection, doc id winning over a stored id', async () => {
-    seedQuery(OFFICERS, [{ id: 'o1', role: 'treasurer' }]);
-    seedDoc(`${OFFICERS}/o2`, { id: 'stale', role: 'president' });
+    seedQuery(OFFICERS, [{ id: 'treasurer', role: 'treasurer' }]);
+    seedDoc(`${OFFICERS}/president`, { id: 'stale', role: 'president' });
 
     expect(await getOfficers('h1')).toEqual([
-      { id: 'o1', role: 'treasurer' },
-      { id: 'o2', role: 'president' },
+      { id: 'president', role: 'president' },
+      { id: 'treasurer', role: 'treasurer' },
     ]);
     expect(getOpLog()).toEqual([{ op: 'getDocs', path: OFFICERS, constraints: [] }]);
   });
 
-  it('getActiveOfficers filters on isActive == true', async () => {
+  // D27: an old build's auto-id officer doc is not a seat; the rules ignore
+  // it, so the app must too, or it shows a second treasurer and enables
+  // buttons the rules refuse.
+  it('getOfficers and getActiveOfficers ignore docs whose id is not one of the four roles', async () => {
     seedQuery(OFFICERS, [
-      { id: 'o1', isActive: true },
-      { id: 'o2', isActive: false },
+      { id: 'treasurer', role: 'treasurer', isActive: true },
+      { id: 'abc123', role: 'treasurer', isActive: true },
     ]);
 
-    expect(await getActiveOfficers('h1')).toEqual([{ id: 'o1', isActive: true }]);
+    expect((await getOfficers('h1')).map((o) => o.id)).toEqual(['treasurer']);
+    expect((await getActiveOfficers('h1')).map((o) => o.id)).toEqual(['treasurer']);
+  });
+
+  it('getActiveOfficers filters on isActive == true', async () => {
+    seedQuery(OFFICERS, [
+      { id: 'president', isActive: true },
+      { id: 'secretary', isActive: false },
+    ]);
+
+    expect(await getActiveOfficers('h1')).toEqual([{ id: 'president', isActive: true }]);
     expect(getOpLog()).toEqual([
       { op: 'getDocs', path: OFFICERS, constraints: [['where', 'isActive', '==', true]] },
     ]);
@@ -82,61 +97,98 @@ describe('reads', () => {
   });
 });
 
+// D27 (OD-10): a seat is officers/{role}, written whole by an owner or
+// manager. No query and no deactivate batch: the doc id makes one holder per
+// role. Only the rules' allowlisted fields are sent.
 describe('createOfficer', () => {
-  it('queries active holders of the role, deactivates them and sets the new officer in one batch', async () => {
-    seedQuery(OFFICERS, [
-      { id: 'o1', role: 'treasurer', isActive: true },
-      { id: 'o2', role: 'treasurer', isActive: false },
-      { id: 'o3', role: 'president', isActive: true },
-    ]);
+  const ENDS = new Date(2027, 4, 31); // local midnight after termEndDate 2027-05-30
 
+  it('writes the role-keyed seat with the resident, their account and the term end', async () => {
     const result = await createOfficer(
-      officer({ houseId: 'h1', role: 'treasurer', guestId: 'g1', isActive: true }),
+      officer({
+        houseId: 'h1',
+        role: 'treasurer',
+        name: 'Sam Lee',
+        guestId: 'g1',
+        userId: 'u1',
+        isActive: true,
+        termStartDate: '2026-12-01',
+        termEndDate: '2027-05-30',
+        electedAt: '2026-12-01T10:00:00.000Z',
+        email: 'not-a-seat-field@example.com',
+      }),
     );
 
-    expect(result).toEqual({
-      houseId: 'h1',
+    const seat = {
+      id: 'treasurer',
       role: 'treasurer',
-      guestId: 'g1',
+      houseId: 'h1',
       isActive: true,
-      id: 'auto-1',
-    });
-    expect(getOpLog()).toEqual([
-      {
-        op: 'getDocs',
-        path: OFFICERS,
-        constraints: [
-          ['where', 'role', '==', 'treasurer'],
-          ['where', 'isActive', '==', true],
-        ],
-      },
-      { op: 'batch.update', path: `${OFFICERS}/o1`, data: { isActive: false } },
-      {
-        op: 'batch.set',
-        path: `${OFFICERS}/auto-1`,
-        data: { houseId: 'h1', role: 'treasurer', guestId: 'g1', isActive: true, id: 'auto-1' },
-      },
-      { op: 'batch.commit', path: '' },
-    ]);
-    expect(readDoc(`${OFFICERS}/o1`)?.isActive).toBe(false);
-    expect(readDoc(`${OFFICERS}/o3`)?.isActive).toBe(true);
+      name: 'Sam Lee',
+      userId: 'u1',
+      guestId: 'g1',
+      termStartDate: '2026-12-01',
+      termEndDate: '2027-05-30',
+      termEndsAt: { __ts: ENDS.getTime() },
+      electedAt: '2026-12-01T10:00:00.000Z',
+    };
+    expect(getOpLog()).toEqual([{ op: 'set', path: `${OFFICERS}/treasurer`, data: seat }]);
+    expect(result.id).toBe('treasurer');
   });
 
-  it('commits only the new officer when no one holds the role', async () => {
-    await createOfficer(officer({ houseId: 'h1', role: 'secretary', isActive: true }));
+  it('replaces the previous holder of the seat', async () => {
+    seedDoc(`${OFFICERS}/treasurer`, { role: 'treasurer', userId: 'old', guestId: 'g-old' });
 
-    expect(getOpLog().map((e) => e.op)).toEqual(['getDocs', 'batch.set', 'batch.commit']);
+    await createOfficer(
+      officer({
+        houseId: 'h1',
+        role: 'treasurer',
+        guestId: 'g1',
+        userId: 'u1',
+        isActive: true,
+        termEndDate: '2027-05-30',
+      }),
+    );
+
+    expect(readDoc(`${OFFICERS}/treasurer`)).toEqual(
+      expect.objectContaining({ userId: 'u1', guestId: 'g1' }),
+    );
   });
 
-  it('wraps a failed commit and writes nothing', async () => {
-    seedQuery(OFFICERS, [{ id: 'o1', role: 'treasurer', isActive: true }]);
-    failNext('batch.commit', new Error('permission-denied'));
+  it('wraps a failed write', async () => {
+    failNext('set', new Error('permission-denied'), `${OFFICERS}/treasurer`);
 
     await expect(
       createOfficer(officer({ houseId: 'h1', role: 'treasurer', isActive: true })),
     ).rejects.toThrow('Failed to create officer');
-    expect(readDoc(`${OFFICERS}/o1`)?.isActive).toBe(true);
-    expect(readDoc(`${OFFICERS}/auto-1`)).toBeUndefined();
+    expect(readDoc(`${OFFICERS}/treasurer`)).toBeUndefined();
+  });
+});
+
+describe('renewOfficerTerm', () => {
+  it('sets the new term dates and termEndsAt, local midnight after the end date', async () => {
+    seedDoc(`${OFFICERS}/comptroller`, { role: 'comptroller', userId: 'u1' });
+
+    await renewOfficerTerm('h1', 'comptroller', '2027-05-31', '2027-11-26');
+
+    expect(getOpLog()).toEqual([
+      {
+        op: 'update',
+        path: `${OFFICERS}/comptroller`,
+        data: {
+          termStartDate: '2027-05-31',
+          termEndDate: '2027-11-26',
+          termEndsAt: { __ts: new Date(2027, 10, 27).getTime() },
+        },
+      },
+    ]);
+  });
+
+  it('wraps a failed renewal', async () => {
+    failNext('update', new Error('permission-denied'), `${OFFICERS}/comptroller`);
+    await expect(renewOfficerTerm('h1', 'comptroller', '2027-05-31', '2027-11-26')).rejects.toThrow(
+      'Failed to renew officer term',
+    );
   });
 });
 

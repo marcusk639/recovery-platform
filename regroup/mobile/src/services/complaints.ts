@@ -1,6 +1,11 @@
 import {
   collection,
+  deleteDoc,
   doc,
+  getDocs,
+  query,
+  updateDoc,
+  where,
   writeBatch,
 } from "@react-native-firebase/firestore";
 import * as crud from "./crud";
@@ -32,3 +37,68 @@ export const removeComplaint = async (_house: House, complaint: Complaint) => {
   await batch.commit();
   return house;
 };
+
+/**
+ * Owner decision OD-7: complaints are confidential. They are filed into
+ * complaints/{id} (the rules let only house staff and the complainant read
+ * one), never into houses/{id}.complaints, which every resident can read.
+ * `plaintiff` is the filer's auth uid (the create rule checks it); `guestId`
+ * names their resident record when they have one.
+ */
+export interface NewComplaint {
+  id: string;
+  houseId: string;
+  plaintiffUid: string;
+  guestId?: string;
+  plaintiffType: Complaint["plaintiffType"];
+  description: string;
+  now: string;
+}
+
+export async function fileComplaint(c: NewComplaint): Promise<void> {
+  const complaint = {
+    id: c.id,
+    houseId: c.houseId,
+    plaintiff: c.plaintiffUid,
+    ...(c.guestId ? { guestId: c.guestId } : {}),
+    plaintiffType: c.plaintiffType,
+    description: c.description,
+    reply: "",
+    createdAt: c.now,
+    updatedAt: c.now,
+  } as unknown as Complaint;
+  await createComplaint(complaint);
+}
+
+const toComplaints = (snap: { docs: Array<{ id: string; data: () => unknown }> }) =>
+  snap.docs.map((d) => ({ ...(d.data() as Complaint), id: d.id }));
+
+/** Every complaint filed in the house: house staff only (rules). */
+export async function listHouseComplaints(houseId: string): Promise<Complaint[]> {
+  return toComplaints(
+    await getDocs(query(complaintsCollection, where("houseId", "==", houseId)))
+  );
+}
+
+/** The caller's own complaints in the house: what a resident may read. */
+export async function listMyComplaints(houseId: string, uid: string): Promise<Complaint[]> {
+  return toComplaints(
+    await getDocs(
+      query(
+        complaintsCollection,
+        where("houseId", "==", houseId),
+        where("plaintiff", "==", uid)
+      )
+    )
+  );
+}
+
+/** Staff reply; touches only the reply and its time. */
+export async function replyToComplaint(id: string, reply: string, now: string): Promise<void> {
+  await updateDoc(doc(complaintsCollection, id), { reply, updatedAt: now });
+}
+
+/** Staff removal of a complaint filed in the collection. */
+export async function deleteComplaint(id: string): Promise<void> {
+  await deleteDoc(doc(complaintsCollection, id));
+}

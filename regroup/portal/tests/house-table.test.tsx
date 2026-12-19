@@ -159,3 +159,22 @@ test("a house whose applications the role can't see is left out, never counted a
   expect(card.textContent).toContain("Leaves out 1 house your role can't see.");
   expect(screen.getByRole('row', { name: /Two/ }).textContent).not.toContain("Couldn't load");
 });
+
+// Owner decision OD-3: a lapsed house's owner or manager can still refund and
+// answer payment disputes.
+test("a lapsed house links its owner or manager to refunds and payment disputes", () => {
+  render(<HouseTable summaries={[summary({ subscription: 'lapsed', lapsedPayments: true })]} />);
+  const row = screen.getByRole('row', { name: /One/ });
+  const link = within(row).getByRole('link', { name: 'Refunds and payment disputes' });
+  expect(link.getAttribute('href')).toBe('/houses/h1/payments');
+  expect(row.textContent).not.toContain('$');
+});
+test('a lapsed house offers a peer leader no refunds link', () => {
+  render(<HouseTable summaries={[summary({ subscription: 'lapsed', lapsedPayments: false })]} />);
+  const row = screen.getByRole('row', { name: /One/ });
+  expect(within(row).queryByRole('link', { name: 'Refunds and payment disputes' })).toBeNull();
+});
+test('an active house shows numbers, not the refunds link', () => {
+  render(<HouseTable summaries={[summary({ lapsedPayments: true })]} />);
+  expect(screen.queryByRole('link', { name: 'Refunds and payment disputes' })).toBeNull();
+});

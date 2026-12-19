@@ -131,12 +131,24 @@ describe('a resident added or removed', () => {
       { ...TIER_PLAN, houses: { h1: { numberOfGuests: 2 } } },
       { ...TIER_PLAN, houses: { h1: { numberOfGuests: 4 }, h2: { numberOfGuests: 0 } } },
     );
-    await call(updateSubscriptionGuests, { ownerUserId: 'op', houseIds: ['h1'], action: 'remove' });
+    await call(updateSubscriptionGuests, { ownerUserId: 'op', houseIds: ['h1'], action: 'add' });
 
     expect(mockStored.subscriptionMetadata.houses).toEqual({
-      h1: { numberOfGuests: 3 },
+      h1: { numberOfGuests: 5 },
       h2: { numberOfGuests: 0 },
     });
+  });
+
+  // OD-2: "remove" lowered the counter unchecked; it is no longer an action.
+  it('refuses a remove, however often, and leaves the count as it was', async () => {
+    const houses = { h1: { numberOfGuests: 4 } };
+    recordMovedOn({ ...TIER_PLAN, houses }, { ...TIER_PLAN, houses });
+    for (let i = 0; i < 2; i++) {
+      await expect(
+        call(updateSubscriptionGuests, { ownerUserId: 'op', houseIds: ['h1'], action: 'remove' }),
+      ).rejects.toMatchObject({ code: 'invalid-argument' });
+    }
+    expect(mockStored.subscriptionMetadata.houses).toEqual({ h1: { numberOfGuests: 4 } });
   });
 
   it('refuses a house removed meanwhile, and leaves it removed', async () => {

@@ -275,79 +275,105 @@ describe("paymentMethods — client write access always denied", () => {
 
 const OXFORD_HOUSE_ID = "oxfordHouse";
 
+// D27 (OD-10): the writer is a manager (rank 2) and the doc is a name-only
+// seat at officers/{role}, so these tests still isolate the Oxford-plan gate.
 describe("Oxford officers — write gate", () => {
-  test("DENY admin write when oxfordEnabled=true but subscriptionStatus=canceled", async () => {
+  test("DENY admin write to an Oxford house (houseType oxford) when subscriptionStatus=canceled", async () => {
     const ctx = testEnv.authenticatedContext(
       ADMIN_UID,
       authHouseAdmin(ADMIN_UID, OXFORD_HOUSE_ID),
     );
     await testEnv.withSecurityRulesDisabled(async (adminCtx) => {
       await setDoc(doc(adminCtx.firestore(), `houses/${OXFORD_HOUSE_ID}`), {
-        oxfordEnabled: true,
+        houseType: "oxford",
         subscriptionStatus: "canceled",
       });
-    });
-    await assertFails(
-      setDoc(doc(ctx.firestore(), `houses/${OXFORD_HOUSE_ID}/officers/o1`), {
-        name: "President",
-        userId: ADMIN_UID,
-      }),
-    );
-  });
-
-  test("DENY admin write when subscriptionStatus=active but oxfordEnabled=false", async () => {
-    const ctx = testEnv.authenticatedContext(
-      ADMIN_UID,
-      authHouseAdmin(ADMIN_UID, OXFORD_HOUSE_ID),
-    );
-    await testEnv.withSecurityRulesDisabled(async (adminCtx) => {
-      await setDoc(doc(adminCtx.firestore(), `houses/${OXFORD_HOUSE_ID}`), {
-        oxfordEnabled: false,
-        subscriptionStatus: "active",
+      // D27: seats are assigned by owners and managers (callerRank >= 2).
+      await setDoc(doc(adminCtx.firestore(), `house-roles/${OXFORD_HOUSE_ID}_${ADMIN_UID}`), {
+        tier: "manager",
       });
     });
     await assertFails(
-      setDoc(doc(ctx.firestore(), `houses/${OXFORD_HOUSE_ID}/officers/o1`), {
+      setDoc(doc(ctx.firestore(), `houses/${OXFORD_HOUSE_ID}/officers/president`), {
+        role: "president",
+        houseId: OXFORD_HOUSE_ID,
         name: "President",
-        userId: ADMIN_UID,
+        isActive: true,
       }),
     );
   });
 
-  test("ALLOW admin write when oxfordEnabled=true and subscriptionStatus=active", async () => {
+  test("DENY admin write to a non-Oxford house (houseType traditional) even when subscriptionStatus=active", async () => {
     const ctx = testEnv.authenticatedContext(
       ADMIN_UID,
       authHouseAdmin(ADMIN_UID, OXFORD_HOUSE_ID),
     );
     await testEnv.withSecurityRulesDisabled(async (adminCtx) => {
       await setDoc(doc(adminCtx.firestore(), `houses/${OXFORD_HOUSE_ID}`), {
-        oxfordEnabled: true,
+        houseType: "traditional",
         subscriptionStatus: "active",
+      });
+      // D27: seats are assigned by owners and managers (callerRank >= 2).
+      await setDoc(doc(adminCtx.firestore(), `house-roles/${OXFORD_HOUSE_ID}_${ADMIN_UID}`), {
+        tier: "manager",
+      });
+    });
+    await assertFails(
+      setDoc(doc(ctx.firestore(), `houses/${OXFORD_HOUSE_ID}/officers/president`), {
+        role: "president",
+        houseId: OXFORD_HOUSE_ID,
+        name: "President",
+        isActive: true,
+      }),
+    );
+  });
+
+  test("ALLOW admin write to an Oxford house (houseType oxford) when subscriptionStatus=active", async () => {
+    const ctx = testEnv.authenticatedContext(
+      ADMIN_UID,
+      authHouseAdmin(ADMIN_UID, OXFORD_HOUSE_ID),
+    );
+    await testEnv.withSecurityRulesDisabled(async (adminCtx) => {
+      await setDoc(doc(adminCtx.firestore(), `houses/${OXFORD_HOUSE_ID}`), {
+        houseType: "oxford",
+        subscriptionStatus: "active",
+      });
+      // D27: seats are assigned by owners and managers (callerRank >= 2).
+      await setDoc(doc(adminCtx.firestore(), `house-roles/${OXFORD_HOUSE_ID}_${ADMIN_UID}`), {
+        tier: "manager",
       });
     });
     await assertSucceeds(
-      setDoc(doc(ctx.firestore(), `houses/${OXFORD_HOUSE_ID}/officers/o1`), {
+      setDoc(doc(ctx.firestore(), `houses/${OXFORD_HOUSE_ID}/officers/president`), {
+        role: "president",
+        houseId: OXFORD_HOUSE_ID,
         name: "President",
-        userId: ADMIN_UID,
+        isActive: true,
       }),
     );
   });
 
-  test("ALLOW admin write when oxfordEnabled=true and subscriptionStatus=trialing", async () => {
+  test("ALLOW admin write to an Oxford house (houseType oxford) when subscriptionStatus=trialing", async () => {
     const ctx = testEnv.authenticatedContext(
       ADMIN_UID,
       authHouseAdmin(ADMIN_UID, OXFORD_HOUSE_ID),
     );
     await testEnv.withSecurityRulesDisabled(async (adminCtx) => {
       await setDoc(doc(adminCtx.firestore(), `houses/${OXFORD_HOUSE_ID}`), {
-        oxfordEnabled: true,
+        houseType: "oxford",
         subscriptionStatus: "trialing",
       });
+      // D27: seats are assigned by owners and managers (callerRank >= 2).
+      await setDoc(doc(adminCtx.firestore(), `house-roles/${OXFORD_HOUSE_ID}_${ADMIN_UID}`), {
+        tier: "manager",
+      });
     });
     await assertSucceeds(
-      setDoc(doc(ctx.firestore(), `houses/${OXFORD_HOUSE_ID}/officers/o1`), {
+      setDoc(doc(ctx.firestore(), `houses/${OXFORD_HOUSE_ID}/officers/president`), {
+        role: "president",
+        houseId: OXFORD_HOUSE_ID,
         name: "President",
-        userId: ADMIN_UID,
+        isActive: true,
       }),
     );
   });
@@ -359,7 +385,7 @@ describe("Oxford officers — write gate", () => {
     );
     await testEnv.withSecurityRulesDisabled(async (adminCtx) => {
       await setDoc(doc(adminCtx.firestore(), `houses/${OXFORD_HOUSE_ID}`), {
-        oxfordEnabled: true,
+        houseType: "oxford",
         subscriptionStatus: "canceled",
       });
       await setDoc(
@@ -707,14 +733,26 @@ describe("Oxford votes — write gate", () => {
     );
     await testEnv.withSecurityRulesDisabled(async (adminCtx) => {
       await setDoc(doc(adminCtx.firestore(), `houses/${OXFORD_HOUSE_ID}`), {
-        oxfordEnabled: true,
+        houseType: "oxford",
         subscriptionStatus: "canceled",
       });
     });
     await assertFails(
+      // D25: the app's vote shape, so only the canceled plan refuses it.
       setDoc(doc(ctx.firestore(), `houses/${OXFORD_HOUSE_ID}/votes/v1`), {
-        question: "Approve budget?",
-        createdBy: ADMIN_UID,
+        id: "v1",
+        houseId: OXFORD_HOUSE_ID,
+        topic: "Approve budget?",
+        description: "",
+        type: "general",
+        options: ["yes", "no", "abstain"],
+        results: {},
+        individualVotes: {},
+        voterIds: [],
+        threshold: 0.8,
+        isAnonymous: false,
+        passed: false,
+        createdAt: "2026-12-07T15:00:00.000Z",
       }),
     );
   });
@@ -726,7 +764,7 @@ describe("Oxford votes — write gate", () => {
     );
     await testEnv.withSecurityRulesDisabled(async (adminCtx) => {
       await setDoc(doc(adminCtx.firestore(), `houses/${OXFORD_HOUSE_ID}`), {
-        oxfordEnabled: true,
+        houseType: "oxford",
         subscriptionStatus: "canceled",
       });
       await setDoc(
@@ -753,7 +791,7 @@ describe("Oxford votes — write gate", () => {
     beforeEach(async () => {
       await testEnv.withSecurityRulesDisabled(async (adminCtx) => {
         await setDoc(doc(adminCtx.firestore(), `houses/${OXFORD_HOUSE_ID}`), {
-          oxfordEnabled: true,
+          houseType: "oxford",
           subscriptionStatus: "active",
         });
         await setDoc(
@@ -1243,6 +1281,17 @@ function archiveDocRef(
   return doc(ctx.firestore(), `guest-archive/${ARCHIVE_DOC_ID}`);
 }
 
+// OD-5: archive writes are a departure-class write (manager and up, or a peer
+// leader where the house allows it), and only a manager or up deletes one, so
+// the ALLOW cases use a manager (house-roles tier manager + admin claim).
+async function seedManagerRole() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), `house-roles/${HOUSE_ID}_${ADMIN_UID}`), {
+      tier: "manager",
+    });
+  });
+}
+
 describe("guest-archive/{guestId} — admin-only write guard (C5)", () => {
   test("ALLOW guest reading archive in their house", async () => {
     await seedArchiveDoc();
@@ -1254,6 +1303,7 @@ describe("guest-archive/{guestId} — admin-only write guard (C5)", () => {
   });
 
   test("ALLOW admin creating an archive record", async () => {
+    await seedManagerRole();
     const ctx = testEnv.authenticatedContext(
       ADMIN_UID,
       authHouseAdmin(ADMIN_UID, HOUSE_ID),
@@ -1263,6 +1313,7 @@ describe("guest-archive/{guestId} — admin-only write guard (C5)", () => {
 
   test("ALLOW admin updating an archive record", async () => {
     await seedArchiveDoc();
+    await seedManagerRole();
     const ctx = testEnv.authenticatedContext(
       ADMIN_UID,
       authHouseAdmin(ADMIN_UID, HOUSE_ID),
@@ -1272,6 +1323,7 @@ describe("guest-archive/{guestId} — admin-only write guard (C5)", () => {
 
   test("ALLOW admin deleting an archive record", async () => {
     await seedArchiveDoc();
+    await seedManagerRole();
     const ctx = testEnv.authenticatedContext(
       ADMIN_UID,
       authHouseAdmin(ADMIN_UID, HOUSE_ID),
@@ -2471,15 +2523,17 @@ describe("houses/{houseId} — update: sensitive fields restricted to superAdmin
       await assertFails(updateDoc(houseRef(ctx), { disputes: { forged: { activityId: "a1" } } }));
     });
 
-    test("ALLOW a guest writing complaints, issues and currentCapacity (their own flows' fields)", async () => {
+    // OD-7: complaints left the residents' list (they file in /complaints).
+    // M7 (2026-12-15): so did currentCapacity; the server counts it.
+    test("ALLOW a guest writing issues (their own flow's field), not complaints (OD-7) or currentCapacity (M7)", async () => {
       await seedHouse();
       const ctx = testEnv.authenticatedContext(
         GUEST_UID,
         authHouseGuest(GUEST_UID, HOUSE_ID),
       );
-      await assertSucceeds(updateDoc(houseRef(ctx), { complaints: { c1: { description: "noise" } } }));
+      await assertFails(updateDoc(houseRef(ctx), { complaints: { c1: { description: "noise" } } }));
       await assertSucceeds(updateDoc(houseRef(ctx), { issues: { i1: { description: "leak" } } }));
-      await assertSucceeds(updateDoc(houseRef(ctx), { currentCapacity: 3 }));
+      await assertFails(updateDoc(houseRef(ctx), { currentCapacity: 3 }));
       await assertFails(updateDoc(houseRef(ctx), { rooms: {} }));
       await assertFails(updateDoc(houseRef(ctx), { phases: {} }));
     });
@@ -2657,6 +2711,8 @@ describe("Demo account house-scoping (isDemoHouse gate)", () => {
         setDoc(guestRef(ctx, "newDemoGuest"), {
           userId: "newGuestAuthUid",
           houseId: DEMO_HOUSE_ID,
+          // Every guest create names its status, as the app does (M7 follow-up).
+          status: "active",
         }),
       );
     });
@@ -2681,6 +2737,8 @@ describe("Demo account house-scoping (isDemoHouse gate)", () => {
         setDoc(guestRef(ctx, "newDemoGuest"), {
           userId: "newGuestAuthUid",
           houseId: NON_DEMO_HOUSE_ID,
+          // With a status, so only the demo gate can refuse it.
+          status: "active",
         }),
       );
     });
@@ -3050,14 +3108,14 @@ describe("houses/{houseId} — subscriptionStatus is server-owned", () => {
     );
   });
 
-  it("still allows a guest to file a complaint on a v2 house", async () => {
+  it("still allows a guest to file an issue on a v2 house", async () => {
     // Positive control for the guest denial above: the guest branch is open
-    // for the fields residents' own flows write (complaints, issues, ...), so
-    // the denial is not a blanket guest denial.
+    // for the field residents' own flows write (issues; not complaints since
+    // OD-7, nor currentCapacity since M7), so the denial is not a blanket guest denial.
     await seedV2House();
     await assertSucceeds(
       updateDoc(houseDocAs(GUEST_UID, authHouseGuest(GUEST_UID, HOUSE_ID)), {
-        complaints: { c1: { description: "noise" } },
+        issues: { i1: { description: "leak" } },
       }),
     );
   });

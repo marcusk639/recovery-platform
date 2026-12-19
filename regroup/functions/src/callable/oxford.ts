@@ -253,6 +253,10 @@ export const castOxfordVote = onCall(async (request) => {
     }
 
     const voteData = voteDoc.data()!;
+    // Closed by closeOxfordVote (callable/oxfordVoteClose.ts): the tally is final.
+    if (voteData.closedAt) {
+      throw new HttpsError("failed-precondition", "This vote is closed.");
+    }
     const isAnonymous = voteData.isAnonymous ?? false;
     const voterIds: string[] = voteData.voterIds ?? [];
     const hasVoted = voterIds.includes(guestId);

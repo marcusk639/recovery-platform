@@ -67,7 +67,8 @@ const SubscriptionGate: React.FC<Props> = ({ children }) => {
   }
 
   if (result.status === 'subscription_required') {
-    return <SubscriptionRequiredScreen />;
+    // The same test as canReachMoneyScreens (OD-3).
+    return <SubscriptionRequiredScreen moneyScreens={result.moneyStaff === true} />;
   }
 
   if (result.status === 'grace_expired') {
