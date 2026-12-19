@@ -188,6 +188,7 @@ import meetingsReducer from '../../../state/slices/meetingsSlice';
 import HouseChoreActivity from '../HouseChoreActivity/HouseChoreActivity';
 import HouseChoreInfo from '../HouseChoreInfo/HouseChoreInfo';
 import HouseChoreSummary from '../HouseChoreSummary/HouseChoreSummary';
+import { useWeekSummary } from '../../../state/queries';
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -457,6 +458,21 @@ describe('HouseChoreActivity', () => {
     expect(getByText('Chore Assignments')).toBeTruthy();
   });
 
+  // The server keys week-summaries/{guestId}_{Monday} in the house's zone
+  // (weekStartFor in functions/src/activities/weekSummaryMath.ts). A Sunday key
+  // never matches, so every resident showed "Pending" all week.
+  it('reads each resident\'s week summary by the Monday the server keys it on', () => {
+    const store = buildStore({ 'guest-alice': GUEST_ALICE }, BASE_HOUSE);
+    renderScreen(HouseChoreActivity, store);
+    const calls = (useWeekSummary as jest.Mock).mock.calls.filter(
+      ([guestId]) => guestId === 'guest-alice',
+    );
+    expect(calls.length).toBeGreaterThan(0);
+    for (const [, weekStart] of calls) {
+      expect(new Date(`${weekStart}T12:00:00Z`).getUTCDay()).toBe(1); // Monday
+    }
+  });
+
   it('renders guest chore rows for all active guests', async () => {
     const store = buildStore(
       { 'guest-alice': GUEST_ALICE, 'guest-bob': GUEST_BOB },
@@ -603,6 +619,21 @@ describe('HouseChoreSummary', () => {
     const store = buildStore({}, BASE_HOUSE);
     const { getByText } = renderScreen(HouseChoreSummary, store);
     expect(getByText('Chore Summary')).toBeTruthy();
+  });
+
+  // The server keys week-summaries/{guestId}_{Monday} in the house's zone
+  // (weekStartFor in functions/src/activities/weekSummaryMath.ts). A Sunday key
+  // never matches, so every resident showed "Pending" all week.
+  it('reads each resident\'s week summary by the Monday the server keys it on', () => {
+    const store = buildStore({ 'guest-alice': GUEST_ALICE }, BASE_HOUSE);
+    renderScreen(HouseChoreSummary, store);
+    const calls = (useWeekSummary as jest.Mock).mock.calls.filter(
+      ([guestId]) => guestId === 'guest-alice',
+    );
+    expect(calls.length).toBeGreaterThan(0);
+    for (const [, weekStart] of calls) {
+      expect(new Date(`${weekStart}T12:00:00Z`).getUTCDay()).toBe(1); // Monday
+    }
   });
 
   it('renders the stat card with current week label', () => {

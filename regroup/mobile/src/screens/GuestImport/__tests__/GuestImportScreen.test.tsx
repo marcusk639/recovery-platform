@@ -10,7 +10,7 @@ import { logException } from '../../../util/logging';
 // @react-native-documents/picker: the global mock (jest.setup.js), real errorCodes.
 jest.mock('../../../services/guestImport');
 jest.mock('../../../context/DataContext');
-jest.mock('@dr.pogodin/react-native-fs', () => ({ readFile: jest.fn() }));
+jest.mock('@dr.pogodin/react-native-fs', () => ({ readFile: jest.fn(), unlink: jest.fn(() => Promise.resolve()) }));
 jest.mock('../../../util/logging', () => ({ logException: jest.fn() }));
 // Owner decision 2026-11-27: owners and managers only.
 let mockAccess: 'yes' | 'no' | 'checking' = 'yes';
@@ -109,6 +109,29 @@ it('picks CSV or plain-text files and reads the local copy as UTF-8', async () =
     destination: 'cachesDirectory',
   });
   expect(RNFS.readFile).toHaveBeenCalledWith('file:///mock/caches/guests.csv', 'utf8');
+});
+
+// M6: the local copy of the resident list (names, contact details) is deleted
+// once read, and when reading it fails.
+it('deletes the local copy of the CSV once it is read', async () => {
+  (DocumentPicker.pick as jest.Mock).mockResolvedValue([{ uri: 'content://csv/1', name: 'guests.csv' }]);
+  const RNFS = require('@dr.pogodin/react-native-fs');
+  RNFS.readFile.mockResolvedValue(CSV);
+
+  const { getByTestId, getByText } = render(<GuestImportScreen />);
+  fireEvent.press(getByTestId('pick-csv-button'));
+  await waitFor(() => expect(getByText('Jane Smith')).toBeTruthy());
+  await waitFor(() => expect(RNFS.unlink).toHaveBeenCalledWith('/mock/caches/guests.csv'));
+});
+
+it('deletes the local copy of the CSV when reading it fails', async () => {
+  (DocumentPicker.pick as jest.Mock).mockResolvedValue([{ uri: 'content://csv/1', name: 'guests.csv' }]);
+  const RNFS = require('@dr.pogodin/react-native-fs');
+  RNFS.readFile.mockRejectedValueOnce(new Error('unreadable'));
+
+  const { getByTestId } = render(<GuestImportScreen />);
+  fireEvent.press(getByTestId('pick-csv-button'));
+  await waitFor(() => expect(RNFS.unlink).toHaveBeenCalledWith('/mock/caches/guests.csv'));
 });
 
 it('does nothing and logs nothing when the picker is cancelled', async () => {

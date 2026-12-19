@@ -37,7 +37,10 @@ import { useBaseActivityScreen } from '../../hooks/useBaseActivityScreen';
 
 export function getActivityDescription(activity: Activity): string {
   const d = activity.data as any;
-  return d?.meetingName ?? d?.jobName ?? d?.choreName ?? d?.medicationName ?? d?.supporterName ?? 'Activity completed';
+  // The house-wide feed never names a resident's medication (D17), even on an
+  // older log that stored it.
+  if (activity.type === ActivityType.MEDICATION || d?.type === 'medication') return 'Medication';
+  return d?.meetingName ?? d?.jobName ?? d?.choreName ?? d?.supporterName ?? 'Activity completed';
 }
 
 interface RenderSearchProps {

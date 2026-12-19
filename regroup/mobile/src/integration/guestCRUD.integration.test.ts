@@ -46,6 +46,11 @@ describe('guest CRUD (integration)', () => {
   // A house admin of the guest's house (not the guest's own account).
   beforeAll(async () => {
     await signInAs('crud-admin-1', adminOf('h1'));
+    // A manager record: the admin claim alone ranks as a peer leader, and OD-5
+    // refuses a peer leader's departure write (the status update below) unless
+    // the house has peerLeadersCanDischarge on. The rules read only `tier`
+    // (and `primary`), the shape the rules suites seed.
+    await adminDb.doc('house-roles/h1_crud-admin-1').set({ tier: 'manager' });
   });
 
   beforeEach(async () => {

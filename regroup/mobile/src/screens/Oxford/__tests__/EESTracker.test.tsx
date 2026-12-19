@@ -21,6 +21,14 @@ jest.mock("../../../hooks/useSelectedHouse", () => ({
   useSelectedHouse: () => mockUseSelectedHouse(),
 }));
 
+// House staff (the admin claim) manage this; residents only read it. Tests
+// default to staff; set mockRoleToken to a guest role to check the read-only view.
+let mockRoleToken: any = { claims: {}, role: { "house-1": "admin" } };
+jest.mock("../../../context/auth", () => ({
+  ...jest.requireActual("../../../context/auth"),
+  useRoleToken: () => mockRoleToken,
+}));
+
 // ─── useOxfordGate mock — always-allow for screen-behavior tests ──────────────
 jest.mock("../../../hooks/useOxfordGate", () => ({
   useOxfordGate: () => ({ allowed: true, houseId: "house-1" }),
@@ -437,13 +445,40 @@ describe("EESTracker", () => {
     it("shows a capacity-mismatch warning when resident count exceeds bed capacity", async () => {
       mockGetEESRecords.mockResolvedValue([]);
       const house = { ...BASE_HOUSE, currentCapacity: 1 };
+      // M7: the warning counts active residents, as the server's
+      // currentCapacity does.
       const { getByText } = renderScreen(
-        { "guest-1": GUEST_1, "guest-2": GUEST_2 },
+        {
+          "guest-1": { ...GUEST_1, status: "active" },
+          "guest-2": { ...GUEST_2, status: "active" },
+        },
         house,
       );
       await waitFor(() => {
         expect(getByText(/exceeds/i)).toBeTruthy();
       });
+    });
+
+    // M7 (2026-12-15): currentCapacity is the server's count of residents with
+    // status 'active', so a discharged resident must not make the house look
+    // over capacity.
+    it("shows no capacity warning for 3 active residents and 1 discharged against a count of 3", async () => {
+      mockGetEESRecords.mockResolvedValue([]);
+      const house = { ...BASE_HOUSE, currentCapacity: 3 };
+      const resident = (id: string, status: string) => ({ ...GUEST_1, id, status });
+      const { getByText, queryByText } = renderScreen(
+        {
+          a: resident("a", "active"),
+          b: resident("b", "active"),
+          c: resident("c", "active"),
+          d: resident("d", "discharged"),
+        },
+        house,
+      );
+      await waitFor(() => {
+        expect(getByText(/residents/)).toBeTruthy();
+      });
+      expect(queryByText(/exceeds/i)).toBeNull();
     });
   });
 
@@ -593,10 +628,50 @@ describe("EESTracker", () => {
   describe("generate EES records", () => {
     it("calls createEESRecords when Generate button is pressed with residents", async () => {
       mockGetEESRecords.mockResolvedValue([]);
-      const { getByText } = renderScreen({
+      const { getByText, getByTestId } = renderScreen({
         "guest-1": GUEST_1,
         "guest-2": GUEST_2,
       });
+
+      await waitFor(() => {
+        expect(getByText("Generate EES Records")).toBeTruthy();
+      });
+
+      fireEvent.changeText(getByTestId("ees-total-expenses-input"), "200");
+      await act(async () => {
+        fireEvent.press(getByText("Generate EES Records"));
+      });
+
+      // $200 of house expenses over 2 residents: $100 each.
+      await waitFor(() => {
+        expect(mockCreateEESRecords).toHaveBeenCalledWith(
+          "house-1",
+          expect.any(String),
+          expect.arrayContaining(["guest-1", "guest-2"]),
+          100,
+        );
+      });
+    });
+
+    // ees-records writes are staff-only (rules); a resident reads the ledger.
+    it("shows a resident no expenses input or Generate button", async () => {
+      mockRoleToken = { claims: {}, role: { "house-1": "guest" } };
+      try {
+        mockGetEESRecords.mockResolvedValue([]);
+        const { queryByText, queryByTestId, findByText } = renderScreen({ "guest-1": GUEST_1 });
+        await findByText("House staff generate this week's EES records.");
+        expect(queryByText("Generate EES Records")).toBeNull();
+        expect(queryByTestId("ees-total-expenses-input")).toBeNull();
+      } finally {
+        mockRoleToken = { claims: {}, role: { "house-1": "admin" } };
+      }
+    });
+
+    // Nothing set the expenses total, so every generated record billed $0.00
+    // and the week could not be regenerated.
+    it("refuses to generate $0.00 records when no expenses are entered", async () => {
+      mockGetEESRecords.mockResolvedValue([]);
+      const { getByText } = renderScreen({ "guest-1": GUEST_1 });
 
       await waitFor(() => {
         expect(getByText("Generate EES Records")).toBeTruthy();
@@ -606,14 +681,11 @@ describe("EESTracker", () => {
         fireEvent.press(getByText("Generate EES Records"));
       });
 
-      await waitFor(() => {
-        expect(mockCreateEESRecords).toHaveBeenCalledWith(
-          "house-1",
-          expect.any(String),
-          expect.arrayContaining(["guest-1", "guest-2"]),
-          expect.any(Number),
-        );
-      });
+      expect(Alert.alert).toHaveBeenCalledWith(
+        "Enter the expenses",
+        expect.stringContaining("house expenses"),
+      );
+      expect(mockCreateEESRecords).not.toHaveBeenCalled();
     });
 
     it('shows "No Residents" alert when Generate is pressed with no guests', async () => {
@@ -637,12 +709,13 @@ describe("EESTracker", () => {
     it("shows error alert when createEESRecords fails", async () => {
       mockCreateEESRecords.mockRejectedValueOnce(new Error("Server error"));
       mockGetEESRecords.mockResolvedValue([]);
-      const { getByText } = renderScreen({ "guest-1": GUEST_1 });
+      const { getByText, getByTestId } = renderScreen({ "guest-1": GUEST_1 });
 
       await waitFor(() => {
         expect(getByText("Generate EES Records")).toBeTruthy();
       });
 
+      fireEvent.changeText(getByTestId("ees-total-expenses-input"), "200");
       await act(async () => {
         fireEvent.press(getByText("Generate EES Records"));
       });

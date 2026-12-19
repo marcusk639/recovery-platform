@@ -1,13 +1,4 @@
-import {
-  Component,
-  OnInit,
-  NO_ERRORS_SCHEMA,
-  ViewChild,
-  AfterViewInit,
-  ElementRef,
-  Inject,
-  PLATFORM_ID,
-} from "@angular/core";
+import { Component, OnInit, AfterViewInit, Inject, PLATFORM_ID } from "@angular/core";
 import { isPlatformBrowser } from "@angular/common";
 import terms from "./terms";
 
@@ -17,7 +8,8 @@ import terms from "./terms";
   styleUrls: ["./terms.component.css"],
 })
 export class TermsComponent implements OnInit, AfterViewInit {
-  @ViewChild("terms") termsElement: ElementRef;
+  // Bound in the template, so the server render carries the text too.
+  readonly termsHtml = terms;
 
   constructor(@Inject(PLATFORM_ID) private platformId: Object) {}
 
@@ -25,7 +17,6 @@ export class TermsComponent implements OnInit, AfterViewInit {
 
   ngAfterViewInit() {
     if (!isPlatformBrowser(this.platformId)) return;
-    this.termsElement.nativeElement.innerHTML = terms;
     window.scrollTo(0, 0);
   }
 }
