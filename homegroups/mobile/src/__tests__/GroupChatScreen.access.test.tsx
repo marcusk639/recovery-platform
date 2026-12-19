@@ -49,7 +49,7 @@ describe('GroupChatScreen — non-member gate', () => {
   });
 
   it('does not alert a visitor who was never a member', async () => {
-    jest.useFakeTimers();
+    jest.useFakeTimers({doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask']});
     resetState({isMember: false});
     await render();
     act(() => jest.advanceTimersByTime(1000));
@@ -58,7 +58,7 @@ describe('GroupChatScreen — non-member gate', () => {
   });
 
   it('alerts after 500ms and goes back when membership is lost after the check', async () => {
-    jest.useFakeTimers();
+    jest.useFakeTimers({doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask']});
     const root = await render();
     setStore({isMember: false});
     expect(hasText(root, 'Access Restricted')).toBe(true);
