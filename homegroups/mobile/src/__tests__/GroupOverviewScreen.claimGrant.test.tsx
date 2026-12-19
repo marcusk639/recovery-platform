@@ -18,7 +18,7 @@ import {
 setUp();
 
 const SUPPORT =
-  'Payment was successful but we could not complete the admin request. Please contact support.';
+  'Payment was successful but we could not complete the admin request. Please contact support at admin@regroup-app.com.';
 const SUCCESS =
   'Your subscription is active and you have been added as an admin.';
 
@@ -84,7 +84,7 @@ describe('GroupOverviewScreen — grant after payment', () => {
 
     expect(Alert.alert).toHaveBeenCalledWith(
       'Error',
-      'Payment was successful but we could not complete the admin request: Please contact support to transfer this group.',
+      'Payment was successful but we could not complete the admin request: Please contact support to transfer this group. Email admin@regroup-app.com.',
     );
   });
 
@@ -100,7 +100,7 @@ describe('GroupOverviewScreen — grant after payment', () => {
 
     expect(Alert.alert).toHaveBeenCalledWith(
       'Error',
-      'Payment was successful but we could not complete the admin request: This group already has an admin. Please contact support.',
+      'Payment was successful but we could not complete the admin request: This group already has an admin. Please contact support at admin@regroup-app.com.',
     );
   });
 

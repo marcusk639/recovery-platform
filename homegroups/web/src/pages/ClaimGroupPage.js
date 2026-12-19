@@ -22,6 +22,7 @@ import {
 } from "@stripe/react-stripe-js";
 import { auth, functions } from "../lib/firebase";
 import { logger } from "../lib/logger";
+import { SUPPORT_EMAIL } from "../lib/support";
 
 const STRIPE_PUBLISHABLE_KEY = process.env.REACT_APP_STRIPE_PUBLISHABLE_KEY;
 if (!STRIPE_PUBLISHABLE_KEY) {
@@ -653,7 +654,8 @@ const ClaimGroupPage = () => {
               <SectionHeading>This group is already claimed</SectionHeading>
               <Helper>
                 An admin has already taken responsibility for {groupLabel}. If
-                you believe this is incorrect, contact support.
+                you believe this is incorrect, contact support at{" "}
+                <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
               </Helper>
               <BackLink to={`/groups/${id}`}>← Back to group page</BackLink>
             </>
