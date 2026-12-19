@@ -17,6 +17,11 @@ jest.mock('firebase-admin', () => {
     }),
   };
 });
+// The audit writer takes FieldValue from firebase-admin/firestore (it is
+// undefined on the functions emulator's admin.firestore).
+jest.mock('firebase-admin/firestore', () => ({
+  FieldValue: require('../helpers/memFirestore').fieldValue,
+}));
 jest.mock('firebase-functions/v2/https', () => ({
   ...jest.requireActual('firebase-functions/v2/https'),
   onCall: (_o: any, handler?: Function) => (typeof _o === 'function' ? _o : handler),

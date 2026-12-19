@@ -24,6 +24,7 @@
  * refuses the export.
  */
 import * as admin from 'firebase-admin';
+import { FieldValue } from 'firebase-admin/firestore';
 import type { HouseTier } from '../util/houseRoles';
 
 export const COMPLIANCE_EXPORTS = 'complianceExports';
@@ -111,7 +112,9 @@ export async function recordComplianceExport(
 ): Promise<string> {
   const db = admin.firestore();
   const exportRef = db.collection(COMPLIANCE_EXPORTS).doc();
-  const now = admin.firestore.FieldValue.serverTimestamp();
+  // From firebase-admin/firestore: admin.firestore.FieldValue is undefined on
+  // the functions emulator, where every export was refused (as #282).
+  const now = FieldValue.serverTimestamp();
   type Write = (batch: admin.firestore.WriteBatch) => void;
   const writes: Write[] = residents.map(
     (r) => (batch) =>

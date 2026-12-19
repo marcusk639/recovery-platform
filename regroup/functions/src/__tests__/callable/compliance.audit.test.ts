@@ -27,6 +27,11 @@ jest.mock("firebase-admin", () => {
     auth: () => ({ getUser: async (uid: string) => ({ uid, customClaims: { superAdmin: { "house-1": uid === "op-1" } } }) }),
   };
 });
+// The audit writer takes FieldValue from firebase-admin/firestore (it is
+// undefined on the functions emulator's admin.firestore).
+jest.mock("firebase-admin/firestore", () => ({
+  FieldValue: require("../helpers/memFirestore").fieldValue,
+}));
 // A since-demoted admin: the live claims no longer hold the house.
 jest.mock("firebase-admin/auth", () => ({
   getAuth: () => ({ getUser: async () => ({ customClaims: {} }) }),
