@@ -185,4 +185,52 @@ describe('createGroupWithSubscription after a cleanup died part-way', () => {
     expect(stripeMock.subscriptionsCreate).toHaveBeenCalledTimes(1);
     expect(result.subscriptionId).toBe('sub_1');
   });
+
+  // Review probe: the resumed call must not drop the record of the old,
+  // possibly live subscription when it fails before billing anything.
+  it('keeps the record of the old subscription when it fails before billing (declined card)', async () => {
+    const id = attemptGroupId(UID, ATTEMPT);
+    seed(id, 2 * HOUR, { status: 'cleaning', customerId: 'cus_old', subscriptionId: 'sub_old' });
+    stripeMock.customersCreate.mockRejectedValue(
+      Object.assign(new Error('Your card was declined.'), {
+        code: 'card_declined',
+        type: 'StripeCardError',
+      }),
+    );
+    await expect(callAs(createGroupWithSubscription, payload())).rejects.toBeDefined();
+    expect(reservationOf(id)).toMatchObject({
+      status: 'cleaning',
+      customerId: 'cus_old',
+      subscriptionId: 'sub_old',
+    });
+    expect(stripeMock.subscriptionsCancel).not.toHaveBeenCalled();
+    expect(stripeMock.customersDel).not.toHaveBeenCalled();
+  });
+
+  it('stays cleaning, so no other call reuses the old subscription, until it records its own', async () => {
+    const id = attemptGroupId(UID, ATTEMPT);
+    seed(id, 2 * HOUR, { status: 'cleaning' });
+    const statuses: string[] = [];
+    stripeMock.subscriptionsCreate.mockImplementationOnce(async () => {
+      statuses.push(reservationOf(id).status);
+      return subscription('sub_1');
+    });
+    let reads = 0;
+    fakes.onGet = (path) => {
+      // Group reads: the claim, then the save (after recording sub_1).
+      if (path === `groups/${id}` && ++reads === 2) statuses.push(reservationOf(id).status);
+    };
+    await callAs(createGroupWithSubscription, payload());
+    expect(statuses).toEqual(['cleaning', 'pending']);
+  });
+});
+
+describe('scheduledGroupCreationCleanup — cancel tolerance', () => {
+  it('counts a subscription Stripe says is gone at cancel time as canceled', async () => {
+    seed('vanished', 2 * HOUR);
+    stripeMock.subscriptionsCancel.mockRejectedValue(missing());
+    await cleanupAbandonedGroupCreations();
+    expect(reservationOf('vanished')).toBeUndefined();
+    expect(loggerModule.error).not.toHaveBeenCalled();
+  });
 });

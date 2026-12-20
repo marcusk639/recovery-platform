@@ -58,7 +58,9 @@ export async function yieldToWinner(
     ours.subscriptionId &&
     !inUse(ours.subscriptionId, winner?.stripeSubscriptionId, reservation?.subscriptionId)
   ) {
-    canceled = await cancelWithRetry(ours.subscriptionId);
+    // No fence: this call no longer holds the attempt, and the ID is not
+    // recorded for the call that does, so nobody can come to rely on it.
+    canceled = (await cancelWithRetry(ours.subscriptionId)) === 'canceled';
   }
   if (
     ours.createdCustomer &&
@@ -101,6 +103,20 @@ export async function yieldToWinner(
  * settles it if nobody retries) and the lease ends now, so a retry resumes
  * it at once and reuses what it recorded.
  */
+/**
+ * Stops without any Stripe change when this call cannot know who holds the
+ * attempt (a lease check errored, or the attempt was taken over mid-cancel).
+ * Whatever it billed is recorded on the reservation (the customer always
+ * before any subscription), so a resume or scheduledGroupCreationCleanup
+ * settles it. Its lease, if still its own, ends now.
+ */
+export async function stopUnsure(lease: Lease | null): Promise<never> {
+  await expireLease(lease);
+  throw new HttpsError('unavailable', MAY_STILL_BE_CREATED);
+}
+
+export const MAY_STILL_BE_CREATED = 'Your group may still be being created. Please try again in a moment.';
+
 export async function failAttempt(
   error: unknown,
   ctx: {
@@ -117,18 +133,27 @@ export async function failAttempt(
   }
   if (ctx.billing) {
     const check = await renewLease(ctx.lease);
+    if (check.failed) {
+      return stopUnsure(ctx.lease);
+    }
     if (!check.held) {
-      if (check.failed) {
-        await expireLease(ctx.lease);
-      }
       return yieldToWinner(ctx.groupRef, ctx.userId, ctx.billing, check.reservation);
     }
   }
-  const canceled = ctx.billing ? await cancelWithRetry(ctx.billing.subscriptionId) : true;
-  if (canceled && !ctx.keepsRecord) {
-    await releaseLease(ctx.lease);
+  const { lease } = ctx;
+  // Renewed before each try: a slow, retried cancel never runs on a lease
+  // that may have lapsed and been taken over.
+  const fence = lease ? async () => (await renewLease(lease)).held : undefined;
+  const result = ctx.billing ? await cancelWithRetry(ctx.billing.subscriptionId, fence) : 'canceled';
+  if (result === 'fenced') {
+    // Taken over mid-cancel: the subscription is recorded for the call that
+    // holds the attempt now. Leave it, and the reservation, to that call.
+    return stopUnsure(lease);
+  }
+  if (result === 'canceled' && !ctx.keepsRecord) {
+    await releaseLease(lease);
   } else {
-    await expireLease(ctx.lease);
+    await expireLease(lease);
   }
   throw cause instanceof HttpsError
     ? cause

@@ -137,15 +137,29 @@ export async function deleteCustomerQuietly(customerId: string): Promise<boolean
  * logged at error level with the subscription ID in context: it is a
  * subscription that may bill with no group.
  */
-export async function cancelWithRetry(subscriptionId: string, tries = 3): Promise<boolean> {
+/** canceled (or already gone) | failed (logged) | fenced (lease lost: stopped). */
+export type CancelResult = 'canceled' | 'failed' | 'fenced';
+
+export async function cancelWithRetry(
+  subscriptionId: string,
+  /**
+   * Renews (and checks) the caller's lease; called before EACH try, so no
+   * try starts long after the last renewal. False stops: 'fenced'.
+   */
+  fence?: () => Promise<boolean>,
+  tries = 3,
+): Promise<CancelResult> {
   for (let attempt = 1; attempt <= tries; attempt++) {
+    if (fence && !(await fence())) {
+      return 'fenced';
+    }
     try {
       await stripe.subscriptions.cancel(subscriptionId, STRIPE_LIMITS);
       logger.warn(`Canceled Stripe subscription ${subscriptionId}`);
-      return true;
+      return 'canceled';
     } catch (error) {
       if (isMissing(error) || (await subscriptionEnded(subscriptionId).catch(() => false))) {
-        return true;
+        return 'canceled';
       }
       if (attempt === tries) {
         logger.error('Could not cancel Stripe subscription; it may bill without a group', {
@@ -155,7 +169,7 @@ export async function cancelWithRetry(subscriptionId: string, tries = 3): Promis
       }
     }
   }
-  return false;
+  return 'failed';
 }
 
 type ObtainArgs = {
@@ -167,7 +181,7 @@ type ObtainArgs = {
   stripeKey: string;
   lease: Lease | null;
   /** Recorded by an abandoned earlier call of this attempt. */
-  recorded: { customerId?: string; subscriptionId?: string };
+  recorded: { customerId?: string; subscriptionId?: string; startOver?: boolean };
 };
 
 async function createCustomer(args: ObtainArgs): Promise<string> {
@@ -216,7 +230,7 @@ function stopUnlessHeld(check: LeaseCheck, ours: OwnBilling): void {
  */
 export async function obtainBilling(args: ObtainArgs): Promise<GroupBilling> {
   const { recorded, lease, groupId, userId } = args;
-  if (recorded.subscriptionId) {
+  if (recorded.subscriptionId && !recorded.startOver) {
     const reused = await reusable(recorded.subscriptionId);
     if (reused) {
       return reused;

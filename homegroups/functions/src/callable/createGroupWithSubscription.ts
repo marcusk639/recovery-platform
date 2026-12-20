@@ -23,7 +23,11 @@ import {
   SubscriptionOutcomeUnknown,
   obtainBilling,
 } from "../utils/groupCreationStripe";
-import { failAttempt, yieldToWinner } from "../utils/groupCreationRace";
+import {
+  failAttempt,
+  stopUnsure,
+  yieldToWinner,
+} from "../utils/groupCreationRace";
 import { saveGroup, savedGroup } from "../utils/groupCreationWrites";
 
 interface CreateGroupWithSubscriptionData {
@@ -171,6 +175,7 @@ export const createGroupWithSubscription = onCall(
         recorded: {
           customerId: claim?.customerId,
           subscriptionId: claim?.subscriptionId,
+          startOver: claim?.startOver,
         },
       });
 
@@ -225,9 +230,9 @@ export const createGroupWithSubscription = onCall(
       if (error instanceof LeaseLost) {
         // Another call holds the attempt now: this one outlived its lease.
         if (error.check.failed) {
-          // The lease check itself errored: this call may still hold the
-          // lease. End it, so the retry need not wait it out.
-          await expireLease(lease);
+          // The check itself errored: who holds the attempt is unknown, so
+          // make no Stripe change at all (see stopUnsure).
+          return stopUnsure(lease);
         }
         return yieldToWinner(
           groupRef,

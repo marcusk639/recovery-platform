@@ -12,7 +12,12 @@ import {
   releaseLease,
   renewLease,
 } from '../../utils/groupCreationAttempt';
-import { STRIPE_LIMITS, isMissing, subscriptionEnded } from '../../utils/groupCreationStripe';
+import {
+  STRIPE_LIMITS,
+  cancelWithRetry,
+  isMissing,
+  subscriptionEnded,
+} from '../../utils/groupCreationStripe';
 
 /**
  * Settles create-group attempts nobody finished: no activity (lease taken or
@@ -80,8 +85,10 @@ async function cleanUp(ref: DocumentReference): Promise<boolean> {
   const { subscriptionId, customerId } = reservation;
   try {
     if (subscriptionId && !(await subscriptionEnded(subscriptionId))) {
-      if (!(await stillHeld(lease))) return false;
-      await stripe.subscriptions.cancel(subscriptionId, STRIPE_LIMITS);
+      // Renews before each try; one already canceled or gone counts.
+      const result = await cancelWithRetry(subscriptionId, () => stillHeld(lease));
+      if (result === 'fenced') return false;
+      if (result === 'failed') throw new Error('Could not cancel the recorded subscription');
     }
     if (customerId) {
       if (!(await stillHeld(lease))) return false;

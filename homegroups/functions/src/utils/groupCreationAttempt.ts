@@ -93,6 +93,11 @@ export type AttemptClaim =
       /** Recorded by an abandoned earlier call, for reuse. */
       customerId?: string;
       subscriptionId?: string;
+      /**
+       * A cleanup may be canceling the recorded objects ('cleaning'):
+       * never reuse them, but keep their record until settled.
+       */
+      startOver?: boolean;
     };
 
 /**
@@ -137,17 +142,22 @@ export async function claimAttempt(
         'Your group is still being created. Please try again in a moment.',
       );
     }
-    tx.update(ref, { leaseId: lease.leaseId, leaseAt: now, activeAt: now, status: 'pending' });
+    // The status is kept: a 'cleaning' attempt stays so until this call
+    // records a subscription of its own (recordOnLease), so no later resume
+    // reuses one a stalled cleanup may still cancel.
+    tx.update(ref, { leaseId: lease.leaseId, leaseAt: now, activeAt: now });
     logger.info(`Resuming abandoned creation attempt for group ${ref.id}`);
     // A cleanup that died part-way may have canceled the recorded
-    // subscription: start over. The recorded customer is still deleted as an
-    // orphan, which cancels whatever is left on it.
-    const cleaning = held.status === 'cleaning';
+    // subscription: start over, without reusing it. The recorded customer is
+    // still deleted as an orphan once this call has its own, which cancels
+    // whatever is left on it. The record itself stays until then.
+    const startOver = held.status === 'cleaning';
     return {
       kind: 'claimed',
       lease,
       customerId: held.customerId,
-      subscriptionId: cleaning ? undefined : held.subscriptionId,
+      subscriptionId: held.subscriptionId,
+      startOver,
     };
   });
 }
@@ -216,7 +226,14 @@ export async function recordOnLease(
   fields: { customerId?: string; subscriptionId?: string },
 ): Promise<LeaseCheck> {
   return lease
-    ? whileLeased(lease, (tx) => tx.update(lease.ref, { ...fields, ...renewal() }))
+    ? whileLeased(lease, (tx) =>
+        tx.update(lease.ref, {
+          ...fields,
+          ...renewal(),
+          // This call's own subscription now carries the attempt.
+          ...(fields.subscriptionId ? { status: 'pending' } : {}),
+        }),
+      )
     : { held: true };
 }
 

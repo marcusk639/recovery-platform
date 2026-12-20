@@ -143,7 +143,10 @@ describe('createGroupWithSubscription — a save transaction the SDK retried', (
 });
 
 describe('createGroupWithSubscription — guards', () => {
-  it('ends its lease when a lease check errors, so a retry need not wait', async () => {
+  // An errored check says nothing about who holds the attempt: make no
+  // Stripe change at all. The customer is recorded before any subscription
+  // exists, so a resume or the cleanup job settles what is left.
+  it('makes no Stripe change and ends its lease when a lease check errors', async () => {
     let reads = 0;
     fakes.onGet = (path) => {
       // Reservation reads: the claim, then recording the customer.
@@ -151,8 +154,44 @@ describe('createGroupWithSubscription — guards', () => {
         throw Object.assign(new Error('UNAVAILABLE'), { code: 14 });
       }
     };
-    await expect(call()).rejects.toMatchObject({ code: 'aborted' });
+    await expect(call()).rejects.toMatchObject({ code: 'unavailable' });
+    expect(stripeMock.customersDel).not.toHaveBeenCalled();
+    expect(stripeMock.subscriptionsCancel).not.toHaveBeenCalled();
     expect(reservation().leaseAt.toMillis()).toBeLessThanOrEqual(Date.now() - LEASE_MS);
+  });
+
+  // Review probe: A's save failed, B took the attempt over and is reusing
+  // sub_1, and A's renewal check errors. A must not cancel or delete.
+  it('makes no Stripe change when the renewal before its cancel errors', async () => {
+    fakes.failCommit = Object.assign(new Error('PERMISSION_DENIED'), { code: 7 });
+    let groupReads = 0;
+    let armed = false;
+    fakes.afterGet = async (path) => {
+      if (path === GROUP && ++groupReads === 3) {
+        Object.assign(reservation(), { leaseId: 'callB', leaseAt: { toMillis: () => Date.now() } });
+        armed = true;
+      }
+    };
+    fakes.onGet = (path) => {
+      if (armed && path === RESERVATION)
+        throw Object.assign(new Error('UNAVAILABLE'), { code: 14 });
+    };
+    await expect(call()).rejects.toMatchObject({ code: 'unavailable' });
+    expect(stripeMock.subscriptionsCancel).not.toHaveBeenCalled();
+    expect(stripeMock.customersDel).not.toHaveBeenCalled();
+    expect(reservation()).toMatchObject({ leaseId: 'callB', subscriptionId: 'sub_1' });
+  });
+
+  it('renews before each cancel retry, and stops once the attempt was taken over', async () => {
+    fakes.failCommit = Object.assign(new Error('ABORTED'), { code: 10 });
+    stripeMock.subscriptionsCancel.mockImplementationOnce(async () => {
+      // The first try times out; meanwhile a retry takes the attempt over.
+      Object.assign(reservation(), { leaseId: 'callB', leaseAt: { toMillis: () => Date.now() } });
+      throw new Error('timeout');
+    });
+    await expect(call()).rejects.toMatchObject({ code: 'unavailable' });
+    expect(stripeMock.subscriptionsCancel).toHaveBeenCalledTimes(1);
+    expect(reservation()).toMatchObject({ leaseId: 'callB', subscriptionId: 'sub_1' });
   });
 
   it('refuses more than 50 meetings before touching Stripe', async () => {
