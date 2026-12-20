@@ -20,6 +20,10 @@ type SubmitInput = Parameters<typeof buildGroupData>[0] & {
 /** idle: can submit; submitting: an attempt is running; created: done. */
 export type SubmitPhase = 'idle' | 'submitting' | 'created';
 
+/** The callable's error code on a rejected createGroup, if any. */
+const rejectionCode = (action: unknown): unknown =>
+  (action as {meta?: {code?: unknown}} | undefined)?.meta?.code;
+
 /**
  * Creates the Stripe payment method, then dispatches createGroup. On success
  * it applies the referral code, if any, and opens the new group in place of
@@ -91,17 +95,24 @@ export function useCreateGroupSubmit() {
     // The thunk calls onSuccess (without awaiting it) before it fulfils, and
     // resolves rather than throws when it fails, so `created` is set by the
     // time this await returns exactly when the group exists.
-    await dispatch(
+    const result = await dispatch(
       createGroup({
         groupData,
         meetings: input.meetings,
         paymentMethodId: paymentMethod.id,
-        attemptId: attemptId.current,
-        onSuccess: async group => {
+        attemptId: attemptId.current ?? undefined,
+        onSuccess: async (group, info) => {
           created = true;
           // Also when the server replayed a group an earlier try created:
           // that attempt is done, so the next wizard starts a new one.
           clearPendingAttempt(uid);
+          if (info?.replayed) {
+            // This form's details were not used: say whose group opens.
+            Alert.alert(
+              'Group found',
+              'We found the group you started earlier.',
+            );
+          }
           if (referralCode) {
             try {
               await functions().httpsCallable('applyReferralCode')({
@@ -122,6 +133,12 @@ export function useCreateGroupSubmit() {
         },
       }),
     );
+    if (!created && rejectionCode(result) === 'already-exists') {
+      // The server will never accept this attempt again: start a new one,
+      // or every retry on this device would fail the same way.
+      attemptId.current = null;
+      await clearPendingAttempt(uid);
+    }
     return created;
   };
 

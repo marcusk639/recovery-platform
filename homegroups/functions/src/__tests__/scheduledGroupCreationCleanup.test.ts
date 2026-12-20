@@ -1,0 +1,132 @@
+/**
+ * scheduledGroupCreationCleanup: hourly, it finds create-group attempts left
+ * pending for over an hour with no group, cancels the subscription and
+ * deletes the customer recorded on them (tolerating ones already gone), and
+ * deletes the reservation. It takes the attempt's lease first, so a user's
+ * retry cannot reuse the subscription while it is being canceled.
+ */
+jest.mock('firebase-admin', () => require('./createGroupFakes').adminModule);
+jest.mock('firebase-functions/v2/https', () => require('./createGroupFakes').httpsModule);
+jest.mock('firebase-functions/v2/scheduler', () => require('./createGroupFakes').schedulerModule);
+jest.mock('firebase-functions/logger', () => require('./createGroupFakes').loggerModule);
+jest.mock('../utils/stripe', () => require('./createGroupFakes').stripeModule);
+jest.mock('../utils/firebase', () => require('./createGroupFakes').firebaseModule);
+
+import { createGroupWithSubscription } from '../callable/createGroupWithSubscription';
+import { attemptGroupId } from '../utils/groupCreationAttempt';
+import { cleanupAbandonedGroupCreations } from '../triggers/pubsub/scheduledGroupCreationCleanup';
+import {
+  ATTEMPT,
+  UID,
+  callAs,
+  fakes,
+  loggerModule,
+  payload,
+  resetFakes,
+  stripeMock,
+  subscription,
+} from './createGroupFakes';
+
+const HOUR = 3_600_000;
+const missing = () => Object.assign(new Error('No such resource'), { code: 'resource_missing' });
+
+/** A reservation whose lease began `ageMs` ago. */
+function seed(id: string, ageMs: number, fields: Record<string, unknown> = {}) {
+  const at = Date.now() - ageMs;
+  fakes.store[`groupCreationAttempts/${id}`] = {
+    uid: UID,
+    status: 'pending',
+    leaseId: 'gone',
+    createdAt: { toMillis: () => at },
+    leaseAt: { toMillis: () => at },
+    customerId: `cus_${id}`,
+    subscriptionId: `sub_${id}`,
+    ...fields,
+  };
+}
+const reservationOf = (id: string) => fakes.store[`groupCreationAttempts/${id}`];
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  resetFakes();
+});
+
+describe('scheduledGroupCreationCleanup', () => {
+  it('cancels, deletes the customer and removes an attempt abandoned over an hour ago', async () => {
+    seed('old', 2 * HOUR);
+    await cleanupAbandonedGroupCreations();
+    expect(stripeMock.subscriptionsCancel).toHaveBeenCalledWith('sub_old', expect.anything());
+    expect(stripeMock.customersDel).toHaveBeenCalledWith('cus_old', expect.anything());
+    expect(reservationOf('old')).toBeUndefined();
+  });
+
+  it('leaves recent, completed and saved attempts alone', async () => {
+    seed('recent', 10 * 60_000);
+    seed('done', 2 * HOUR, { status: 'complete' });
+    seed('saved', 2 * HOUR);
+    fakes.store['groups/saved'] = { admins: [UID], stripeSubscriptionId: 'sub_saved' };
+    await cleanupAbandonedGroupCreations();
+    expect(stripeMock.subscriptionsCancel).not.toHaveBeenCalled();
+    expect(stripeMock.customersDel).not.toHaveBeenCalled();
+    expect(['recent', 'done', 'saved'].map((id) => reservationOf(id)?.leaseId)).toEqual([
+      'gone',
+      'gone',
+      'gone',
+    ]);
+  });
+
+  it('handles an attempt that recorded only a customer, or nothing', async () => {
+    seed('cusOnly', 2 * HOUR, { subscriptionId: undefined });
+    seed('bare', 2 * HOUR, { subscriptionId: undefined, customerId: undefined });
+    await cleanupAbandonedGroupCreations();
+    expect(stripeMock.subscriptionsCancel).not.toHaveBeenCalled();
+    expect(stripeMock.customersDel.mock.calls.map(([id]) => id)).toEqual(['cus_cusOnly']);
+    expect(reservationOf('cusOnly')).toBeUndefined();
+    expect(reservationOf('bare')).toBeUndefined();
+  });
+
+  it('tolerates a subscription already canceled and a customer already deleted', async () => {
+    seed('gone', 2 * HOUR);
+    stripeMock.subscriptionsRetrieve.mockResolvedValue(subscription('sub_gone', 'canceled'));
+    stripeMock.customersDel.mockRejectedValue(missing());
+    await cleanupAbandonedGroupCreations();
+    expect(stripeMock.subscriptionsCancel).not.toHaveBeenCalled();
+    expect(reservationOf('gone')).toBeUndefined();
+  });
+
+  it('tolerates a subscription Stripe no longer has', async () => {
+    seed('lost', 2 * HOUR);
+    stripeMock.subscriptionsRetrieve.mockRejectedValue(missing());
+    await cleanupAbandonedGroupCreations();
+    expect(reservationOf('lost')).toBeUndefined();
+  });
+
+  it('keeps the attempt and logs an error with its IDs when Stripe cleanup fails', async () => {
+    seed('stuck', 2 * HOUR);
+    stripeMock.subscriptionsCancel.mockRejectedValue(new Error('stripe down'));
+    await cleanupAbandonedGroupCreations();
+    expect(reservationOf('stuck')).toMatchObject({
+      status: 'pending',
+      subscriptionId: 'sub_stuck',
+    });
+    expect(loggerModule.error).toHaveBeenCalledWith(
+      expect.stringContaining('cleanup'),
+      expect.objectContaining({ subscriptionId: 'sub_stuck', customerId: 'cus_stuck' }),
+    );
+  });
+
+  it("holds the attempt's lease while cleaning up, so a retry cannot reuse the subscription", async () => {
+    const id = attemptGroupId(UID, ATTEMPT);
+    seed(id, 2 * HOUR);
+    let retry: Promise<unknown> | undefined;
+    stripeMock.subscriptionsCancel.mockImplementation(async () => {
+      retry = callAs(createGroupWithSubscription, payload());
+      await retry.catch(() => undefined);
+      return {};
+    });
+    await cleanupAbandonedGroupCreations();
+    await expect(retry).rejects.toMatchObject({ code: 'aborted' });
+    expect(stripeMock.subscriptionsCreate).not.toHaveBeenCalled();
+    expect(reservationOf(id)).toBeUndefined();
+  });
+});

@@ -64,10 +64,10 @@ describe('createGroupWithSubscription — with an attemptId', () => {
 
   it("keys Stripe on the attempt's group and the payment method", async () => {
     const { groupId } = await call(payload());
-    expect(stripeMock.customersCreate.mock.calls[0][1]).toEqual({
+    expect(stripeMock.customersCreate.mock.calls[0][1]).toMatchObject({
       idempotencyKey: `grp-${groupId}-pm_1-customer`,
     });
-    expect(stripeMock.subscriptionsCreate.mock.calls[0][1]).toEqual({
+    expect(stripeMock.subscriptionsCreate.mock.calls[0][1]).toMatchObject({
       idempotencyKey: `grp-${groupId}-pm_1-subscription`,
     });
   });
@@ -97,7 +97,7 @@ describe('createGroupWithSubscription — with an attemptId', () => {
     expect(result.subscriptionId).toBe('sub_winner');
     expect(result.replayed).toBe(true);
     expect(stripeMock.subscriptionsCancel).toHaveBeenCalledTimes(1);
-    expect(stripeMock.subscriptionsCancel).toHaveBeenCalledWith('sub_mine');
+    expect(stripeMock.subscriptionsCancel).toHaveBeenCalledWith('sub_mine', expect.anything());
     expect(groupPaths()).toHaveLength(1);
   });
 
@@ -141,7 +141,7 @@ describe('createGroupWithSubscription — without an attemptId (older apps)', ()
       const first = await call(payload({ attemptId }));
       const second = await call(payload({ attemptId }));
       expect(second.groupId).not.toBe(first.groupId);
-      expect(stripeMock.customersCreate.mock.calls[0][1]).toEqual({
+      expect(stripeMock.customersCreate.mock.calls[0][1]).toMatchObject({
         idempotencyKey: `grp-${first.groupId}-customer`,
       });
       expect(fakes.groupSets).toEqual([first.groupId, second.groupId]);

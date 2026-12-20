@@ -1,17 +1,22 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 import * as logger from 'firebase-functions/logger';
-import type { DocumentReference } from 'firebase-admin/firestore';
 import type Stripe from 'stripe';
 import { stripe, productIdGroup, getDefaultPriceForProduct, TRIAL_PERIOD_DAYS } from './stripe';
 import { logFailure } from './logFailure';
-import { type Lease, recordOnLease, refuseForeign, replayOf } from './groupCreationAttempt';
-import type { HomeGroup } from '../entities/Group';
+import { type Lease, type LeaseCheck, holdsLease, recordOnLease } from './groupCreationAttempt';
 
 /**
  * The Stripe side of createGroupWithSubscription: the customer and
  * subscription a new group is saved with, their reuse when an abandoned
- * attempt is resumed, and cleanup when a call fails or loses a race.
+ * attempt is resumed, and their cleanup.
  */
+
+/**
+ * Applied to every Stripe call here, so one callable run (at most four Stripe
+ * calls) fits well inside its 120 s timeout and its 180 s lease. The client's
+ * defaults (80 s, retries) could let a call outlive both.
+ */
+export const STRIPE_LIMITS = { timeout: 10_000, maxNetworkRetries: 1 };
 
 /** The Stripe objects a group is saved with. */
 export type GroupBilling = {
@@ -24,7 +29,31 @@ export type GroupBilling = {
   createdCustomer: boolean;
 };
 
-const LIVE = new Set(['trialing', 'active']);
+/** What a call holds when it loses its attempt: possibly nothing yet. */
+export type OwnBilling = { customerId?: string; subscriptionId?: string; createdCustomer: boolean };
+
+/** Another call took this call's attempt over; it must stop. */
+export class LeaseLost extends Error {
+  constructor(
+    public readonly ours: OwnBilling,
+    public readonly check: LeaseCheck,
+  ) {
+    super('Lease lost');
+  }
+}
+
+/** subscriptions.create errored, so Stripe may or may not have created it. */
+export class SubscriptionOutcomeUnknown extends Error {
+  constructor(
+    public readonly reason: unknown,
+    /** The customer, and with it any subscription, was deleted. */
+    public readonly customerDeleted: boolean,
+  ) {
+    super('Subscription outcome unknown');
+  }
+}
+
+export const LIVE = new Set(['trialing', 'active']);
 
 /** A subscription as the group stores it; `known` overrides its fields. */
 function billingOf(
@@ -44,9 +73,18 @@ function billingOf(
   };
 }
 
+/** Whether a subscription can still carry a group. */
+export async function isLive(subscriptionId: string | undefined): Promise<boolean> {
+  if (!subscriptionId) {
+    return false;
+  }
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId, STRIPE_LIMITS);
+  return LIVE.has(subscription.status);
+}
+
 /** The recorded subscription when it is still live, for an attempt resumed. */
 async function reusable(subscriptionId: string): Promise<GroupBilling | null> {
-  const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId, STRIPE_LIMITS);
   if (!LIVE.has(subscription.status)) {
     logger.info(`Recorded subscription ${subscriptionId} is ${subscription.status}; starting over`);
     return null;
@@ -54,32 +92,40 @@ async function reusable(subscriptionId: string): Promise<GroupBilling | null> {
   return billingOf(subscription, false);
 }
 
-/** Deletes a customer this flow no longer needs. Never throws. */
-export async function deleteCustomerQuietly(customerId: string): Promise<void> {
+/**
+ * Deletes a customer this flow no longer needs, which also cancels its
+ * subscriptions. Never throws; says whether it is gone.
+ */
+export async function deleteCustomerQuietly(customerId: string): Promise<boolean> {
   try {
-    await stripe.customers.del(customerId);
+    await stripe.customers.del(customerId, STRIPE_LIMITS);
+    return true;
   } catch (error) {
-    logFailure(`Error deleting unused Stripe customer ${customerId}:`, error);
+    logger.error('Could not delete Stripe customer; its subscriptions may bill', {
+      customerId,
+      error,
+    });
+    return false;
   }
 }
 
 /**
  * Cancels a subscription, retrying, and says whether it is canceled. The
- * last failure is logged at error level with the subscription ID: it is a
- * subscription that may bill with no group.
+ * last failure is logged at error level with the subscription ID in context:
+ * it is a subscription that may bill with no group.
  */
 export async function cancelWithRetry(subscriptionId: string, tries = 3): Promise<boolean> {
   for (let attempt = 1; attempt <= tries; attempt++) {
     try {
-      await stripe.subscriptions.cancel(subscriptionId);
+      await stripe.subscriptions.cancel(subscriptionId, STRIPE_LIMITS);
       logger.warn(`Canceled Stripe subscription ${subscriptionId}`);
       return true;
     } catch (error) {
       if (attempt === tries) {
-        logger.error(
-          `Could not cancel Stripe subscription ${subscriptionId}; it may bill without a group`,
+        logger.error('Could not cancel Stripe subscription; it may bill without a group', {
+          subscriptionId,
           error,
-        );
+        });
       }
     }
   }
@@ -109,7 +155,7 @@ async function createCustomer(args: ObtainArgs): Promise<string> {
         payment_method: paymentMethodId,
         invoice_settings: { default_payment_method: paymentMethodId },
       },
-      { idempotencyKey: `${args.stripeKey}-customer` },
+      { idempotencyKey: `${args.stripeKey}-customer`, ...STRIPE_LIMITS },
     );
     logger.info(`Stripe customer ${customer.id} created for user ${userId}`);
     return customer.id;
@@ -128,10 +174,19 @@ async function createCustomer(args: ObtainArgs): Promise<string> {
   }
 }
 
+/** Stops the call (LeaseLost) unless it still holds its attempt. */
+function stopUnlessHeld(check: LeaseCheck, ours: OwnBilling): void {
+  if (!check.held) {
+    throw new LeaseLost(ours, check);
+  }
+}
+
 /**
  * The customer and subscription for the group: the live subscription an
- * abandoned attempt recorded, or new ones (flat rate, trial), each recorded
- * on the lease as soon as Stripe returns it.
+ * abandoned attempt recorded, or new ones (flat rate, trial). Each is
+ * recorded on the lease as soon as Stripe returns it, and the lease is
+ * checked before anything irreversible: deleting the abandoned call's
+ * customer, and creating the subscription.
  */
 export async function obtainBilling(args: ObtainArgs): Promise<GroupBilling> {
   const { recorded, lease, groupId, userId } = args;
@@ -142,54 +197,37 @@ export async function obtainBilling(args: ObtainArgs): Promise<GroupBilling> {
     }
   }
   const customerId = await createCustomer(args);
+  const ours: OwnBilling = { customerId, createdCustomer: true };
+  stopUnlessHeld(await recordOnLease(lease, { customerId }), ours);
   if (recorded.customerId && recorded.customerId !== customerId) {
     await deleteCustomerQuietly(recorded.customerId);
   }
-  await recordOnLease(lease, { customerId });
 
   const priceId = await getDefaultPriceForProduct(productIdGroup);
   logger.info(`Using group price ${priceId} from product ${productIdGroup}`);
-  const subscription = await stripe.subscriptions.create(
-    {
-      customer: customerId,
-      items: [{ price: priceId, quantity: 1 }], // Flat rate
-      expand: ['latest_invoice.payment_intent'],
-      trial_period_days: TRIAL_PERIOD_DAYS,
-      metadata: { groupId, userId },
-      default_payment_method: args.paymentMethodId,
-    },
-    { idempotencyKey: `${args.stripeKey}-subscription` },
-  );
+  stopUnlessHeld(await holdsLease(lease), ours);
+  let subscription: Stripe.Subscription;
+  try {
+    subscription = await stripe.subscriptions.create(
+      {
+        customer: customerId,
+        items: [{ price: priceId, quantity: 1 }], // Flat rate
+        expand: ['latest_invoice.payment_intent'],
+        trial_period_days: TRIAL_PERIOD_DAYS,
+        metadata: { groupId, userId },
+        default_payment_method: args.paymentMethodId,
+      },
+      { idempotencyKey: `${args.stripeKey}-subscription`, ...STRIPE_LIMITS },
+    );
+  } catch (error) {
+    // A timeout or dropped connection may follow Stripe creating it.
+    // Deleting the customer cancels whatever it created.
+    throw new SubscriptionOutcomeUnknown(error, await deleteCustomerQuietly(customerId));
+  }
   logger.info(
     `Stripe subscription ${subscription.id} created with status ${subscription.status} for user ${userId}`,
   );
-  await recordOnLease(lease, { subscriptionId: subscription.id });
-  return billingOf(subscription, true, { customerId, priceId });
-}
-
-/**
- * Another call for the same attempt (one that resumed this call's lease)
- * saved the group first. Cancels this call's subscription, retrying, and
- * deletes its customer; returns the group that won. If the duplicate cannot
- * be canceled this fails rather than report success over a live duplicate.
- */
-export async function settleLostCreateRace(
-  groupRef: DocumentReference,
-  userId: string,
-  winner: HomeGroup,
-  ours: GroupBilling,
-) {
-  const canceled = await cancelWithRetry(ours.subscriptionId);
-  // Deleting the customer also cancels its subscriptions: a second chance.
-  if (ours.createdCustomer && ours.customerId !== winner.stripeCustomerId) {
-    await deleteCustomerQuietly(ours.customerId);
-  }
-  if (!canceled) {
-    throw new HttpsError('internal', 'Failed to create group and subscription.');
-  }
-  logger.warn(
-    `Canceled duplicate subscription ${ours.subscriptionId}: group ${groupRef.id} was saved by a concurrent call`,
-  );
-  refuseForeign(winner, userId);
-  return replayOf(groupRef.id, winner);
+  const billing = billingOf(subscription, true, { customerId, priceId });
+  stopUnlessHeld(await recordOnLease(lease, { subscriptionId: subscription.id }), billing);
+  return billing;
 }

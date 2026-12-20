@@ -268,7 +268,7 @@ describe('createGroup thunk — onSuccess', () => {
       }),
     );
 
-    expect(onSuccess).toHaveBeenCalledWith(group);
+    expect(onSuccess).toHaveBeenCalledWith(group, {replayed: false});
     expect(result.type).toBe('groups/create/fulfilled');
     expect(store.getState().groups.status).toBe('succeeded');
     expect(onSuccessDone).toBe(false);

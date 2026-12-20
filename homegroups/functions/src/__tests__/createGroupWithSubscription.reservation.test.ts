@@ -65,6 +65,10 @@ describe('createGroupWithSubscription — reservation lease', () => {
       customerId: 'cus_1',
       subscriptionId: 'sub_1',
     });
+    // A completed reservation expires after 30 days (TTL on expireAt).
+    const days = (reservation().expireAt.toMillis() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(29.9);
+    expect(days).toBeLessThanOrEqual(30);
   });
 
   it('refuses a second call while the first holds a live lease, without touching Stripe', async () => {
@@ -86,7 +90,7 @@ describe('createGroupWithSubscription — reservation lease', () => {
     });
 
     const result = await call(payload({ paymentMethodId: 'pm_2' }));
-    expect(stripeMock.subscriptionsRetrieve).toHaveBeenCalledWith('sub_old');
+    expect(stripeMock.subscriptionsRetrieve).toHaveBeenCalledWith('sub_old', expect.anything());
     expect(stripeMock.customersCreate).not.toHaveBeenCalled();
     expect(stripeMock.subscriptionsCreate).not.toHaveBeenCalled();
     expect(result.subscriptionId).toBe('sub_old');
@@ -109,7 +113,7 @@ describe('createGroupWithSubscription — reservation lease', () => {
     leftBehind(10 * 60_000, { customerId: 'cus_old' });
     const result = await call();
     expect(result.subscriptionId).toBe('sub_1');
-    expect(stripeMock.customersDel).toHaveBeenCalledWith('cus_old');
+    expect(stripeMock.customersDel).toHaveBeenCalledWith('cus_old', expect.anything());
   });
 
   it('releases the reservation when the attempt fails before a subscription exists', async () => {
@@ -126,9 +130,9 @@ describe('createGroupWithSubscription — reservation lease', () => {
   });
 
   it('cancels the subscription and releases the reservation when the group write fails', async () => {
-    fakes.failCommit = Object.assign(new Error('UNAVAILABLE'), { code: 14 });
+    fakes.failCommit = Object.assign(new Error('ABORTED'), { code: 10 });
     await expect(call()).rejects.toMatchObject({ code: 'internal' });
-    expect(stripeMock.subscriptionsCancel).toHaveBeenCalledWith('sub_1');
+    expect(stripeMock.subscriptionsCancel).toHaveBeenCalledWith('sub_1', expect.anything());
     expect(reservation()).toBeUndefined();
     expect(groupPaths()).toEqual([]);
   });
@@ -137,8 +141,8 @@ describe('createGroupWithSubscription — reservation lease', () => {
     fakes.failCommit = Object.assign(new Error('DEADLINE_EXCEEDED'), { code: 4 });
     let groupReads = 0;
     fakes.onGet = (path) => {
-      // The first read is the claim; the second is the read-back.
-      if (path === `groups/${GROUP_ID}` && ++groupReads === 2) {
+      // Reads: the claim, the commit transaction, then the read-back.
+      if (path === `groups/${GROUP_ID}` && ++groupReads === 3) {
         throw Object.assign(new Error('UNAVAILABLE'), { code: 14 });
       }
     };
@@ -147,14 +151,13 @@ describe('createGroupWithSubscription — reservation lease', () => {
     expect(reservation()).toMatchObject({ status: 'pending', subscriptionId: 'sub_1' });
 
     fakes.onGet = () => undefined;
-    reservation().leaseAt = { toMillis: () => 0 };
     const retry = await call(payload({ paymentMethodId: 'pm_2' }));
     expect(retry.subscriptionId).toBe('sub_1');
     expect(stripeMock.subscriptionsCreate).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the reservation and its subscription when that cancel fails, so a later retry reuses it', async () => {
-    fakes.failCommit = Object.assign(new Error('UNAVAILABLE'), { code: 14 });
+    fakes.failCommit = Object.assign(new Error('ABORTED'), { code: 10 });
     stripeMock.subscriptionsCancel.mockRejectedValue(new Error('stripe down'));
     await expect(call()).rejects.toMatchObject({ code: 'internal' });
     expect(reservation()).toMatchObject({
@@ -162,11 +165,10 @@ describe('createGroupWithSubscription — reservation lease', () => {
       subscriptionId: 'sub_1',
     });
     expect(loggerModule.error).toHaveBeenCalledWith(
-      expect.stringContaining('sub_1'),
-      expect.anything(),
+      expect.stringContaining('Could not cancel'),
+      expect.objectContaining({ subscriptionId: 'sub_1' }),
     );
 
-    reservation().leaseAt = { toMillis: () => 0 };
     const retry = await call(payload({ paymentMethodId: 'pm_2' }));
     expect(retry.subscriptionId).toBe('sub_1');
     expect(stripeMock.subscriptionsCreate).toHaveBeenCalledTimes(1);
@@ -198,7 +200,7 @@ describe('createGroupWithSubscription — losing a race to a resumed lease', () 
     const result = await call();
     expect(result.subscriptionId).toBe('sub_winner');
     expect(stripeMock.subscriptionsCancel).toHaveBeenCalledTimes(2);
-    expect(stripeMock.customersDel).toHaveBeenCalledWith('cus_mine');
+    expect(stripeMock.customersDel).toHaveBeenCalledWith('cus_mine', expect.anything());
     expect(reservation()).toMatchObject({ subscriptionId: 'sub_winner' });
   });
 
@@ -207,8 +209,8 @@ describe('createGroupWithSubscription — losing a race to a resumed lease', () 
     stripeMock.subscriptionsCancel.mockRejectedValue(new Error('stripe down'));
     await expect(call()).rejects.toMatchObject({ code: 'internal' });
     expect(loggerModule.error).toHaveBeenCalledWith(
-      expect.stringContaining('sub_mine'),
-      expect.anything(),
+      expect.stringContaining('Could not cancel'),
+      expect.objectContaining({ subscriptionId: 'sub_mine' }),
     );
     expect(groupPaths()).toHaveLength(1);
   });

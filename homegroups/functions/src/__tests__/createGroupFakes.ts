@@ -61,8 +61,31 @@ function docRef(path: string): any {
   };
 }
 
+type Filter = { field: string; op: '==' | '<'; value: any };
+const millis = (v: any) => (typeof v?.toMillis === 'function' ? v.toMillis() : v);
+const matches = (doc: Doc, { field, op, value }: Filter) =>
+  op === '==' ? doc[field] === value : millis(doc[field]) < millis(value);
+
+/** A query over a collection's direct documents: where ==, where <, limit. */
+function queryRef(path: string, filters: Filter[], max = Infinity): any {
+  return {
+    where: (field: string, op: Filter['op'], value: any) =>
+      queryRef(path, [...filters, { field, op, value }], max),
+    limit: (n: number) => queryRef(path, filters, n),
+    get: async () => {
+      const docs = Object.keys(fakes.store)
+        .filter((p) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes('/'))
+        .filter((p) => filters.every((f) => matches(fakes.store[p], f)))
+        .slice(0, max)
+        .map((p) => ({ id: docRef(p).id, ref: docRef(p), data: () => fakes.store[p] }));
+      return { empty: docs.length === 0, size: docs.length, docs };
+    },
+  };
+}
+
 function collectionRef(path: string): any {
   return {
+    ...queryRef(path, []),
     doc: (id?: string) => docRef(`${path}/${id ?? `auto${++fakes.autoIds}`}`),
   };
 }
@@ -103,10 +126,26 @@ function batch(): any {
   };
 }
 
+/**
+ * A transaction. One that writes a group document honors failCommit and
+ * failAfterCommit, as a batch does, so suites can fail the group's commit.
+ */
 async function runTransaction(fn: (tx: any) => Promise<unknown>) {
   const ops: Op[] = [];
   const result = await fn({ ...writer(ops), get: (ref: any) => ref.get() });
+  const savesGroup = ops.some((op) => isGroupDoc(op.path));
+  const before = savesGroup ? fakes.failCommit : null;
+  if (before) {
+    fakes.failCommit = null;
+    throw before;
+  }
   apply(ops);
+  if (savesGroup) fakes.batches.push(ops.map((op) => op.path));
+  const after = savesGroup ? fakes.failAfterCommit : null;
+  if (after) {
+    fakes.failAfterCommit = null;
+    throw after;
+  }
   return result;
 }
 
@@ -122,10 +161,18 @@ export const adminModule = {
   firestore: {
     FieldValue: { serverTimestamp: () => '__TS__' },
     Timestamp: {
-      now: () => ({ toMillis: () => Date.now() }),
+      // Frozen at the call, like a real Timestamp.
+      now: () => {
+        const ms = Date.now();
+        return { toMillis: () => ms };
+      },
       fromMillis: (ms: number) => ({ toMillis: () => ms }),
     },
   },
+};
+
+export const schedulerModule = {
+  onSchedule: (_opts: unknown, handler: unknown) => handler,
 };
 
 export const stripeMock = {

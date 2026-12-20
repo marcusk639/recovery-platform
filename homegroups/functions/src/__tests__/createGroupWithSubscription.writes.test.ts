@@ -89,8 +89,38 @@ describe.each([
     expect(positionsOf(result.groupId)).toEqual(['Secretary', 'Treasurer']);
   });
 
+  // "Create Group" from the meeting finder: the directory row becomes the
+  // group's meeting instead of staying unlinked beside a duplicate.
+  it('links the unclaimed directory meeting the group was created from', async () => {
+    fakes.store['meetings/dir1'] = { name: 'Dir', addedBy: 'system' };
+    const { groupId } = await call({ ...request, meetings: [{ ...MEETING, id: 'dir1' }] });
+    expect(meetingsOf(groupId).map(([path]) => path)).toEqual(['meetings/dir1']);
+    expect(fakes.store['meetings/dir1']).toMatchObject({ id: 'dir1', groupId, name: 'Mon' });
+  });
+
+  it('takes over a directory meeting only once when the client sent its ID twice', async () => {
+    fakes.store['meetings/dir1'] = { name: 'Dir', addedBy: 'system' };
+    const { groupId } = await call({
+      ...request,
+      meetings: [
+        { ...MEETING, id: 'dir1' },
+        { ...MEETING, id: 'dir1', day: 'Friday' },
+      ],
+    });
+    const paths = meetingsOf(groupId).map(([path]) => path);
+    expect(paths).toHaveLength(2);
+    expect(paths).toContain('meetings/dir1');
+  });
+
+  it('does not take over a meeting a user added, even without a group', async () => {
+    fakes.store['meetings/user1'] = { name: 'Mine', addedBy: 'user-9' };
+    const { groupId } = await call({ ...request, meetings: [{ ...MEETING, id: 'user1' }] });
+    expect(fakes.store['meetings/user1']).toEqual({ name: 'Mine', addedBy: 'user-9' });
+    expect(meetingsOf(groupId).map(([path]) => path)).not.toContain('meetings/user1');
+  });
+
   it("ignores a client meeting ID that names another group's meeting", async () => {
-    fakes.store['meetings/theirs'] = { name: 'Theirs', groupId: 'other' };
+    fakes.store['meetings/theirs'] = { name: 'Theirs', groupId: 'other', addedBy: 'system' };
     const { groupId } = await call({
       ...request,
       meetings: [{ ...MEETING, id: 'theirs' }],
@@ -98,6 +128,7 @@ describe.each([
     expect(fakes.store['meetings/theirs']).toEqual({
       name: 'Theirs',
       groupId: 'other',
+      addedBy: 'system',
     });
     const written = meetingsOf(groupId);
     expect(written).toHaveLength(1);

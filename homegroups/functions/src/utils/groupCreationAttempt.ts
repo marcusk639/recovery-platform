@@ -147,46 +147,65 @@ export async function claimAttempt(
   });
 }
 
-/** Runs `write` on the reservation only while this call still holds it. */
-async function whileLeased(
-  lease: Lease,
-  write: (tx: Transaction) => void,
-): Promise<void> {
-  await db.runTransaction(async (tx) => {
-    const snap = await tx.get(lease.ref);
-    if (snap.exists && snap.data()!.leaseId === lease.leaseId) {
-      write(tx);
-    }
-  });
+/** What a lease check saw: whether this call still holds the attempt. */
+export type LeaseCheck = { held: boolean; reservation?: FirebaseFirestore.DocumentData };
+
+/**
+ * Runs `write` on the reservation only while this call still holds it, and
+ * says whether it did. A failed check counts as not held: the caller stops.
+ */
+async function whileLeased(lease: Lease, write?: (tx: Transaction) => void): Promise<LeaseCheck> {
+  try {
+    return await db.runTransaction(async (tx) => {
+      const snap = await tx.get(lease.ref);
+      const reservation = snap.data();
+      const held = reservation?.leaseId === lease.leaseId;
+      if (held && write) {
+        write(tx);
+      }
+      return { held, reservation };
+    });
+  } catch (error) {
+    logger.warn(`Could not check the lease on ${lease.ref.path}`, error);
+    return { held: false };
+  }
+}
+
+/** Whether this call still holds its attempt (always true without one). */
+export async function holdsLease(lease: Lease | null): Promise<LeaseCheck> {
+  return lease ? whileLeased(lease) : { held: true };
 }
 
 /**
  * Records Stripe IDs on the reservation as soon as Stripe returns them, so a
- * retry that resumes an abandoned attempt can reuse them. Best-effort: a
- * failed write only costs that reuse.
+ * retry that resumes an abandoned attempt can reuse them. Doubles as the
+ * lease check: if another call took the attempt over, nothing is written and
+ * the caller must stop and clean up what is its own.
  */
 export async function recordOnLease(
   lease: Lease | null,
   fields: { customerId?: string; subscriptionId?: string },
-): Promise<void> {
-  if (!lease) {
-    return;
-  }
-  try {
-    await whileLeased(lease, (tx) => tx.update(lease.ref, fields));
-  } catch (error) {
-    logger.warn(`Could not record Stripe IDs on ${lease.ref.path}`, error);
-  }
+): Promise<LeaseCheck> {
+  return lease ? whileLeased(lease, (tx) => tx.update(lease.ref, fields)) : { held: true };
 }
 
 /** Frees the attempt for an immediate retry after a clean failure. */
 export async function releaseLease(lease: Lease | null): Promise<void> {
-  if (!lease) {
-    return;
-  }
-  try {
+  if (lease) {
     await whileLeased(lease, (tx) => tx.delete(lease.ref));
-  } catch (error) {
-    logger.warn(`Could not release ${lease.ref.path}`, error);
   }
 }
+
+/**
+ * Ends this call's lease at once while keeping the reservation (and the
+ * Stripe IDs on it): the call has returned, so a retry may resume it now
+ * instead of waiting out the lease.
+ */
+export async function expireLease(lease: Lease | null): Promise<void> {
+  if (lease) {
+    await whileLeased(lease, (tx) => tx.update(lease.ref, { leaseAt: admin.firestore.Timestamp.fromMillis(0) }));
+  }
+}
+
+/** How long a completed reservation is kept: the TTL policy reads expireAt. */
+export const COMPLETED_TTL_MS = 30 * 24 * 60 * 60 * 1000;

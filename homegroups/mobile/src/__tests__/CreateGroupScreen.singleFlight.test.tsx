@@ -9,6 +9,7 @@ import {
   isIDDisabled,
   mockAuth,
   mockCreatePaymentMethod,
+  mockReplace,
   mockDispatch,
   next,
   render,
@@ -27,24 +28,27 @@ const GROUP = {id: 'g1', name: 'Serenity'};
  * Makes dispatch return the thunk's promise, as the real store does, and
  * settles it the way the createGroup thunk would: on success it calls
  * onSuccess (not awaited) and fulfils; on failure it resolves to a rejected
- * action (the promise itself never rejects).
+ * action carrying the callable's error code (the promise never rejects).
  */
 function holdCreate() {
   const pending: Array<(action: unknown) => void> = [];
   mockDispatch.mockImplementation(
     () => new Promise(resolve => pending.push(resolve)),
   );
-  const settle = async (outcome: 'fulfilled' | 'rejected') =>
+  const settle = async (action: object) =>
     act(async () => {
-      if (outcome === 'fulfilled') {
-        submitted().onSuccess(GROUP);
-      }
-      pending.shift()!({type: `groups/create/${outcome}`});
+      pending.shift()!(action);
       await flush();
     });
   return {
-    succeed: () => settle('fulfilled'),
-    fail: () => settle('rejected'),
+    succeed: ({replayed = false} = {}) =>
+      act(async () => {
+        submitted().onSuccess(GROUP, {replayed});
+        pending.shift()!({type: 'groups/create/fulfilled'});
+        await flush();
+      }),
+    fail: (code?: string) =>
+      settle({type: 'groups/create/rejected', meta: {code}}),
   };
 }
 
@@ -191,5 +195,48 @@ describe('CreateGroupScreen — the attempt ID outlives the wizard', () => {
     await submitInNewWizard();
     expect(createGroup).toHaveBeenCalledTimes(1);
     expect(attemptIds()[0]).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+  });
+
+  // already-exists: the server will never accept this attempt again (its
+  // group belongs to someone else's admin list now). Keeping it would fail
+  // every retry on this device forever.
+  it('drops an attempt the server refuses as already used, so the retry starts a new one', async () => {
+    const thunk = holdCreate();
+    const root = await submitInNewWizard();
+    await thunk.fail('already-exists');
+    await next(root);
+    unmountAll();
+    holdCreate();
+    await submitInNewWizard();
+    const [refused, retry, nextWizard] = attemptIds();
+    expect(retry).not.toBe(refused);
+    expect(nextWizard).toBe(retry);
+  });
+});
+
+describe('CreateGroupScreen — a group an earlier try created', () => {
+  it('says so before opening it', async () => {
+    const thunk = holdCreate();
+    const root = await render();
+    await toStep4(root);
+    await submit(root);
+    await thunk.succeed({replayed: true});
+    expect(alertCalls()).toEqual([
+      ['Group found', 'We found the group you started earlier.'],
+    ]);
+    expect(mockReplace).toHaveBeenCalledWith('GroupOverview', {
+      groupId: 'g1',
+      groupName: 'Serenity',
+    });
+  });
+
+  it('says nothing extra for a group this try created', async () => {
+    const thunk = holdCreate();
+    const root = await render();
+    await toStep4(root);
+    await submit(root);
+    await thunk.succeed();
+    expect(alertCalls()).toEqual([]);
+    expect(mockReplace).toHaveBeenCalledTimes(1);
   });
 });

@@ -15,21 +15,20 @@ import {
   type Lease,
   attemptGroupId,
   claimAttempt,
+  expireLease,
   parseAttemptId,
   releaseLease,
   stripeKeyPrefix,
 } from "../utils/groupCreationAttempt";
 import {
   type GroupBilling,
+  LeaseLost,
+  SubscriptionOutcomeUnknown,
   cancelWithRetry,
   obtainBilling,
-  settleLostCreateRace,
 } from "../utils/groupCreationStripe";
-import {
-  buildGroupBatch,
-  commitGroupBatch,
-  savedGroup,
-} from "../utils/groupCreationWrites";
+import { yieldToWinner } from "../utils/groupCreationRace";
+import { saveGroup, savedGroup } from "../utils/groupCreationWrites";
 
 interface CreateGroupWithSubscriptionData {
   groupData: Partial<HomeGroup>;
@@ -143,8 +142,8 @@ export const createGroupWithSubscription = onCall(
     const lease = claim?.lease ?? null;
 
     let billing: GroupBilling | undefined;
-    // Cleared once the group batch's fate is settled: from then on the
-    // failure path must not cancel the subscription or free the attempt.
+    // Cleared once the group's fate is settled: from then on the failure
+    // path must not cancel the subscription or free the attempt.
     let compensable = true;
     try {
       const userSnap = await db.collection("users").doc(userId).get();
@@ -170,55 +169,63 @@ export const createGroupWithSubscription = onCall(
         },
       });
 
-      const { batch, group } = buildGroupBatch({
+      const outcome = await saveGroup({
         groupRef,
         userId,
         userData,
         groupData: validatedGroupData,
         meetings: validatedMeetings,
+        clientMeetingIds: meetings.map((m) => m.id),
         // Flat-rate subscription; memberCount is only the initial count.
         memberCount: Math.max(1, groupData.memberCount || 1),
         billing,
         lease,
       });
-      const outcome = await commitGroupBatch(
-        batch,
-        groupRef,
-        billing.subscriptionId,
-      );
-      if (outcome.kind === "lost") {
+      if (outcome.kind === "saved") {
         compensable = false;
-        return await settleLostCreateRace(
+        logger.info(
+          `Group ${groupRef.id} created with ${meetings.length} meetings and its service positions`,
+        );
+        return {
+          success: true,
+          groupId: groupRef.id,
+          subscriptionId: billing.subscriptionId,
+          subscriptionStatus: billing.status,
+          group: await savedGroup(groupRef, outcome.group),
+        };
+      }
+      if (outcome.kind === "fenced") {
+        compensable = false;
+        return await yieldToWinner(
           groupRef,
           userId,
-          outcome.winner,
           billing,
+          outcome.reservation,
+          outcome.group,
         );
       }
       if (outcome.kind === "unknown" && lease) {
         // Neither cancel nor free the attempt: its reservation keeps the
-        // subscription, so the retry replays the group or reuses it.
+        // subscription, so the retry replays the group or reuses it. The
+        // lease ends now, so that retry need not wait for it.
         compensable = false;
+        await expireLease(lease);
         throw new HttpsError(
           "unavailable",
           "Your group may still be being created. Please try again in a moment.",
         );
       }
-      if (outcome.kind !== "saved") {
-        throw outcome.error;
-      }
-      compensable = false;
-      logger.info(
-        `Group ${groupRef.id} created with ${meetings.length} meetings and its service positions`,
-      );
-      return {
-        success: true,
-        groupId: groupRef.id,
-        subscriptionId: billing.subscriptionId,
-        subscriptionStatus: billing.status,
-        group: await savedGroup(groupRef, group),
-      };
+      throw outcome.error;
     } catch (error) {
+      if (error instanceof LeaseLost) {
+        // Another call holds the attempt now: this one outlived its lease.
+        return yieldToWinner(
+          groupRef,
+          userId,
+          error.ours,
+          error.check.reservation,
+        );
+      }
       if (!compensable) {
         throw error;
       }
@@ -226,7 +233,10 @@ export const createGroupWithSubscription = onCall(
         userId,
         billing,
         lease,
-        keepsRecord: !billing && !!claim?.subscriptionId,
+        keepsRecord:
+          (!billing && !!claim?.subscriptionId) ||
+          (error instanceof SubscriptionOutcomeUnknown &&
+            !error.customerDeleted),
       });
     }
   },
@@ -235,9 +245,11 @@ export const createGroupWithSubscription = onCall(
 /**
  * The failure path before the group was saved: cancels this call's
  * subscription (retrying) and frees the attempt for an immediate retry. If
- * the cancel fails, or an abandoned call's recorded subscription was never
- * confirmed dead, the reservation stays, so the next retry of the attempt
- * reuses that subscription instead of leaving it billing with no group.
+ * the cancel fails, a subscription's outcome is unknown and its customer
+ * could not be deleted, or an abandoned call's recorded subscription was
+ * never confirmed dead, the reservation stays (scheduledGroupCreationCleanup
+ * settles it if nobody retries) and the lease ends now, so a retry resumes
+ * it at once and reuses what it recorded.
  */
 async function failAttempt(
   error: unknown,
@@ -248,10 +260,12 @@ async function failAttempt(
     keepsRecord: boolean;
   },
 ): Promise<never> {
-  if (!(error instanceof HttpsError)) {
+  const cause =
+    error instanceof SubscriptionOutcomeUnknown ? error.reason : error;
+  if (!(cause instanceof HttpsError)) {
     logFailure(
       `Error creating group with subscription for user ${ctx.userId}:`,
-      error,
+      cause,
     );
   }
   const canceled = ctx.billing
@@ -259,8 +273,10 @@ async function failAttempt(
     : true;
   if (canceled && !ctx.keepsRecord) {
     await releaseLease(ctx.lease);
+  } else {
+    await expireLease(ctx.lease);
   }
-  throw error instanceof HttpsError
-    ? error
+  throw cause instanceof HttpsError
+    ? cause
     : new HttpsError("internal", "Failed to create group and subscription.");
 }

@@ -1,16 +1,17 @@
 import * as admin from 'firebase-admin';
 import * as logger from 'firebase-functions/logger';
-import type { DocumentReference, WriteBatch } from 'firebase-admin/firestore';
+import type { DocumentData, DocumentReference, Transaction } from 'firebase-admin/firestore';
 import { db } from './firebase';
 import { productIdGroup } from './stripe';
-import type { Lease } from './groupCreationAttempt';
+import { COMPLETED_TTL_MS, type Lease } from './groupCreationAttempt';
 import type { GroupBilling } from './groupCreationStripe';
 import type { HomeGroup } from '../entities/Group';
 
 /**
  * The Firestore side of createGroupWithSubscription. Everything a new group
- * needs is written in ONE batch, so a group is never saved half-built and a
- * replay never finds a group without its positions.
+ * needs is written in ONE transaction, so a group is never saved half-built.
+ * For an attempt, that transaction is fenced: it writes only while this call
+ * holds the attempt's lease and the group does not exist yet.
  */
 
 const SERVICE_POSITIONS = [
@@ -18,32 +19,34 @@ const SERVICE_POSITIONS = [
   { name: 'Secretary', description: 'Handles group records and communications' },
 ];
 
-type BuildArgs = {
+/** gRPC codes after which a commit may still have been applied. */
+const MAYBE_APPLIED = new Set<unknown>([2, 4, 14, 'unknown', 'deadline-exceeded', 'unavailable']);
+const DOC_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+type SaveArgs = {
   groupRef: DocumentReference;
   userId: string;
   userData: Record<string, any>;
   groupData: Record<string, unknown>;
   meetings: Record<string, unknown>[];
+  /** The client's meeting IDs, by position: trusted only for takeover. */
+  clientMeetingIds: unknown[];
   memberCount: number;
   billing: GroupBilling;
-  /** Set for an attempt: the group is created, never overwritten. */
   lease: Lease | null;
 };
 
-/**
- * One batch: the group, its creator's member doc (so onMemberWrite syncs
- * claims), its meetings, its Treasurer and Secretary positions, and for an
- * attempt its completed reservation. Meeting IDs are always generated here:
- * a client-chosen ID would let a caller overwrite any meeting.
- */
-export function buildGroupBatch(args: BuildArgs): {
-  batch: WriteBatch;
-  group: Partial<HomeGroup>;
-} {
-  const { groupRef, userId, userData, billing, lease } = args;
-  const batch = db.batch();
+export type SaveOutcome =
+  | { kind: 'saved'; group: Partial<HomeGroup> }
+  /** Another call holds the attempt now, or saved its group. */
+  | { kind: 'fenced'; group?: HomeGroup; reservation?: DocumentData }
+  | { kind: 'absent'; error: unknown }
+  | { kind: 'unknown'; error: unknown };
+
+function groupDoc(args: SaveArgs): Partial<HomeGroup> {
+  const { groupRef, userId, billing } = args;
   const serverNow = admin.firestore.FieldValue.serverTimestamp();
-  const group: Partial<HomeGroup> = {
+  return {
     ...args.groupData,
     id: groupRef.id,
     createdAt: serverNow,
@@ -57,15 +60,46 @@ export function buildGroupBatch(args: BuildArgs): {
     stripePriceIdGroup: billing.priceId,
     stripeProductIdGroup: productIdGroup,
   } as Partial<HomeGroup>;
-  if (lease) {
-    // create: a concurrent call that saved this attempt's group first makes
-    // the batch fail instead of being overwritten.
-    batch.create(groupRef, group);
-  } else {
-    batch.set(groupRef, group);
-  }
+}
 
-  batch.set(db.collection('members').doc(`${groupRef.id}_${userId}`), {
+/**
+ * The document each meeting is written to. A client ID is used only to link
+ * an unclaimed directory meeting ("Create Group" from the meeting finder):
+ * it exists, has no group and was added by the system. Any other client ID
+ * is ignored, so a caller cannot overwrite another group's meeting.
+ */
+async function meetingRefs(tx: Transaction, args: SaveArgs): Promise<DocumentReference[]> {
+  const taken = new Set<string>();
+  const refs: DocumentReference[] = [];
+  for (const id of args.clientMeetingIds) {
+    if (typeof id === 'string' && DOC_ID.test(id) && !taken.has(id)) {
+      const ref = db.collection('meetings').doc(id);
+      const existing = (await tx.get(ref)).data();
+      if (existing && !existing.groupId && existing.addedBy === 'system') {
+        taken.add(id);
+        refs.push(ref);
+        continue;
+      }
+    }
+    refs.push(db.collection('meetings').doc());
+  }
+  return refs;
+}
+
+function writeGroup(
+  tx: Transaction,
+  args: SaveArgs,
+  group: Partial<HomeGroup>,
+  meetings: DocumentReference[],
+) {
+  const { groupRef, userId, userData, lease } = args;
+  const serverNow = admin.firestore.FieldValue.serverTimestamp();
+  if (lease) {
+    tx.create(groupRef, group);
+  } else {
+    tx.set(groupRef, group);
+  }
+  tx.set(db.collection('members').doc(`${groupRef.id}_${userId}`), {
     userId,
     groupId: groupRef.id,
     displayName: userData.displayName || 'Unknown User',
@@ -79,21 +113,18 @@ export function buildGroupBatch(args: BuildArgs): {
     showSobrietyDate: userData.showSobrietyDate ?? false,
     showPhoneNumber: userData.showPhoneNumber ?? false,
   });
-
-  for (const meeting of args.meetings) {
-    const meetingRef = db.collection('meetings').doc();
-    batch.set(meetingRef, {
+  args.meetings.forEach((meeting, i) =>
+    tx.set(meetings[i], {
       ...meeting,
-      id: meetingRef.id,
+      id: meetings[i].id,
       groupId: groupRef.id,
       createdAt: serverNow,
       updatedAt: serverNow,
-    });
-  }
-
+    }),
+  );
   const now = admin.firestore.Timestamp.now();
   for (const position of SERVICE_POSITIONS) {
-    batch.set(groupRef.collection('servicePositions').doc(), {
+    tx.set(groupRef.collection('servicePositions').doc(), {
       groupId: groupRef.id,
       ...position,
       commitmentLength: null,
@@ -105,44 +136,43 @@ export function buildGroupBatch(args: BuildArgs): {
       updatedAt: now,
     });
   }
-
   if (lease) {
-    batch.set(
+    tx.set(
       lease.ref,
       {
         status: 'complete',
-        customerId: billing.customerId,
-        subscriptionId: billing.subscriptionId,
+        customerId: args.billing.customerId,
+        subscriptionId: args.billing.subscriptionId,
         completedAt: now,
+        expireAt: admin.firestore.Timestamp.fromMillis(now.toMillis() + COMPLETED_TTL_MS),
       },
       { merge: true },
     );
   }
-  return { batch, group };
 }
 
-export type CommitOutcome =
-  | { kind: 'saved' }
-  | { kind: 'lost'; winner: HomeGroup }
-  | { kind: 'absent'; error: unknown }
-  | { kind: 'unknown'; error: unknown };
-
 /**
- * Commits the group batch. A commit error does not say whether the write
- * landed (a lost acknowledgement, or Firestore retrying its own commit into
- * ALREADY_EXISTS), so the group is read back: holding this call's
- * subscription it is saved; holding another it was saved by a concurrent
- * call; missing, nothing was written. If that read fails too, the outcome is
- * unknown.
+ * Saves the group, its creator's member doc, meetings, Treasurer and
+ * Secretary positions and, for an attempt, the completed reservation, in one
+ * fenced transaction. A commit error does not say whether the write landed,
+ * so the group is read back: holding this call's subscription it is saved;
+ * holding another it was saved by another call; missing after an error that
+ * may follow an applied commit, or unreadable, the outcome is unknown.
  */
-export async function commitGroupBatch(
-  batch: WriteBatch,
-  groupRef: DocumentReference,
-  subscriptionId: string,
-): Promise<CommitOutcome> {
+export async function saveGroup(args: SaveArgs): Promise<SaveOutcome> {
+  const { groupRef, lease } = args;
+  const group = groupDoc(args);
   try {
-    await batch.commit();
-    return { kind: 'saved' };
+    return await db.runTransaction(async (tx): Promise<SaveOutcome> => {
+      const existing = await tx.get(groupRef);
+      const reservation = lease ? (await tx.get(lease.ref)).data() : undefined;
+      const meetings = await meetingRefs(tx, args);
+      if (lease && (existing.exists || reservation?.leaseId !== lease.leaseId)) {
+        return { kind: 'fenced', group: existing.data() as HomeGroup | undefined, reservation };
+      }
+      writeGroup(tx, args, group, meetings);
+      return { kind: 'saved', group };
+    });
   } catch (error) {
     let snap;
     try {
@@ -152,14 +182,15 @@ export async function commitGroupBatch(
       return { kind: 'unknown', error };
     }
     if (!snap.exists) {
-      return { kind: 'absent', error };
+      const code = (error as { code?: unknown })?.code;
+      return MAYBE_APPLIED.has(code) ? { kind: 'unknown', error } : { kind: 'absent', error };
     }
     const saved = snap.data() as HomeGroup;
-    if (saved.stripeSubscriptionId === subscriptionId) {
+    if (saved.stripeSubscriptionId === args.billing.subscriptionId) {
       logger.warn(`Commit of group ${groupRef.id} reported an error but was saved`, error);
-      return { kind: 'saved' };
+      return { kind: 'saved', group };
     }
-    return { kind: 'lost', winner: saved };
+    return { kind: 'fenced', group: saved };
   }
 }
 
