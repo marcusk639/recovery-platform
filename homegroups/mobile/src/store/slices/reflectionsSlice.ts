@@ -1,8 +1,8 @@
 // mobile/src/store/slices/reflectionsSlice.ts
 import {createSlice, createAsyncThunk, PayloadAction} from '@reduxjs/toolkit';
-import firestore from '@react-native-firebase/firestore';
 import {RootState} from '../types';
 import {DailyReflectionDocument, GroupDailyThoughtDocument} from '../../types/schema';
+import {ReflectionsModel} from '../../models/ReflectionsModel';
 
 export interface ReflectionsState {
   today: DailyReflectionDocument | null;
@@ -42,27 +42,7 @@ export const loadTodayReflection = createAsyncThunk<
       dayOfYear = getDayOfYear(new Date());
     }
 
-    const docId = dayOfYear.toString().padStart(3, '0');
-    const snap = await firestore()
-      .collection('daily_reflections')
-      .doc(docId)
-      .get();
-
-    if (!snap.exists) {
-      return null;
-    }
-
-    const data = snap.data()!;
-    return {
-      dayOfYear: data.dayOfYear,
-      title: data.title,
-      body: data.body,
-      theme: data.theme,
-      tags: data.tags,
-      source: data.source,
-      createdAt: data.createdAt,
-      updatedAt: data.updatedAt,
-    } as DailyReflectionDocument;
+    return await ReflectionsModel.getDailyReflection(dayOfYear);
   } catch (error: any) {
     return rejectWithValue(error.message || 'Failed to load reflection');
   }
@@ -76,26 +56,7 @@ export const loadGroupDailyThought = createAsyncThunk<
 >('reflections/loadGroupThought', async ({groupId, date}, {rejectWithValue}) => {
   try {
     const today = date || new Date().toISOString().split('T')[0];
-    const snap = await firestore()
-      .collection('groups')
-      .doc(groupId)
-      .collection('dailyThoughts')
-      .doc(today)
-      .get();
-
-    if (!snap.exists) {
-      return null;
-    }
-
-    const data = snap.data()!;
-    return {
-      date: data.date,
-      groupId: data.groupId,
-      content: data.content,
-      authorId: data.authorId,
-      authorName: data.authorName,
-      createdAt: data.createdAt,
-    } as GroupDailyThoughtDocument;
+    return await ReflectionsModel.getGroupDailyThought(groupId, today);
   } catch (error: any) {
     return rejectWithValue(error.message || 'Failed to load group thought');
   }
