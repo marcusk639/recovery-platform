@@ -123,6 +123,7 @@ export async function claimAttempt(
         leaseId: lease.leaseId,
         createdAt: now,
         leaseAt: now,
+        activeAt: now,
       });
       return { kind: 'claimed', lease };
     }
@@ -136,19 +137,30 @@ export async function claimAttempt(
         'Your group is still being created. Please try again in a moment.',
       );
     }
-    tx.update(ref, { leaseId: lease.leaseId, leaseAt: now });
+    tx.update(ref, { leaseId: lease.leaseId, leaseAt: now, activeAt: now, status: 'pending' });
     logger.info(`Resuming abandoned creation attempt for group ${ref.id}`);
+    // A cleanup that died part-way may have canceled the recorded
+    // subscription: start over. The recorded customer is still deleted as an
+    // orphan, which cancels whatever is left on it.
+    const cleaning = held.status === 'cleaning';
     return {
       kind: 'claimed',
       lease,
       customerId: held.customerId,
-      subscriptionId: held.subscriptionId,
+      subscriptionId: cleaning ? undefined : held.subscriptionId,
     };
   });
 }
 
-/** What a lease check saw: whether this call still holds the attempt. */
-export type LeaseCheck = { held: boolean; reservation?: FirebaseFirestore.DocumentData };
+/**
+ * What a lease check saw: whether this call still holds the attempt. `failed`:
+ * the check itself errored, so the call stops, and ends its lease.
+ */
+export type LeaseCheck = {
+  held: boolean;
+  reservation?: FirebaseFirestore.DocumentData;
+  failed?: boolean;
+};
 
 /**
  * Runs `write` on the reservation only while this call still holds it, and
@@ -167,13 +179,30 @@ async function whileLeased(lease: Lease, write?: (tx: Transaction) => void): Pro
     });
   } catch (error) {
     logger.warn(`Could not check the lease on ${lease.ref.path}`, error);
-    return { held: false };
+    return { held: false, failed: true };
   }
 }
+
+/** A renewal: the lease restarts now, and the attempt counts as active. */
+const renewal = () => {
+  const now = admin.firestore.Timestamp.now();
+  return { leaseAt: now, activeAt: now };
+};
 
 /** Whether this call still holds its attempt (always true without one). */
 export async function holdsLease(lease: Lease | null): Promise<LeaseCheck> {
   return lease ? whileLeased(lease) : { held: true };
+}
+
+/**
+ * Renews the lease if this call still holds it, and says whether it does.
+ * Every Stripe cancel or delete on an attempt comes right after one
+ * (renew-then-mutate): the full lease then lies ahead, far longer than the
+ * request, so no other call can take the attempt over and start relying on
+ * what is being canceled. If not held, the caller yields instead.
+ */
+export async function renewLease(lease: Lease | null): Promise<LeaseCheck> {
+  return lease ? whileLeased(lease, (tx) => tx.update(lease.ref, renewal())) : { held: true };
 }
 
 /**
@@ -186,7 +215,9 @@ export async function recordOnLease(
   lease: Lease | null,
   fields: { customerId?: string; subscriptionId?: string },
 ): Promise<LeaseCheck> {
-  return lease ? whileLeased(lease, (tx) => tx.update(lease.ref, fields)) : { held: true };
+  return lease
+    ? whileLeased(lease, (tx) => tx.update(lease.ref, { ...fields, ...renewal() }))
+    : { held: true };
 }
 
 /** Frees the attempt for an immediate retry after a clean failure. */
@@ -199,7 +230,8 @@ export async function releaseLease(lease: Lease | null): Promise<void> {
 /**
  * Ends this call's lease at once while keeping the reservation (and the
  * Stripe IDs on it): the call has returned, so a retry may resume it now
- * instead of waiting out the lease.
+ * instead of waiting out the lease. activeAt is left alone, so the cleanup
+ * job still waits its full hour from the call's last activity.
  */
 export async function expireLease(lease: Lease | null): Promise<void> {
   if (lease) {

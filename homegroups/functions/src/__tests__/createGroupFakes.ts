@@ -24,6 +24,10 @@ export const fakes = {
   failAfterCommit: null as Error | null,
   /** Called on every document read; may throw to fail that read. */
   onGet: (_path: string): void => undefined,
+  /** Awaited after a read took its data: lets another call run in between. */
+  afterGet: async (_path: string): Promise<void> => undefined,
+  /** Runs the next group-saving transaction twice, as the SDK retries one. */
+  retryTransaction: false,
 };
 
 export const alreadyExists = () => Object.assign(new Error('ALREADY_EXISTS'), { code: 6 });
@@ -52,6 +56,7 @@ function docRef(path: string): any {
     get: async () => {
       fakes.onGet(path);
       const data = fakes.store[path];
+      await fakes.afterGet(path);
       return { id, exists: data !== undefined, data: () => data };
     },
     update: async (data: Doc) => apply([{ kind: 'update', path, data }]),
@@ -61,10 +66,14 @@ function docRef(path: string): any {
   };
 }
 
-type Filter = { field: string; op: '==' | '<'; value: any };
+type Filter = { field: string; op: '==' | '<' | 'in'; value: any };
 const millis = (v: any) => (typeof v?.toMillis === 'function' ? v.toMillis() : v);
 const matches = (doc: Doc, { field, op, value }: Filter) =>
-  op === '==' ? doc[field] === value : millis(doc[field]) < millis(value);
+  op === '=='
+    ? doc[field] === value
+    : op === 'in'
+      ? value.includes(doc[field])
+      : millis(doc[field]) < millis(value);
 
 /** A query over a collection's direct documents: where ==, where <, limit. */
 function queryRef(path: string, filters: Filter[], max = Infinity): any {
@@ -141,6 +150,12 @@ async function runTransaction(fn: (tx: any) => Promise<unknown>) {
   }
   apply(ops);
   if (savesGroup) fakes.batches.push(ops.map((op) => op.path));
+  if (savesGroup && fakes.retryTransaction) {
+    // The commit applied but its acknowledgement was lost (e.g. UNAVAILABLE):
+    // the SDK runs the whole function again.
+    fakes.retryTransaction = false;
+    return runTransaction(fn);
+  }
   const after = savesGroup ? fakes.failAfterCommit : null;
   if (after) {
     fakes.failAfterCommit = null;
@@ -247,6 +262,8 @@ export function resetFakes(): void {
   fakes.failCommit = null;
   fakes.failAfterCommit = null;
   fakes.onGet = () => undefined;
+  fakes.afterGet = async () => undefined;
+  fakes.retryTransaction = false;
   stripeMock.customersCreate.mockResolvedValue({ id: 'cus_1' });
   stripeMock.customersDel.mockResolvedValue({ deleted: true });
   stripeMock.subscriptionsCreate.mockResolvedValue(subscription('sub_1'));

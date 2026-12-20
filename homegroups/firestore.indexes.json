@@ -9,7 +9,7 @@
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "leaseAt",
+          "fieldPath": "activeAt",
           "order": "ASCENDING"
         }
       ]

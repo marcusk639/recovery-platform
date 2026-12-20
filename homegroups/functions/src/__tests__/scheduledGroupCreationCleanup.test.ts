@@ -30,7 +30,7 @@ import {
 const HOUR = 3_600_000;
 const missing = () => Object.assign(new Error('No such resource'), { code: 'resource_missing' });
 
-/** A reservation whose lease began `ageMs` ago. */
+/** A reservation last active (lease taken or renewed) `ageMs` ago. */
 function seed(id: string, ageMs: number, fields: Record<string, unknown> = {}) {
   const at = Date.now() - ageMs;
   fakes.store[`groupCreationAttempts/${id}`] = {
@@ -39,6 +39,7 @@ function seed(id: string, ageMs: number, fields: Record<string, unknown> = {}) {
     leaseId: 'gone',
     createdAt: { toMillis: () => at },
     leaseAt: { toMillis: () => at },
+    activeAt: { toMillis: () => at },
     customerId: `cus_${id}`,
     subscriptionId: `sub_${id}`,
     ...fields,
@@ -106,7 +107,7 @@ describe('scheduledGroupCreationCleanup', () => {
     stripeMock.subscriptionsCancel.mockRejectedValue(new Error('stripe down'));
     await cleanupAbandonedGroupCreations();
     expect(reservationOf('stuck')).toMatchObject({
-      status: 'pending',
+      status: 'cleaning',
       subscriptionId: 'sub_stuck',
     });
     expect(loggerModule.error).toHaveBeenCalledWith(
@@ -128,5 +129,60 @@ describe('scheduledGroupCreationCleanup', () => {
     await expect(retry).rejects.toMatchObject({ code: 'aborted' });
     expect(stripeMock.subscriptionsCreate).not.toHaveBeenCalled();
     expect(reservationOf(id)).toBeUndefined();
+  });
+
+  it('stops before each Stripe change once a retry has taken the attempt over', async () => {
+    seed('taken', 2 * HOUR);
+    stripeMock.subscriptionsRetrieve.mockImplementation(async (sub: string) => {
+      // The job froze past its lease; a user retry took the attempt.
+      Object.assign(reservationOf('taken'), {
+        leaseId: 'user-retry',
+        leaseAt: { toMillis: () => Date.now() },
+        status: 'pending',
+      });
+      return subscription(sub);
+    });
+    await cleanupAbandonedGroupCreations();
+    expect(stripeMock.subscriptionsCancel).not.toHaveBeenCalled();
+    expect(stripeMock.customersDel).not.toHaveBeenCalled();
+    expect(reservationOf('taken')).toMatchObject({ leaseId: 'user-retry' });
+  });
+
+  it('settles an attempt whose earlier cleanup died part-way', async () => {
+    seed('half', 2 * HOUR, { status: 'cleaning' });
+    await cleanupAbandonedGroupCreations();
+    expect(stripeMock.subscriptionsCancel).toHaveBeenCalledWith('sub_half', expect.anything());
+    expect(reservationOf('half')).toBeUndefined();
+  });
+
+  it('waits an hour after a call that ended its lease early, not until the next run', async () => {
+    seed('recentFailure', 60_000, { leaseAt: { toMillis: () => 0 } });
+    await cleanupAbandonedGroupCreations();
+    expect(stripeMock.subscriptionsCancel).not.toHaveBeenCalled();
+    expect(reservationOf('recentFailure')).toMatchObject({ status: 'pending' });
+  });
+
+  it('keeps a failed call’s reservation (lease ended at once) out of reach for an hour', async () => {
+    fakes.failCommit = Object.assign(new Error('ABORTED'), { code: 10 });
+    stripeMock.subscriptionsCancel.mockRejectedValue(new Error('stripe down'));
+    await expect(callAs(createGroupWithSubscription, payload())).rejects.toBeDefined();
+    stripeMock.subscriptionsCancel.mockReset();
+    await cleanupAbandonedGroupCreations();
+    expect(stripeMock.subscriptionsCancel).not.toHaveBeenCalled();
+    expect(reservationOf(attemptGroupId(UID, ATTEMPT))).toMatchObject({ subscriptionId: 'sub_1' });
+  });
+});
+
+describe('createGroupWithSubscription after a cleanup died part-way', () => {
+  it('starts over instead of reusing what the half-cleaned attempt recorded', async () => {
+    const id = attemptGroupId(UID, ATTEMPT);
+    seed(id, 2 * HOUR, { status: 'cleaning' });
+    const result = await callAs(createGroupWithSubscription, payload());
+    expect(stripeMock.subscriptionsRetrieve).not.toHaveBeenCalledWith(
+      `sub_${id}`,
+      expect.anything(),
+    );
+    expect(stripeMock.subscriptionsCreate).toHaveBeenCalledTimes(1);
+    expect(result.subscriptionId).toBe('sub_1');
   });
 });

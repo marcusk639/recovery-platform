@@ -3,7 +3,7 @@ import * as logger from 'firebase-functions/logger';
 import type Stripe from 'stripe';
 import { stripe, productIdGroup, getDefaultPriceForProduct, TRIAL_PERIOD_DAYS } from './stripe';
 import { logFailure } from './logFailure';
-import { type Lease, type LeaseCheck, holdsLease, recordOnLease } from './groupCreationAttempt';
+import { type Lease, type LeaseCheck, holdsLease, recordOnLease, renewLease } from './groupCreationAttempt';
 
 /**
  * The Stripe side of createGroupWithSubscription: the customer and
@@ -54,6 +54,25 @@ export class SubscriptionOutcomeUnknown extends Error {
 }
 
 export const LIVE = new Set(['trialing', 'active']);
+/** Statuses that will never bill again. */
+export const ENDED = new Set(['canceled', 'incomplete_expired']);
+
+/** Stripe has no such object (already deleted, or never created). */
+export const isMissing = (error: unknown): boolean => {
+  const { code, statusCode } = (error ?? {}) as { code?: unknown; statusCode?: unknown };
+  return code === 'resource_missing' || statusCode === 404;
+};
+
+/** Whether a subscription will never bill again (or does not exist). */
+export async function subscriptionEnded(subscriptionId: string): Promise<boolean> {
+  try {
+    const subscription = await stripe.subscriptions.retrieve(subscriptionId, STRIPE_LIMITS);
+    return ENDED.has(subscription.status);
+  } catch (error) {
+    if (isMissing(error)) return true;
+    throw error;
+  }
+}
 
 /** A subscription as the group stores it; `known` overrides its fields. */
 function billingOf(
@@ -101,6 +120,9 @@ export async function deleteCustomerQuietly(customerId: string): Promise<boolean
     await stripe.customers.del(customerId, STRIPE_LIMITS);
     return true;
   } catch (error) {
+    if (isMissing(error)) {
+      return true; // already deleted
+    }
     logger.error('Could not delete Stripe customer; its subscriptions may bill', {
       customerId,
       error,
@@ -110,9 +132,10 @@ export async function deleteCustomerQuietly(customerId: string): Promise<boolean
 }
 
 /**
- * Cancels a subscription, retrying, and says whether it is canceled. The
- * last failure is logged at error level with the subscription ID in context:
- * it is a subscription that may bill with no group.
+ * Cancels a subscription, retrying, and says whether it is canceled. One
+ * that is already canceled or gone counts as canceled. The last failure is
+ * logged at error level with the subscription ID in context: it is a
+ * subscription that may bill with no group.
  */
 export async function cancelWithRetry(subscriptionId: string, tries = 3): Promise<boolean> {
   for (let attempt = 1; attempt <= tries; attempt++) {
@@ -121,6 +144,9 @@ export async function cancelWithRetry(subscriptionId: string, tries = 3): Promis
       logger.warn(`Canceled Stripe subscription ${subscriptionId}`);
       return true;
     } catch (error) {
+      if (isMissing(error) || (await subscriptionEnded(subscriptionId).catch(() => false))) {
+        return true;
+      }
       if (attempt === tries) {
         logger.error('Could not cancel Stripe subscription; it may bill without a group', {
           subscriptionId,
@@ -221,7 +247,9 @@ export async function obtainBilling(args: ObtainArgs): Promise<GroupBilling> {
     );
   } catch (error) {
     // A timeout or dropped connection may follow Stripe creating it.
-    // Deleting the customer cancels whatever it created.
+    // Deleting the customer cancels whatever it created, but only while this
+    // call still holds the attempt (renew-then-mutate); otherwise it yields.
+    stopUnlessHeld(await renewLease(lease), ours);
     throw new SubscriptionOutcomeUnknown(error, await deleteCustomerQuietly(customerId));
   }
   logger.info(

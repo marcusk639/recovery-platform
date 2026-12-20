@@ -1,9 +1,19 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 import * as logger from 'firebase-functions/logger';
 import type { DocumentData, DocumentReference } from 'firebase-admin/firestore';
-import { refuseForeign, replayOf } from './groupCreationAttempt';
 import {
+  type Lease,
+  expireLease,
+  refuseForeign,
+  releaseLease,
+  renewLease,
+  replayOf,
+} from './groupCreationAttempt';
+import { logFailure } from './logFailure';
+import {
+  type GroupBilling,
   type OwnBilling,
+  SubscriptionOutcomeUnknown,
   cancelWithRetry,
   deleteCustomerQuietly,
   isLive,
@@ -11,7 +21,9 @@ import {
 import type { HomeGroup } from '../entities/Group';
 
 /**
- * A call that lost its create-group attempt to another call: the lease was
+ * The ways a createGroupWithSubscription call ends without saving its group.
+ *
+ * yieldToWinner: a call that lost its create-group attempt to another call: the lease was
  * taken over (this call outlived it), or the group was saved by the other
  * call. This call cleans up only what is its own and not recorded for the
  * call that took over, then answers with the saved group, and only if that
@@ -75,4 +87,50 @@ export async function yieldToWinner(
   }
   logger.warn(`Group ${groupRef.id} was saved by a concurrent call; returning it`);
   return replayOf(groupRef.id, winner);
+}
+
+/**
+ * The failure path before the group was saved: renews the lease, then
+ * cancels this call's subscription (retrying) and frees the attempt for an
+ * immediate retry. If the lease was taken over meanwhile, a resumed call may
+ * have reused that subscription and saved the group with it, so this call
+ * yields instead of canceling. If
+ * the cancel fails, a subscription's outcome is unknown and its customer
+ * could not be deleted, or an abandoned call's recorded subscription was
+ * never confirmed dead, the reservation stays (scheduledGroupCreationCleanup
+ * settles it if nobody retries) and the lease ends now, so a retry resumes
+ * it at once and reuses what it recorded.
+ */
+export async function failAttempt(
+  error: unknown,
+  ctx: {
+    groupRef: DocumentReference;
+    userId: string;
+    billing: GroupBilling | undefined;
+    lease: Lease | null;
+    keepsRecord: boolean;
+  },
+): Promise<ReturnType<typeof yieldToWinner>> {
+  const cause = error instanceof SubscriptionOutcomeUnknown ? error.reason : error;
+  if (!(cause instanceof HttpsError)) {
+    logFailure(`Error creating group with subscription for user ${ctx.userId}:`, cause);
+  }
+  if (ctx.billing) {
+    const check = await renewLease(ctx.lease);
+    if (!check.held) {
+      if (check.failed) {
+        await expireLease(ctx.lease);
+      }
+      return yieldToWinner(ctx.groupRef, ctx.userId, ctx.billing, check.reservation);
+    }
+  }
+  const canceled = ctx.billing ? await cancelWithRetry(ctx.billing.subscriptionId) : true;
+  if (canceled && !ctx.keepsRecord) {
+    await releaseLease(ctx.lease);
+  } else {
+    await expireLease(ctx.lease);
+  }
+  throw cause instanceof HttpsError
+    ? cause
+    : new HttpsError('internal', 'Failed to create group and subscription.');
 }

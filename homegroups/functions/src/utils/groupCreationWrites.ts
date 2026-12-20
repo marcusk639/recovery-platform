@@ -68,7 +68,11 @@ function groupDoc(args: SaveArgs): Partial<HomeGroup> {
  * it exists, has no group and was added by the system. Any other client ID
  * is ignored, so a caller cannot overwrite another group's meeting.
  */
-async function meetingRefs(tx: Transaction, args: SaveArgs): Promise<DocumentReference[]> {
+async function meetingRefs(
+  tx: Transaction,
+  args: SaveArgs,
+  fresh: DocumentReference[],
+): Promise<DocumentReference[]> {
   const taken = new Set<string>();
   const refs: DocumentReference[] = [];
   for (const id of args.clientMeetingIds) {
@@ -81,7 +85,7 @@ async function meetingRefs(tx: Transaction, args: SaveArgs): Promise<DocumentRef
         continue;
       }
     }
-    refs.push(db.collection('meetings').doc());
+    refs.push(fresh[refs.length]);
   }
   return refs;
 }
@@ -91,6 +95,7 @@ function writeGroup(
   args: SaveArgs,
   group: Partial<HomeGroup>,
   meetings: DocumentReference[],
+  positions: DocumentReference[],
 ) {
   const { groupRef, userId, userData, lease } = args;
   const serverNow = admin.firestore.FieldValue.serverTimestamp();
@@ -123,8 +128,8 @@ function writeGroup(
     }),
   );
   const now = admin.firestore.Timestamp.now();
-  for (const position of SERVICE_POSITIONS) {
-    tx.set(groupRef.collection('servicePositions').doc(), {
+  for (const [i, position] of SERVICE_POSITIONS.entries()) {
+    tx.set(positions[i], {
       groupId: groupRef.id,
       ...position,
       commitmentLength: null,
@@ -162,15 +167,24 @@ function writeGroup(
 export async function saveGroup(args: SaveArgs): Promise<SaveOutcome> {
   const { groupRef, lease } = args;
   const group = groupDoc(args);
+  // IDs fixed once per call, outside the transaction function: the SDK may
+  // run that function again (after DEADLINE_EXCEEDED, UNAVAILABLE...), and a
+  // rerun must write the same documents, never a second set.
+  const freshMeetings = args.meetings.map(() => db.collection('meetings').doc());
+  const positions = SERVICE_POSITIONS.map(() => groupRef.collection('servicePositions').doc());
   try {
     return await db.runTransaction(async (tx): Promise<SaveOutcome> => {
       const existing = await tx.get(groupRef);
       const reservation = lease ? (await tx.get(lease.ref)).data() : undefined;
-      const meetings = await meetingRefs(tx, args);
+      const meetings = await meetingRefs(tx, args, freshMeetings);
+      if (existing.exists && existing.data()?.stripeSubscriptionId === args.billing.subscriptionId) {
+        // A rerun of this transaction after its commit applied: ours.
+        return { kind: 'saved', group };
+      }
       if (lease && (existing.exists || reservation?.leaseId !== lease.leaseId)) {
         return { kind: 'fenced', group: existing.data() as HomeGroup | undefined, reservation };
       }
-      writeGroup(tx, args, group, meetings);
+      writeGroup(tx, args, group, meetings, positions);
       return { kind: 'saved', group };
     });
   } catch (error) {

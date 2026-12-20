@@ -10,24 +10,20 @@ import { productIdGroup } from "../utils/stripe";
 import { requireAuth, validateData } from "../utils/callableWrapper";
 import { HomeGroup } from "../entities/Group";
 import { MeetingDocument as Meeting } from "../entities/Meeting";
-import { logFailure } from "../utils/logFailure";
 import {
-  type Lease,
   attemptGroupId,
   claimAttempt,
   expireLease,
   parseAttemptId,
-  releaseLease,
   stripeKeyPrefix,
 } from "../utils/groupCreationAttempt";
 import {
   type GroupBilling,
   LeaseLost,
   SubscriptionOutcomeUnknown,
-  cancelWithRetry,
   obtainBilling,
 } from "../utils/groupCreationStripe";
-import { yieldToWinner } from "../utils/groupCreationRace";
+import { failAttempt, yieldToWinner } from "../utils/groupCreationRace";
 import { saveGroup, savedGroup } from "../utils/groupCreationWrites";
 
 interface CreateGroupWithSubscriptionData {
@@ -89,6 +85,9 @@ const meetingDataSchema = z.object({
   isCancelledTemporarily: z.boolean().optional(),
 });
 
+/** Bounds the meeting reads and writes in the save transaction. */
+const MAX_MEETINGS = 50;
+
 export const createGroupWithSubscription = onCall(
   {
     cpu: 0.5,
@@ -107,6 +106,12 @@ export const createGroupWithSubscription = onCall(
       throw new HttpsError(
         "invalid-argument",
         "At least one meeting is required.",
+      );
+    }
+    if (meetings.length > MAX_MEETINGS) {
+      throw new HttpsError(
+        "invalid-argument",
+        `A group can be created with at most ${MAX_MEETINGS} meetings.`,
       );
     }
     if (!paymentMethodId) {
@@ -219,6 +224,11 @@ export const createGroupWithSubscription = onCall(
     } catch (error) {
       if (error instanceof LeaseLost) {
         // Another call holds the attempt now: this one outlived its lease.
+        if (error.check.failed) {
+          // The lease check itself errored: this call may still hold the
+          // lease. End it, so the retry need not wait it out.
+          await expireLease(lease);
+        }
         return yieldToWinner(
           groupRef,
           userId,
@@ -230,6 +240,7 @@ export const createGroupWithSubscription = onCall(
         throw error;
       }
       return failAttempt(error, {
+        groupRef,
         userId,
         billing,
         lease,
@@ -241,42 +252,3 @@ export const createGroupWithSubscription = onCall(
     }
   },
 );
-
-/**
- * The failure path before the group was saved: cancels this call's
- * subscription (retrying) and frees the attempt for an immediate retry. If
- * the cancel fails, a subscription's outcome is unknown and its customer
- * could not be deleted, or an abandoned call's recorded subscription was
- * never confirmed dead, the reservation stays (scheduledGroupCreationCleanup
- * settles it if nobody retries) and the lease ends now, so a retry resumes
- * it at once and reuses what it recorded.
- */
-async function failAttempt(
-  error: unknown,
-  ctx: {
-    userId: string;
-    billing: GroupBilling | undefined;
-    lease: Lease | null;
-    keepsRecord: boolean;
-  },
-): Promise<never> {
-  const cause =
-    error instanceof SubscriptionOutcomeUnknown ? error.reason : error;
-  if (!(cause instanceof HttpsError)) {
-    logFailure(
-      `Error creating group with subscription for user ${ctx.userId}:`,
-      cause,
-    );
-  }
-  const canceled = ctx.billing
-    ? await cancelWithRetry(ctx.billing.subscriptionId)
-    : true;
-  if (canceled && !ctx.keepsRecord) {
-    await releaseLease(ctx.lease);
-  } else {
-    await expireLease(ctx.lease);
-  }
-  throw cause instanceof HttpsError
-    ? cause
-    : new HttpsError("internal", "Failed to create group and subscription.");
-}
