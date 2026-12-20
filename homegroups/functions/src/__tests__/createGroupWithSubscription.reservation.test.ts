@@ -116,6 +116,39 @@ describe('createGroupWithSubscription — reservation lease', () => {
     expect(stripeMock.customersDel).toHaveBeenCalledWith('cus_old', expect.anything());
   });
 
+  // The recorded customer may carry a live, unrecorded subscription: its
+  // record must outlive every failed attempt to delete it.
+  it('keeps recording the old customer, and stops retryably, when deleting it fails', async () => {
+    leftBehind(10 * 60_000, { customerId: 'cus_old' });
+    stripeMock.customersCreate.mockResolvedValueOnce({ id: 'cus_new' });
+    stripeMock.customersDel.mockImplementation(async (id: string) => {
+      if (id === 'cus_old') throw new Error('stripe down');
+      return { deleted: true };
+    });
+    await expect(call()).rejects.toMatchObject({ code: 'unavailable' });
+    expect(reservation()).toMatchObject({ customerId: 'cus_old' });
+    expect(stripeMock.subscriptionsCreate).not.toHaveBeenCalled();
+    // Its own new customer has no subscription and is not recorded: removed.
+    expect(stripeMock.customersDel).toHaveBeenCalledWith('cus_new', expect.anything());
+    // The lease ended, so the next retry can try again at once.
+    expect(reservation().leaseAt.toMillis()).toBeLessThanOrEqual(Date.now() - 180_000);
+  });
+
+  it('resumes a stale completed reservation whose group is gone as pending, without its expiry', async () => {
+    leftBehind(10 * 60_000, {
+      status: 'complete',
+      expireAt: { toMillis: () => Date.now() + 1_000 },
+      subscriptionId: 'sub_old',
+    });
+    stripeMock.subscriptionsRetrieve.mockResolvedValueOnce(subscription('sub_old', 'canceled'));
+    stripeMock.subscriptionsCreate.mockImplementationOnce(async () => {
+      expect(reservation().status).toBe('pending');
+      expect(reservation().expireAt).toBeUndefined();
+      return subscription('sub_1');
+    });
+    await call();
+  });
+
   it('releases the reservation when the attempt fails before a subscription exists', async () => {
     stripeMock.customersCreate.mockRejectedValueOnce(
       Object.assign(new Error('Your card was declined.'), {

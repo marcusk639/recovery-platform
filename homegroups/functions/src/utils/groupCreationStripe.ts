@@ -131,15 +131,15 @@ export async function deleteCustomerQuietly(customerId: string): Promise<boolean
   }
 }
 
-/**
- * Cancels a subscription, retrying, and says whether it is canceled. One
- * that is already canceled or gone counts as canceled. The last failure is
- * logged at error level with the subscription ID in context: it is a
- * subscription that may bill with no group.
- */
 /** canceled (or already gone) | failed (logged) | fenced (lease lost: stopped). */
 export type CancelResult = 'canceled' | 'failed' | 'fenced';
 
+/**
+ * Cancels a subscription, retrying, and says how it ended. One that is
+ * already canceled or gone counts as canceled. The last failure is logged at
+ * error level with the subscription ID in context: it is a subscription that
+ * may bill with no group.
+ */
 export async function cancelWithRetry(
   subscriptionId: string,
   /**
@@ -238,10 +238,18 @@ export async function obtainBilling(args: ObtainArgs): Promise<GroupBilling> {
   }
   const customerId = await createCustomer(args);
   const ours: OwnBilling = { customerId, createdCustomer: true };
-  stopUnlessHeld(await recordOnLease(lease, { customerId }), ours);
   if (recorded.customerId && recorded.customerId !== customerId) {
-    await deleteCustomerQuietly(recorded.customerId);
+    // The abandoned call's customer may carry a live subscription nobody
+    // recorded; deleting it cancels that. Its record is replaced only once
+    // it is gone, so a failed delete never loses the last trace of it.
+    stopUnlessHeld(await renewLease(lease), ours);
+    if (!(await deleteCustomerQuietly(recorded.customerId))) {
+      // Ours: no subscription, recorded nowhere.
+      await deleteCustomerQuietly(customerId);
+      throw new HttpsError('unavailable', 'Your group may still be being created. Please try again in a moment.');
+    }
   }
+  stopUnlessHeld(await recordOnLease(lease, { customerId }), ours);
 
   const priceId = await getDefaultPriceForProduct(productIdGroup);
   logger.info(`Using group price ${priceId} from product ${productIdGroup}`);

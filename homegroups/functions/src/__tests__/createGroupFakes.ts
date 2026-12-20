@@ -174,7 +174,7 @@ export const firebaseModule = {
 
 export const adminModule = {
   firestore: {
-    FieldValue: { serverTimestamp: () => '__TS__' },
+    FieldValue: { serverTimestamp: () => '__TS__', delete: () => undefined },
     Timestamp: {
       // Frozen at the call, like a real Timestamp.
       now: () => {

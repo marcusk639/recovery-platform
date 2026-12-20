@@ -91,23 +91,15 @@ export async function yieldToWinner(
   return replayOf(groupRef.id, winner);
 }
 
-/**
- * The failure path before the group was saved: renews the lease, then
- * cancels this call's subscription (retrying) and frees the attempt for an
- * immediate retry. If the lease was taken over meanwhile, a resumed call may
- * have reused that subscription and saved the group with it, so this call
- * yields instead of canceling. If
- * the cancel fails, a subscription's outcome is unknown and its customer
- * could not be deleted, or an abandoned call's recorded subscription was
- * never confirmed dead, the reservation stays (scheduledGroupCreationCleanup
- * settles it if nobody retries) and the lease ends now, so a retry resumes
- * it at once and reuses what it recorded.
- */
+export const MAY_STILL_BE_CREATED = 'Your group may still be being created. Please try again in a moment.';
+
 /**
  * Stops without any Stripe change when this call cannot know who holds the
  * attempt (a lease check errored, or the attempt was taken over mid-cancel).
- * Whatever it billed is recorded on the reservation (the customer always
- * before any subscription), so a resume or scheduledGroupCreationCleanup
+ * What it leaves behind stays traceable: a call records its customer before
+ * creating any subscription, and a reservation that records a customer is
+ * kept (never released) until someone deletes that customer, which cancels
+ * any subscription on it. So a resume or scheduledGroupCreationCleanup
  * settles it. Its lease, if still its own, ends now.
  */
 export async function stopUnsure(lease: Lease | null): Promise<never> {
@@ -115,8 +107,19 @@ export async function stopUnsure(lease: Lease | null): Promise<never> {
   throw new HttpsError('unavailable', MAY_STILL_BE_CREATED);
 }
 
-export const MAY_STILL_BE_CREATED = 'Your group may still be being created. Please try again in a moment.';
-
+/**
+ * The failure path before the group was saved: renews the lease, then
+ * cancels this call's subscription (retrying) and frees the attempt for an
+ * immediate retry. If the lease was taken over meanwhile, a resumed call may
+ * have reused that subscription and saved the group with it, so this call
+ * yields instead of canceling; if the renewal errored, it stops (stopUnsure).
+ * The reservation stays, and the lease ends now so a retry resumes it at
+ * once, when the cancel fails, when a subscription's outcome is unknown and
+ * its customer could not be deleted, or when the attempt resumed recorded
+ * IDs (keepsRecord): a recorded customer may carry a live subscription
+ * nobody recorded. scheduledGroupCreationCleanup settles it if nobody
+ * retries.
+ */
 export async function failAttempt(
   error: unknown,
   ctx: {

@@ -250,7 +250,7 @@ export const createGroupWithSubscription = onCall(
         billing,
         lease,
         keepsRecord:
-          (!billing && !!claim?.subscriptionId) ||
+          (!billing && !!(claim?.subscriptionId || claim?.customerId)) ||
           (error instanceof SubscriptionOutcomeUnknown &&
             !error.customerDeleted),
       });

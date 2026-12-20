@@ -194,6 +194,31 @@ describe('createGroupWithSubscription — guards', () => {
     expect(reservation()).toMatchObject({ leaseId: 'callB', subscriptionId: 'sub_1' });
   });
 
+  // Review repro: recording the subscription hit an errored check, so the
+  // live sub_1 is unrecorded and only its customer is. A resume that fails
+  // before billing must keep that record: deleting the customer is the only
+  // way left to cancel sub_1.
+  it('keeps a reservation that records only a customer when a resume fails early', async () => {
+    let reads = 0;
+    fakes.onGet = (path) => {
+      // Reservation reads: claim, record customer, check, record subscription.
+      if (path === RESERVATION && ++reads === 4) {
+        throw Object.assign(new Error('UNAVAILABLE'), { code: 14 });
+      }
+    };
+    await expect(call()).rejects.toMatchObject({ code: 'unavailable' });
+    expect(reservation()).toMatchObject({ customerId: 'cus_1' });
+    expect(reservation().subscriptionId).toBeUndefined();
+
+    fakes.onGet = () => undefined;
+    stripeMock.customersCreate.mockRejectedValueOnce(
+      Object.assign(new Error('Your card was declined.'), { type: 'StripeCardError' }),
+    );
+    await expect(call(payload({ paymentMethodId: 'pm_2' }))).rejects.toBeDefined();
+    expect(reservation()).toMatchObject({ customerId: 'cus_1', status: 'pending' });
+    expect(stripeMock.customersDel).not.toHaveBeenCalled();
+  });
+
   it('refuses more than 50 meetings before touching Stripe', async () => {
     const meetings = Array.from({ length: 51 }, () => MEETING);
     await expect(call(payload({ meetings }))).rejects.toMatchObject({ code: 'invalid-argument' });

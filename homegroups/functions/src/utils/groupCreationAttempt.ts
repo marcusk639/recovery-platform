@@ -142,16 +142,22 @@ export async function claimAttempt(
         'Your group is still being created. Please try again in a moment.',
       );
     }
-    // The status is kept: a 'cleaning' attempt stays so until this call
-    // records a subscription of its own (recordOnLease), so no later resume
-    // reuses one a stalled cleanup may still cancel.
-    tx.update(ref, { leaseId: lease.leaseId, leaseAt: now, activeAt: now });
-    logger.info(`Resuming abandoned creation attempt for group ${ref.id}`);
     // A cleanup that died part-way may have canceled the recorded
     // subscription: start over, without reusing it. The recorded customer is
     // still deleted as an orphan once this call has its own, which cancels
     // whatever is left on it. The record itself stays until then.
     const startOver = held.status === 'cleaning';
+    tx.update(ref, {
+      leaseId: lease.leaseId,
+      leaseAt: now,
+      activeAt: now,
+      // 'cleaning' stays until this call records a subscription of its own
+      // (recordOnLease), so no later resume reuses one a stalled cleanup may
+      // still cancel. Anything else, including a stale 'complete' whose group
+      // is gone, is pending again and loses its TTL expiry.
+      ...(startOver ? {} : { status: 'pending', expireAt: admin.firestore.FieldValue.delete() }),
+    });
+    logger.info(`Resuming abandoned creation attempt for group ${ref.id}`);
     return {
       kind: 'claimed',
       lease,
