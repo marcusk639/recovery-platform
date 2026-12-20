@@ -38,7 +38,9 @@ export function isCreditableDonation(
     return false;
   }
   if (donation.data().amount !== paymentIntent.amount) {
-    logger.warn("Donation intent amount differs from the donation's", {
+    // firestore.rules keep clients off the amount, so this is tampering or
+    // a bug, not a race.
+    logger.error("Donation intent amount differs from the donation's", {
       groupId,
       donationId: donation.id,
     });

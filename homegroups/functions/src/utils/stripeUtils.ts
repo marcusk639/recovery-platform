@@ -757,6 +757,17 @@ async function processReferralConversion(
   const referralData = referralDoc.data();
   const referrerId = referralData.referrerId as string;
 
+  // Claim it before calling Stripe, so an event processed twice (redelivered,
+  // or re-run after a crash) cannot add the 30 days twice: only the update
+  // that still sees this snapshot wins. A crash after the claim leaves it
+  // "converting", never rewarded twice.
+  if (!(await claimReferral(referralDoc))) {
+    logger.info(`Referral already being converted`, {
+      referralId: referralDoc.id,
+    });
+    return;
+  }
+
   // Find the referrer's active group subscription to extend
   const referrerGroupsQuery = await db
     .collection("groups")
@@ -802,7 +813,9 @@ async function processReferralConversion(
               ? stripeError.message
               : "unknown error",
         });
-        // Continue — we still want to mark conversion even if extension fails
+        // Release the claim so a later event can try the reward again.
+        await referralDoc.ref.update({ status: "pending" });
+        throw stripeError;
       }
     }
   }
@@ -821,6 +834,28 @@ async function processReferralConversion(
 
   // Send FCM notification to referrer
   await notifyReferrerOfConversion(referrerId, rewardApplied);
+}
+
+/**
+ * Moves a pending referral to "converting" if nobody has since it was read.
+ * Resolves whether this call took it.
+ */
+async function claimReferral(
+  referralDoc: admin.firestore.QueryDocumentSnapshot,
+): Promise<boolean> {
+  try {
+    await referralDoc.ref.update(
+      { status: "converting" },
+      { lastUpdateTime: referralDoc.updateTime },
+    );
+    return true;
+  } catch (error: unknown) {
+    // FAILED_PRECONDITION: another attempt claimed it first.
+    if ((error as { code?: unknown })?.code === 9) {
+      return false;
+    }
+    throw error;
+  }
 }
 
 /**

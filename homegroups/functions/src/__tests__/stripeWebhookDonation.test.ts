@@ -73,6 +73,8 @@ jest.mock("firebase-functions/v1", () => ({
 
 import { stripeWebhook, stripeConnectWebhook } from "../http/stripeWebhook";
 import "../triggers/firestore/onTransactionWrite";
+import * as logger from "firebase-functions/logger";
+import * as functions from "firebase-functions";
 
 const fake = require("../utils/firebase").__fake;
 type Handler = (req: unknown, res: unknown) => Promise<void>;
@@ -138,6 +140,7 @@ async function deliver(
 const balance = () => fake.get(OVERVIEW)?.balance ?? 0;
 
 beforeEach(() => {
+  jest.clearAllMocks();
   fake.reset();
   replayed = 0;
   mockClockMs = Date.parse("2026-12-19T12:00:00Z");
@@ -188,6 +191,7 @@ describe("webhook — which donation events credit the treasury", () => {
     fake.reset();
     expect(await deliver(intentEvent("payment_intent.succeeded"))).toBe(200);
     expect(fake.paths("transactions/")).toEqual([]);
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
   it("does not credit when the charged amount differs from the donation's", async () => {
@@ -195,6 +199,11 @@ describe("webhook — which donation events credit the treasury", () => {
     expect(await deliver(intentEvent("payment_intent.succeeded"))).toBe(200);
     expect(fake.paths("transactions/")).toEqual([]);
     expect(balance()).toBe(0);
+    // Rules keep clients off the amount, so this is tampering or a bug.
+    expect(logger.error).toHaveBeenCalledWith(
+      "Donation intent amount differs from the donation's",
+      expect.objectContaining({ groupId: "g1" }),
+    );
   });
 });
 
@@ -206,6 +215,21 @@ describe("webhook — the event lock", () => {
     });
     expect(await deliver(intentEvent("payment_intent.succeeded"))).toBe(200);
     expect(fake.paths("transactions/")).toEqual([]);
+  });
+
+  // The lock then stays "processing" and a later delivery reprocesses it
+  // once it is stale; that must be visible in the logs.
+  it("logs an error when it cannot mark the event processed", async () => {
+    fake.interceptWrites((path: string, after: any) => {
+      if (path === LOCK && after?.status === "processed") {
+        throw new Error("UNAVAILABLE");
+      }
+    });
+    expect(await deliver(intentEvent("payment_intent.succeeded"))).toBe(200);
+    expect(balance()).toBe(25);
+    expect(functions.logger.error).toHaveBeenCalledWith(
+      expect.stringContaining("Could not mark the event processed"),
+    );
   });
 
   // A 2xx stops Stripe retrying, so an attempt still in flight must not

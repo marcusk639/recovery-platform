@@ -130,7 +130,13 @@ async function handleWebhook(
   // Handle the event
   try {
     await processEvent(event, connectedAccountId, logPrefix);
-    await processedRef.update({ status: "processed" }).catch(() => {});
+    await processedRef.update({ status: "processed" }).catch(() => {
+      // The lock stays "processing", so a redelivery reprocesses the event
+      // once the lock is stale (see claimStripeEvent).
+      functions.logger.error(
+        `${logPrefix} Could not mark the event processed: ${event.type}`,
+      );
+    });
     res.status(200).send({ received: true });
   } catch (error: any) {
     logFailure(

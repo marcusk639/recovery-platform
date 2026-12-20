@@ -268,9 +268,15 @@ service cloud.firestore {
         // Only Cloud Functions create (via Admin SDK)
         allow create: if false;
 
-        // Only admins/treasurers can update donation records — donors cannot
-        // mutate financial fields (amount, status, type) directly
-        allow update: if isSignedIn() && isGroupAdminOrTreasurer(groupId);
+        // The webhook credits a card donation only while its amount and
+        // transactionId still match the charge, so no client may change them
+        // (or anything else Stripe-related). The one client write in use is
+        // the pre-2026-12 app marking its donation completed, which only
+        // admins could ever do; donors cannot update at all.
+        allow update: if isSignedIn() && isGroupAdminOrTreasurer(groupId) &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'completedAt']) &&
+          request.resource.data.status == 'completed';
 
         allow delete: if false;
       }

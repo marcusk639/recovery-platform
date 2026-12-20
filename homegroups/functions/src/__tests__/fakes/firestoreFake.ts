@@ -2,7 +2,8 @@
  * A small in-memory Admin-SDK Firestore for tests that assert on resulting
  * documents rather than on mock calls: documents by path, dotted field
  * paths, merge, increment/serverTimestamp sentinels, create() that fails
- * with ALREADY_EXISTS (gRPC code 6), equality queries, and transactions that
+ * with ALREADY_EXISTS (gRPC code 6), ==/in/array-contains queries, and
+ * transactions that
  * run one at a time. Every document write is logged, so a test can replay
  * writes into a Firestore trigger the way Cloud Functions would. Snapshots
  * carry an updateTime, and update() honours a lastUpdateTime precondition
@@ -76,8 +77,11 @@ export function createFirestoreFake(options: Options = {}) {
   const versions = new Map<string, number>();
   const writes: WriteEvent[] = [];
   let clock = 0;
+  // A test may throw from here to simulate a crash before a write lands.
+  let intercept: (path: string, after: Data | null) => void = () => {};
 
   const write = (path: string, after: Data | null) => {
+    intercept(path, after);
     const before = docs.has(path) ? clone(docs.get(path)!) : null;
     if (after === null) {
       docs.delete(path);
@@ -140,15 +144,26 @@ export function createFirestoreFake(options: Options = {}) {
     return ref;
   };
 
-  const query = (path: string, filters: [string, unknown][]): any => ({
-    where: (field: string, _op: "==", value: unknown) =>
-      query(path, [...filters, [field, value]]),
+  type Filter = [string, string, any];
+  const passes = (doc: Data, [field, op, value]: Filter) => {
+    if (op === "in") {
+      return value.includes(doc[field]);
+    }
+    if (op === "array-contains") {
+      return Array.isArray(doc[field]) && doc[field].includes(value);
+    }
+    return doc[field] === value;
+  };
+
+  const query = (path: string, filters: Filter[]): any => ({
+    where: (field: string, op: string, value: unknown) =>
+      query(path, [...filters, [field, op, value]]),
     limit: () => query(path, filters),
     get: async () => {
       const matches = [...docs.keys()]
         .filter((p) => p.startsWith(`${path}/`))
         .filter((p) => !p.slice(path.length + 1).includes("/"))
-        .filter((p) => filters.every(([f, v]) => docs.get(p)![f] === v))
+        .filter((p) => filters.every((f) => passes(docs.get(p)!, f)))
         .map((p) => snapshot(p, docRef(p)));
       return {
         empty: matches.length === 0,
@@ -212,6 +227,10 @@ export function createFirestoreFake(options: Options = {}) {
     reset: () => {
       docs.clear();
       writes.length = 0;
+      intercept = () => {};
+    },
+    interceptWrites: (fn: (path: string, after: Data | null) => void) => {
+      intercept = fn;
     },
   };
 }

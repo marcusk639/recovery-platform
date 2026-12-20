@@ -23,8 +23,12 @@ export type EventClaim = "claimed" | "processed" | "in-progress";
 /**
  * Claims processed_stripe_events/{eventId} for this delivery. A stale
  * "processing" lock is reclaimed with an update-time precondition, so only
- * one of several retries takes it. Handlers must be safe to re-run, which
- * the donation credit is (its income record is written with create()).
+ * one of several retries takes it, and the event is processed again.
+ * Handlers that move money must be safe to re-run: the donation credit
+ * writes its income record with create(), and a referral reward claims its
+ * referral before calling Stripe. Notifications (payment failed,
+ * subscription ended, trial ending) may be sent twice after a crash; that
+ * is accepted.
  */
 export async function claimStripeEvent(
   eventId: string,
