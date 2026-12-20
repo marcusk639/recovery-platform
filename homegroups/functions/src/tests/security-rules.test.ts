@@ -542,6 +542,101 @@ describe("Transactions Collection", () => {
   });
 });
 
+// Card donations are credited by the Stripe webhook (Admin SDK) as
+// transactions/stripe_<PaymentIntent id> with source "stripe". A client that
+// pre-created or edited one could suppress or change the credit.
+describe("Transactions written by the Stripe webhook", () => {
+  const groupId = "group123";
+  const treasurerId = "treasurer456";
+  const adminId = "admin123";
+  const memberUserId = "member789";
+  const stripeId = "stripe_pi_123";
+  const ordinaryId = "trans123";
+
+  const income = (extra: Record<string, unknown> = {}) => ({
+    groupId,
+    type: "income",
+    amount: 25,
+    description: "Card donation (Stripe)",
+    category: "donation",
+    createdBy: treasurerId,
+    createdAt: new Date(),
+    ...extra,
+  });
+  const treasurer = () =>
+    getAuthenticatedContext(treasurerId, {
+      treasurerGroups: [groupId],
+    }).firestore();
+  const admin = () =>
+    getAuthenticatedContext(adminId, { adminGroups: [groupId] }).firestore();
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await db
+        .collection("transactions")
+        .doc(stripeId)
+        .set(income({ createdBy: "stripe", source: "stripe" }));
+      await db.collection("transactions").doc(ordinaryId).set(income());
+    });
+  });
+
+  test("members can read a webhook-written donation", async () => {
+    const db = getAuthenticatedContext(memberUserId, {
+      memberGroups: [groupId],
+    }).firestore();
+    await assertSucceeds(db.collection("transactions").doc(stripeId).get());
+  });
+
+  test("a treasurer or admin cannot create a stripe_ record", async () => {
+    for (const db of [treasurer(), admin()]) {
+      await assertFails(
+        db.collection("transactions").doc("stripe_pi_new").set(income()),
+      );
+    }
+  });
+
+  test("a treasurer cannot create a record marked source stripe", async () => {
+    await assertFails(
+      treasurer()
+        .collection("transactions")
+        .doc("other")
+        .set(income({ source: "stripe" })),
+    );
+  });
+
+  test("a treasurer or admin cannot change a webhook-written donation", async () => {
+    for (const db of [treasurer(), admin()]) {
+      await assertFails(
+        db.collection("transactions").doc(stripeId).update({ amount: 1 }),
+      );
+    }
+  });
+
+  test("a treasurer cannot mark an ordinary record source stripe", async () => {
+    await assertFails(
+      treasurer()
+        .collection("transactions")
+        .doc(ordinaryId)
+        .update({ source: "stripe" }),
+    );
+  });
+
+  test("a treasurer or admin cannot delete a webhook-written donation", async () => {
+    for (const db of [treasurer(), admin()]) {
+      await assertFails(db.collection("transactions").doc(stripeId).delete());
+    }
+  });
+
+  test("a treasurer still edits and deletes ordinary records", async () => {
+    const db = treasurer();
+    await assertSucceeds(
+      db.collection("transactions").doc(ordinaryId).update({ amount: 30 }),
+    );
+    await assertSucceeds(db.collection("transactions").doc(ordinaryId).delete());
+  });
+});
+
 describe("Direct Message Threads", () => {
   const threadId = "thread123";
   const user1Id = "user1";

@@ -380,11 +380,21 @@ service cloud.firestore {
     // TRANSACTIONS COLLECTION (Treasury)
     // ============================================
     match /transactions/{transactionId} {
+      // Card donations are credited by the Stripe webhook (Admin SDK) as
+      // transactions/stripe_<PaymentIntent id> with source "stripe". No client
+      // may create, change or delete one, or pre-create its id to suppress
+      // or alter the credit.
+      function isStripeRecord(data) {
+        return transactionId.matches('stripe_.*') ||
+          data.get('source', null) == 'stripe';
+      }
+
       // Group members can read transactions
       allow read: if isGroupMember(resource.data.groupId);
 
       // Treasurers and admins can create transactions with valid data
       allow create: if isGroupAdminOrTreasurer(request.resource.data.groupId) &&
+        !isStripeRecord(request.resource.data) &&
         request.resource.data.keys().hasAll(['type', 'amount', 'description', 'category', 'groupId', 'createdBy', 'createdAt']) &&
         request.resource.data.amount > 0 &&
         request.resource.data.type in ['income', 'expense'] &&
@@ -392,6 +402,8 @@ service cloud.firestore {
 
       // Treasurers and admins can update, but cannot change immutable audit fields
       allow update: if isGroupAdminOrTreasurer(resource.data.groupId) &&
+        !isStripeRecord(resource.data) &&
+        !isStripeRecord(request.resource.data) &&
         request.resource.data.groupId == resource.data.groupId &&
         request.resource.data.createdBy == resource.data.createdBy &&
         request.resource.data.createdAt == resource.data.createdAt &&
@@ -402,7 +414,8 @@ service cloud.firestore {
       // Treasury stats are updated by the onTransactionWrite Cloud Function
       // trigger (server-side, Admin SDK) so the balance is always consistent
       // regardless of whether the delete succeeds or fails on the client.
-      allow delete: if isGroupAdminOrTreasurer(resource.data.groupId);
+      allow delete: if isGroupAdminOrTreasurer(resource.data.groupId) &&
+        !isStripeRecord(resource.data);
     }
 
     // ============================================

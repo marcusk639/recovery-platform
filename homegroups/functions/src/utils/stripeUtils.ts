@@ -11,7 +11,11 @@ import {
 } from "./stripe";
 import { db, messaging } from "./firebase";
 import { APP_BASE_URL } from "./appConfig";
-import { recordDonationIncome } from "./donationIncome";
+import {
+  isCreditableDonation,
+  markDonationFailed,
+  recordDonationIncome,
+} from "./donationIncome";
 
 // --- Typed Stripe helpers ---
 
@@ -590,16 +594,16 @@ export async function handlePaymentIntentSucceeded(
       .get();
     const donationDoc = donationQuery.empty ? undefined : donationQuery.docs[0];
 
-    // The treasury credit, once per PaymentIntent. Donation intents are
-    // destination charges created on the platform account, so their events
-    // never come from a connected account, which can create intents of its
-    // own with any metadata.
-    if (connectedAccountId) {
-      logger.warn(`Donation PaymentIntent from a connected account ignored`, {
+    // The treasury credit, once per PaymentIntent (see donationIncome.ts).
+    if (
+      isCreditableDonation(
+        paymentIntent,
         groupId,
-      });
-    } else {
-      await recordDonationIncome(paymentIntent, groupId, donationDoc?.id);
+        donationDoc,
+        connectedAccountId,
+      )
+    ) {
+      await recordDonationIncome(paymentIntent, groupId, donationDoc.id);
     }
 
     if (donationDoc) {
@@ -615,9 +619,11 @@ export async function handlePaymentIntentSucceeded(
         status: "completed",
       });
 
-      // Per-group income record, read only by getGroupDashboardMetrics (not
-      // by treasury_overviews), keyed by the PaymentIntent so a retried
-      // event rewrites it instead of adding another.
+      // Legacy per-group income record. getGroupDashboardMetrics queries
+      // this subcollection, but filters on `date`, which this record lacks,
+      // so nothing reads it today; the treasury credit is the top-level
+      // transaction above. Keyed by the PaymentIntent so a retried event
+      // rewrites it instead of adding another.
       await db
         .collection("groups")
         .doc(groupId)
@@ -670,18 +676,18 @@ export async function handlePaymentIntentFailed(
 
     if (!donationQuery.empty) {
       const donationDoc = donationQuery.docs[0];
-      await donationDoc.ref.update({
-        status: "failed",
-        failedAt: admin.firestore.FieldValue.serverTimestamp(),
-        failureReason: errorMessage,
-      });
+      const marked = await markDonationFailed(donationDoc.ref, errorMessage);
 
-      logger.info(`Donation marked as failed`, {
-        donationId: donationDoc.id,
-        groupId,
-        status: "failed",
-        error: errorMessage,
-      });
+      logger.info(
+        marked
+          ? `Donation marked as failed`
+          : `Late payment failure ignored: donation already completed`,
+        {
+          donationId: donationDoc.id,
+          groupId,
+          error: errorMessage,
+        },
+      );
     }
   }
 }

@@ -4,7 +4,10 @@
  * paths, merge, increment/serverTimestamp sentinels, create() that fails
  * with ALREADY_EXISTS (gRPC code 6), equality queries, and transactions that
  * run one at a time. Every document write is logged, so a test can replay
- * writes into a Firestore trigger the way Cloud Functions would.
+ * writes into a Firestore trigger the way Cloud Functions would. Snapshots
+ * carry an updateTime, and update() honours a lastUpdateTime precondition
+ * (FAILED_PRECONDITION, gRPC code 9). serverTimestamp() resolves to
+ * SERVER_TIME unless the test passes its own clock.
  */
 type Data = Record<string, any>;
 
@@ -37,17 +40,24 @@ function clone<T>(value: T): T {
   ) as T;
 }
 
-function resolve(current: unknown, value: any): unknown {
+type Options = { serverTime?: () => unknown };
+
+function resolve(current: unknown, value: any, options: Options): unknown {
   if (value && typeof value.__increment === "number") {
     return ((current as number) ?? 0) + value.__increment;
   }
   if (value && value.__serverTimestamp) {
-    return SERVER_TIME;
+    return options.serverTime ? options.serverTime() : SERVER_TIME;
   }
   return value;
 }
 
-function applyPatch(doc: Data, patch: Data, dotted: boolean): Data {
+function applyPatch(
+  doc: Data,
+  patch: Data,
+  dotted: boolean,
+  options: Options,
+): Data {
   const next = clone(doc);
   Object.entries(patch).forEach(([field, value]) => {
     const keys = dotted ? field.split(".") : [field];
@@ -56,14 +66,16 @@ function applyPatch(doc: Data, patch: Data, dotted: boolean): Data {
       node[key] = node[key] ?? {};
       return node[key];
     }, next);
-    parent[last] = resolve(parent[last], value);
+    parent[last] = resolve(parent[last], value, options);
   });
   return next;
 }
 
-export function createFirestoreFake() {
+export function createFirestoreFake(options: Options = {}) {
   const docs = new Map<string, Data>();
+  const versions = new Map<string, number>();
   const writes: WriteEvent[] = [];
+  let clock = 0;
 
   const write = (path: string, after: Data | null) => {
     const before = docs.has(path) ? clone(docs.get(path)!) : null;
@@ -72,6 +84,7 @@ export function createFirestoreFake() {
     } else {
       docs.set(path, after);
     }
+    versions.set(path, ++clock);
     writes.push({ path, before, after: clone(after) });
   };
 
@@ -81,9 +94,13 @@ export function createFirestoreFake() {
       exists: data !== undefined,
       id: path.split("/").pop(),
       ref,
+      updateTime: { version: versions.get(path) ?? 0 },
       data: () => clone(data),
     };
   };
+
+  const patch = (base: Data, data: Data, dotted: boolean) =>
+    applyPatch(base, data, dotted, options);
 
   const docRef = (path: string): any => {
     const ref: any = {
@@ -97,17 +114,26 @@ export function createFirestoreFake() {
             code: 6,
           });
         }
-        write(path, applyPatch({}, data, false));
+        write(path, patch({}, data, false));
       },
       set: async (data: Data, options?: { merge?: boolean }) => {
         const base = options?.merge ? (docs.get(path) ?? {}) : {};
-        write(path, applyPatch(base, data, false));
+        write(path, patch(base, data, false));
       },
-      update: async (patch: Data) => {
+      update: async (
+        data: Data,
+        precondition?: { lastUpdateTime?: { version: number } },
+      ) => {
         if (!docs.has(path)) {
           throw Object.assign(new Error(`NOT_FOUND: ${path}`), { code: 5 });
         }
-        write(path, applyPatch(docs.get(path)!, patch, true));
+        const expected = precondition?.lastUpdateTime?.version;
+        if (expected !== undefined && expected !== versions.get(path)) {
+          throw Object.assign(new Error(`FAILED_PRECONDITION: ${path}`), {
+            code: 9,
+          });
+        }
+        write(path, patch(docs.get(path)!, data, true));
       },
       delete: async () => write(path, null),
     };
@@ -177,7 +203,10 @@ export function createFirestoreFake() {
     db,
     writes,
     get: (path: string) => clone(docs.get(path)),
-    seed: (path: string, data: Data) => docs.set(path, clone(data)),
+    seed: (path: string, data: Data) => {
+      docs.set(path, clone(data));
+      versions.set(path, ++clock);
+    },
     paths: (prefix: string) =>
       [...docs.keys()].filter((p) => p.startsWith(prefix)),
     reset: () => {

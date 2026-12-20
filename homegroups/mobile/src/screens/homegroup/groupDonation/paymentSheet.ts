@@ -27,9 +27,9 @@ export async function requestPaymentIntent(groupId: string, cents: number) {
 /**
  * Whether Stripe's return link is for the payment with this client secret.
  * Stripe appends `payment_intent` and `payment_intent_client_secret` to the
- * return URL; a link carrying either must name this payment. A link with
- * neither is taken as this payment's (the app only shows a thank-you; the
- * Stripe webhook credits the treasury).
+ * return URL. The link must carry at least one, and every one it carries
+ * must name this payment: any app can open a bare
+ * homegroups-app://stripe-redirect?redirect_status=succeeded.
  */
 export function redirectMatches(
   params: Record<string, string>,
@@ -37,6 +37,9 @@ export function redirectMatches(
 ): boolean {
   const intentId = clientSecret.split('_secret_')[0];
   const {payment_intent: id, payment_intent_client_secret: secret} = params;
+  if (id === undefined && secret === undefined) {
+    return false;
+  }
   return (
     (id === undefined || id === intentId) &&
     (secret === undefined || secret === clientSecret)

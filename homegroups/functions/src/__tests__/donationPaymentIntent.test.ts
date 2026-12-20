@@ -60,6 +60,7 @@ jest.mock("firebase-functions/v1", () => ({
 import { handlePaymentIntentSucceeded } from "../utils/stripeUtils";
 import "../triggers/firestore/onTransactionWrite";
 import type { WriteEvent } from "./fakes/firestoreFake";
+import * as logger from "firebase-functions/logger";
 
 const fake = require("../utils/firebase").__fake;
 
@@ -114,6 +115,7 @@ async function succeed(intent = donationIntent(), account?: string) {
 }
 
 beforeEach(() => {
+  jest.clearAllMocks();
   fake.reset();
   replayed = 0;
   fake.seed(DONATION, {
@@ -173,6 +175,8 @@ describe("handlePaymentIntentSucceeded — card donation credit", () => {
   });
 
   it("credits dollars and cents", async () => {
+    // The donation must store the same cents (the review of b1c234d9).
+    fake.seed(DONATION, { ...fake.get(DONATION), amount: 1999 });
     await succeed(donationIntent({ amount: 1999 }));
     expect(fake.get(INCOME).amount).toBe(19.99);
     expect(fake.get(OVERVIEW).balance).toBe(19.99);
@@ -210,12 +214,28 @@ describe("handlePaymentIntentSucceeded — card donation credit", () => {
     expect(fake.get(OVERVIEW).balance).toBe(25);
   });
 
-  it("still credits the group when the donation record is missing", async () => {
+  // Changed on purpose: it used to credit with no donation record. Only
+  // createStripePaymentIntent creates donations, with the cents it charged.
+  it("does not credit when the donation record is missing", async () => {
     fake.reset();
     await succeed();
-    expect(fake.get(INCOME)).toMatchObject({ groupId: "g1", amount: 25 });
-    expect(fake.get(INCOME)).not.toHaveProperty("donationId");
-    expect(fake.get(OVERVIEW).balance).toBe(25);
+    expect(fake.paths("transactions/")).toEqual([]);
+    expect(fake.get(OVERVIEW)).toBeUndefined();
+  });
+
+  // Rules keep clients off stripe_* records; if one exists anyway with a
+  // different amount, say so loudly instead of silently keeping it.
+  it("logs an error only when an existing income record disagrees", async () => {
+    await succeed();
+    await succeed();
+    expect(logger.error).not.toHaveBeenCalled();
+    fake.seed(INCOME, { ...fake.get(INCOME), amount: 1 });
+    await succeed();
+    expect(fake.get(INCOME).amount).toBe(1);
+    expect(logger.error).toHaveBeenCalledWith(
+      "Donation income record does not match its PaymentIntent",
+      expect.objectContaining({ groupId: "g1" }),
+    );
   });
 
   it("never names the donor on the member-readable transaction", async () => {

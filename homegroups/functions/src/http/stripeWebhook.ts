@@ -4,6 +4,7 @@ import {
   stripe,
   webhookSecret,
   connectWebhookSecret,
+  stripeLivemode,
   NonRetriableError,
 } from "../utils/stripe";
 import Stripe from "stripe";
@@ -23,6 +24,7 @@ import {
 import { db } from "../utils/firebase";
 import * as admin from "firebase-admin";
 import { logFailure } from "../utils/logFailure";
+import { claimStripeEvent } from "../utils/stripeEventLock";
 
 /**
  * Platform Webhook Handler
@@ -80,8 +82,6 @@ async function handleWebhook(
   }
 
   const sig = req.headers["stripe-signature"] as string;
-  const connectedAccountId = req.headers["stripe-account"] as
-    string | undefined;
 
   let event: Stripe.Event;
 
@@ -95,33 +95,37 @@ async function handleWebhook(
     return;
   }
 
+  // A connected account's event carries its id in the top-level `account`
+  // field; Stripe sends no stripe-account header on webhook deliveries.
+  const connectedAccountId = event.account ?? undefined;
   const logPrefix = connectedAccountId
     ? `[${webhookType}:${connectedAccountId}]`
     : `[${webhookType}]`;
 
   functions.logger.info(`${logPrefix} Received Stripe event: ${event.type}`);
 
-  // Atomic idempotency guard: create() fails if the doc already exists,
-  // preventing duplicate processing when Stripe delivers the same event twice concurrently.
-  const processedRef = db.collection("processed_stripe_events").doc(event.id);
-  try {
-    await processedRef.create({
-      eventType: event.type,
-      processedAt: admin.firestore.FieldValue.serverTimestamp(),
-      status: "processing",
-    });
-  } catch (err: any) {
-    if (err.code === 6) {
-      // ALREADY_EXISTS — duplicate delivery
-      functions.logger.info(`${logPrefix} Duplicate event, skipping`);
-      res.status(200).send({ received: true, duplicate: true });
-      return;
-    }
-    // Firestore unavailable — proceed and risk a duplicate rather than drop the event
-    functions.logger.warn(
-      `${logPrefix} Could not claim idempotency lock, proceeding`,
-    );
+  // An endpoint can be sent events from the other Stripe mode (a test
+  // event to a live server, or the reverse); they are acknowledged, unused.
+  if (stripeLivemode !== undefined && event.livemode !== stripeLivemode) {
+    functions.logger.warn(`${logPrefix} Ignoring an event from the other mode`);
+    res.status(200).send({ received: true, ignored: "livemode" });
+    return;
   }
+
+  // Idempotency: one delivery at a time processes an event (see
+  // claimStripeEvent; a crashed attempt's lock is reclaimed once stale).
+  const claim = await claimStripeEvent(event.id, event.type);
+  if (claim === "processed") {
+    functions.logger.info(`${logPrefix} Duplicate event, skipping`);
+    res.status(200).send({ received: true, duplicate: true });
+    return;
+  }
+  if (claim === "in-progress") {
+    functions.logger.info(`${logPrefix} Event in progress, retry later`);
+    res.status(409).send({ received: false, retry: true });
+    return;
+  }
+  const processedRef = db.collection("processed_stripe_events").doc(event.id);
 
   // Handle the event
   try {

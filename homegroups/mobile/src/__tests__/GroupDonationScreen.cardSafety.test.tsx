@@ -58,14 +58,18 @@ describe('GroupDonationScreen — pasted separators', () => {
     expect(mockCallable).toHaveBeenCalledWith({groupId: 'g1', amount: cents});
   });
 
-  it.each(['9 99', '9 99', '9 99', '1,5,0'])(
-    'turns Pay off for the ambiguous %p',
-    async typed => {
-      const root = await openCard(typed);
-      expect(byTestID(root, INPUT)[0].props.value).toBe('');
-      expect(pressable(root, PAY).props.disabled).toBe(true);
-    },
-  );
+  // A space before two digits stays as typed until more keys decide it; a
+  // malformed comma clears the field. Either way Pay is off.
+  it.each([
+    ['9 99', '9 99'],
+    ['9\u00a099', '9\u00a099'],
+    ['9\u200999', '9\u200999'],
+    ['1,5,0', ''],
+  ])('turns Pay off for the ambiguous %p', async (typed, shown) => {
+    const root = await openCard(typed);
+    expect(byTestID(root, INPUT)[0].props.value).toBe(shown);
+    expect(pressable(root, PAY).props.disabled).toBe(true);
+  });
 });
 
 describe('GroupDonationScreen — which return links complete the payment', () => {
@@ -90,6 +94,34 @@ describe('GroupDonationScreen — which return links complete the payment', () =
     expect(thanked(root)).toBe(false);
   });
 
+  // Stripe's return URL always names the payment; any app can open a bare
+  // homegroups-app://stripe-redirect?redirect_status=succeeded.
+  it.each(['succeeded', 'failed'])(
+    'ignores a %s link that names no payment',
+    async status => {
+      const root = await openCard('40');
+      await payWithSheetOpen(root);
+      await emitUrl(`${REDIRECT}redirect_status=${status}`);
+      expect(completeDonation).not.toHaveBeenCalled();
+      expect(thanked(root)).toBe(false);
+      expect(texts(root)).not.toContain(
+        'Payment was cancelled or failed. Please try again.',
+      );
+    },
+  );
+
+  it('ignores a link when no payment is in flight', async () => {
+    const root = await openCard('40');
+    await emitUrl(`${REDIRECT}payment_intent=pi_123&redirect_status=succeeded`);
+    await emitUrl(`${REDIRECT}payment_intent=pi_123&redirect_status=failed`);
+    expect(completeDonation).not.toHaveBeenCalled();
+    expect(texts(root)).not.toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/Missing donation ID|cancelled or failed/),
+      ]),
+    );
+  });
+
   it('ignores a failed link for another payment', async () => {
     const root = await openCard('40');
     await payWithSheetOpen(root);
@@ -111,17 +143,22 @@ describe('GroupDonationScreen — which return links complete the payment', () =
       mockPresentPaymentSheet.mockResolvedValue(result);
       const root = await openCard('40');
       await press(root, PAY);
-      await emitUrl(`${REDIRECT}redirect_status=succeeded`);
+      await emitUrl(
+        `${REDIRECT}payment_intent=pi_123&redirect_status=succeeded`,
+      );
       expect(completeDonation).not.toHaveBeenCalled();
       expect(thanked(root)).toBe(false);
     },
   );
 
   it('does not complete on a succeeded link after the sheet threw', async () => {
+    mockCallable.mockResolvedValue({
+      data: {clientSecret: SECRET, donationId: 'don_1'},
+    });
     mockPresentPaymentSheet.mockRejectedValue(new Error('crash'));
     const root = await openCard('40');
     await press(root, PAY);
-    await emitUrl(`${REDIRECT}redirect_status=succeeded`);
+    await emitUrl(`${REDIRECT}payment_intent=pi_123&redirect_status=succeeded`);
     expect(completeDonation).not.toHaveBeenCalled();
     expect(thanked(root)).toBe(false);
   });

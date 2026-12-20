@@ -114,7 +114,8 @@ export function useCardDonation({groupId, customerId, onSuccess}: Options) {
   };
 
   // Stripe's return URL brings the redirect status back as a deep link. Any
-  // app can open that link, so one naming another payment is ignored.
+  // app can open that link, so it counts only while a payment is in flight
+  // and only if it names that payment.
   const onRedirect = useRef((_url: string) => {});
   onRedirect.current = (url: string) => {
     if (!url.includes('stripe-redirect')) {
@@ -122,12 +123,12 @@ export function useCardDonation({groupId, customerId, onSuccess}: Options) {
     }
     const {params} = parseDeepLinkUrl(url);
     const current = attempt.current;
-    if (current && !redirectMatches(params, current.secret)) {
-      logger.warn('Ignoring a Stripe return link for another payment');
+    if (!current || !redirectMatches(params, current.secret)) {
+      logger.warn('Ignoring a Stripe return link for no payment in flight');
       return;
     }
     if (params.redirect_status === 'succeeded') {
-      complete(current?.donationId ?? null);
+      complete(current.donationId);
     } else {
       setError('Payment was cancelled or failed. Please try again.');
       setLoading(false);

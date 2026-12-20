@@ -28,7 +28,10 @@ setUp();
 type Root = Awaited<ReturnType<typeof render>>;
 const INPUT = 'donation-amount-input';
 const PAY = 'stripe-payment-button';
-const REDIRECT = 'homegroups-app://stripe-redirect?redirect_status=';
+// Stripe's return URL names the payment; the harness's intent has client
+// secret 'pi_secret'. A link that names no payment is ignored.
+const REDIRECT =
+  'homegroups-app://stripe-redirect?payment_intent_client_secret=pi_secret&redirect_status=';
 const payDisabled = (root: Root) => pressable(root, PAY).props.disabled;
 
 async function openCard(amount?: string) {
@@ -341,23 +344,25 @@ describe('GroupDonationScreen — Stripe redirect links', () => {
     expect(completeDonation).not.toHaveBeenCalled();
   });
 
-  it('reports a succeeded redirect with no donation started', async () => {
+  // Changed on purpose: with no payment in flight a return link cannot be
+  // this app's, so it is ignored (it used to show "Missing donation ID").
+  it('ignores a succeeded redirect with no donation started', async () => {
     const root = await openCard();
     await emitUrl(`${REDIRECT}succeeded`);
-    expect(texts(root)).toContain(
+    expect(texts(root)).not.toContain(
       'Error completing donation: Missing donation ID',
     );
+    expect(texts(root)).not.toContain('Thank You!');
     expect(completeDonation).not.toHaveBeenCalled();
   });
 
-  // Pinned as-is: the error is kept while the options screen is showing and
-  // appears once the card form opens.
-  it('keeps a redirect error from the options screen', async () => {
+  // Changed on purpose: it used to keep the link's error for the card form.
+  it('ignores a redirect on the options screen', async () => {
     withGroup({}, 'acct_1');
     const root = await render();
     await emitUrl(`${REDIRECT}canceled`);
     await press(root, 'stripe-option-button');
-    expect(texts(root)).toContain(
+    expect(texts(root)).not.toContain(
       'Payment was cancelled or failed. Please try again.',
     );
   });
