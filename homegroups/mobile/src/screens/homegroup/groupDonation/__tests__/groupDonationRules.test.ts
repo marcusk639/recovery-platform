@@ -73,7 +73,6 @@ describe('sanitizeCardAmount', () => {
     expect(sanitizeCardAmount('1,000')).toBe('1000');
     expect(sanitizeCardAmount('1,000,000')).toBe('1000000');
     expect(sanitizeCardAmount('1,000.50')).toBe('1000.50');
-    expect(sanitizeCardAmount('1,5,0')).toBe('150');
   });
 
   // Arabic and Persian keyboards type "٫" (U+066B) as the decimal point and
@@ -94,11 +93,9 @@ describe('sanitizeCardAmount', () => {
     expect(sanitizeCardAmount('1٢.5٠')).toBe('12.50');
   });
 
-  it('strips the Arabic thousands separator "٬", even before two digits', () => {
+  it('strips the Arabic thousands separator "٬" before three digits', () => {
     expect(sanitizeCardAmount('١٬٠٠٠')).toBe('1000');
     expect(sanitizeCardAmount('1٬000٫50')).toBe('1000.50');
-    expect(sanitizeCardAmount('1٬50')).toBe('150');
-    expect(sanitizeCardAmount('1٬5')).toBe('15');
   });
 });
 

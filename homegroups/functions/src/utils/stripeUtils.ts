@@ -11,6 +11,7 @@ import {
 } from "./stripe";
 import { db, messaging } from "./firebase";
 import { APP_BASE_URL } from "./appConfig";
+import { recordDonationIncome } from "./donationIncome";
 
 // --- Typed Stripe helpers ---
 
@@ -587,9 +588,21 @@ export async function handlePaymentIntentSucceeded(
       .where("transactionId", "==", paymentIntent.id)
       .limit(1)
       .get();
+    const donationDoc = donationQuery.empty ? undefined : donationQuery.docs[0];
 
-    if (!donationQuery.empty) {
-      const donationDoc = donationQuery.docs[0];
+    // The treasury credit, once per PaymentIntent. Donation intents are
+    // destination charges created on the platform account, so their events
+    // never come from a connected account, which can create intents of its
+    // own with any metadata.
+    if (connectedAccountId) {
+      logger.warn(`Donation PaymentIntent from a connected account ignored`, {
+        groupId,
+      });
+    } else {
+      await recordDonationIncome(paymentIntent, groupId, donationDoc?.id);
+    }
+
+    if (donationDoc) {
       await donationDoc.ref.update({
         status: "completed",
         completedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -602,12 +615,15 @@ export async function handlePaymentIntentSucceeded(
         status: "completed",
       });
 
-      // Optionally add to group's transaction history
+      // Per-group income record, read only by getGroupDashboardMetrics (not
+      // by treasury_overviews), keyed by the PaymentIntent so a retried
+      // event rewrites it instead of adding another.
       await db
         .collection("groups")
         .doc(groupId)
         .collection("transactions")
-        .add({
+        .doc(paymentIntent.id)
+        .set({
           type: "income",
           category: "donation",
           amount: paymentIntent.amount / 100, // Convert from cents to dollars

@@ -20,17 +20,38 @@ export function parseCustomAmount(value: string | undefined): number | null {
   return num > 0 ? num : null;
 }
 
-/**
- * Arabic-script keyboards: Arabic-Indic (U+0660-0669) and Persian
- * (U+06F0-06F9) digits become 0-9, the Arabic decimal separator "٫" (U+066B)
- * becomes ".", and the Arabic thousands separator "٬" (U+066C) is dropped.
- */
+/** Arabic-Indic (U+0660-0669) and Persian (U+06F0-06F9) digits. */
+const ARABIC_DIGITS = '٠-٩۰-۹';
+/** ",", the Arabic thousands separator "٬" (U+066C) and Arabic comma "،". */
+const COMMAS = ',٬،';
+/** Space, no-break space, narrow no-break space, thin space. */
+const SPACES = '    ';
+
+/** A lone comma with at most two digits after it, and no dot: "9,99". */
+const COMMA_DECIMAL = new RegExp(`^[^.${COMMAS}]*[${COMMAS}]\\d{0,2}\\D*$`);
+/** "/" after an Arabic or Persian digit, before at most two: "۵/۵۰". */
+const SLASH_DECIMAL = new RegExp(
+  `^[^/.٫]*[${ARABIC_DIGITS}]/[${ARABIC_DIGITS}]{0,2}[^0-9${ARABIC_DIGITS}]*$`,
+);
+/** A separator with a digit on each side, and the digits after it. */
+const INNER_SEPARATOR = new RegExp(`\\d([${COMMAS}${SPACES}/])(?=(\\d+))`, 'g');
+/** A space after the whole-dollar digits, which may still group them. */
+const TRAILING_SPACE = new RegExp(`^[^.]*\\d[${SPACES}]$`);
+
+/** Those digits as 0-9, and the Arabic decimal separator "٫" as ".". */
 function toAsciiNumber(text: string): string {
   return text
     .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/٫/g, '.')
-    .replace(/٬/g, '');
+    .replace(/٫/g, '.');
+}
+
+/** Every separator left between digits groups exactly three of them. */
+function groupsThousands(text: string): boolean {
+  return [...text.matchAll(INNER_SEPARATOR)].every(
+    ([, separator, digitsAfter]) =>
+      separator !== '/' && digitsAfter.length === 3,
+  );
 }
 
 /**
@@ -40,16 +61,30 @@ function toAsciiNumber(text: string): string {
  * decimal separator ("," in many regions, "٫" in Arabic ones) and can type
  * Arabic-Indic or Persian digits; on Android it is a decimal number keyboard
  * whose keys depend on the keyboard app, and React Native filters none of
- * them. So those digits and "٫" are read as ASCII first, and a lone comma
- * followed by at most two digits (and no dot) is the decimal point: "9,99" is
- * 9.99, not 999. Other commas, and every "٬", group thousands.
+ * them, nor anything pasted. So:
+ * - those digits become 0-9 and "٫" is the decimal point;
+ * - a lone ",", "٬" or "،" before at most two digits (and no dot) is the
+ *   decimal point, so "9,99" and "9٬99" are 9.99, not 999; so is "/" between
+ *   Arabic or Persian digits ("۵/۵۰" is 5.50);
+ * - any other comma, or a space, between digits must group exactly three:
+ *   "1,000" and "1 000" are 1000, but "9 99" or "1,5,0" is ambiguous and
+ *   returns "" (Pay off) rather than a guess;
+ * - a space typed after a digit stays (Pay off) until the next digits decide
+ *   it, so typing "9 99" key by key cannot become 999.
  */
 export function sanitizeCardAmount(text: string): string {
   const ascii = toAsciiNumber(text);
-  const decimalComma = /^[^.,]*,\d{0,2}\D*$/.test(ascii);
-  const normalized = decimalComma ? ascii.replace(',', '.') : ascii;
+  const slashed = SLASH_DECIMAL.test(text) ? ascii.replace('/', '.') : ascii;
+  const normalized = COMMA_DECIMAL.test(slashed)
+    ? slashed.replace(new RegExp(`[${COMMAS}]`), '.')
+    : slashed;
+  if (!groupsThousands(normalized)) {
+    return '';
+  }
+  const pending = TRAILING_SPACE.test(normalized) ? normalized.slice(-1) : '';
   const [whole, ...rest] = normalized.replace(/[^0-9.]/g, '').split('.');
-  return rest.length ? `${whole}.${rest.join('').slice(0, 2)}` : whole;
+  const amount = rest.length ? `${whole}.${rest.join('').slice(0, 2)}` : whole;
+  return amount + pending;
 }
 
 /** The card amount in dollars, or NaN when it is empty or not a number. */

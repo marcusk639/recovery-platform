@@ -25,6 +25,25 @@ export async function requestPaymentIntent(groupId: string, cents: number) {
 }
 
 /**
+ * Whether Stripe's return link is for the payment with this client secret.
+ * Stripe appends `payment_intent` and `payment_intent_client_secret` to the
+ * return URL; a link carrying either must name this payment. A link with
+ * neither is taken as this payment's (the app only shows a thank-you; the
+ * Stripe webhook credits the treasury).
+ */
+export function redirectMatches(
+  params: Record<string, string>,
+  clientSecret: string,
+): boolean {
+  const intentId = clientSecret.split('_secret_')[0];
+  const {payment_intent: id, payment_intent_client_secret: secret} = params;
+  return (
+    (id === undefined || id === intentId) &&
+    (secret === undefined || secret === clientSecret)
+  );
+}
+
+/**
  * Sets up and shows Stripe's payment sheet. Resolves null once the payment
  * succeeds, or the message to show after a setup error or a declined or
  * cancelled payment.

@@ -13,7 +13,13 @@ import {
   sanitizeCardAmount,
   toCardCents,
 } from './groupDonationRules';
-import {requestPaymentIntent, runPaymentSheet} from './paymentSheet';
+import {
+  redirectMatches,
+  requestPaymentIntent,
+  runPaymentSheet,
+} from './paymentSheet';
+
+type Attempt = {donationId: string; secret: string};
 
 type Options = {
   groupId: string;
@@ -28,7 +34,9 @@ export function useCardDonation({groupId, customerId, onSuccess}: Options) {
   const [amount, setAmount] = useState(DEFAULT_CARD_AMOUNT);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [donationId, setDonationId] = useState<string | null>(null);
+  // The payment in flight: set once its intent exists, cleared when it
+  // completes or the sheet ends without paying.
+  const attempt = useRef<Attempt | null>(null);
   // With 3-D Secure, Stripe's return link and the payment sheet both report
   // the same payment as succeeded; only the first report completes it.
   const completedIds = useRef(new Set<string>());
@@ -44,6 +52,7 @@ export function useCardDonation({groupId, customerId, onSuccess}: Options) {
       return;
     }
     completedIds.current.add(currentDonationId);
+    attempt.current = null;
     dispatch(
       completeDonation({
         groupId,
@@ -51,7 +60,6 @@ export function useCardDonation({groupId, customerId, onSuccess}: Options) {
         donationId: currentDonationId,
       }),
     );
-    setDonationId(null);
     // Pinned as-is: the amount resets before the thank-you screen renders,
     // so it always reads $10 after a card donation.
     setAmount(DEFAULT_CARD_AMOUNT);
@@ -66,7 +74,7 @@ export function useCardDonation({groupId, customerId, onSuccess}: Options) {
     }
     try {
       const intent = await requestPaymentIntent(groupId, cents);
-      setDonationId(intent.donationId);
+      attempt.current = intent;
       return intent;
     } catch (err: unknown) {
       logger.error('Creating a Stripe payment intent', err);
@@ -92,26 +100,34 @@ export function useCardDonation({groupId, customerId, onSuccess}: Options) {
         intent.secret,
       );
       if (sheetError) {
+        attempt.current = null;
         setError(sheetError);
         setLoading(false);
       } else {
         complete(intent.donationId);
       }
     } catch (err: unknown) {
+      attempt.current = null;
       setError(messageOf(err) || 'An error occurred during payment');
       setLoading(false);
     }
   };
 
-  // Stripe's return URL brings the redirect status back as a deep link.
+  // Stripe's return URL brings the redirect status back as a deep link. Any
+  // app can open that link, so one naming another payment is ignored.
   const onRedirect = useRef((_url: string) => {});
   onRedirect.current = (url: string) => {
     if (!url.includes('stripe-redirect')) {
       return;
     }
     const {params} = parseDeepLinkUrl(url);
+    const current = attempt.current;
+    if (current && !redirectMatches(params, current.secret)) {
+      logger.warn('Ignoring a Stripe return link for another payment');
+      return;
+    }
     if (params.redirect_status === 'succeeded') {
-      complete(donationId);
+      complete(current?.donationId ?? null);
     } else {
       setError('Payment was cancelled or failed. Please try again.');
       setLoading(false);

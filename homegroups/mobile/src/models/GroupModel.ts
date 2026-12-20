@@ -23,7 +23,6 @@ import {
   trackActivity,
 } from '../services/activityTracker';
 import {logger} from '../utils/logger';
-import {creditDonationOnce} from './donationCredit';
 
 /**
  * Group model for managing group data
@@ -407,18 +406,14 @@ export class GroupModel {
   }
 
   /**
-   * Credits the treasury for a succeeded card donation, once per donation
-   * however often it is called, with the amount charged (see
-   * creditDonationOnce). `amount` is what the app showed, in dollars.
+   * Refreshes the group after the app sees a card donation succeed. It writes
+   * nothing: the Stripe webhook records the donation (one income transaction
+   * per PaymentIntent, folded into treasury_overviews), so the credit lands
+   * once whoever donated, even if the app is closed before this runs.
    */
-  static async completeDonation(
-    groupId: string,
-    amount: number,
-    donationId: string,
-  ): Promise<HomeGroup | null> {
+  static async completeDonation(groupId: string): Promise<HomeGroup | null> {
     try {
-      await creditDonationOnce(groupId, donationId, amount);
-      return GroupModel.getById(groupId);
+      return await GroupModel.getById(groupId);
     } catch (error) {
       logger.error('Error completing donation', error);
       throw error;

@@ -1,13 +1,14 @@
 /**
- * GroupModel.completeDonation credits a group's treasury for one card
- * donation. The app can call it more than once for the same donation (the
- * payment sheet and Stripe's 3-D Secure return link both report success), and
- * the Stripe webhook marks the donation completed on its own, so the tests
- * assert on the resulting treasury, not on which calls were made.
+ * GroupModel.completeDonation runs after the app sees a card payment
+ * succeed. The Stripe webhook is the only writer of the credit (one income
+ * transaction per PaymentIntent; see the functions package's
+ * donationPaymentIntent.test.ts), so the app must write nothing: not
+ * groups/{id}.treasury.*, not the donation. It can be called more than once
+ * for one payment (the payment sheet and Stripe's 3-D Secure return link both
+ * report success), so the tests check every document is left as it was.
  *
  * Firestore is an in-memory fake: documents by path, dotted field paths,
- * increment and serverTimestamp, and transactions that run one at a time
- * (the outcome Firestore's optimistic transactions guarantee).
+ * increment and serverTimestamp, and transactions that run one at a time.
  */
 import {GroupModel} from '../GroupModel';
 
@@ -103,9 +104,6 @@ const GROUP = 'groups/g1';
 const DONATION = 'groups/g1/donations/don_1';
 const UPDATED_GROUP = {id: 'g1'} as never;
 
-const treasury = () => store.get(GROUP)!.treasury;
-const donation = () => store.get(DONATION)!;
-
 /** The donation as createStripePaymentIntent writes it: amount in cents. */
 function seed(donationFields: Record<string, unknown> = {}) {
   store.clear();
@@ -123,8 +121,8 @@ function seed(donationFields: Record<string, unknown> = {}) {
   });
 }
 
-const complete = (clientDollars = 25) =>
-  GroupModel.completeDonation('g1', clientDollars, 'don_1');
+const snapshot = () => JSON.parse(JSON.stringify([...store.entries()]));
+const complete = () => GroupModel.completeDonation('g1');
 
 beforeEach(() => {
   seed();
@@ -135,77 +133,63 @@ beforeEach(() => {
 
 afterEach(() => jest.restoreAllMocks());
 
-describe('GroupModel.completeDonation — one credit per donation', () => {
-  it('adds the donation to the balance and this month’s income', async () => {
-    await expect(complete()).resolves.toBe(UPDATED_GROUP);
-    expect(treasury()).toMatchObject({
-      balance: 125,
-      monthlyIncome: 65,
-      summary: {monthlyIncome: 65, lastUpdated: 'SERVER_TIME'},
-    });
-    expect(donation()).toMatchObject({
-      status: 'completed',
-      completedAt: 'SERVER_TIME',
-      treasuryCredited: true,
-      treasuryCreditedAt: 'SERVER_TIME',
-    });
-  });
-
-  it('credits once when the same donation is completed twice', async () => {
+describe('GroupModel.completeDonation — the app never credits the treasury', () => {
+  it('leaves the group treasury and the donation as they were', async () => {
+    const before = snapshot();
     await complete();
-    await expect(complete()).resolves.toBe(UPDATED_GROUP);
-    expect(treasury()).toMatchObject({
-      balance: 125,
-      monthlyIncome: 65,
-      summary: {monthlyIncome: 65},
-    });
+    expect(snapshot()).toEqual(before);
+    expect(store.get(GROUP)!.treasury.balance).toBe(100);
+    expect(store.get(DONATION)!.status).toBe('pending');
   });
 
-  it('credits once when two completions race', async () => {
+  it('writes nothing when the same donation is completed twice', async () => {
+    const before = snapshot();
+    await complete();
+    await complete();
+    expect(snapshot()).toEqual(before);
+  });
+
+  it('writes nothing when completions race', async () => {
+    const before = snapshot();
     await Promise.all([complete(), complete(), complete()]);
-    expect(treasury().balance).toBe(125);
-    expect(treasury().monthlyIncome).toBe(65);
-    expect(treasury().summary.monthlyIncome).toBe(65);
+    expect(snapshot()).toEqual(before);
   });
 
-  it('credits the charged amount stored on the donation, not the client’s', async () => {
-    seed({amount: 1250});
-    await complete(99);
-    expect(treasury().balance).toBe(112.5);
-    expect(treasury().monthlyIncome).toBe(52.5);
-  });
-
-  // The webhook (payment_intent.succeeded) sets status "completed" but never
-  // credits the treasury, so "completed" must not stop the credit.
-  it('still credits once after the webhook marked the donation completed', async () => {
+  it('leaves a donation the webhook completed as the webhook wrote it', async () => {
     seed({status: 'completed', completedAt: 'WEBHOOK_TIME'});
+    const before = snapshot();
     await complete();
-    await complete();
-    expect(treasury().balance).toBe(125);
-    expect(donation()).toMatchObject({
-      status: 'completed',
-      completedAt: 'WEBHOOK_TIME',
-      treasuryCredited: true,
-    });
+    expect(snapshot()).toEqual(before);
+  });
+
+  it('resolves to the refreshed group for the screen', async () => {
+    await expect(complete()).resolves.toBe(UPDATED_GROUP);
+    expect(GroupModel.getById).toHaveBeenCalledWith('g1');
   });
 });
 
-describe('GroupModel.completeDonation — nothing is credited', () => {
-  it('when the donation does not exist', async () => {
+describe('GroupModel.completeDonation — no donation record needed', () => {
+  it('writes nothing when the donation does not exist', async () => {
     store.delete(DONATION);
-    await expect(complete()).rejects.toThrow('Donation record not found');
-    expect(treasury().balance).toBe(100);
-    expect(treasury().monthlyIncome).toBe(40);
+    const before = snapshot();
+    await expect(complete()).resolves.toBe(UPDATED_GROUP);
+    expect(snapshot()).toEqual(before);
   });
 
   it.each([undefined, 0, -500, 12.5, '2500', NaN])(
-    'when the stored amount is not a positive whole number of cents (%p)',
+    'writes nothing whatever amount the donation stores (%p)',
     async amount => {
       seed({amount});
-      await expect(complete()).rejects.toThrow('Donation amount is invalid');
-      expect(treasury().balance).toBe(100);
-      expect(donation().treasuryCredited).toBeUndefined();
-      expect(donation().status).toBe('pending');
+      const before = snapshot();
+      await complete();
+      expect(snapshot()).toEqual(before);
     },
   );
+
+  it('rejects when the group cannot be refreshed, still writing nothing', async () => {
+    jest.spyOn(GroupModel, 'getById').mockRejectedValue(new Error('offline'));
+    const before = snapshot();
+    await expect(complete()).rejects.toThrow('offline');
+    expect(snapshot()).toEqual(before);
+  });
 });
