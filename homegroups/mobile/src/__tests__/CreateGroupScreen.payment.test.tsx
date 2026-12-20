@@ -14,6 +14,7 @@ import {
   mockCreatePaymentMethod,
   mockHttpsCallable,
   mockNavigate,
+  mockReplace,
   mockPriceCallable,
   next,
   referralCalls,
@@ -214,17 +215,20 @@ describe('CreateGroupScreen — creation failures', () => {
 });
 
 describe('CreateGroupScreen — after the group is created', () => {
-  it('opens the new group', async () => {
+  // replace, not navigate: the wizard leaves the stack, so a later
+  // navigate('CreateGroup') opens a fresh wizard, not this locked one.
+  it('opens the new group in place of the wizard', async () => {
     const root = await render();
     await toStep4(root);
     await submit(root);
     await succeed();
     expect(referralCalls()).toBe(0);
-    expect(mockNavigate).toHaveBeenCalledTimes(1);
-    expect(mockNavigate).toHaveBeenCalledWith('GroupOverview', {
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith('GroupOverview', {
       groupId: 'g1',
       groupName: 'Serenity',
     });
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it('applies a referral code first, trimmed and upper-cased', async () => {
@@ -240,7 +244,7 @@ describe('CreateGroupScreen — after the group is created', () => {
       order.push('callable');
       return {data: {}};
     });
-    mockNavigate.mockImplementation(() => order.push('navigate'));
+    mockReplace.mockImplementation(() => order.push('navigate'));
     await succeed();
     expect(mockHttpsCallable).toHaveBeenCalledWith('applyReferralCode');
     expect(mockCallable).toHaveBeenCalledWith({code: 'ABC12', groupId: 'g1'});
@@ -257,7 +261,7 @@ describe('CreateGroupScreen — after the group is created', () => {
     await submit(root);
     await succeed();
     expect(referralCalls()).toBe(0);
-    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledTimes(1);
   });
 
   it('opens the group even when the referral code fails', async () => {
@@ -272,7 +276,7 @@ describe('CreateGroupScreen — after the group is created', () => {
     await succeed();
     expect(referralCalls()).toBe(1);
     expect(mockCallable).toHaveBeenCalledTimes(1);
-    expect(mockNavigate).toHaveBeenCalledWith('GroupOverview', {
+    expect(mockReplace).toHaveBeenCalledWith('GroupOverview', {
       groupId: 'g1',
       groupName: 'Serenity',
     });

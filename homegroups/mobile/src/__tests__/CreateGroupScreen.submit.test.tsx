@@ -10,7 +10,7 @@ import {
   lastProps,
   mockCreatePaymentMethod,
   mockDispatch,
-  mockNavigate,
+  mockReplace,
   mockRoute,
   next,
   pickLocation,
@@ -96,7 +96,7 @@ describe('CreateGroupScreen — creating the group', () => {
       type: 'groups/create',
       payload: arg,
     });
-    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
     expect(alertCalls()).toEqual([]);
   });
 

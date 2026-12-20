@@ -4,27 +4,32 @@ import {
   HttpsError,
 } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
-import * as admin from "firebase-admin";
 import { z } from "zod";
 import { db } from "../utils/firebase";
-import {
-  stripe,
-  productIdGroup,
-  getDefaultPriceForProduct,
-  TRIAL_PERIOD_DAYS,
-} from "../utils/stripe";
+import { productIdGroup } from "../utils/stripe";
 import { requireAuth, validateData } from "../utils/callableWrapper";
 import { HomeGroup } from "../entities/Group";
 import { MeetingDocument as Meeting } from "../entities/Meeting";
 import { logFailure } from "../utils/logFailure";
 import {
+  type Lease,
   attemptGroupId,
-  findCreatedAttempt,
-  isAlreadyExists,
+  claimAttempt,
   parseAttemptId,
-  settleLostCreateRace,
+  releaseLease,
   stripeKeyPrefix,
 } from "../utils/groupCreationAttempt";
+import {
+  type GroupBilling,
+  cancelWithRetry,
+  obtainBilling,
+  settleLostCreateRace,
+} from "../utils/groupCreationStripe";
+import {
+  buildGroupBatch,
+  commitGroupBatch,
+  savedGroup,
+} from "../utils/groupCreationWrites";
 
 interface CreateGroupWithSubscriptionData {
   groupData: Partial<HomeGroup>;
@@ -124,283 +129,138 @@ export const createGroupWithSubscription = onCall(
       validateData(meetingDataSchema, m),
     );
 
-    let stripeSubscriptionId: string | undefined;
-
-    // Pre-generate the group document ID so we can use it as a stable
-    // idempotency key for Stripe customer/subscription creation and embed
-    // it in customer metadata up-front (no "pending" placeholder needed).
-    // With an attemptId it is derived from the attempt, so a replay of the
-    // same attempt lands on the same group (see groupCreationAttempt.ts).
+    // The group ID seeds the Stripe idempotency keys and metadata. With an
+    // attemptId it is derived from the attempt, so every retry of the attempt
+    // lands on the same group, and the attempt is reserved before any Stripe
+    // call (see groupCreationAttempt.ts).
     const groupRef = attemptId
       ? db.collection("groups").doc(attemptGroupId(userId, attemptId))
       : db.collection("groups").doc();
-    const groupId = groupRef.id;
-    const stripeKey = stripeKeyPrefix(groupId, paymentMethodId, attemptId);
-
-    if (attemptId) {
-      const replay = await findCreatedAttempt(groupRef, userId);
-      if (replay) {
-        return replay;
-      }
+    const claim = attemptId ? await claimAttempt(groupRef, userId) : null;
+    if (claim?.kind === "replay") {
+      return claim.result;
     }
+    const lease = claim?.lease ?? null;
 
+    let billing: GroupBilling | undefined;
+    // Cleared once the group batch's fate is settled: from then on the
+    // failure path must not cancel the subscription or free the attempt.
+    let compensable = true;
     try {
-      // 1. Create or retrieve Stripe Customer for the user
-      let stripeCustomerId: string | undefined;
-
-      const userRef = db.collection("users").doc(userId);
-      const userSnap = await userRef.get();
+      const userSnap = await db.collection("users").doc(userId).get();
       const userData = userSnap.data();
-      const userEmail = userData?.email;
-
-      if (!userEmail) {
+      if (!userData?.email) {
         throw new HttpsError(
           "failed-precondition",
           "User email is required to create a Stripe customer.",
         );
       }
 
-      logger.info(`Finding Stripe customer for user ${userId}`);
-
-      // Always create a new group-scoped Stripe customer (matching createGroupSubscription pattern)
-      logger.info(`Creating new Stripe customer for group by user ${userId}`);
-      try {
-        const customer = await stripe.customers.create(
-          {
-            name: groupData.name,
-            email: userEmail,
-            metadata: { groupId, userId },
-            payment_method: paymentMethodId,
-            invoice_settings: {
-              default_payment_method: paymentMethodId,
-            },
-          },
-          { idempotencyKey: `${stripeKey}-customer` },
-        );
-        stripeCustomerId = customer.id;
-        logger.info(
-          `Stripe customer ${stripeCustomerId} created for user ${userId}`,
-        );
-      } catch (customerError: any) {
-        logFailure(`Failed to create Stripe customer:`, customerError);
-        if (
-          customerError.code === "resource_missing" &&
-          customerError.message.includes("PaymentMethod")
-        ) {
-          throw new HttpsError(
-            "invalid-argument",
-            "The provided payment method is invalid or has been deleted. Please add a new payment method and try again.",
-          );
-        }
-        throw new HttpsError(
-          "internal",
-          `Failed to create Stripe customer: ${customerError.message}`,
-        );
-      }
-
-      // 2. Create Stripe Subscription FIRST (flat rate - quantity is always 1)
-      const memberCount = Math.max(1, groupData.memberCount || 1); // Default to 1 if not provided
-
-      // Get the default price for the group product
-      const groupPriceId = await getDefaultPriceForProduct(productIdGroup);
-      logger.info(
-        `Using group price ${groupPriceId} from product ${productIdGroup}`,
-      );
-
-      logger.info(
-        `Creating Stripe subscription for user ${userId} (flat rate)`,
-      );
-      const subscription = await stripe.subscriptions.create(
-        {
-          customer: stripeCustomerId,
-          items: [
-            {
-              price: groupPriceId,
-              quantity: 1, // Flat rate subscription (no per-member pricing)
-            },
-          ],
-          expand: ["latest_invoice.payment_intent"], // To get client_secret if needed for payment setup
-          trial_period_days: TRIAL_PERIOD_DAYS,
-          metadata: { groupId, userId },
-          default_payment_method: paymentMethodId, // Set default payment method for the subscription
-        },
-        { idempotencyKey: `${stripeKey}-subscription` },
-      );
-
-      logger.info(
-        `Stripe subscription ${subscription.id} created with status ${subscription.status}`,
-      );
-      stripeSubscriptionId = subscription.id;
-      const subscriptionStatus = subscription.status;
-      const subscriptionItemId = subscription.items.data[0].id;
-
-      logger.info(
-        `Stripe subscription ${stripeSubscriptionId} created with status ${subscriptionStatus} for user ${userId}`,
-      );
-
-      // 3. Prepare Group Document and Meetings in a single Firestore batch
-      logger.info(`Preparing Firestore batch for group ${groupRef.id}`);
-      const firestoreBatch = db.batch();
-      // groupRef was pre-generated above so its ID could seed Stripe idempotency keys.
-      const newGroup: Partial<HomeGroup> = {
-        ...validatedGroupData,
-        id: groupRef.id, // Assign the auto-generated ID
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        admins: [userId], // Creator is the first admin
-        memberCount: memberCount, // Initial member count (subscription is flat rate, not per-member)
-        stripeCustomerId: stripeCustomerId, // Link Stripe Customer ID
-        stripeSubscriptionId: stripeSubscriptionId, // Link Stripe Subscription ID
-        subscriptionStatus: subscriptionStatus, // Link Stripe Subscription Status
-        stripeSubscriptionItemId: subscriptionItemId, // Link Stripe Subscription Item ID
-        stripePriceIdGroup: groupPriceId, // Link Group Price ID
-        stripeProductIdGroup: productIdGroup, // Link Group Product ID
-      };
-
-      logger.info(`Adding group ${groupRef.id} to Firestore batch`);
-      if (attemptId) {
-        // create, not set: a concurrent call for the same attempt that
-        // committed first makes this batch fail instead of overwriting it.
-        firestoreBatch.create(groupRef, newGroup);
-      } else {
-        firestoreBatch.set(groupRef, newGroup); // Add group creation to batch
-      }
-
-      // Add member document for the group creator so JWT claims are synced
-      // via the onMemberWrite trigger (members/{groupId}_{userId}).
-      const memberDocId = `${groupRef.id}_${userId}`;
-      const memberRef = db.collection("members").doc(memberDocId);
-      const memberDoc = {
-        userId: userId,
+      billing = await obtainBilling({
         groupId: groupRef.id,
-        displayName: userData?.displayName || "Unknown User",
-        email: userData?.email || null,
-        photoURL: userData?.photoURL || null,
-        isAdmin: true,
-        isTreasurer: false,
-        roles: ["admin"],
-        joinedAt: admin.firestore.FieldValue.serverTimestamp(),
-        sobrietyDate: userData?.sobrietyStartDate || null,
-        showSobrietyDate: userData?.showSobrietyDate ?? false,
-        showPhoneNumber: userData?.showPhoneNumber ?? false,
-      };
-      logger.info(
-        `Adding creator member document ${memberDocId} to Firestore batch`,
-      );
-      firestoreBatch.set(memberRef, memberDoc);
-
-      for (let i = 0; i < meetings.length; i++) {
-        const meeting = meetings[i];
-        const validatedMeeting = validatedMeetings[i];
-        const meetingId = meeting.id || db.collection("meetings").doc().id; // Ensure meeting has an ID
-        logger.info(`Adding meeting ${meetingId} to Firestore batch`);
-        firestoreBatch.set(db.collection("meetings").doc(meetingId), {
-          ...validatedMeeting,
-          id: meetingId,
-          groupId: groupRef.id,
-          createdAt: admin.firestore.FieldValue.serverTimestamp(),
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        });
-      }
-
-      // Commit the Firestore batch (group + meetings)
-      try {
-        await firestoreBatch.commit();
-      } catch (commitError) {
-        if (attemptId && isAlreadyExists(commitError)) {
-          return await settleLostCreateRace(
-            groupRef,
-            userId,
-            stripeSubscriptionId,
-          );
-        }
-        throw commitError;
-      }
-      logger.info(
-        `Group ${groupRef.id} and ${meetings.length} meetings created successfully in a single batch.`,
-      );
-
-      // 3.5. Create predefined service positions (Treasurer and Secretary)
-      const servicePositionsBatch = db.batch();
-      const now = admin.firestore.Timestamp.now();
-
-      const predefinedPositions = [
-        {
-          name: "Treasurer",
-          description: "Manages the group's finances and treasury",
+        userId,
+        groupName: groupData.name,
+        email: userData.email,
+        paymentMethodId,
+        stripeKey: stripeKeyPrefix(groupRef.id, paymentMethodId, attemptId),
+        lease,
+        recorded: {
+          customerId: claim?.customerId,
+          subscriptionId: claim?.subscriptionId,
         },
-        {
-          name: "Secretary",
-          description: "Handles group records and communications",
-        },
-      ];
+      });
 
-      for (const position of predefinedPositions) {
-        const positionRef = groupRef.collection("servicePositions").doc();
-        servicePositionsBatch.set(positionRef, {
-          groupId: groupRef.id,
-          name: position.name,
-          description: position.description,
-          commitmentLength: null,
-          currentHolderId: null,
-          currentHolderName: null,
-          termStartDate: null,
-          termEndDate: null,
-          createdAt: now,
-          updatedAt: now,
-        });
-        logger.info(
-          `Added ${position.name} service position to batch for group ${groupRef.id}`,
+      const { batch, group } = buildGroupBatch({
+        groupRef,
+        userId,
+        userData,
+        groupData: validatedGroupData,
+        meetings: validatedMeetings,
+        // Flat-rate subscription; memberCount is only the initial count.
+        memberCount: Math.max(1, groupData.memberCount || 1),
+        billing,
+        lease,
+      });
+      const outcome = await commitGroupBatch(
+        batch,
+        groupRef,
+        billing.subscriptionId,
+      );
+      if (outcome.kind === "lost") {
+        compensable = false;
+        return await settleLostCreateRace(
+          groupRef,
+          userId,
+          outcome.winner,
+          billing,
         );
       }
-
-      await servicePositionsBatch.commit();
+      if (outcome.kind === "unknown" && lease) {
+        // Neither cancel nor free the attempt: its reservation keeps the
+        // subscription, so the retry replays the group or reuses it.
+        compensable = false;
+        throw new HttpsError(
+          "unavailable",
+          "Your group may still be being created. Please try again in a moment.",
+        );
+      }
+      if (outcome.kind !== "saved") {
+        throw outcome.error;
+      }
+      compensable = false;
       logger.info(
-        `Created ${predefinedPositions.length} predefined service positions for group ${groupRef.id}`,
+        `Group ${groupRef.id} created with ${meetings.length} meetings and its service positions`,
       );
-
-      // 4. Stripe customer + subscription metadata were seeded with the
-      //    pre-generated groupId at creation time, so no follow-up
-      //    metadata update is required here.
-
-      // Fetch the full updated group data to return
-      const updatedGroupSnap = await groupRef.get();
-
       return {
         success: true,
         groupId: groupRef.id,
-        subscriptionId: stripeSubscriptionId,
-        subscriptionStatus: subscriptionStatus,
-        group: updatedGroupSnap.data() as HomeGroup,
+        subscriptionId: billing.subscriptionId,
+        subscriptionStatus: billing.status,
+        group: await savedGroup(groupRef, group),
       };
-    } catch (error: any) {
-      if (error instanceof HttpsError) {
+    } catch (error) {
+      if (!compensable) {
         throw error;
       }
-      logFailure(
-        `Error creating group with subscription for user ${userId}:`,
-        error,
-      );
-
-      // Attempt to delete the Stripe subscription if Firestore creation failed
-      if (stripeSubscriptionId) {
-        try {
-          await stripe.subscriptions.cancel(stripeSubscriptionId); // Corrected to cancel
-          logger.warn(
-            `Compensating: Canceled Stripe subscription ${stripeSubscriptionId} due to Firestore error.`,
-          );
-        } catch (stripeDelError) {
-          logFailure(
-            `Error canceling Stripe subscription ${stripeSubscriptionId} in compensation:`,
-            stripeDelError,
-          );
-        }
-      }
-
-      throw new HttpsError(
-        "internal",
-        "Failed to create group and subscription.",
-      );
+      return failAttempt(error, {
+        userId,
+        billing,
+        lease,
+        keepsRecord: !billing && !!claim?.subscriptionId,
+      });
     }
   },
 );
+
+/**
+ * The failure path before the group was saved: cancels this call's
+ * subscription (retrying) and frees the attempt for an immediate retry. If
+ * the cancel fails, or an abandoned call's recorded subscription was never
+ * confirmed dead, the reservation stays, so the next retry of the attempt
+ * reuses that subscription instead of leaving it billing with no group.
+ */
+async function failAttempt(
+  error: unknown,
+  ctx: {
+    userId: string;
+    billing: GroupBilling | undefined;
+    lease: Lease | null;
+    keepsRecord: boolean;
+  },
+): Promise<never> {
+  if (!(error instanceof HttpsError)) {
+    logFailure(
+      `Error creating group with subscription for user ${ctx.userId}:`,
+      error,
+    );
+  }
+  const canceled = ctx.billing
+    ? await cancelWithRetry(ctx.billing.subscriptionId)
+    : true;
+  if (canceled && !ctx.keepsRecord) {
+    await releaseLease(ctx.lease);
+  }
+  throw error instanceof HttpsError
+    ? error
+    : new HttpsError("internal", "Failed to create group and subscription.");
+}

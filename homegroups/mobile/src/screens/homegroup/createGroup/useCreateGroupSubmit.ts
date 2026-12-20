@@ -10,6 +10,7 @@ import {createGroup} from '../../../store/slices/groupsSlice';
 import type {GroupStackParamList} from '../../../types/navigation';
 import {logger} from '../../../utils/logger';
 import {buildGroupData} from './createGroupRules';
+import {clearPendingAttempt, pendingAttemptId} from './pendingAttempt';
 import {logReferralError} from './referralLogging';
 
 type SubmitInput = Parameters<typeof buildGroupData>[0] & {
@@ -20,23 +21,16 @@ type SubmitInput = Parameters<typeof buildGroupData>[0] & {
 export type SubmitPhase = 'idle' | 'submitting' | 'created';
 
 /**
- * One ID per wizard, sent with every attempt so createGroupWithSubscription
- * can return the group an earlier, timed-out call already created. It only
- * needs to be unique per user: the server scopes it to the caller's uid.
- */
-function newAttemptId(): string {
-  const random = Math.random().toString(36).slice(2, 12);
-  return `${Date.now().toString(36)}-${random}`;
-}
-
-/**
  * Creates the Stripe payment method, then dispatches createGroup. On success
- * it applies the referral code, if any, and opens the new group.
+ * it applies the referral code, if any, and opens the new group in place of
+ * the wizard.
  *
  * Single-flight: the lock is a ref taken synchronously on the first press,
  * before any await, because store status only turns 'loading' once
  * createGroup is dispatched, after the payment method exists. A failed
  * attempt releases it so the user can retry; a created group keeps it.
+ * Every try sends the user's pending attempt ID (see pendingAttempt.ts), so
+ * the server never creates a second group for one attempt.
  */
 export function useCreateGroupSubmit() {
   const navigation =
@@ -44,7 +38,7 @@ export function useCreateGroupSubmit() {
   const dispatch = useAppDispatch();
   const {createPaymentMethod} = useStripe();
   const inFlight = useRef(false);
-  const [attemptId] = useState(newAttemptId);
+  const attemptId = useRef<string | null>(null);
   const [phase, setPhase] = useState<SubmitPhase>('idle');
 
   /** Runs one attempt; resolves true once the group exists. */
@@ -63,6 +57,11 @@ export function useCreateGroupSubmit() {
         'A group must have a location specified or at least one meeting.',
       );
       return false;
+    }
+
+    const uid = currentUser.uid;
+    if (!attemptId.current) {
+      attemptId.current = await pendingAttemptId(uid);
     }
 
     // CardForm supplies the card details itself.
@@ -97,9 +96,12 @@ export function useCreateGroupSubmit() {
         groupData,
         meetings: input.meetings,
         paymentMethodId: paymentMethod.id,
-        attemptId,
+        attemptId: attemptId.current,
         onSuccess: async group => {
           created = true;
+          // Also when the server replayed a group an earlier try created:
+          // that attempt is done, so the next wizard starts a new one.
+          clearPendingAttempt(uid);
           if (referralCode) {
             try {
               await functions().httpsCallable('applyReferralCode')({
@@ -111,7 +113,9 @@ export function useCreateGroupSubmit() {
               logReferralError(error);
             }
           }
-          navigation.navigate('GroupOverview', {
+          // replace, not navigate: a later navigate('CreateGroup') must open
+          // a fresh wizard, not return to this locked one.
+          navigation.replace('GroupOverview', {
             groupId: group.id!,
             groupName: group.name,
           });

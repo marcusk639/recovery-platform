@@ -8,7 +8,7 @@ import {
   mockCreatePaymentMethod,
   mockDispatch,
   mockHttpsCallable,
-  mockNavigate,
+  mockReplace,
   next,
   render,
   setUp,
@@ -58,7 +58,7 @@ describe('CreateGroupScreen — while the referral code is being applied', () =>
     await updateState({status: 'succeeded'});
 
     expect(mockHttpsCallable).toHaveBeenCalledWith('applyReferralCode');
-    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
     expect(isIDDisabled(root, 'create-group-next-button')).toBe(true);
 
     await next(root);
@@ -69,6 +69,6 @@ describe('CreateGroupScreen — while the referral code is being applied', () =>
       finishReferral({data: {}});
       await flush();
     });
-    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledTimes(1);
   });
 });

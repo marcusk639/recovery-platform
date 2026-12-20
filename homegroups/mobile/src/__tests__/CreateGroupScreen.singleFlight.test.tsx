@@ -1,4 +1,5 @@
 import {ActivityIndicator} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   act,
   alertCalls,
@@ -6,6 +7,7 @@ import {
   createGroup,
   flush,
   isIDDisabled,
+  mockAuth,
   mockCreatePaymentMethod,
   mockDispatch,
   next,
@@ -139,18 +141,55 @@ describe('CreateGroupScreen — retry after a failure', () => {
     expect(first).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
     expect(second).toBe(first);
   });
+});
 
-  it('gives a new wizard a new attempt ID', async () => {
-    const first = await render();
-    await toStep4(first);
-    await submit(first);
-    unmountAll();
-    const second = await render();
-    await toStep4(second);
+describe('CreateGroupScreen — the attempt ID outlives the wizard', () => {
+  /** Opens a wizard and presses Create Group with a complete card. */
+  async function submitInNewWizard() {
+    const root = await render();
+    await toStep4(root);
     await completeCard();
-    await next(second);
-    const ids = attemptIds();
-    expect(ids).toHaveLength(2);
-    expect(ids[1]).not.toBe(ids[0]);
+    await next(root);
+    return root;
+  }
+
+  // The app was killed, or the user left the screen, before the result came
+  // back. The group may exist: the reopened wizard must retry that attempt,
+  // so the server returns that group instead of creating a second one.
+  it('reuses the attempt of a wizard that never saw its group created', async () => {
+    await submitInNewWizard();
+    unmountAll();
+    await submitInNewWizard();
+    const [first, second] = attemptIds();
+    expect(second).toBe(first);
+  });
+
+  it('starts a new attempt once the group was created', async () => {
+    const thunk = holdCreate();
+    await submitInNewWizard();
+    await thunk.succeed();
+    unmountAll();
+    holdCreate();
+    await submitInNewWizard();
+    const [first, second] = attemptIds();
+    expect(second).not.toBe(first);
+  });
+
+  it('keeps one pending attempt per user', async () => {
+    await submitInNewWizard();
+    unmountAll();
+    mockAuth.currentUser = {uid: 'user2'};
+    await submitInNewWizard();
+    const [mine, theirs] = attemptIds();
+    expect(theirs).not.toBe(mine);
+  });
+
+  it('still submits, with a fresh attempt ID, when storage fails', async () => {
+    jest
+      .spyOn(AsyncStorage, 'getItem')
+      .mockRejectedValueOnce(new Error('disk full'));
+    await submitInNewWizard();
+    expect(createGroup).toHaveBeenCalledTimes(1);
+    expect(attemptIds()[0]).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
   });
 });
