@@ -10,6 +10,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {theme} from '../../theme/theme';
+import LiveAnnualPrice from './LiveAnnualPrice';
 
 interface FeatureItemProps {
   icon: string;
@@ -124,8 +125,11 @@ const AdminValuePropModal: React.FC<AdminValuePropModalProps> = ({
           {/* Pricing Card */}
           <View style={styles.pricingCard}>
             <View style={styles.priceRow}>
-              <Text style={styles.price}>$12</Text>
-              <Text style={styles.priceUnit}>/year</Text>
+              <LiveAnnualPrice
+                enabled={visible}
+                priceStyle={styles.price}
+                unitStyle={styles.priceUnit}
+              />
             </View>
             <Text style={styles.priceSubtext}>
               Billed once annually for your entire group
