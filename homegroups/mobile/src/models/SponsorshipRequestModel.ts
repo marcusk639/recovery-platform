@@ -1,6 +1,5 @@
 import firestore from '@react-native-firebase/firestore';
 import type {Timestamp} from '../types/schema';
-import {logger} from '../utils/logger';
 
 /** Fields a sponsee supplies when asking a sponsor for sponsorship. */
 export interface NewSponsorshipRequest {
@@ -30,7 +29,7 @@ const sponsorshipRequests = (groupId: string) =>
 /**
  * Sponsorship-request model — Firestore data access for
  * `groups/{groupId}/sponsorshipRequests`. Slices must not call Firestore
- * directly. Errors are logged and rethrown unchanged.
+ * directly. Errors propagate unchanged.
  */
 export class SponsorshipRequestModel {
   /**
@@ -41,27 +40,22 @@ export class SponsorshipRequestModel {
     groupId: string,
     sponseeId: string,
   ): Promise<{hasActiveSponsorship: boolean; hasPendingRequest: boolean}> {
-    try {
-      const [activeSponsorship, pendingRequest] = await Promise.all([
-        firestore()
-          .collection('sponsorships')
-          .where('groupId', '==', groupId)
-          .where('sponseeId', '==', sponseeId)
-          .where('status', '==', 'active')
-          .get(),
-        sponsorshipRequests(groupId)
-          .where('sponseeId', '==', sponseeId)
-          .where('status', '==', 'pending')
-          .get(),
-      ]);
-      return {
-        hasActiveSponsorship: !activeSponsorship.empty,
-        hasPendingRequest: !pendingRequest.empty,
-      };
-    } catch (error) {
-      logger.error('Error checking existing sponsorships', error);
-      throw error;
-    }
+    const [activeSponsorship, pendingRequest] = await Promise.all([
+      firestore()
+        .collection('sponsorships')
+        .where('groupId', '==', groupId)
+        .where('sponseeId', '==', sponseeId)
+        .where('status', '==', 'active')
+        .get(),
+      sponsorshipRequests(groupId)
+        .where('sponseeId', '==', sponseeId)
+        .where('status', '==', 'pending')
+        .get(),
+    ]);
+    return {
+      hasActiveSponsorship: !activeSponsorship.empty,
+      hasPendingRequest: !pendingRequest.empty,
+    };
   }
 
   /**
@@ -73,49 +67,37 @@ export class SponsorshipRequestModel {
     groupId: string,
     fields: NewSponsorshipRequest,
   ): Promise<StoredSponsorshipRequest | null> {
-    try {
-      const requestRef = sponsorshipRequests(groupId).doc();
-      await requestRef.set({
-        id: requestRef.id,
-        sponsorId: fields.sponsorId,
-        sponseeId: fields.sponseeId,
-        sponseeName: fields.sponseeName,
-        message: fields.message,
-        status: 'pending',
-        createdAt: firestore.FieldValue.serverTimestamp(),
-      });
+    const requestRef = sponsorshipRequests(groupId).doc();
+    await requestRef.set({
+      id: requestRef.id,
+      sponsorId: fields.sponsorId,
+      sponseeId: fields.sponseeId,
+      sponseeName: fields.sponseeName,
+      message: fields.message,
+      status: 'pending',
+      createdAt: firestore.FieldValue.serverTimestamp(),
+    });
 
-      const createdDoc = await requestRef.get();
-      const data = createdDoc.data();
-      if (!data) {
-        return null;
-      }
-      return {
-        id: createdDoc.id,
-        sponsorId: data.sponsorId,
-        sponseeId: data.sponseeId,
-        sponseeName: data.sponseeName,
-        message: data.message,
-        status: data.status,
-        createdAt: data.createdAt,
-      };
-    } catch (error) {
-      logger.error('Error creating sponsorship request', error);
-      throw error;
+    const createdDoc = await requestRef.get();
+    const data = createdDoc.data();
+    if (!data) {
+      return null;
     }
+    return {
+      id: createdDoc.id,
+      sponsorId: data.sponsorId,
+      sponseeId: data.sponseeId,
+      sponseeName: data.sponseeName,
+      message: data.message,
+      status: data.status,
+      createdAt: data.createdAt,
+    };
   }
 
   /** A sponsorship request's data, or undefined when it does not exist. */
   static async getSponsorshipRequest(groupId: string, requestId: string) {
-    try {
-      const requestDoc = await sponsorshipRequests(groupId)
-        .doc(requestId)
-        .get();
-      return requestDoc.data();
-    } catch (error) {
-      logger.error('Error fetching sponsorship request', error);
-      throw error;
-    }
+    const requestDoc = await sponsorshipRequests(groupId).doc(requestId).get();
+    return requestDoc.data();
   }
 
   static async setSponsorshipRequestStatus(
@@ -123,11 +105,6 @@ export class SponsorshipRequestModel {
     requestId: string,
     status: 'accepted' | 'rejected',
   ): Promise<void> {
-    try {
-      await sponsorshipRequests(groupId).doc(requestId).update({status});
-    } catch (error) {
-      logger.error('Error updating sponsorship request', error);
-      throw error;
-    }
+    await sponsorshipRequests(groupId).doc(requestId).update({status});
   }
 }
