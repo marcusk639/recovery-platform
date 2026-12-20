@@ -5,7 +5,6 @@ import {
   createEntityAdapter,
   createSelector,
 } from '@reduxjs/toolkit';
-import firestore from '@react-native-firebase/firestore';
 import functions from '@react-native-firebase/functions';
 import auth from '@react-native-firebase/auth';
 import {RootState} from '../types';
@@ -13,6 +12,7 @@ import {
   LiteratureIndexDocument,
   GroupLiteratureBookmarkDocument,
 } from '../../types/schema';
+import {LiteratureModel} from '../../models/LiteratureModel';
 
 // Entity adapter keyed by id
 const literatureAdapter = createEntityAdapter<LiteratureIndexDocument>({
@@ -47,24 +47,7 @@ export const loadLiteratureIndex = createAsyncThunk<
   {rejectValue: string}
 >('literature/loadIndex', async (options, {rejectWithValue}) => {
   try {
-    let query: any = firestore()
-      .collection('literature_index')
-      .where('isApproved', '==', true)
-      .orderBy('saveCount', 'desc')
-      .limit(50);
-
-    if (options?.program) {
-      query = query.where('program', '==', options.program);
-    }
-    if (options?.tag) {
-      query = query.where('tags', 'array-contains', options.tag);
-    }
-
-    const snap = await query.get();
-    const items = snap.docs.map((doc: any) => ({
-      ...doc.data(),
-      id: doc.id,
-    })) as LiteratureIndexDocument[];
+    const items = await LiteratureModel.getApproved(options);
 
     // Client-side search filter
     if (options?.searchQuery) {
@@ -93,26 +76,13 @@ export const loadSavedLiterature = createAsyncThunk<
     const user = auth().currentUser;
     if (!user) throw new Error('Not authenticated');
 
-    const userDoc = await firestore().collection('users').doc(user.uid).get();
-    const savedIds: string[] = userDoc.data()?.savedLiteratureIds || [];
+    const savedIds = await LiteratureModel.getSavedIds(user.uid);
 
     if (savedIds.length === 0) {
       return {savedIds: [], items: []};
     }
 
-    // Fetch in batches of 10
-    const items: LiteratureIndexDocument[] = [];
-    for (let i = 0; i < savedIds.length; i += 10) {
-      const batch = savedIds.slice(i, i + 10);
-      const snap = await firestore()
-        .collection('literature_index')
-        .where('__name__', 'in', batch)
-        .get();
-      snap.docs.forEach((doc: any) => {
-        items.push({...doc.data(), id: doc.id} as LiteratureIndexDocument);
-      });
-    }
-
+    const items = await LiteratureModel.getByIds(savedIds);
     return {savedIds, items};
   } catch (error: any) {
     return rejectWithValue(error.message || 'Failed to load saved literature');
@@ -126,31 +96,10 @@ export const loadGroupBookmarks = createAsyncThunk<
   {rejectValue: string}
 >('literature/loadGroupBookmarks', async (groupId, {rejectWithValue}) => {
   try {
-    const snap = await firestore()
-      .collection('groups')
-      .doc(groupId)
-      .collection('literatureBookmarks')
-      .get();
-
-    const bookmarks = snap.docs.map((doc: any) =>
-      doc.data(),
-    ) as GroupLiteratureBookmarkDocument[];
-
-    const literatureIds = bookmarks.map(b => b.literatureId);
-    const items: LiteratureIndexDocument[] = [];
-
-    for (let i = 0; i < literatureIds.length; i += 10) {
-      const batch = literatureIds.slice(i, i + 10);
-      if (batch.length === 0) continue;
-      const itemSnap = await firestore()
-        .collection('literature_index')
-        .where('__name__', 'in', batch)
-        .get();
-      itemSnap.docs.forEach((doc: any) => {
-        items.push({...doc.data(), id: doc.id} as LiteratureIndexDocument);
-      });
-    }
-
+    const bookmarks = await LiteratureModel.getGroupBookmarks(groupId);
+    const items = await LiteratureModel.getByIds(
+      bookmarks.map(b => b.literatureId),
+    );
     return {groupId, bookmarks, items};
   } catch (error: any) {
     return rejectWithValue(error.message || 'Failed to load group bookmarks');

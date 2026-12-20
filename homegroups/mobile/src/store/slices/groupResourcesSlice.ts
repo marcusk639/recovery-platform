@@ -5,12 +5,12 @@ import {
   createEntityAdapter,
   createSelector,
 } from '@reduxjs/toolkit';
-import firestore from '@react-native-firebase/firestore';
 import storage from '@react-native-firebase/storage';
 import functions from '@react-native-firebase/functions';
 import auth from '@react-native-firebase/auth';
 import {RootState} from '../types';
 import {GroupResourceDocument} from '../../types/schema';
+import {GroupResourceModel} from '../../models/GroupResourceModel';
 
 const resourcesAdapter = createEntityAdapter<GroupResourceDocument>({
   sortComparer: (a, b) => {
@@ -51,19 +51,7 @@ export const loadGroupResources = createAsyncThunk<
   {rejectValue: string}
 >('groupResources/load', async (groupId, {rejectWithValue}) => {
   try {
-    const snap = await firestore()
-      .collection('groups')
-      .doc(groupId)
-      .collection('resources')
-      .where('isActive', '==', true)
-      .orderBy('createdAt', 'desc')
-      .get();
-
-    const resources = snap.docs.map((doc: any) => ({
-      ...doc.data(),
-      id: doc.id,
-    })) as GroupResourceDocument[];
-
+    const resources = await GroupResourceModel.getActive(groupId);
     return {groupId, resources};
   } catch (error: any) {
     return rejectWithValue(error.message || 'Failed to load group resources');
@@ -94,7 +82,7 @@ export const uploadGroupResource = createAsyncThunk<
       if (!user) throw new Error('Not authenticated');
 
       // Generate a resource ID
-      const resourceId = firestore().collection('_temp').doc().id;
+      const resourceId = GroupResourceModel.newUploadId();
       const storagePath = `groups/${groupId}/resources/${resourceId}/${filename}`;
       const storageRef = storage().ref(storagePath);
 
@@ -113,11 +101,12 @@ export const uploadGroupResource = createAsyncThunk<
       const downloadUrl = await storageRef.getDownloadURL();
 
       // Fetch uploader name
-      const userDoc = await firestore().collection('users').doc(user.uid).get();
-      const uploaderName = userDoc.data()?.displayName || user.email || 'Admin';
+      const uploaderName =
+        (await GroupResourceModel.getUploaderDisplayName(user.uid)) ||
+        user.email ||
+        'Admin';
 
-      const now = firestore.Timestamp.now();
-      const resourceData: GroupResourceDocument = {
+      return await GroupResourceModel.create({
         id: resourceId,
         groupId,
         title: title.trim(),
@@ -128,21 +117,10 @@ export const uploadGroupResource = createAsyncThunk<
         filename,
         uploadedBy: user.uid,
         uploaderName,
-        createdAt: now,
-        updatedAt: now,
         isActive: true,
         ...(description ? {description: description.trim()} : {}),
         ...(fileSize ? {fileSize} : {}),
-      };
-
-      await firestore()
-        .collection('groups')
-        .doc(groupId)
-        .collection('resources')
-        .doc(resourceId)
-        .set(resourceData);
-
-      return resourceData;
+      });
     } catch (error: any) {
       return rejectWithValue(error.message || 'Failed to upload resource');
     }
@@ -167,18 +145,13 @@ export const addGroupResourceLink = createAsyncThunk<
       const user = auth().currentUser;
       if (!user) throw new Error('Not authenticated');
 
-      const userDoc = await firestore().collection('users').doc(user.uid).get();
-      const uploaderName = userDoc.data()?.displayName || user.email || 'Admin';
+      const uploaderName =
+        (await GroupResourceModel.getUploaderDisplayName(user.uid)) ||
+        user.email ||
+        'Admin';
 
-      const now = firestore.Timestamp.now();
-      const resourceRef = firestore()
-        .collection('groups')
-        .doc(groupId)
-        .collection('resources')
-        .doc();
-
-      const resourceData: GroupResourceDocument = {
-        id: resourceRef.id,
+      return await GroupResourceModel.create({
+        id: GroupResourceModel.newId(groupId),
         groupId,
         title: title.trim(),
         type,
@@ -186,14 +159,9 @@ export const addGroupResourceLink = createAsyncThunk<
         externalUrl: url.trim(),
         uploadedBy: user.uid,
         uploaderName,
-        createdAt: now,
-        updatedAt: now,
         isActive: true,
         ...(description ? {description: description.trim()} : {}),
-      };
-
-      await resourceRef.set(resourceData);
-      return resourceData;
+      });
     } catch (error: any) {
       return rejectWithValue(
         error.message || 'Failed to add resource link',
