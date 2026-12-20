@@ -12,7 +12,9 @@ import groupsReducer, {createGroup, searchGroups} from '../groupsSlice';
 // Mock syncUserClaims (imported by groupsSlice) to avoid the transitive import
 // of config.ts which calls firestore.settings() on module load.
 jest.mock('../../../services/firebase/auth', () => ({
-  syncUserClaims: jest.fn(() => Promise.resolve({success: true, message: 'ok'})),
+  syncUserClaims: jest.fn(() =>
+    Promise.resolve({success: true, message: 'ok'}),
+  ),
 }));
 
 // Mock GroupModel so no Firestore queries are made for text searches.
@@ -271,5 +273,25 @@ describe('createGroup thunk — onSuccess', () => {
     expect(store.getState().groups.status).toBe('succeeded');
     expect(onSuccessDone).toBe(false);
     finishOnSuccess();
+  });
+});
+
+describe('createGroup thunk — attemptId', () => {
+  const ARGS = {groupData: {name: 'G'}, meetings: [], paymentMethodId: 'pm_1'};
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockFunctionsInstance.httpsCallable.mockReturnValue(mockCallable);
+    mockCallable.mockResolvedValue({data: {success: true, group: {id: 'g'}}});
+  });
+
+  it('sends it so the server can replay a retried attempt', async () => {
+    await buildStore().dispatch(createGroup({...ARGS, attemptId: 'att-1234'}));
+    expect(mockCallable).toHaveBeenCalledWith({...ARGS, attemptId: 'att-1234'});
+  });
+
+  it('leaves it out when the caller has none', async () => {
+    await buildStore().dispatch(createGroup(ARGS));
+    expect(mockCallable).toHaveBeenCalledWith(ARGS);
+    expect(mockCallable.mock.calls[0][0]).not.toHaveProperty('attemptId');
   });
 });

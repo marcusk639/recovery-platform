@@ -1,3 +1,4 @@
+import {useRef, useState} from 'react';
 import {Alert} from 'react-native';
 import auth from '@react-native-firebase/auth';
 import functions from '@react-native-firebase/functions';
@@ -15,22 +16,43 @@ type SubmitInput = Parameters<typeof buildGroupData>[0] & {
   referralCode: string;
 };
 
+/** idle: can submit; submitting: an attempt is running; created: done. */
+export type SubmitPhase = 'idle' | 'submitting' | 'created';
+
+/**
+ * One ID per wizard, sent with every attempt so createGroupWithSubscription
+ * can return the group an earlier, timed-out call already created. It only
+ * needs to be unique per user: the server scopes it to the caller's uid.
+ */
+function newAttemptId(): string {
+  const random = Math.random().toString(36).slice(2, 12);
+  return `${Date.now().toString(36)}-${random}`;
+}
+
 /**
  * Creates the Stripe payment method, then dispatches createGroup. On success
- * it applies the referral code, if any, and opens the new group. Nothing
- * guards against a second press while the payment method is being created.
+ * it applies the referral code, if any, and opens the new group.
+ *
+ * Single-flight: the lock is a ref taken synchronously on the first press,
+ * before any await, because store status only turns 'loading' once
+ * createGroup is dispatched, after the payment method exists. A failed
+ * attempt releases it so the user can retry; a created group keeps it.
  */
 export function useCreateGroupSubmit() {
   const navigation =
     useNavigation<StackNavigationProp<GroupStackParamList, 'CreateGroup'>>();
   const dispatch = useAppDispatch();
   const {createPaymentMethod} = useStripe();
+  const inFlight = useRef(false);
+  const [attemptId] = useState(newAttemptId);
+  const [phase, setPhase] = useState<SubmitPhase>('idle');
 
-  return async (input: SubmitInput): Promise<void> => {
+  /** Runs one attempt; resolves true once the group exists. */
+  const attempt = async (input: SubmitInput): Promise<boolean> => {
     const currentUser = auth().currentUser;
     if (!currentUser) {
       Alert.alert('Error', 'You must be logged in to create a group');
-      return;
+      return false;
     }
 
     const groupData = buildGroupData(input, currentUser.uid, new Date());
@@ -40,7 +62,7 @@ export function useCreateGroupSubmit() {
         'Error',
         'A group must have a location specified or at least one meeting.',
       );
-      return;
+      return false;
     }
 
     // CardForm supplies the card details itself.
@@ -55,23 +77,29 @@ export function useCreateGroupSubmit() {
         'Payment Error',
         paymentMethodError.message || 'Failed to create payment method.',
       );
-      return;
+      return false;
     }
 
     if (!paymentMethod) {
       Alert.alert('Payment Error', 'Payment method not created.');
-      return;
+      return false;
     }
 
     logger.debug('Payment method created');
 
     const referralCode = input.referralCode.trim();
-    dispatch(
+    let created = false;
+    // The thunk calls onSuccess (without awaiting it) before it fulfils, and
+    // resolves rather than throws when it fails, so `created` is set by the
+    // time this await returns exactly when the group exists.
+    await dispatch(
       createGroup({
         groupData,
         meetings: input.meetings,
         paymentMethodId: paymentMethod.id,
+        attemptId,
         onSuccess: async group => {
+          created = true;
           if (referralCode) {
             try {
               await functions().httpsCallable('applyReferralCode')({
@@ -90,5 +118,27 @@ export function useCreateGroupSubmit() {
         },
       }),
     );
+    return created;
   };
+
+  const submit = async (input: SubmitInput): Promise<void> => {
+    if (inFlight.current) {
+      return;
+    }
+    inFlight.current = true;
+    setPhase('submitting');
+    let created = false;
+    try {
+      created = await attempt(input);
+    } catch (error) {
+      // createPaymentMethod is the only call here that can throw.
+      logger.warn('Create group attempt failed', error);
+      Alert.alert('Payment Error', 'Failed to create payment method.');
+    } finally {
+      inFlight.current = created;
+      setPhase(created ? 'created' : 'idle');
+    }
+  };
+
+  return {submit, phase};
 }

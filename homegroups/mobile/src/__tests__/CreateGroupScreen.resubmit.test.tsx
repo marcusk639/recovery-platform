@@ -6,6 +6,7 @@ import {
   isIDDisabled,
   mockCallable,
   mockCreatePaymentMethod,
+  mockDispatch,
   mockHttpsCallable,
   mockNavigate,
   next,
@@ -21,12 +22,18 @@ import {
 setUp();
 
 describe('CreateGroupScreen — while the referral code is being applied', () => {
-  // Bug kept: the createGroup thunk calls onSuccess without awaiting it (see
-  // the groupsSlice createGroup test), so the store reaches 'succeeded' while
+  // The createGroup thunk calls onSuccess without awaiting it (see the
+  // groupsSlice createGroup test), so the store reaches 'succeeded' while
   // applyReferralCode is still running and the screen is still on step 4.
-  // Create Group is enabled again, and a second press creates a second
-  // payment method, group, Stripe customer and subscription.
-  it('BUG (pinned): Create Group is enabled again and a second press creates a second group', async () => {
+  // Create Group used to be enabled again there, and a second press created
+  // a second payment method, group, Stripe customer and subscription. A
+  // created group now keeps the submit locked.
+  it('keeps Create Group locked once the group exists, so a second press creates nothing', async () => {
+    let fulfil!: (action: unknown) => void;
+    // What the real store returns: the thunk's promise.
+    mockDispatch.mockImplementation(
+      () => new Promise(resolve => (fulfil = resolve)),
+    );
     let finishReferral!: (value: unknown) => void;
     mockCallable.mockReturnValue(
       new Promise(resolve => (finishReferral = resolve)),
@@ -45,17 +52,18 @@ describe('CreateGroupScreen — while the referral code is being applied', () =>
     expect(isIDDisabled(root, 'create-group-next-button')).toBe(true);
     await act(async () => {
       submitted().onSuccess({id: 'g1', name: 'Serenity'});
+      fulfil({type: 'groups/create/fulfilled'});
       await flush();
     });
     await updateState({status: 'succeeded'});
 
     expect(mockHttpsCallable).toHaveBeenCalledWith('applyReferralCode');
     expect(mockNavigate).not.toHaveBeenCalled();
-    expect(isIDDisabled(root, 'create-group-next-button')).toBe(false);
+    expect(isIDDisabled(root, 'create-group-next-button')).toBe(true);
 
     await next(root);
-    expect(mockCreatePaymentMethod).toHaveBeenCalledTimes(2);
-    expect(createGroup).toHaveBeenCalledTimes(2);
+    expect(mockCreatePaymentMethod).toHaveBeenCalledTimes(1);
+    expect(createGroup).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       finishReferral({data: {}});

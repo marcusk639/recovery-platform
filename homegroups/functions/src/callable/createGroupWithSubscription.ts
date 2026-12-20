@@ -17,11 +17,21 @@ import { requireAuth, validateData } from "../utils/callableWrapper";
 import { HomeGroup } from "../entities/Group";
 import { MeetingDocument as Meeting } from "../entities/Meeting";
 import { logFailure } from "../utils/logFailure";
+import {
+  attemptGroupId,
+  findCreatedAttempt,
+  isAlreadyExists,
+  parseAttemptId,
+  settleLostCreateRace,
+  stripeKeyPrefix,
+} from "../utils/groupCreationAttempt";
 
 interface CreateGroupWithSubscriptionData {
   groupData: Partial<HomeGroup>;
   meetings: Meeting[];
   paymentMethodId?: string;
+  /** One per mobile create-group wizard; absent from older app builds. */
+  attemptId?: string;
 }
 
 // Allow-list of client-settable fields on group creation. Excludes the 11
@@ -108,6 +118,7 @@ export const createGroupWithSubscription = onCall(
       );
     }
 
+    const attemptId = parseAttemptId(request.data.attemptId);
     const validatedGroupData = validateData(groupDataSchema, groupData);
     const validatedMeetings = meetings.map((m) =>
       validateData(meetingDataSchema, m),
@@ -118,8 +129,20 @@ export const createGroupWithSubscription = onCall(
     // Pre-generate the group document ID so we can use it as a stable
     // idempotency key for Stripe customer/subscription creation and embed
     // it in customer metadata up-front (no "pending" placeholder needed).
-    const groupRef = db.collection("groups").doc();
+    // With an attemptId it is derived from the attempt, so a replay of the
+    // same attempt lands on the same group (see groupCreationAttempt.ts).
+    const groupRef = attemptId
+      ? db.collection("groups").doc(attemptGroupId(userId, attemptId))
+      : db.collection("groups").doc();
     const groupId = groupRef.id;
+    const stripeKey = stripeKeyPrefix(groupId, paymentMethodId, attemptId);
+
+    if (attemptId) {
+      const replay = await findCreatedAttempt(groupRef, userId);
+      if (replay) {
+        return replay;
+      }
+    }
 
     try {
       // 1. Create or retrieve Stripe Customer for the user
@@ -152,7 +175,7 @@ export const createGroupWithSubscription = onCall(
               default_payment_method: paymentMethodId,
             },
           },
-          { idempotencyKey: `grp-${groupId}-customer` },
+          { idempotencyKey: `${stripeKey}-customer` },
         );
         stripeCustomerId = customer.id;
         logger.info(
@@ -201,7 +224,7 @@ export const createGroupWithSubscription = onCall(
           metadata: { groupId, userId },
           default_payment_method: paymentMethodId, // Set default payment method for the subscription
         },
-        { idempotencyKey: `grp-${groupId}-subscription` },
+        { idempotencyKey: `${stripeKey}-subscription` },
       );
 
       logger.info(
@@ -235,7 +258,13 @@ export const createGroupWithSubscription = onCall(
       };
 
       logger.info(`Adding group ${groupRef.id} to Firestore batch`);
-      firestoreBatch.set(groupRef, newGroup); // Add group creation to batch
+      if (attemptId) {
+        // create, not set: a concurrent call for the same attempt that
+        // committed first makes this batch fail instead of overwriting it.
+        firestoreBatch.create(groupRef, newGroup);
+      } else {
+        firestoreBatch.set(groupRef, newGroup); // Add group creation to batch
+      }
 
       // Add member document for the group creator so JWT claims are synced
       // via the onMemberWrite trigger (members/{groupId}_{userId}).
@@ -275,7 +304,18 @@ export const createGroupWithSubscription = onCall(
       }
 
       // Commit the Firestore batch (group + meetings)
-      await firestoreBatch.commit();
+      try {
+        await firestoreBatch.commit();
+      } catch (commitError) {
+        if (attemptId && isAlreadyExists(commitError)) {
+          return await settleLostCreateRace(
+            groupRef,
+            userId,
+            stripeSubscriptionId,
+          );
+        }
+        throw commitError;
+      }
       logger.info(
         `Group ${groupRef.id} and ${meetings.length} meetings created successfully in a single batch.`,
       );

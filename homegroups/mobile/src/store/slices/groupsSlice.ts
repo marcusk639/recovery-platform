@@ -203,11 +203,14 @@ export const createGroup = createAsyncThunk(
       groupData,
       meetings,
       paymentMethodId,
+      attemptId,
       onSuccess,
     }: {
       groupData: Partial<HomeGroup>;
       meetings: Meeting[];
       paymentMethodId: string;
+      /** Same for every retry of one wizard; the server dedupes on it. */
+      attemptId?: string;
       onSuccess?: (group: HomeGroup) => void;
     },
     {rejectWithValue},
@@ -226,6 +229,7 @@ export const createGroup = createAsyncThunk(
         groupData,
         meetings,
         paymentMethodId,
+        ...(attemptId ? {attemptId} : {}),
       });
 
       const {success, group} = response.data;

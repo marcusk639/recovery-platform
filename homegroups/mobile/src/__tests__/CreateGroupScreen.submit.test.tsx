@@ -65,11 +65,13 @@ describe('CreateGroupScreen — creating the group', () => {
     expect(createGroup).toHaveBeenCalledTimes(1);
     const arg = submitted();
     expect(Object.keys(arg).sort()).toEqual([
+      'attemptId',
       'groupData',
       'meetings',
       'onSuccess',
       'paymentMethodId',
     ]);
+    expect(arg.attemptId).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
     expect(arg.paymentMethodId).toBe('pm_1');
     expect(arg.meetings).toEqual([MEETING]);
     expect(arg.groupData).toEqual({
