@@ -7,8 +7,8 @@ import {
 } from '@reduxjs/toolkit';
 import {RootState} from '../types';
 import functions from '@react-native-firebase/functions';
-import firestore from '@react-native-firebase/firestore';
 import {IntergroupDocument, GroupDocument} from '../../types/schema';
+import {IntergroupModel} from '../../models/IntergroupModel';
 
 // Entity adapter for affiliated groups
 const affiliatedGroupsAdapter = createEntityAdapter<GroupDocument & { id: string }>();
@@ -35,9 +35,9 @@ export const loadIntergroup = createAsyncThunk<
   {rejectValue: string}
 >('intergroup/load', async (intergroupId, {rejectWithValue}) => {
   try {
-    const snap = await firestore().collection('intergroups').doc(intergroupId).get();
-    if (!snap.exists) throw new Error('Intergroup not found');
-    return {id: snap.id, ...snap.data()} as IntergroupDocument;
+    const intergroup = await IntergroupModel.getIntergroup(intergroupId);
+    if (!intergroup) throw new Error('Intergroup not found');
+    return intergroup;
   } catch (error: any) {
     return rejectWithValue(error.message || 'Failed to load intergroup');
   }
@@ -49,29 +49,13 @@ export const loadAffiliatedGroups = createAsyncThunk<
   {rejectValue: string}
 >('intergroup/loadAffiliatedGroups', async (intergroupId, {rejectWithValue}) => {
   try {
-    const intergroupSnap = await firestore()
-      .collection('intergroups')
-      .doc(intergroupId)
-      .get();
-    if (!intergroupSnap.exists) return [];
+    const intergroup = await IntergroupModel.getIntergroup(intergroupId);
+    if (!intergroup) return [];
 
-    const affiliatedGroupIds: string[] =
-      intergroupSnap.data()?.affiliatedGroupIds || [];
+    const affiliatedGroupIds: string[] = intergroup.affiliatedGroupIds || [];
     if (affiliatedGroupIds.length === 0) return [];
 
-    const groups: (GroupDocument & {id: string})[] = [];
-    // Firestore 'in' queries support max 10 items; batch if needed
-    for (let i = 0; i < affiliatedGroupIds.length; i += 10) {
-      const batch = affiliatedGroupIds.slice(i, i + 10);
-      const snap = await firestore()
-        .collection('groups')
-        .where(firestore.FieldPath.documentId(), 'in', batch)
-        .get();
-      snap.docs.forEach(doc => {
-        groups.push({id: doc.id, ...doc.data()} as GroupDocument & {id: string});
-      });
-    }
-    return groups;
+    return await IntergroupModel.getGroupsByIds(affiliatedGroupIds);
   } catch (error: any) {
     return rejectWithValue(error.message || 'Failed to load affiliated groups');
   }
