@@ -20,7 +20,8 @@ jest.mock('@react-native-firebase/firestore', () => {
   const firestoreFn: any = jest.fn(() => ({collection}));
   firestoreFn.__chain = chain;
   firestoreFn.__collection = collection;
-  return {__esModule: true, default: firestoreFn};
+  const pkg = require('../../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(firestoreFn);
+  return Object.assign(pkg, {__esModule: true, default: pkg});
 });
 
 import firestore from '@react-native-firebase/firestore';

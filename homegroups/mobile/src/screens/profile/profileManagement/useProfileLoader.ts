@@ -2,7 +2,8 @@ import {useEffect, useRef} from 'react';
 import {Alert} from 'react-native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {useNavigation} from '@react-navigation/native';
-import auth, {FirebaseAuthTypes} from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
+import type {User} from '@react-native-firebase/auth';
 import {RootStackParamList} from '../../../types';
 import {useAppDispatch, useAppSelector} from '../../../store';
 import {
@@ -21,10 +22,7 @@ export function useProfileStore() {
   return {userData, authStatus, authError, loading: authStatus === 'loading'};
 }
 
-type SyncForm = (
-  userData: ProfileSource,
-  currentUser: FirebaseAuthTypes.User,
-) => void;
+type SyncForm = (userData: ProfileSource, currentUser: User) => void;
 
 /**
  * Sends a signed-out user to Auth, fetches a missing user document, and
@@ -55,7 +53,7 @@ export function useProfileSync({
   syncFormRef.current = syncForm;
 
   useEffect(() => {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       rootNavigation.navigate('Auth');
       return;

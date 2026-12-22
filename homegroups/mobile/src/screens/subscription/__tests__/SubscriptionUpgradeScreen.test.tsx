@@ -13,9 +13,13 @@ import SubscriptionUpgradeScreen from '../SubscriptionUpgradeScreen';
 import {PRICE_ON_PAYMENT_PAGE} from '../upgradePricing';
 
 const mockLogEvent = jest.fn();
-jest.mock('@react-native-firebase/analytics', () => () => ({
-  logEvent: mockLogEvent,
-}));
+jest.mock('@react-native-firebase/analytics', () =>
+  require('../../../../__mocks__/firebase-modular/namespaced-services').analyticsPackage(
+    () => ({
+      logEvent: mockLogEvent,
+    }),
+  ),
+);
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({goBack: jest.fn()}),
   useRoute: () => ({params: {groupId: 'g1', groupName: 'Home Group'}}),

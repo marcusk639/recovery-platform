@@ -7,7 +7,10 @@ import {ReactionPicker} from '../ReactionPicker';
 import {ImageViewer} from '../ImageViewer';
 import {TypingIndicator} from '../MessageComposer';
 
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock(
+  '@react-native-vector-icons/material-design-icons/static',
+  () => 'Icon',
+);
 
 function mount(element: React.ReactElement): ReactTestInstance {
   let tree!: renderer.ReactTestRenderer;

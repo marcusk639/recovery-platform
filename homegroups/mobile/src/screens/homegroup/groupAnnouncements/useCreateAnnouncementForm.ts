@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {Alert} from 'react-native';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {useAppDispatch} from '../../../store';
 import {createAnnouncement} from '../../../store/slices/announcementsSlice';
 import {logger} from '../../../utils/logger';
@@ -88,7 +88,7 @@ export function useCreateAnnouncementForm(groupId: string) {
       Alert.alert('Error', invalid);
       return;
     }
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       Alert.alert('Error', 'Please sign in to create an announcement.');
       return;

@@ -18,16 +18,26 @@ jest.mock('@react-native-firebase/firestore', () => {
   const fn: any = () => ({collection: jest.fn()});
   fn.FieldValue = {};
   fn.Timestamp = {};
-  return fn;
+  return require('../../../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(
+    fn,
+  );
 });
 
 const mockCallable = jest.fn();
-jest.mock('@react-native-firebase/functions', () => () => ({
-  httpsCallable: () => mockCallable,
-}));
-jest.mock('@react-native-firebase/auth', () => () => ({
-  currentUser: {uid: 'test-uid'},
-}));
+jest.mock('@react-native-firebase/functions', () =>
+  require('../../../../__mocks__/firebase-modular/namespaced-packages').functionsPackage(
+    () => ({
+      httpsCallable: () => mockCallable,
+    }),
+  ),
+);
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../../../__mocks__/firebase-modular/namespaced-packages').authPackage(
+    () => ({
+      currentUser: {uid: 'test-uid'},
+    }),
+  ),
+);
 
 const ARGS = {groupData: {name: 'G'}, meetings: [], paymentMethodId: 'pm_1'};
 const store = () => configureStore({reducer: {groups: groupsReducer}});

@@ -1,5 +1,6 @@
 // mobile/src/screens/homegroup/ManageRecurringScreen.tsx
 import React, {useEffect, useState} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -12,6 +13,7 @@ import {
   Switch,
   ActivityIndicator,
   ScrollView,
+  KeyboardAvoidingView,
 } from 'react-native';
 import {Picker} from '@react-native-picker/picker';
 import {useRoute, RouteProp} from '@react-navigation/native';
@@ -59,6 +61,7 @@ const FREQUENCIES: {label: string; value: RecurrenceFrequency}[] = [
 ];
 
 const ManageRecurringScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<RouteProps>();
   const {groupId} = route.params;
   const dispatch = useAppDispatch();
@@ -166,9 +169,18 @@ const ManageRecurringScreen: React.FC = () => {
         <Text style={styles.fabText}>+</Text>
       </TouchableOpacity>
 
-      <Modal visible={modalVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <ScrollView style={styles.modalContent}>
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setModalVisible(false)}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+          <ScrollView style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 20 + modalInsets.bottom,
+              },
+            ]}>
             <Text style={styles.modalTitle}>New Recurring Transaction</Text>
             {/* Type selector */}
             <View style={styles.typeRow}>
@@ -238,7 +250,7 @@ const ManageRecurringScreen: React.FC = () => {
               <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

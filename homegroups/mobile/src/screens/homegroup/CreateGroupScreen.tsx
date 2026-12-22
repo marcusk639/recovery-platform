@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import ErrorBoundary from '../../components/error/ErrorBoundary';
 import GroupBasicsStep from './createGroup/GroupBasicsStep';
 import GroupLocationStep from './createGroup/GroupLocationStep';
@@ -62,7 +63,7 @@ const CreateGroupScreen: React.FC = () => {
   const isLastStep = currentStep === LAST_STEP;
   return (
     <ErrorBoundary>
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.keyboardAvoidingView}>

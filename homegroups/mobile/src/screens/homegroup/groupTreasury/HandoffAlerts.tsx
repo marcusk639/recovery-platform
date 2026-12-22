@@ -1,6 +1,7 @@
 import React from 'react';
 import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import type {TreasurerHandoff} from '../../../types/domain/treasurer-handoff';
 
 type Handoff = Pick<
@@ -10,7 +11,7 @@ type Handoff = Pick<
 
 type SectionProps = {
   handoffs: Handoff[];
-  icon: string;
+  icon: MaterialDesignIconsIconName;
   iconColor: string;
   title: string;
   /** Rendered as its own child, so a missing name (legacy docs) draws nothing. */

@@ -1,24 +1,16 @@
-// import {initializeApp} from '@react-native-firebase/app';
-import FirebaseAuth from '@react-native-firebase/auth';
-import FirebaseFunctions from '@react-native-firebase/functions';
-import FirebaseMessaging from '@react-native-firebase/messaging';
-// import FirebaseDynamicLinks from '@react-native-firebase/dynamic-links';
-import FirebaseFirestore from '@react-native-firebase/firestore';
-// import FirebaseStorage from '@react-native-firebase/storage';
+import {getApp} from '@react-native-firebase/app';
+import {
+  CACHE_SIZE_UNLIMITED,
+  initializeFirestore,
+} from '@react-native-firebase/firestore';
 
-const functions = FirebaseFunctions();
-const auth = FirebaseAuth();
-const messaging = FirebaseMessaging();
-const firestore = FirebaseFirestore();
-
-// Configure Firestore settings
+// Configure Firestore settings on the default instance at module load
+// (services/firebase/auth imports this module for the side effect).
 // Note: In React Native Firebase, offline persistence is enabled by default
 // We configure it explicitly here for clarity and to set unlimited cache size
-firestore.settings({
+initializeFirestore(getApp(), {
   ignoreUndefinedProperties: true,
   // Enable offline persistence with unlimited cache size
   // This ensures meeting info, group data, and messages are available offline
-  cacheSizeBytes: FirebaseFirestore.CACHE_SIZE_UNLIMITED,
+  cacheSizeBytes: CACHE_SIZE_UNLIMITED,
 });
-
-export {firestore, auth, functions, messaging};

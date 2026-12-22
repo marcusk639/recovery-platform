@@ -1,12 +1,12 @@
-import * as functionsV1 from "firebase-functions/v1";
 import * as functions from "firebase-functions";
 import moment from "moment-timezone";
 import { db } from "../../utils/firebase";
 import { MeetingDocument } from "../../entities/Meeting";
 import { generateInstancesForMeeting } from "../../utils/meetingUtils";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
-export const generateDailyMeetingInstances = functionsV1.pubsub
+export const generateDailyMeetingInstances = functionsV1WithSecrets.pubsub
   .schedule("0 2 * * *") // Run daily at 2:00 AM UTC (avoids midnight edge cases)
   .timeZone("UTC")
   .onRun(async (context) => {

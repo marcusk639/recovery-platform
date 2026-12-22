@@ -1,8 +1,8 @@
 // functions/src/triggers/firestore/onTransactionWrite.ts
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { db } from "../../utils/firebase";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 interface TransactionDocument {
   groupId: string;
@@ -57,7 +57,7 @@ function isNewMonth(lastReset: Date | undefined): boolean {
  *  - Monthly reset is authoritative and server-driven, not dependent on a
  *    client request being the first one in the new month.
  */
-export const onTransactionWrite = functionsV1.firestore
+export const onTransactionWrite = functionsV1WithSecrets.firestore
   .document("transactions/{transactionId}")
   .onWrite(async (change, context) => {
     const { transactionId } = context.params;

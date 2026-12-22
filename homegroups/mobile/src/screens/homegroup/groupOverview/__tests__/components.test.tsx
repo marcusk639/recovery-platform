@@ -5,7 +5,10 @@ import {NavTile} from '../NavTile';
 import {DonationsSetup} from '../DonationsSetup';
 import type {HomeGroup} from '../../../../types';
 
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock(
+  '@react-native-vector-icons/material-design-icons/static',
+  () => 'Icon',
+);
 
 const mount = (element: React.ReactElement) => {
   let tree!: renderer.ReactTestRenderer;

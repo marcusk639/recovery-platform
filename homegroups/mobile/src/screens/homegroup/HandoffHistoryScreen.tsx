@@ -9,8 +9,10 @@ import {
   RefreshControl,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {useRoute, RouteProp} from '@react-navigation/native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 
 import {GroupStackParamList} from '../../types/navigation';
@@ -123,7 +125,7 @@ const HandoffHistoryScreen: React.FC = () => {
               styles.statusBadge,
               {backgroundColor: statusConfig.bgColor},
             ]}>
-            <Icon name={statusConfig.icon} size={14} color={statusConfig.color} />
+            <Icon name={statusConfig.icon as MaterialDesignIconsIconName} size={14} color={statusConfig.color} />
             <Text style={[styles.statusText, {color: statusConfig.color}]}>
               {statusConfig.label}
             </Text>
@@ -222,7 +224,7 @@ const HandoffHistoryScreen: React.FC = () => {
 
   if (isLoading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#1976D2" />
           <Text style={styles.loadingText}>Loading handoff history...</Text>
@@ -232,7 +234,7 @@ const HandoffHistoryScreen: React.FC = () => {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       <FlatList
         data={handoffs}
         renderItem={renderHandoffItem}
@@ -249,7 +251,7 @@ const HandoffHistoryScreen: React.FC = () => {
                 {handoffs.length} handoff{handoffs.length !== 1 ? 's' : ''} recorded
               </Text>
             </View>
-          ) : null
+          ) : undefined
         }
       />
     </SafeAreaView>

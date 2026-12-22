@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {logger} from '../../../utils/logger';
 import type {AnnualPrice} from './groupOverviewRules';
 
@@ -40,8 +40,10 @@ export function useGroupSubscriptionPrice(enabled: boolean) {
       return;
     }
     requested.current = true;
-    functions()
-      .httpsCallable('getGroupSubscriptionPrice')({})
+    httpsCallable(
+      getFunctions(),
+      'getGroupSubscriptionPrice',
+    )({})
       .then(response => {
         if (isAnnualPrice(response.data)) {
           if (mounted.current) {

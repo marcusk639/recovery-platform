@@ -53,7 +53,9 @@ jest.mock('@react-native-firebase/firestore', () => {
     now: jest.fn(() => ({toDate: () => new Date()})),
     fromDate: jest.fn((d: Date) => ({toDate: () => d})),
   };
-  return fn;
+  return require('../../../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(
+    fn,
+  );
 });
 
 const mockAuthState: {currentUser: {uid: string; displayName: string} | null} =
@@ -62,7 +64,9 @@ const mockAuthState: {currentUser: {uid: string; displayName: string} | null} =
   };
 
 jest.mock('@react-native-firebase/auth', () => {
-  return () => mockAuthState;
+  return require('../../../../__mocks__/firebase-modular/namespaced-packages').authPackage(
+    () => mockAuthState,
+  );
 });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

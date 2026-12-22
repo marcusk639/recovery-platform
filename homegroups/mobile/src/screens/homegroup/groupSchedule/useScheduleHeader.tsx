@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect} from 'react';
 import {Alert, Share} from 'react-native';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {logger} from '../../../utils/logger';
 import {meetingGuideShare} from './scheduleRules';
 import {ScheduleHeaderButtons} from './ScheduleHeaderButtons';
@@ -26,7 +26,8 @@ export function useScheduleHeader(
         'Export for Meeting Guide',
         'Generating CSV and JSON for your intergroup or district...',
       );
-      const result = await functions().httpsCallable(
+      const result = await httpsCallable(
+        getFunctions(),
         'exportMeetingGuideFormat',
       )({
         groupId,

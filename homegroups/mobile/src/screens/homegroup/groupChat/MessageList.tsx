@@ -8,13 +8,13 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import type {ChatMessage} from '../../../models/ChatModel';
 import {canLoadEarlier, shouldLoadEarlierOnDrag} from './groupChatRules';
 import {shared} from './styles';
 
 type Props = {
-  listRef: React.RefObject<FlatList>;
+  listRef: React.RefObject<FlatList | null>;
   messages: ChatMessage[];
   isLoading: boolean;
   loadingEarlier: boolean;
@@ -96,7 +96,7 @@ export function MessageList(props: Props) {
             loadingEarlier={loadingEarlier}
             onLoadEarlier={onLoadEarlier}
           />
-        ) : null
+        ) : undefined
       }
       ListEmptyComponent={<EmptyChat />}
     />

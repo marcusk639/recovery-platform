@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {Alert} from 'react-native';
-import auth from '@react-native-firebase/auth';
-import functions from '@react-native-firebase/functions';
+import {getAuth, signOut} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {logger} from '../../../utils/logger';
 import {emailMatches} from './profileManagementRules';
 
@@ -43,7 +43,7 @@ export function useAccountDeletion() {
   };
 
   const handleDeleteAccount = async () => {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser?.email) {
       Alert.alert(
         'Error',
@@ -63,7 +63,10 @@ export function useAccountDeletion() {
     setDeletingAccount(true);
 
     try {
-      const deleteAccountFn = functions().httpsCallable('deleteUserAccount');
+      const deleteAccountFn = httpsCallable(
+        getFunctions(),
+        'deleteUserAccount',
+      );
       await deleteAccountFn({confirmEmail: deleteConfirmEmail});
 
       closeModal();
@@ -76,8 +79,8 @@ export function useAccountDeletion() {
             text: 'OK',
             onPress: async () => {
               try {
-                await auth().signOut();
-              } catch (signOutError) {
+                await signOut(getAuth());
+              } catch {
                 // The user is already deleted; navigation handles it.
               }
             },

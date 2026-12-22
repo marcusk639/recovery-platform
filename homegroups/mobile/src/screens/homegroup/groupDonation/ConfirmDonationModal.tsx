@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   StyleSheet,
@@ -9,7 +10,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import {useModalInsets} from '../../../hooks/useModalInsets';
 import type {ExternalDonationConfirmation} from './useExternalDonationConfirmation';
 
 type Props = {
@@ -19,14 +21,21 @@ type Props = {
 
 /** Asks how much was sent through a payment link, to record it. */
 export function ConfirmDonationModal({groupName, confirmation: c}: Props) {
+  const modalInsets = useModalInsets();
   return (
     <Modal
       visible={c.visible}
       animationType="slide"
       transparent={true}
       onRequestClose={c.skip}>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+      <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+        <View
+          style={[
+            styles.modalContent,
+            modalInsets.bottom > 0 && {
+              paddingBottom: 24 + modalInsets.bottom,
+            },
+          ]}>
           <View style={styles.modalHeader}>
             <Icon name="check-circle-outline" size={48} color="#4CAF50" />
             <Text style={styles.modalTitle}>
@@ -63,7 +72,7 @@ export function ConfirmDonationModal({groupName, confirmation: c}: Props) {
 
           <ModalButtons confirmation={c} />
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

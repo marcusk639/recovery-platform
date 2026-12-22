@@ -5,26 +5,16 @@ import {
   PayloadAction,
 } from '@reduxjs/toolkit';
 import {addUserScopeReset} from '../userScope';
-import firestore from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
+import {EngagementModel} from '../../models/EngagementModel';
+import type {GratitudeEntry, StreakData} from '../../models/EngagementModel';
+
+export type {GratitudeEntry, StreakData} from '../../models/EngagementModel';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-export interface GratitudeEntry {
-  date: string; // YYYY-MM-DD (UTC)
-  entries: string[]; // 1–3 items
-  createdAt: number; // Unix ms
-}
-
-export interface StreakData {
-  currentStreak: number;
-  longestStreak: number;
-  lastCheckIn: string | null; // YYYY-MM-DD (UTC) or null
-  checkInDates: string[]; // last 30 days YYYY-MM-DD (UTC)
-}
 
 export interface EngagementState {
   gratitude: {
@@ -116,28 +106,10 @@ export const fetchTodayGratitude = createAsyncThunk(
   'engagement/fetchTodayGratitude',
   async (_, {rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
-      const dateStr = todayUTC();
-      const doc = await firestore()
-        .collection('users')
-        .doc(user.uid)
-        .collection('gratitudeEntries')
-        .doc(dateStr)
-        .get();
-
-      if (!doc.exists) return null;
-
-      const data = doc.data()!;
-      return {
-        date: doc.id,
-        entries: (data.entries as string[]) ?? [],
-        createdAt:
-          typeof data.createdAt?.toMillis === 'function'
-            ? data.createdAt.toMillis()
-            : Date.now(),
-      } as GratitudeEntry;
+      return await EngagementModel.getGratitudeEntry(user.uid, todayUTC());
     } catch (err: any) {
       return rejectWithValue(err.message ?? 'Failed to fetch gratitude entry');
     }
@@ -148,28 +120,10 @@ export const fetchPastGratitudeEntries = createAsyncThunk(
   'engagement/fetchPastGratitudeEntries',
   async (limit: number = 30, {rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
-      const snapshot = await firestore()
-        .collection('users')
-        .doc(user.uid)
-        .collection('gratitudeEntries')
-        .orderBy(firestore.FieldPath.documentId(), 'desc')
-        .limit(limit)
-        .get();
-
-      return snapshot.docs.map(doc => {
-        const data = doc.data();
-        return {
-          date: doc.id,
-          entries: (data.entries as string[]) ?? [],
-          createdAt:
-            typeof data.createdAt?.toMillis === 'function'
-              ? data.createdAt.toMillis()
-              : 0,
-        } as GratitudeEntry;
-      });
+      return await EngagementModel.getRecentGratitudeEntries(user.uid, limit);
     } catch (err: any) {
       return rejectWithValue(
         err.message ?? 'Failed to fetch past gratitude entries',
@@ -182,7 +136,7 @@ export const saveGratitudeEntry = createAsyncThunk(
   'engagement/saveGratitudeEntry',
   async (entries: string[], {rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
       // Enforce max 3 entries (model-level guard)
@@ -196,16 +150,7 @@ export const saveGratitudeEntry = createAsyncThunk(
       }
 
       const dateStr = todayUTC();
-      const docRef = firestore()
-        .collection('users')
-        .doc(user.uid)
-        .collection('gratitudeEntries')
-        .doc(dateStr);
-
-      await docRef.set({
-        entries: sanitised,
-        createdAt: firestore.FieldValue.serverTimestamp(),
-      });
+      await EngagementModel.saveGratitudeEntry(user.uid, dateStr, sanitised);
 
       const entry: GratitudeEntry = {
         date: dateStr,
@@ -227,16 +172,10 @@ export const fetchStreak = createAsyncThunk(
   'engagement/fetchStreak',
   async (_, {rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
-      const doc = await firestore().collection('users').doc(user.uid).get();
-      if (!doc.exists) return null;
-
-      const data = doc.data()!;
-      if (!data.streakData) return null;
-
-      return data.streakData as StreakData;
+      return await EngagementModel.getStreak(user.uid);
     } catch (err: any) {
       return rejectWithValue(err.message ?? 'Failed to fetch streak');
     }
@@ -247,7 +186,7 @@ export const recordCheckIn = createAsyncThunk(
   'engagement/recordCheckIn',
   async (_, {getState, rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
       const state = getState() as RootState;
@@ -256,9 +195,7 @@ export const recordCheckIn = createAsyncThunk(
 
       const newStreakData = computeStreak(currentStreak, dateStr);
 
-      await firestore().collection('users').doc(user.uid).update({
-        streakData: newStreakData,
-      });
+      await EngagementModel.setStreak(user.uid, newStreakData);
 
       return newStreakData;
     } catch (err: any) {

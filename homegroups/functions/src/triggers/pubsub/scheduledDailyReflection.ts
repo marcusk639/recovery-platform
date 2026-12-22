@@ -1,8 +1,8 @@
 // functions/src/triggers/pubsub/scheduledDailyReflection.ts
-import * as functionsV1 from "firebase-functions/v1";
 import * as functions from "firebase-functions";
 import { db, messaging } from "../../utils/firebase";
 import { REFLECTIONS_365 } from "../../utils/reflectionsLibrary";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 export const DAILY_REFLECTIONS = [
   {
@@ -84,7 +84,7 @@ export function getReflectionForDay(dayOfYear: number): { title: string; body: s
  * Runs daily at 09:00 UTC.
  * Sends a daily reflection push to all opted-in users.
  */
-export const scheduledDailyReflection = functionsV1.pubsub
+export const scheduledDailyReflection = functionsV1WithSecrets.pubsub
   .schedule("0 9 * * *")
   .timeZone("UTC")
   .onRun(async () => {

@@ -5,7 +5,7 @@ paths:
 
 # Regroup functions: server-side entitlement gate
 
-Extracted verbatim from `regroup/functions/CLAUDE.md`, which keeps a summary.
+Extracted verbatim from `regroup/functions/AGENTS.md`, which keeps a summary.
 
 ### Server-side entitlement gate (paywall)
 

@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {formatAnnualPrice} from './groupOverviewRules';
 import {useGroupSubscriptionPrice} from './useGroupSubscriptionPrice';
 import {modal} from './styles';

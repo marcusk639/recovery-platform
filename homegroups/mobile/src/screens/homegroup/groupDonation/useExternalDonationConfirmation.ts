@@ -1,6 +1,6 @@
 import {useCallback, useState} from 'react';
 import {Alert} from 'react-native';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {addExternalDonation} from '../../../store/slices/treasurySlice';
 import {useAppDispatch} from '../../../store';
 import {logger} from '../../../utils/logger';
@@ -45,7 +45,7 @@ export function useExternalDonationConfirmation(
 
     setSaving(true);
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       await dispatch(
         addExternalDonation({
           groupId,

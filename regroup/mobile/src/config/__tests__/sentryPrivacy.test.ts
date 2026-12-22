@@ -79,7 +79,7 @@ describe('scrubMobileEvent', () => {
 
   // The names here sit in fields that are dropped (user, extra, breadcrumbs,
   // device name). A name inside the error message itself can't be detected:
-  // code must never put one there (CLAUDE.md, "Privacy").
+  // code must never put one there (repo AGENTS.md, "Privacy").
   it('drops the fields that hold names; redacts emails, phones, URLs and queries', () => {
     for (const needle of [
       'Jane',

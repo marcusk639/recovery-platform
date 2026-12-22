@@ -1,8 +1,8 @@
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import { db, messaging } from "../../utils/firebase";
 import { MeetingInstanceDocument } from "../../entities/Meeting";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 interface MemberData {
   userId: string;
@@ -76,7 +76,7 @@ async function getGroupMemberTokens(groupId: string): Promise<string[]> {
  * - Meeting time changes
  * - Meeting location changes
  */
-export const onMeetingInstanceUpdate = functionsV1.firestore
+export const onMeetingInstanceUpdate = functionsV1WithSecrets.firestore
   .document("meetingInstances/{instanceId}")
   .onUpdate(async (change, context) => {
     const instanceId = context.params.instanceId;

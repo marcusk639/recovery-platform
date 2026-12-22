@@ -11,7 +11,7 @@ description: Scaffold a new Regroup Cloud Functions v2 callable following the cu
 Create a new callable in `functions/src/callable/<name>.ts`. Copy the shape of a recent callable
 (`callable/paymentDisputeEvidence.ts`, `callable/previewRentCharges.ts`) rather than an old one, and
 read `.claude/rules/regroup-callable-contracts.md`, `.claude/rules/regroup-paywall.md` and
-`functions/CLAUDE.md` ("Demo account")
+`functions/docs/demo-account.md`
 before deciding the guards.
 
 ## Argument

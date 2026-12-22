@@ -22,7 +22,7 @@ are never deployed from here.
 3. If the build passes, deploy with the **global** Firebase CLI (15.x), not `npm run deploy`:
    `firebase deploy --only hosting,functions:web:ssr --project phoenix-cleanhouse --non-interactive`.
    `npm run deploy` and `npm run build:deploy` use the local `firebase-tools` 8.2.0, which predates
-   functions codebases and params (`regroup/web/CLAUDE.md`, Gotchas). The Hosting and functions
+   functions codebases and params (`regroup/web/AGENTS.md`, Gotchas). The Hosting and functions
    predeploy run `scripts/verify-ssr-target.js`, which refuses the deploy when the bundle targets the
    wrong project or the two copies of `index.html` differ (`--identical`).
 4. Check the live site: `/`, `/pricing`, `/signup`, `/login`, `/invite` and `/checkout-return` answer
@@ -54,7 +54,7 @@ are never deployed from here.
 - `NODE_OPTIONS=--openssl-legacy-provider` is set inside the `build`/`build:ssr` npm scripts.
 - A clean worktree has no `node_modules`: run `npm ci` here and in `functions/` before the build.
 - Staging: the same commands with `--project regroup-e2e` after `npm run build:ssr:e2e-staging`
-  (`regroup/web/CLAUDE.md`, staging section).
+  (`regroup/web/docs/deploy-and-staging.md`, "Staging").
 - Last verified 2026-12-04: a production deploy with the global CLI 15.29 from a clean worktree.
 - The `/connect/stripe-return` and `/connect/stripe-refresh` Hosting rewrites point at functions in
   the backend `default` codebase; deploying Hosting does not deploy those functions.

@@ -1,5 +1,5 @@
 import {createSlice, createAsyncThunk} from '@reduxjs/toolkit';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {RootState} from '../types';
 import {
   GroupDashboardMetrics,
@@ -34,7 +34,10 @@ export const fetchDashboardMetrics = createAsyncThunk(
     {rejectWithValue},
   ) => {
     try {
-      const callable = functions().httpsCallable('getGroupDashboardMetrics');
+      const callable = httpsCallable(
+        getFunctions(),
+        'getGroupDashboardMetrics',
+      );
       const result = await callable({groupId, period});
       const data = result.data as any;
 
@@ -59,7 +62,10 @@ export const fetchEngagementMetrics = createAsyncThunk(
   'dashboard/fetchEngagementMetrics',
   async ({groupId}: {groupId: string}, {rejectWithValue}) => {
     try {
-      const callable = functions().httpsCallable('getMemberEngagementMetrics');
+      const callable = httpsCallable(
+        getFunctions(),
+        'getMemberEngagementMetrics',
+      );
       const result = await callable({groupId});
       return result.data as EngagementMetrics;
     } catch (error: any) {

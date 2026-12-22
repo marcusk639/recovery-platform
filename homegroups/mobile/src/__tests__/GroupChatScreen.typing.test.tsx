@@ -30,7 +30,9 @@ function emitTyping(
   exists = true,
 ) {
   act(() =>
-    mockDoc.listeners.forEach(l => l({exists, data: () => ({typing})})),
+    mockDoc.listeners.forEach(l =>
+      l({exists: () => exists, data: () => ({typing})}),
+    ),
   );
 }
 

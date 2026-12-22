@@ -697,6 +697,19 @@ describe("Donation records", () => {
     await assertFails(treasurer().doc(donationPath).update({ status: "failed" }));
   });
 
+  test("an admin cannot mark a refunded or failed donation completed", async () => {
+    for (const status of ["refunded", "failed"]) {
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().doc(donationPath).update({ status });
+      });
+      await assertFails(
+        admin()
+          .doc(donationPath)
+          .update({ status: "completed", completedAt: new Date() }),
+      );
+    }
+  });
+
   test("the donor cannot update their donation", async () => {
     const db = getAuthenticatedContext(donorId, {
       memberGroups: [groupId],

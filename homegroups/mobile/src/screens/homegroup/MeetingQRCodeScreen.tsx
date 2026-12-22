@@ -17,10 +17,11 @@ import {
   Platform,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {useNavigation, useRoute, RouteProp} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import QRCode from 'react-native-qrcode-svg';
 import {format} from 'date-fns';
 
@@ -113,7 +114,7 @@ const MeetingQRCodeScreen: React.FC = () => {
   }, [checkInUrl]);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         bounces={false}

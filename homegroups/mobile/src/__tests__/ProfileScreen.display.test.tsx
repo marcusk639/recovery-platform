@@ -212,9 +212,9 @@ describe('ProfileScreen — full layout', () => {
   // Hashes of every host node's type, testID, flattened style and icon. A
   // change here means the screen no longer looks the same.
   it.each([
-    ['a full profile', 'shipped', '65c1655506b426362d7020d59fbb37b5bc7df579'],
-    ['a full profile', 'all on', '32ce11291ff05fcbfab2b31929c8bf512dc23268'],
-    ['no user', 'shipped', '3eaa868b95234dabd299399778810b6118ec9019'],
+    ['a full profile', 'shipped', '606ddf109643120dc71dde910ecc71528285324b'],
+    ['a full profile', 'all on', '9d0bca98cf217c03d28e9de50571b1da9ab7618d'],
+    ['no user', 'shipped', '42c918fc9c50043f17987cd8deb599cc3f71e5c3'],
   ])('keeps the layout for %s with %s flags', async (who, flags, hash) => {
     resetState(
       who === 'no user'

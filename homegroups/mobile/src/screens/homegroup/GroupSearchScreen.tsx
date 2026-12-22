@@ -1,6 +1,7 @@
 import React, {useMemo, useState} from 'react';
 import {StyleSheet} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {TAB_ROOT_EDGES} from '../../navigation/safeAreaEdges';
 import {useNavigation} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
 import type {HomeGroup} from '../../types';
@@ -69,7 +70,7 @@ const GroupSearchScreen: React.FC = () => {
   const openLocationPicker = () => search.setShowLocationPicker(true);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={TAB_ROOT_EDGES} style={styles.container}>
       <SearchHeader
         subtitle={headerSubtitle(place, userLocation, searchRadius)}
         bannerError={userLocation ? null : search.locationError}

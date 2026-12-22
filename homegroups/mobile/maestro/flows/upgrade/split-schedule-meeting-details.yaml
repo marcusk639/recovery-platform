@@ -1,0 +1,69 @@
+# Flow: group Meetings (schedule) screen -> tap a meeting template -> details sheet -> close
+# (main's split of GroupScheduleScreen into screens/homegroup/groupSchedule/: ScheduleList,
+# MeetingTemplateRow, MeetingDetailsModal, useMeetingSheets).
+#
+# Checks: the schedule list renders the seeded template ("E2E Weekly Meeting", Wednesday 19:00)
+#   and the "View Calendar" shortcut; tapping the row opens "Meeting Details" with its Time,
+#   Location and Type rows; the ✕ (meeting-details-close-button) closes it and the list is back.
+#   MeetingDetailsModal pads its bottom by the Android navigation bar inset (useModalInsets); the
+#   sheet screenshot is the check. The Add Meeting form is covered by layout-open-items.yaml and
+#   the QR button by qr-screen-renders.yaml.
+# Persona: EMAIL, default test-admin@homegroups-e2e.com (admin of "E2E Admin Group").
+# Writes data: no. The row tap only opens the sheet; nothing is edited.
+# Platforms: iOS and Android.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: schedule
+- extendedWaitUntil:
+    visible:
+      id: "meeting-item-.*"
+    timeout: 15000
+- assertVisible:
+    id: "view-calendar-button"
+- assertVisible: "Meeting Templates"
+- assertVisible: ".*${MEETING_NAME || 'E2E Weekly Meeting'}.*"
+- takeScreenshot: split-schedule-01-list
+# Tap the meeting's name, not the row centre: the row also holds the QR and Edit buttons.
+- tapOn:
+    text: ".*${MEETING_NAME || 'E2E Weekly Meeting'}.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      text: "Meeting Details"
+    timeout: 10000
+- assertVisible: "Time:"
+- assertVisible: "Location:"
+- assertVisible: "Type:"
+- assertVisible:
+    id: "meeting-details-close-button"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: split-schedule-02-details-sheet
+- tapOn:
+    id: "meeting-details-close-button"
+- extendedWaitUntil:
+    notVisible:
+      text: "Meeting Details"
+    timeout: 5000
+- assertVisible:
+    id: "meeting-item-.*"
+- runFlow: ../../subflows/upgrade-back.yaml
+# The overview kept its scroll position (the tile row), so check its root, not group-info-section.
+- extendedWaitUntil:
+    visible:
+      id: "group-overview-screen-.*"
+    timeout: 10000

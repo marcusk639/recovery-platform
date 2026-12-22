@@ -1,7 +1,12 @@
 import {useCallback, useState} from 'react';
 import {Alert} from 'react-native';
-import auth from '@react-native-firebase/auth';
-import storage from '@react-native-firebase/storage';
+import {getAuth} from '@react-native-firebase/auth';
+import {
+  getDownloadURL,
+  getStorage,
+  putFile,
+  ref,
+} from '@react-native-firebase/storage';
 import {launchImageLibrary} from 'react-native-image-picker';
 import {useAppDispatch} from '../../../store';
 import {updateUserPhoto} from '../../../store/slices/authSlice';
@@ -24,18 +29,19 @@ export function usePhotoUpload() {
   const uploadPhoto = async (uri: string) => {
     try {
       setUploadingPhoto(true);
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
 
       if (!currentUser) {
         throw new Error('No authenticated user');
       }
 
-      const storageRef = storage().ref(
+      const storageRef = ref(
+        getStorage(),
         `users/${currentUser.uid}/images/profileImage`,
       );
 
-      await storageRef.putFile(uri);
-      const downloadUrl = await storageRef.getDownloadURL();
+      await putFile(storageRef, uri);
+      const downloadUrl = await getDownloadURL(storageRef);
 
       await dispatch(updateUserPhoto(downloadUrl)).unwrap();
     } catch (error) {

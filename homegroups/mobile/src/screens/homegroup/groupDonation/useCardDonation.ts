@@ -1,6 +1,10 @@
 import {useEffect, useRef, useState} from 'react';
 import {Linking} from 'react-native';
 import {useStripe} from '@stripe/stripe-react-native';
+import {
+  STRIPE_NOT_READY_MESSAGE,
+  useStripeReady,
+} from '../../../hooks/stripeReady';
 import {completeDonation} from '../../../store/slices/groupsSlice';
 import {useAppDispatch} from '../../../store';
 import {parseDeepLinkUrl} from '../../../utils/url';
@@ -31,6 +35,7 @@ type Options = {
 export function useCardDonation({groupId, customerId, onSuccess}: Options) {
   const dispatch = useAppDispatch();
   const stripe = useStripe();
+  const stripeReady = useStripeReady();
   const [amount, setAmount] = useState(DEFAULT_CARD_AMOUNT);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +91,10 @@ export function useCardDonation({groupId, customerId, onSuccess}: Options) {
   };
 
   const pay = async () => {
+    if (!stripeReady) {
+      setError(STRIPE_NOT_READY_MESSAGE);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {

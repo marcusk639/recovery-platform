@@ -151,7 +151,7 @@ describe('GroupScheduleScreen — testIDs', () => {
       'meeting-item-m1',
       'meeting-qr-button-m1',
       'instance-item-i1',
-      'meeting-details-modal-undefined',
+      // The closed details modal renders no host view under React Native 0.88.
     ]);
   });
 

@@ -1,4 +1,5 @@
 import React, {useEffect, useState} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -10,10 +11,11 @@ import {
   Modal,
   TextInput,
   DimensionValue,
+  KeyboardAvoidingView,
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {IntergroupStackParamList} from '../../types/navigation';
 import {FacilityStatsDocument} from '../../types/schema';
 
@@ -21,6 +23,7 @@ type Route = RouteProp<IntergroupStackParamList, 'FacilityDashboard'>;
 type Nav = StackNavigationProp<IntergroupStackParamList, 'FacilityDashboard'>;
 
 const FacilityDashboardScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<Route>();
   const navigation = useNavigation<Nav>();
   const {intergroupId} = route.params;
@@ -36,7 +39,10 @@ const FacilityDashboardScreen: React.FC = () => {
   useEffect(() => {
     const loadStats = async () => {
       try {
-        const result = await functions().httpsCallable('getFacilityStats')({
+        const result = await httpsCallable(
+          getFunctions(),
+          'getFacilityStats',
+        )({
           intergroupId,
           forceRefresh: false,
         });
@@ -62,7 +68,8 @@ const FacilityDashboardScreen: React.FC = () => {
     }
     setExporting(true);
     try {
-      const result = await functions().httpsCallable(
+      const result = await httpsCallable(
+        getFunctions(),
         'exportFacilityComplianceReport',
       )({
         intergroupId,
@@ -220,8 +227,13 @@ const FacilityDashboardScreen: React.FC = () => {
         transparent
         animationType="slide"
         onRequestClose={() => setExportModalVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+          <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 24 + modalInsets.bottom,
+              },
+            ]}>
             <Text style={styles.modalTitle}>Export Compliance Report</Text>
             <Text style={styles.modalLabel}>Start Date (YYYY-MM-DD)</Text>
             <TextInput
@@ -260,7 +272,7 @@ const FacilityDashboardScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </>
   );

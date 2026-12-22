@@ -1,4 +1,4 @@
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import type {useStripe} from '@stripe/stripe-react-native';
 
 type Stripe = Pick<
@@ -10,10 +10,10 @@ const RETURN_URL = 'homegroups-app://stripe-redirect';
 
 /** Creates the donation's PaymentIntent on the group's Connect account. */
 export async function requestPaymentIntent(groupId: string, cents: number) {
-  const createPaymentIntent = functions().httpsCallable<
+  const createPaymentIntent = httpsCallable<
     unknown,
     {clientSecret?: string; donationId?: string}
-  >('createStripePaymentIntent');
+  >(getFunctions(), 'createStripePaymentIntent');
   const response = await createPaymentIntent({groupId, amount: cents});
 
   const secret = response?.data?.clientSecret;

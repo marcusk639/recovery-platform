@@ -1,6 +1,6 @@
 import React from 'react';
 import {View, Text, TouchableOpacity, StyleSheet, Animated} from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 const REACTIONS = [
   {emoji: '👍', name: 'thumbsup'},
@@ -100,7 +100,7 @@ const ReactionPicker: React.FC<ReactionPickerProps> = ({
 
 const styles = StyleSheet.create({
   reactionPickerContainer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-end',
     zIndex: 1000,

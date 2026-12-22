@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import type {Location, Meeting} from '../../../types';
 import {MeetingCard} from './MeetingCard';
 import {emptySubtext, meetingKey} from './meetingScreenRules';

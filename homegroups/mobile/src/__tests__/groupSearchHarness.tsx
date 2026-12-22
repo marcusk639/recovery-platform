@@ -37,9 +37,13 @@ export const mockRequestPermission = jest.fn();
 export const mockOpenSettings = jest.fn();
 export const mockGetCurrentPosition = jest.fn();
 
-jest.mock('@react-native-firebase/auth', () => () => ({
-  currentUser: mockState.currentUser,
-}));
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').authPackage(
+    () => ({
+      currentUser: mockState.currentUser,
+    }),
+  ),
+);
 jest.mock('@react-native-community/geolocation', () => ({
   __esModule: true,
   default: {
@@ -80,7 +84,10 @@ jest.mock('../store/slices/authSlice', () => ({
   selectUserData: () => mockState.userData,
   fetchUserData: jest.fn((uid: string) => ({type: 'auth/fetchUserData', uid})),
 }));
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock(
+  '@react-native-vector-icons/material-design-icons/static',
+  () => 'Icon',
+);
 
 // Children render nothing but record their latest props, so suites can assert
 // what the screen hands them and drive their callbacks.

@@ -8,8 +8,9 @@ import {
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute} from '@react-navigation/native';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import type {GroupStackParamList} from '../../types/navigation';
 import {useAppSelector} from '../../store';
 import {
@@ -44,7 +45,7 @@ type GroupTreasuryRoute = RouteProp<GroupStackParamList, 'GroupTreasury'>;
 
 const GroupTreasuryScreen: React.FC = () => {
   const {groupId, groupName} = useRoute<GroupTreasuryRoute>().params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
   const uid = currentUser?.uid;
 
   const data = useGroupTreasuryData(groupId, currentUser);
@@ -70,7 +71,7 @@ const GroupTreasuryScreen: React.FC = () => {
 
   if (data.isLoading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#2196F3" />
           <Text style={styles.loadingText}>Loading treasury data...</Text>
@@ -81,6 +82,7 @@ const GroupTreasuryScreen: React.FC = () => {
 
   return (
     <SafeAreaView
+      edges={UNDER_HEADER_EDGES}
       style={styles.container}
       testID={`group-treasury-screen-${groupId}`}>
       <ScrollView

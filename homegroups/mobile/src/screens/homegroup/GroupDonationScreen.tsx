@@ -1,9 +1,10 @@
 import React, {useState} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {useSelector} from 'react-redux';
 import type {GroupStackParamList} from '../../types/navigation';
 import {selectUserData} from '../../store/slices/authSlice';
@@ -72,7 +73,7 @@ const GroupDonationScreen: React.FC = () => {
   }
 
   return (
-    <SafeAreaView style={screenStyles.safeArea}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={screenStyles.safeArea}>
       <ScrollView contentContainerStyle={screenStyles.scrollContent}>
         <View style={screenStyles.header}>
           <Text style={styles.headerEmoji}>💝</Text>

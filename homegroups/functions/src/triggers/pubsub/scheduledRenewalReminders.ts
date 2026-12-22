@@ -1,7 +1,7 @@
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 const WINDOW_DAYS = 1; // ±1 day window around target
 
@@ -76,7 +76,7 @@ export async function sendRenewalReminders(
   }
 }
 
-export const scheduledRenewalReminders = functionsV1.pubsub
+export const scheduledRenewalReminders = functionsV1WithSecrets.pubsub
   .schedule("0 10 * * *")
   .timeZone("UTC")
   .onRun(async () => {

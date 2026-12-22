@@ -11,7 +11,7 @@ The app uses **two distinct custom URL schemes** for different flows. Both must 
 
 **iOS Associated Domains entitlement** and **Android `assetlinks.json`** only need to list `homegroups-app.com` (the invite flow's HTTPS host). The `recoveryconnect://` scheme is custom-URL-only and needs the `Info.plist` URL Types / `AndroidManifest.xml` intent-filter entry but no Universal Links setup.
 
-**Unification path (if/when needed):** Migrate QR check-in to `https://homegroups-app.com/checkin?...` Universal Links, drop the `recoveryconnect://` scheme. This requires (a) updating `MeetingQRCodeScreen.tsx`, (b) adding a `/checkin` path handler in `web/` that detects the platform and either deep-links into the app or shows an "install the app" page, and (c) signing the check-in payload (currently unsigned — see U-8 in `mobile/CLAUDE.md`).
+**Unification path (if/when needed):** Migrate QR check-in to `https://homegroups-app.com/checkin?...` Universal Links, drop the `recoveryconnect://` scheme. This requires (a) updating `MeetingQRCodeScreen.tsx`, (b) adding a `/checkin` path handler in `web/` that detects the platform and either deep-links into the app or shows an "install the app" page, and (c) signing the check-in payload (currently unsigned — see the U-8 trust model in `mobile/AGENTS.md`).
 
 ---
 

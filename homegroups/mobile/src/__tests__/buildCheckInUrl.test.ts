@@ -32,7 +32,7 @@ jest.mock('@react-navigation/native', () => ({
   })),
 }));
 jest.mock('@react-navigation/stack', () => ({}));
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock('@react-native-vector-icons/material-design-icons/static', () => 'Icon');
 jest.mock('react-native-qrcode-svg', () => 'QRCode');
 jest.mock('date-fns', () => ({format: jest.fn(() => '2026-05-23')}));
 jest.mock('../store', () => ({useAppSelector: jest.fn(() => undefined)}));

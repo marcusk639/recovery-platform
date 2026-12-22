@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {Alert, Linking} from 'react-native';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {logger} from '../../../utils/logger';
 
 const RETURN_URL = 'homegroups-app://group-overview';
@@ -17,10 +17,10 @@ export function useStripeConnectSetup(groupId: string, signedIn: boolean) {
     }
     setLoading(true);
     try {
-      const createAccountLink = functions().httpsCallable<
-        unknown,
-        {url?: string}
-      >('createStripeAccountLink');
+      const createAccountLink = httpsCallable<unknown, {url?: string}>(
+        getFunctions(),
+        'createStripeAccountLink',
+      );
       const response = await createAccountLink({
         groupId,
         refreshUrl: RETURN_URL,

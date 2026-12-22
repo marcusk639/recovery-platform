@@ -15,7 +15,7 @@ export const deletedAtFor = (eventTime: string | undefined): string => {
  * property-cap count), in a transaction so it cannot race createHouses.
  * updateSubscriptionHouses frees a slot only for a house whose doc is already
  * gone; this trigger frees it automatically. Writers of the map change it from
- * the copy read in their own transaction (functions/CLAUDE.md, "Write only the
+ * the copy read in their own transaction (.claude/rules/regroup-firestore-gotchas.md, "Write only the
  * `subscriptionMetadata` fields you change"), so none puts back an entry this
  * removed from a stale copy. The operator can still add a deleted house back on
  * purpose: updateSubscriptionHouses' add checks only their owner record, which

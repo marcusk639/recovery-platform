@@ -1,0 +1,119 @@
+# Flow: create a group through the 4-step wizard and pay with the Stripe TEST card on step 4
+# (Task 12 Step 2: "create-group card form with a Stripe test card").
+#
+# GATED: runs only with -e STRIPE_E2E=1, and fails at the first step otherwise (so a forgotten
+#   flag never reads as a pass). Set it ONLY when the homegroups-e2e project has the group-creation
+#   callables deployed with Stripe TEST-mode keys (sk_test_..., STRIPE_PRODUCT_ID_GROUP pointing at a
+#   test-mode product WITH a default price). Against live keys the 4242 card is declined; against
+#   no keys the callable fails. Task 12 says record "not run" and why when this is not true.
+# Persona: EMAIL, default test-admin@homegroups-e2e.com.
+# Prerequisites: STRIPE_E2E=1 (above); network for Google Places (step 2 address, through the
+#   googlePlacesProxy function on homegroups-e2e).
+# Writes data: YES, to homegroups-e2e and Stripe TEST mode: a new group "E2E Stripe <epoch ms>"
+#   with one meeting, the persona as its admin, a Stripe test customer, PaymentMethod and
+#   subscription (7-day trial). Delete the group and cancel the test subscription afterwards.
+# Platforms: iOS and Android.
+# Steps 1-3 follow flows/group-creation.yaml (which stops at the card form); see that file for the
+#   step-2 reasoning. hideKeyboard is replaced by tapping the next field (Android hideKeyboard sends
+#   Back).
+# Card form: CardForm (@stripe/stripe-react-native 0.83.0, CreateGroupScreen.tsx:1215) is native.
+#   iOS STPCardFormView placeholder "Card number"; Android CardFormView hint "1234 1234 1234 1234".
+#   Each field advances focus when complete, so the expiry, CVC and postal code are typed in turn.
+#   Android also shows a "Country or region" spinner, defaulting to the device locale (US on the
+#   emulator image); a non-US default hides the ZIP field.
+#   NEEDS LIVE VERIFICATION: the card-number selector, auto-advance on both platforms, and whether
+#   the postal-code field is present.
+# Success: createPaymentMethod -> callable -> navigation.navigate('GroupOverview') of the new group.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - stripe
+  - writes-data
+---
+- assertTrue:
+    condition: ${(STRIPE_E2E || '0') == '1'}
+    label: "Set -e STRIPE_E2E=1 only when homegroups-e2e callables use Stripe TEST keys"
+- evalScript: ${output.groupName = 'E2E Stripe ' + Date.now()}
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- tapOn:
+    id: "group-list-create-button"
+- extendedWaitUntil:
+    visible:
+      text: "Group Information"
+    timeout: 15000
+# Step 1
+- tapOn:
+    id: "create-group-name-input"
+- inputText: ${output.groupName}
+- tapOn:
+    id: "create-group-description-input"
+- inputText: "Created by the RN 0.88 upgrade Stripe test-card flow."
+- tapOn:
+    id: "create-group-next-button"
+# Step 2: one meeting (see group-creation.yaml for why "Add First Meeting" is needed)
+- extendedWaitUntil:
+    visible:
+      text: "Add First Meeting"
+    timeout: 15000
+- tapOn: "Add First Meeting"
+- tapOn: "Wed"
+- tapOn: "7:00 PM"
+- tapOn:
+    id: "create-group-meeting-name-input"
+- inputText: "Weekly Meeting"
+- tapOn:
+    id: "create-group-location-input"
+- inputText: "Community Center"
+# Address: live Google Places autocomplete (no testID; network-dependent).
+# NEEDS LIVE VERIFICATION, same as group-creation.yaml.
+- tapOn:
+    text: "Search for a location"
+- inputText: "123 Main St, Springfield"
+- extendedWaitUntil:
+    visible:
+      text: ".*Springfield.*"
+    timeout: 15000
+# index 1: index 0 is the search field itself, which now contains "Springfield".
+- tapOn:
+    text: ".*Springfield.*"
+    index: 1
+- tapOn:
+    id: "create-group-next-button"
+# Step 3: reuse the meeting location
+- extendedWaitUntil:
+    visible:
+      text: "Group Location"
+    timeout: 10000
+- tapOn:
+    id: "create-group-next-button"
+# Step 4: card form
+- extendedWaitUntil:
+    visible:
+      id: "create-group-card-form"
+    timeout: 10000
+- tapOn:
+    text: "Card number|1234 1234 1234 1234"
+- inputText: "4242424242424242"
+- inputText: "1234"
+- inputText: "123"
+- inputText: "12345"
+- takeScreenshot: stripe-create-01-card-filled
+- scrollUntilVisible:
+    element:
+      id: "create-group-next-button"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "create-group-next-button"
+# createPaymentMethod + group creation callable. Failure paths: Alert 'Payment Error' or 'Error'.
+- extendedWaitUntil:
+    visible:
+      id: "group-info-section"
+    timeout: 60000
+- assertNotVisible: "Payment Error"
+- assertVisible:
+    text: ${'.*' + output.groupName + '.*'}
+- takeScreenshot: stripe-create-02-new-group-overview

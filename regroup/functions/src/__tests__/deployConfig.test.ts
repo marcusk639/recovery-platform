@@ -14,7 +14,7 @@ describe('regroup/firebase.json functions upload', () => {
     (Array.isArray(functionsConfig) ? functionsConfig[0] : functionsConfig).ignore ?? [];
 
   // Without an ignore list the CLI skips only node_modules and .git, so a deploy from a
-  // worktree with functions/.secret.local (regroup/CLAUDE.md says to copy it in) uploads it.
+  // worktree with functions/.secret.local (regroup/AGENTS.md says to copy it in) uploads it.
   // Untracked Claude Code session files (.claude/) and test coverage output
   // sit in functions/ in a working checkout and must not ship with the source.
   it.each([

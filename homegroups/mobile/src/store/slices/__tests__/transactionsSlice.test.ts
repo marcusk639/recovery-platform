@@ -32,7 +32,7 @@ jest.mock('@react-native-firebase/auth', () => {
     currentUser: {uid: 'test-uid'},
     onAuthStateChanged: jest.fn(() => jest.fn()),
   };
-  return () => mockAuth;
+  return require('../../../../__mocks__/firebase-modular/namespaced-packages').authPackage(() => mockAuth);
 });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

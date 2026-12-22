@@ -1,0 +1,12 @@
+# Error reporting in regroup/functions (Sentry, S11)
+
+Moved word for word from `regroup/functions/CLAUDE.md` ("Error reporting") when it became `AGENTS.md`, which keeps
+the two rules an agent must not break. Owner setup and what each of the four reporters sends:
+`../../docs/operations/environment-and-secrets.md` ("Sentry").
+
+Off unless `SENTRY_DSN` is set (plain `process.env`, from `scripts/stripe-prices.env` through `env:write`; not a param, so a deploy never prompts) and always off in the emulator and under Jest (`sentryInitOptions` in `util/sentry/reporting.ts`; `init.ts` calls `initErrorReporting()`).
+
+- **Define every trigger from `util/sentry/https|scheduler|firestore`, never from `firebase-functions/v2/*`.** Those modules re-export firebase-functions with `onCall`, `onRequest`, `onSchedule` and `onDocument*` wrapped (`wrapTriggerFactory`): an error that escapes the handler is reported, flushed (at most 2 s, before the response, since the instance freezes after it) and rethrown unchanged, so responses, retries and logs are as before. `__tests__/util/sentryWiring.test.ts` fails on a direct import. Callables report only server faults (`internal`, `unknown`, `unavailable`, `data-loss`, `deadline-exceeded`, `unimplemented`, and any non-`HttpsError`), not their deliberate refusals. HTTP handlers keep their sync/async shape.
+- A handler that catches an error and answers with it is not reported unless it calls `reportError(err, tags)` itself, as the two Stripe webhooks do for their 500s and permanent failures. Tags must be non-personal (`SENTRY_TAG_KEYS`; any other key is dropped).
+- **Privacy:** `util/sentry/scrub.ts` rebuilds every event from an allowlist (type, redacted message, stack location, environment, allowed tags, runtime); user, request, breadcrumbs, extras, contexts and local variables never leave. The SDK is `@sentry/node-core/light` (pinned in `package.json`; no OpenTelemetry) with `defaultIntegrations: false`, so nothing instruments http, console or fetch. No `contextLines` (source lines can hold literals). The same `scrub.ts` is copied into `regroup/web/functions/src/sentryScrub.ts`, `regroup/web/src/app/sentry/scrub.ts` and `regroup/mobile/src/config/sentryScrub.ts` (S15); `__tests__/util/sentryScrub.test.ts` runs against all four, so change all four together.
+- `@sentry/node-core/light` is a package-exports subpath, which this package's `moduleResolution` can't see; `tsconfig.json` `paths` maps its types, and Node resolves it at runtime.

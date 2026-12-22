@@ -9,8 +9,8 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import analytics from '@react-native-firebase/analytics';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import {getAnalytics, logEvent} from '@react-native-firebase/analytics';
 import {GroupStackParamList} from '../../types/navigation';
 import SubscriptionWebView from '../../components/payments/SubscriptionWebView';
 import {useAppSelector} from '../../store';
@@ -48,14 +48,14 @@ const SubscriptionUpgradeScreen: React.FC = () => {
   const {price, loading: pricingLoading} = useGroupSubscriptionPrice(true);
 
   useEffect(() => {
-    analytics().logEvent('subscription_view', {source: 'upgrade_screen'});
+    logEvent(getAnalytics(), 'subscription_view', {source: 'upgrade_screen'});
   }, []);
 
   // What the checkout (the web /subscribe page) charges.
   const displayPrice = upgradePriceUsd(price);
 
   const handleUpgrade = () => {
-    analytics().logEvent('subscription_attempt', {
+    logEvent(getAnalytics(), 'subscription_attempt', {
       ...(displayPrice !== null && {price_usd: displayPrice}),
       billing_period: 'annual',
     });
@@ -65,7 +65,7 @@ const SubscriptionUpgradeScreen: React.FC = () => {
   };
 
   const handleCheckoutSuccess = (_subscriptionId: string) => {
-    analytics().logEvent('subscription_complete', {
+    logEvent(getAnalytics(), 'subscription_complete', {
       ...(displayPrice !== null && {price_usd: displayPrice}),
       billing_period: 'annual',
       method: 'stripe',

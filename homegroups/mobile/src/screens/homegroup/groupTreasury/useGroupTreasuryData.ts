@@ -1,6 +1,6 @@
 import {useEffect} from 'react';
 import {Alert} from 'react-native';
-import type {FirebaseAuthTypes} from '@react-native-firebase/auth';
+import type {User} from '@react-native-firebase/auth';
 import {useAppDispatch, useAppSelector} from '../../../store';
 import {
   fetchGroupById,
@@ -37,7 +37,7 @@ import {
  */
 export function useGroupTreasuryData(
   groupId: string,
-  currentUser: FirebaseAuthTypes.User | null,
+  currentUser: User | null,
 ) {
   const dispatch = useAppDispatch();
   const group = useAppSelector(state => selectGroupById(state, groupId));

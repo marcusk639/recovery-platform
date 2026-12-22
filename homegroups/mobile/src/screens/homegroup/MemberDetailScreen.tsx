@@ -11,15 +11,16 @@ import {
   Platform,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {TAB_ROOT_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList} from '../../types/navigation';
 import {differenceInDays, format, parseISO} from 'date-fns';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {GroupModel} from '../../models/GroupModel';
 import {GroupMember} from '../../types';
 import {Button} from '../../components/common/Button';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {useAppDispatch, useAppSelector} from '../../store';
 import {
   selectMemberById,
@@ -97,7 +98,7 @@ const MemberDetailScreen: React.FC<Props> = ({route, navigation}) => {
   const [processingAction, setProcessingAction] = useState(false);
   const [reportModalVisible, setReportModalVisible] = useState(false);
 
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
   const isViewingOwnProfile = memberId === currentUser?.uid;
 
   useEffect(() => {
@@ -113,7 +114,7 @@ const MemberDetailScreen: React.FC<Props> = ({route, navigation}) => {
         }
 
         // Check if current user is admin of this group
-        const currentUser = auth().currentUser;
+        const currentUser = getAuth().currentUser;
         if (currentUser) {
           const isUserAdmin = await GroupModel.isGroupAdmin(
             groupId,
@@ -365,7 +366,7 @@ const MemberDetailScreen: React.FC<Props> = ({route, navigation}) => {
 
   if (loading || !member) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
+      <SafeAreaView edges={TAB_ROOT_EDGES} style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#2196F3" />
         <Text style={styles.loadingText}>Loading member details...</Text>
       </SafeAreaView>
@@ -373,7 +374,10 @@ const MemberDetailScreen: React.FC<Props> = ({route, navigation}) => {
   }
 
   return (
-    <SafeAreaView style={styles.container} testID="member-detail-screen">
+    <SafeAreaView
+      edges={TAB_ROOT_EDGES}
+      style={styles.container}
+      testID="member-detail-screen">
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}

@@ -1,6 +1,6 @@
 import {useRef, useState} from 'react';
-import {Alert, Animated, type TextInput} from 'react-native';
-import type {FirebaseAuthTypes} from '@react-native-firebase/auth';
+import {Alert, Animated, type TextInputInstance} from 'react-native';
+import type {User} from '@react-native-firebase/auth';
 import type {ChatMessage} from '../../../models/ChatModel';
 import {useAppDispatch} from '../../../store';
 import {
@@ -21,7 +21,7 @@ type Dispatch = ReturnType<typeof useAppDispatch>;
 type ComposerOptions = {
   groupId: string;
   members: NamedMember[];
-  currentUser: FirebaseAuthTypes.User | null;
+  currentUser: User | null;
   typing: {onTyped: () => void; clearTypingIndicator: () => void};
   scrollToEnd: () => void;
 };
@@ -56,7 +56,7 @@ const animateHeight = (value: Animated.Value, toValue: number) =>
 export function useMessageComposer(options: ComposerOptions) {
   const {groupId, members, currentUser, typing, scrollToEnd} = options;
   const dispatch = useAppDispatch();
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const inputHeight = useRef(new Animated.Value(50)).current;
   const [messageText, setMessageText] = useState('');
   const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);

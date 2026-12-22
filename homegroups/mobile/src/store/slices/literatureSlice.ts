@@ -5,14 +5,14 @@ import {
   createEntityAdapter,
   createSelector,
 } from '@reduxjs/toolkit';
-import firestore from '@react-native-firebase/firestore';
-import functions from '@react-native-firebase/functions';
-import auth from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
 import {
   LiteratureIndexDocument,
   GroupLiteratureBookmarkDocument,
 } from '../../types/schema';
+import {LiteratureModel} from '../../models/LiteratureModel';
 
 // Entity adapter keyed by id
 const literatureAdapter = createEntityAdapter<LiteratureIndexDocument>({
@@ -47,24 +47,7 @@ export const loadLiteratureIndex = createAsyncThunk<
   {rejectValue: string}
 >('literature/loadIndex', async (options, {rejectWithValue}) => {
   try {
-    let query: any = firestore()
-      .collection('literature_index')
-      .where('isApproved', '==', true)
-      .orderBy('saveCount', 'desc')
-      .limit(50);
-
-    if (options?.program) {
-      query = query.where('program', '==', options.program);
-    }
-    if (options?.tag) {
-      query = query.where('tags', 'array-contains', options.tag);
-    }
-
-    const snap = await query.get();
-    const items = snap.docs.map((doc: any) => ({
-      ...doc.data(),
-      id: doc.id,
-    })) as LiteratureIndexDocument[];
+    const items = await LiteratureModel.getApproved(options);
 
     // Client-side search filter
     if (options?.searchQuery) {
@@ -90,29 +73,16 @@ export const loadSavedLiterature = createAsyncThunk<
   {rejectValue: string}
 >('literature/loadSaved', async (_, {rejectWithValue}) => {
   try {
-    const user = auth().currentUser;
+    const user = getAuth().currentUser;
     if (!user) throw new Error('Not authenticated');
 
-    const userDoc = await firestore().collection('users').doc(user.uid).get();
-    const savedIds: string[] = userDoc.data()?.savedLiteratureIds || [];
+    const savedIds = await LiteratureModel.getSavedIds(user.uid);
 
     if (savedIds.length === 0) {
       return {savedIds: [], items: []};
     }
 
-    // Fetch in batches of 10
-    const items: LiteratureIndexDocument[] = [];
-    for (let i = 0; i < savedIds.length; i += 10) {
-      const batch = savedIds.slice(i, i + 10);
-      const snap = await firestore()
-        .collection('literature_index')
-        .where('__name__', 'in', batch)
-        .get();
-      snap.docs.forEach((doc: any) => {
-        items.push({...doc.data(), id: doc.id} as LiteratureIndexDocument);
-      });
-    }
-
+    const items = await LiteratureModel.getByIds(savedIds);
     return {savedIds, items};
   } catch (error: any) {
     return rejectWithValue(error.message || 'Failed to load saved literature');
@@ -121,36 +91,19 @@ export const loadSavedLiterature = createAsyncThunk<
 
 /** Load group bookmarks */
 export const loadGroupBookmarks = createAsyncThunk<
-  {groupId: string; bookmarks: GroupLiteratureBookmarkDocument[]; items: LiteratureIndexDocument[]},
+  {
+    groupId: string;
+    bookmarks: GroupLiteratureBookmarkDocument[];
+    items: LiteratureIndexDocument[];
+  },
   string,
   {rejectValue: string}
 >('literature/loadGroupBookmarks', async (groupId, {rejectWithValue}) => {
   try {
-    const snap = await firestore()
-      .collection('groups')
-      .doc(groupId)
-      .collection('literatureBookmarks')
-      .get();
-
-    const bookmarks = snap.docs.map((doc: any) =>
-      doc.data(),
-    ) as GroupLiteratureBookmarkDocument[];
-
-    const literatureIds = bookmarks.map(b => b.literatureId);
-    const items: LiteratureIndexDocument[] = [];
-
-    for (let i = 0; i < literatureIds.length; i += 10) {
-      const batch = literatureIds.slice(i, i + 10);
-      if (batch.length === 0) continue;
-      const itemSnap = await firestore()
-        .collection('literature_index')
-        .where('__name__', 'in', batch)
-        .get();
-      itemSnap.docs.forEach((doc: any) => {
-        items.push({...doc.data(), id: doc.id} as LiteratureIndexDocument);
-      });
-    }
-
+    const bookmarks = await LiteratureModel.getGroupBookmarks(groupId);
+    const items = await LiteratureModel.getByIds(
+      bookmarks.map(b => b.literatureId),
+    );
     return {groupId, bookmarks, items};
   } catch (error: any) {
     return rejectWithValue(error.message || 'Failed to load group bookmarks');
@@ -164,7 +117,7 @@ export const saveLiterature = createAsyncThunk<
   {rejectValue: string}
 >('literature/save', async ({literatureId, save}, {rejectWithValue}) => {
   try {
-    const fn = functions().httpsCallable('saveLiteratureItem');
+    const fn = httpsCallable(getFunctions(), 'saveLiteratureItem');
     const result = await fn({literatureId, save});
     const data = result.data as {saved: boolean; newCount: number};
     return {literatureId, saved: data.saved, newCount: data.newCount};
@@ -182,7 +135,7 @@ export const bookmarkForGroup = createAsyncThunk<
   'literature/bookmarkForGroup',
   async ({groupId, literatureId, note, remove}, {rejectWithValue}) => {
     try {
-      const fn = functions().httpsCallable('bookmarkLiteratureForGroup');
+      const fn = httpsCallable(getFunctions(), 'bookmarkLiteratureForGroup');
       const result = await fn({groupId, literatureId, note, remove});
       const data = result.data as {bookmarked: boolean};
       return {groupId, literatureId, bookmarked: data.bookmarked};

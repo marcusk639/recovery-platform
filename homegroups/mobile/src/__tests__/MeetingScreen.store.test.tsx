@@ -23,12 +23,19 @@ jest.mock('@react-native-community/geolocation', () => ({
   },
 }));
 const mockFindMeetings = jest.fn();
-jest.mock('@react-native-firebase/functions', () => () => ({
-  httpsCallable: () => mockFindMeetings,
-}));
+jest.mock('@react-native-firebase/functions', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').functionsPackage(
+    () => ({
+      httpsCallable: () => mockFindMeetings,
+    }),
+  ),
+);
 jest.mock('../components/groups/LocationPicker', () => () => null);
 jest.mock('../components/common/OfflineBanner', () => () => null);
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock(
+  '@react-native-vector-icons/material-design-icons/static',
+  () => 'Icon',
+);
 
 import meetingsReducer from '../store/slices/meetingsSlice';
 import MeetingsScreen from '../screens/meetings/MeetingScreen';

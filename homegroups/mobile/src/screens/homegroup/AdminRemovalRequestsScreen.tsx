@@ -22,7 +22,7 @@ import {
   selectAdminRemovalStatus,
 } from '../../store/slices/adminRemovalSlice';
 import {AdminRemovalRequest} from '../../types/domain/admin-removal';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 
 type Props = {
   navigation: StackNavigationProp<GroupStackParamList, 'AdminRemovalRequests'>;
@@ -32,7 +32,7 @@ type Props = {
 const AdminRemovalRequestsScreen: React.FC<Props> = ({route}) => {
   const {groupId} = route.params;
   const dispatch = useAppDispatch();
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
   const requests = useAppSelector((state: RootState) =>
     selectRemovalRequestsByGroup(state, groupId),
   );

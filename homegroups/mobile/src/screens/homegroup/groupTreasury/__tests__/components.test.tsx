@@ -5,7 +5,10 @@ import {TreasuryActions, TreasuryLinks} from '../TreasuryActions';
 import {TransactionsSection} from '../TransactionsSection';
 import type {Transaction} from '../../../../types/domain/treasury';
 
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock(
+  '@react-native-vector-icons/material-design-icons/static',
+  () => 'Icon',
+);
 jest.mock(
   '../../../../components/subscription/FeatureTooltip',
   () =>

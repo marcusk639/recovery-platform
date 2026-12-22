@@ -1,4 +1,14 @@
-import messaging from '@react-native-firebase/messaging';
+import {
+  AuthorizationStatus,
+  deleteToken,
+  getMessaging,
+  getToken,
+  hasPermission,
+  onTokenRefresh,
+  requestPermission,
+  subscribeToTopic,
+  unsubscribeFromTopic,
+} from '@react-native-firebase/messaging';
 import {Platform, PermissionsAndroid} from 'react-native';
 import {store} from '../../store';
 import {updateFcmToken} from '../../store/slices/authSlice';
@@ -24,9 +34,9 @@ export class NotificationService {
 
     try {
       // Request permission first
-      const hasPermission = await this.requestPermission();
+      const permissionGranted = await this.requestPermission();
 
-      if (hasPermission) {
+      if (permissionGranted) {
         // Get and store FCM token
         await this.getAndStoreToken();
 
@@ -51,10 +61,10 @@ export class NotificationService {
     try {
       if (Platform.OS === 'ios') {
         // iOS permission request
-        const authStatus = await messaging().requestPermission();
+        const authStatus = await requestPermission(getMessaging());
         const enabled =
-          authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
-          authStatus === messaging.AuthorizationStatus.PROVISIONAL;
+          authStatus === AuthorizationStatus.AUTHORIZED ||
+          authStatus === AuthorizationStatus.PROVISIONAL;
 
         logger.debug('iOS notification permission status', authStatus);
         return enabled;
@@ -83,10 +93,10 @@ export class NotificationService {
    */
   static async hasPermission(): Promise<boolean> {
     try {
-      const authStatus = await messaging().hasPermission();
+      const authStatus = await hasPermission(getMessaging());
       return (
-        authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
-        authStatus === messaging.AuthorizationStatus.PROVISIONAL
+        authStatus === AuthorizationStatus.AUTHORIZED ||
+        authStatus === AuthorizationStatus.PROVISIONAL
       );
     } catch (error) {
       logger.error('Error checking notification permission', error);
@@ -99,7 +109,7 @@ export class NotificationService {
    */
   static async getToken(): Promise<string | null> {
     try {
-      const token = await messaging().getToken();
+      const token = await getToken(getMessaging());
       logger.debug('FCM Token obtained', token?.substring(0, 20) + '...');
       return token;
     } catch (error) {
@@ -140,7 +150,8 @@ export class NotificationService {
       this.tokenRefreshUnsubscribe();
     }
 
-    this.tokenRefreshUnsubscribe = messaging().onTokenRefresh(
+    this.tokenRefreshUnsubscribe = onTokenRefresh(
+      getMessaging(),
       async (newToken: string) => {
         logger.debug('FCM token refreshed');
         const state = store.getState();
@@ -159,7 +170,7 @@ export class NotificationService {
    */
   static async deleteToken(): Promise<void> {
     try {
-      await messaging().deleteToken();
+      await deleteToken(getMessaging());
       logger.debug('FCM token deleted');
     } catch (error) {
       logger.error('Error deleting FCM token', error);
@@ -182,7 +193,7 @@ export class NotificationService {
    */
   static async subscribeToTopic(topic: string): Promise<void> {
     try {
-      await messaging().subscribeToTopic(topic);
+      await subscribeToTopic(getMessaging(), topic);
       logger.debug('Subscribed to topic', {topic});
     } catch (error) {
       logger.error('Error subscribing to topic', error);
@@ -194,7 +205,7 @@ export class NotificationService {
    */
   static async unsubscribeFromTopic(topic: string): Promise<void> {
     try {
-      await messaging().unsubscribeFromTopic(topic);
+      await unsubscribeFromTopic(getMessaging(), topic);
       logger.debug('Unsubscribed from topic', {topic});
     } catch (error) {
       logger.error('Error unsubscribing from topic', error);

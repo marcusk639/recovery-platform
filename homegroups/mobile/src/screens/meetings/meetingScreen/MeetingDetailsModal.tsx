@@ -1,5 +1,6 @@
 import React from 'react';
 import {Modal, Text, TouchableOpacity, View} from 'react-native';
+import {useModalInsets} from '../../../hooks/useModalInsets';
 import type {Location, Meeting} from '../../../types';
 import {detailsStyles as styles} from './detailsStyles';
 import {MeetingDetailsBody} from './MeetingDetailsBody';
@@ -16,6 +17,7 @@ type Props = {
 
 export function MeetingDetailsModal(props: Props) {
   const {meeting, visible, onClose} = props;
+  const modalInsets = useModalInsets();
   return (
     <Modal
       visible={visible}
@@ -26,7 +28,12 @@ export function MeetingDetailsModal(props: Props) {
       {meeting && (
         <View style={modalStyles.modalOverlay}>
           <View
-            style={styles.detailsModalContent}
+            style={[
+              styles.detailsModalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 24 + modalInsets.bottom,
+              },
+            ]}
             testID={`meeting-details-modal-${meeting.id}`}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Meeting Details</Text>

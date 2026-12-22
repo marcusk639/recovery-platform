@@ -42,7 +42,7 @@ export function formatDateForDisplay(dateString: string): string {
       month: 'long',
       day: 'numeric',
     });
-  } catch (error) {
+  } catch {
     return dateString;
   }
 }
@@ -80,7 +80,7 @@ export function calculateSobrietyTime(
       parts.push(plural(days, 'day'));
     }
     return parts.join(', ');
-  } catch (error) {
+  } catch {
     return '';
   }
 }

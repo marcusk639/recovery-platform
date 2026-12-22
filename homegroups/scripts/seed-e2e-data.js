@@ -75,7 +75,15 @@ function buildWrites(uids, base) {
 
   // eslint-disable-next-line prettier/prettier
   const DOCS = [
-    ['users', ADMIN, usr(ADMIN, EMAILS.admin, 'Test Admin', ['e2e-admin-group'])],
+    [
+      'users',
+      ADMIN,
+      {
+        ...usr(ADMIN, EMAILS.admin, 'Test Admin', ['e2e-admin-group']),
+        // Sobriety counter for the Maestro hermes-dates / layout-open-items flows.
+        sobrietyStartDate: TS('2020-01-15T00:00:00.000Z'),
+      },
+    ],
     [
       'users',
       UNCLAIMED,
@@ -138,6 +146,28 @@ function buildWrites(uids, base) {
         isOnline: false,
         location: 'Community Center',
         address: '123 Main St, Springfield, IL',
+        verified: true,
+        createdAt: TS(now),
+        updatedAt: TS(now),
+      },
+    ],
+    [
+      // Shown by the Meetings tab finder (findMeetings returns type "Custom" meetings within
+      // range of lat/lng): the Maestro nav-meetings-tab-detail flow sets the device location to
+      // Springfield, IL (39.7817, -89.6501).
+      'meetings',
+      'e2e-finder-meeting-1',
+      {
+        groupId: 'e2e-admin-group',
+        name: 'E2E Finder Meeting',
+        type: 'Custom',
+        day: 'wednesday',
+        time: '19:00',
+        isOnline: false,
+        location: 'Community Center',
+        address: '123 Main St, Springfield, IL',
+        lat: 39.7817,
+        lng: -89.6501,
         verified: true,
         createdAt: TS(now),
         updatedAt: TS(now),

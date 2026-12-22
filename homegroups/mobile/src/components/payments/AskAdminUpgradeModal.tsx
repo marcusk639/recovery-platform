@@ -14,7 +14,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {theme} from '../../theme/theme';
 
 interface AskAdminUpgradeModalProps {
@@ -39,7 +39,8 @@ const AskAdminUpgradeModal: React.FC<AskAdminUpgradeModalProps> = ({
   const handleAskAdmin = async () => {
     setLoading(true);
     try {
-      const notifyAdminUpgradeRequest = functions().httpsCallable(
+      const notifyAdminUpgradeRequest = httpsCallable(
+        getFunctions(),
         'notifyAdminUpgradeRequest',
       );
       await notifyAdminUpgradeRequest({groupId, featureName});

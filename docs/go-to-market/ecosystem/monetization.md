@@ -9,7 +9,7 @@ sources:
   - docs/STRIPE_CONNECT_GUIDE.md
   - docs/strategy/market-opportunity.md
   - recovery-api/src/config/apps.ts
-  - recovery-api/CLAUDE.md
+  - recovery-api/AGENTS.md
   - regroup/docs/go-to-market/monetization.md
   - homegroups/docs/go-to-market/monetization.md
   - detox-recovery/docs/go-to-market/monetization.md
@@ -84,7 +84,7 @@ The referral **mechanism** is built and the identity layer is canonical:
   (source: docs/ecosystem/integration.md#recovery-api-endpoints).
 - Canonical app-id registry is the SSOT for who can originate/receive a referral:
   originators `homegroups`, `phoenix-cleanhouse`, `nextstep-recovery`; target-only
-  `treatment-center` (source: recovery-api/src/config/apps.ts; recovery-api/CLAUDE.md#auth-model).
+  `treatment-center` (source: recovery-api/src/config/apps.ts; recovery-api/AGENTS.md#auth-model).
 
 What is **undefined** is whether a referral **costs anything and who pays**. There
 is no pricing row, no fee, no SKU for referrals anywhere in

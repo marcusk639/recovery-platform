@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import {GroupModel} from '../../models/GroupModel';
 import {HomeGroup, AdminActivityStatus, AdminRequestEscalationLevel} from '../../types';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {
   getMostActiveAdminStatus,
   formatInactivityDisplay,

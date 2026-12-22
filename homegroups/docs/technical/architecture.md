@@ -442,7 +442,7 @@ AppNavigator
 
 - **Collection**: `meetingInstances/`
 - **Listeners**: `subscribeTodayInstanceForMeeting` — subscribes to today's meeting instance for a given meeting (filtered by `meetingId` and a `scheduledAt` range for the current day), returning the matching instance (or `null` if none exists yet) and an unsubscribe function
-- **Usage**: Backs the QR check-in screen's live attendee-count display (see `mobile/CLAUDE.md`'s QR Code Meeting Check-In section)
+- **Usage**: Backs the QR check-in screen's live attendee-count display (see the "QR code meeting check-in" section of `mobile/AGENTS.md`)
 
 ---
 
@@ -637,16 +637,18 @@ Two HTTP request functions:
   - `invoice.payment_failed` → marks subscription past due
   - `customer.subscription.updated` → syncs status changes
   - `customer.subscription.deleted` → marks subscription canceled
-  - `charge.dispute.created` → flags group for review
+  - `charge.dispute.created` → records the dispute, emails super admins; `charge.dispute.closed` → books a lost dispute
+  - `charge.refunded`, `refund.updated`, `refund.failed` → book refunds against the group's treasury
   - `customer.subscription.trial_will_end` → triggers reminder
   - `payment_intent.succeeded/failed` → logs payment events
 - **Idempotency**: Checks `stripe_events` collection to prevent duplicate processing
-- **Handler functions**: In `stripeUtils.ts`
+- **Handler functions**: `stripeUtils.ts`; refunds and disputes in `donationReversals.ts` and `donationDisputes.ts`
+- **Stripe-side setup and the full event list**: `docs/operations/stripe-webhook-setup.md`
 
 ### `stripeConnectWebhook` — Connected Account Webhook
 
 - **Path**: `POST /stripeConnectWebhook`
-- **Events**: `account.updated`, `payment_intent.succeeded/failed`, `charge.dispute.created`
+- **Events**: shares `processEvent` with the platform endpoint, but events from connected accounts are never booked to the treasury. Donation, refund and dispute events belong on the platform endpoint (see `docs/operations/stripe-webhook-setup.md`)
 - **Purpose**: Handles Stripe Connect account transfers (donations to groups)
 
 ---

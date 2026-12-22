@@ -79,7 +79,7 @@ npm run test:watch
 npm run test:coverage
 
 # Integration tests (Firestore + Auth emulators, started by emulators:exec;
-# see "Emulator-backed suites" in CLAUDE.md)
+# see "Emulator-backed suites" in AGENTS.md)
 cd firebase && firebase emulators:exec --only firestore,auth --project demo-test \
   "cd .. && npx jest --config jest.config.integration.js --no-coverage --forceExit"
 

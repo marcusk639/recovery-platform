@@ -7,7 +7,10 @@ import {
   TouchableOpacity,
   Dimensions,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
+import LiveAnnualPrice from '../payments/LiveAnnualPrice';
+import {useAppSelector} from '../../store';
 
 const {width} = Dimensions.get('window');
 
@@ -63,6 +66,7 @@ const features: FeatureItem[] = [
 const AdminValuePropSlide: React.FC<AdminValuePropSlideProps> = ({
   onContinue,
 }) => {
+  const signedIn = useAppSelector(state => Boolean(state.auth.user?.uid));
   return (
     <View style={styles.container} testID="admin-value-prop-slide">
       <ScrollView
@@ -82,7 +86,7 @@ const AdminValuePropSlide: React.FC<AdminValuePropSlideProps> = ({
           {features.map((feature, index) => (
             <View key={index} style={styles.featureItem}>
               <View style={styles.iconContainer}>
-                <Icon name={feature.icon} size={24} color="#1976D2" />
+                <Icon name={feature.icon as MaterialDesignIconsIconName} size={24} color="#1976D2" />
               </View>
               <View style={styles.featureText}>
                 <Text style={styles.featureTitle}>{feature.title}</Text>
@@ -97,8 +101,11 @@ const AdminValuePropSlide: React.FC<AdminValuePropSlideProps> = ({
         {/* Pricing Card */}
         <View style={styles.pricingCard} testID="value-prop-pricing-card">
           <View style={styles.priceRow}>
-            <Text style={styles.price}>$12</Text>
-            <Text style={styles.priceUnit}>/year</Text>
+            <LiveAnnualPrice
+              enabled={signedIn}
+              priceStyle={styles.price}
+              unitStyle={styles.priceUnit}
+            />
           </View>
           <Text style={styles.priceSubtext}>
             Billed once annually for your entire group

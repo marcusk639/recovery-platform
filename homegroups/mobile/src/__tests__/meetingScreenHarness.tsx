@@ -85,7 +85,10 @@ jest.mock(
   },
 );
 jest.mock('../components/common/OfflineBanner', () => () => null);
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock(
+  '@react-native-vector-icons/material-design-icons/static',
+  () => 'Icon',
+);
 
 import MeetingsScreen from '../screens/meetings/MeetingScreen';
 

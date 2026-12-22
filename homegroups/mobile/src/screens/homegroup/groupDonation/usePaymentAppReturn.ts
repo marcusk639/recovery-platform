@@ -17,7 +17,7 @@ export function usePaymentAppReturn(onReturn: () => void) {
       'change',
       (nextAppState: AppStateStatus) => {
         if (
-          appState.current.match(/inactive|background/) &&
+          appState.current?.match(/inactive|background/) &&
           nextAppState === 'active' &&
           openedPaymentApp.current
         ) {

@@ -11,12 +11,13 @@ import {
   Switch,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {RouteProp} from '@react-navigation/native';
 import {GroupStackParamList} from '../../types/navigation';
 import {GroupModel} from '../../models/GroupModel';
 import {Button} from '../../components/common/Button';
-import {auth} from '../../services/firebase/config';
+import {getAuth} from '@react-native-firebase/auth';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import LocationPicker, {
   LocationProps,
@@ -100,10 +101,11 @@ const GroupEditDetailsScreen: React.FC<GroupEditDetailsScreenProps> = ({
 
           // Check if current user is admin
           setIsAdmin(
-            groupData.admins?.includes(auth.currentUser?.uid || '') || false,
+            groupData.admins?.includes(getAuth().currentUser?.uid || '') ||
+              false,
           );
 
-          if (!groupData.admins?.includes(auth.currentUser?.uid || '')) {
+          if (!groupData.admins?.includes(getAuth().currentUser?.uid || '')) {
             Alert.alert(
               'Error',
               'You do not have permission to edit this group',
@@ -210,6 +212,7 @@ const GroupEditDetailsScreen: React.FC<GroupEditDetailsScreenProps> = ({
 
   return (
     <SafeAreaView
+      edges={UNDER_HEADER_EDGES}
       style={styles.container}
       testID={`group-edit-screen-${groupId}`}>
       <ScrollView style={styles.scrollView}>

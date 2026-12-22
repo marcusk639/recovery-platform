@@ -7,11 +7,14 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import {GroupStackParamList} from '../../types/navigation';
 import {theme} from '../../theme/theme';
+import LiveAnnualPrice from '../../components/payments/LiveAnnualPrice';
 
 type ScreenRouteProp = RouteProp<GroupStackParamList, 'AdminValueProp'>;
 type ScreenNavigationProp = StackNavigationProp<
@@ -32,7 +35,7 @@ const FeatureItem: React.FC<FeatureItemProps> = ({
 }) => (
   <View style={styles.featureItem}>
     <View style={styles.iconContainer}>
-      <Icon name={icon} size={24} color={theme.colors.primary.main} />
+      <Icon name={icon as MaterialDesignIconsIconName} size={24} color={theme.colors.primary.main} />
     </View>
     <View style={styles.featureText}>
       <Text style={styles.featureTitle}>{title}</Text>
@@ -100,7 +103,7 @@ const AdminValuePropScreen: React.FC = () => {
   }, [navigation]);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}>
@@ -128,8 +131,11 @@ const AdminValuePropScreen: React.FC = () => {
         {/* Pricing Card */}
         <View style={styles.pricingCard}>
           <View style={styles.priceRow}>
-            <Text style={styles.price}>$12</Text>
-            <Text style={styles.priceUnit}>/year</Text>
+            <LiveAnnualPrice
+              enabled
+              priceStyle={styles.price}
+              unitStyle={styles.priceUnit}
+            />
           </View>
           <Text style={styles.priceSubtext}>
             Billed once annually for your entire group

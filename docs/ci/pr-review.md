@@ -42,7 +42,7 @@ reviewer model follows the kit's procedure plus `.pr-review/REVIEW.md`, not this
 | `.pr-review/routing.json`                  | Path globs → link types, counterparts and classes                                                   |
 | `.pr-review/contract-map-*.md`             | Contract maps (homegroups, regroup, cross-product), one `## <linkType>` section each                |
 | `.pr-review/checklist.md`                  | The 14 bug classes                                                                                  |
-| `.pr-review/conventions.md`                | Conventions summary; the product `CLAUDE.md` files hold the detail                                  |
+| `.pr-review/conventions.md`                | Conventions summary; the `AGENTS.md` files hold the detail                                  |
 | `.pr-review/false-positives.md`            | What looks like a bug here but is not                                                               |
 | `.pr-review/checks/`                       | Project checks: Cloud Function exports and regions, Firestore indexes and rules, twin products      |
 | `.pr-review/serena/`                       | Locked-down Serena config for the review job (not the local `.serena/`)                             |
@@ -82,7 +82,7 @@ Secrets (unchanged): `CLAUDE_CODE_OAUTH_TOKEN`, `PR_REVIEW_ID_KEY`, `SECURITY_AD
 - **No review on the PR that first adds a config**: the project is read from the base commit, so a base without a
   valid `.pr-review/config.json` gets no review and no comment (the in-repo reviewer posted a failure banner).
 - The summary's impact table is still `## Cross-package impact` (the addendum keeps the old heading).
-- Facts now runs on a neutralized PR head: `CLAUDE.md`, `.claude/` directories and git control files are set
+- Facts now runs on a neutralized PR head: `CLAUDE.md` and `AGENTS.md` files, `.claude/` directories and git control files are set
   aside as `*.pr-head`, and symlinks become placeholders. The model reads the PR's changes to them from the diff,
   and the base copies from `<OUT>/reference/`.
 

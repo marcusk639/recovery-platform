@@ -1,6 +1,11 @@
 import {useEffect} from 'react';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
+import {
+  collection,
+  doc,
+  getFirestore,
+  onSnapshot,
+} from '@react-native-firebase/firestore';
 import {useAppDispatch} from '../../../store';
 import {fetchUnreadCount} from '../../../store/slices/chatSlice';
 
@@ -15,15 +20,14 @@ export function useChatUnreadListener(groupId: string) {
   const dispatch = useAppDispatch();
 
   useEffect(() => {
-    if (!auth().currentUser) {
+    if (!getAuth().currentUser) {
       return;
     }
     let lastKnownMessageAt: number | null = null;
-    return firestore()
-      .collection('group_chats')
-      .doc(groupId)
-      .onSnapshot(snapshot => {
-        if (!snapshot.exists) {
+    return onSnapshot(
+      doc(collection(getFirestore(), 'group_chats'), groupId),
+      snapshot => {
+        if (!snapshot.exists()) {
           return;
         }
         const lastMessageAt =
@@ -32,6 +36,7 @@ export function useChatUnreadListener(groupId: string) {
           lastKnownMessageAt = lastMessageAt;
           dispatch(fetchUnreadCount(groupId));
         }
-      });
+      },
+    );
   }, [groupId, dispatch]);
 }

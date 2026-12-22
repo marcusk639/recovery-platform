@@ -1,8 +1,8 @@
 import React, {useEffect} from 'react';
 import {Alert, StyleSheet, TouchableOpacity} from 'react-native';
 import type {StackNavigationProp} from '@react-navigation/stack';
-import type {FirebaseAuthTypes} from '@react-native-firebase/auth';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import type {User} from '@react-native-firebase/auth';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {
   DirectMessageModel,
   generateThreadId,
@@ -37,7 +37,7 @@ export function useGroupChatHeader(
 export function useStartDirectMessage(
   navigation: Navigation,
   members: Member[],
-  currentUser: FirebaseAuthTypes.User | null,
+  currentUser: User | null,
 ) {
   return async (senderId: string, senderName: string) => {
     if (!currentUser || senderId === currentUser.uid) {
