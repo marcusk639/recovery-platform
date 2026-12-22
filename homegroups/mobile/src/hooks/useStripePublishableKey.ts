@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {logger} from '../utils/logger';
 
 // Mirrors the getStripePublishableKey callable's contract
@@ -52,8 +52,10 @@ export function useStripePublishableKey(enabled: boolean): string {
         retryTimer.current = setTimeout(() => setRetryTick(t => t + 1), delay);
       }
     };
-    functions()
-      .httpsCallable('getStripePublishableKey')({})
+    httpsCallable(
+      getFunctions(),
+      'getStripePublishableKey',
+    )({})
       .then(response => {
         if (!isPublishableKey(response.data)) {
           logger.warn('Stripe publishable key has an unexpected shape');
