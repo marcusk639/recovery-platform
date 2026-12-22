@@ -15,8 +15,10 @@
  *   - STRIPE_SECRET_KEY / STRIPE_PUBLISHABLE_KEY: the CLI profile is OAuth-only
  *     and exposes no API key, so these come from HOMEGROUPS_E2E_STRIPE_SECRET_KEY
  *     / HOMEGROUPS_E2E_STRIPE_PUBLISHABLE_KEY, else a test key already in the
- *     file, else a placeholder (Stripe callables then fail; the rest works).
- *     Live keys are refused.
+ *     file, else STRIPE_SECRET_KEY / STRIPE_PUBLISHABLE_KEY in homegroups-e2e
+ *     Secret Manager (read with gcloud; HG_E2E_SKIP_STAGING=1 skips it), else a
+ *     placeholder (Stripe callables then fail; the rest works). Only
+ *     sk_test_/rk_test_ and pk_test_ are accepted; live keys are refused.
  * Everything else gets an emulator placeholder. No value is ever printed.
  *
  *   cd homegroups/functions && npm run emulator:secrets
@@ -32,6 +34,8 @@ const s = require('./secrets');
 const SECRET_FILE = path.resolve(__dirname, '../../.secret.local');
 const STRIPE_PROFILE = ['--project-name', 'homegroups'];
 const RECOVERY_API_EMULATOR = 'http://127.0.0.1:5002/demo-recovery-api/us-central1';
+// Staging's Secret Manager, the third source for the sandbox API keys.
+const STAGING_PROJECT = 'homegroups-e2e';
 const ADMIN_SHIM = path.resolve(__dirname, 'emulator-admin-shim.js');
 if (/\s/.test(ADMIN_SHIM))
   throw new Error(
@@ -42,11 +46,28 @@ function stripe(args) {
   const res = spawnSync('stripe', [...args, ...STRIPE_PROFILE], { encoding: 'utf8' });
   if (res.error || res.status !== 0) {
     throw new Error(
-      `\`stripe ${args[0]} ${args[1] || ''}\` failed (${res.error ? res.error.message : `exit ${res.status}`}). ` +
+      `\`stripe ${args[0]} ${args[1] || ''}\` failed (${
+        res.error ? res.error.message : `exit ${res.status}`
+      }). ` +
         'Install the Stripe CLI and check the homegroups profile, or set HG_E2E_SKIP_STRIPE=1.',
     );
   }
   return res.stdout;
+}
+
+/**
+ * A secret's latest value in the staging project (read-only), or undefined
+ * when gcloud is missing, signed out, denied, or the secret does not exist.
+ * The value is returned to the caller only, never printed.
+ */
+function stagingSecret(name) {
+  if (process.env.HG_E2E_SKIP_STAGING === '1') return undefined;
+  const res = spawnSync(
+    'gcloud',
+    ['secrets', 'versions', 'access', 'latest', `--secret=${name}`, `--project=${STAGING_PROJECT}`],
+    { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'ignore'] },
+  );
+  return res.status === 0 ? res.stdout.trim() : undefined;
 }
 
 /** Stripe values resolved from the sandbox, or placeholders when skipped. */
@@ -91,12 +112,17 @@ function main() {
     kind: 'secret',
     envValue: process.env.HOMEGROUPS_E2E_STRIPE_SECRET_KEY,
     existingValue: existing.STRIPE_SECRET_KEY,
+    fetchStaging: () => stagingSecret('STRIPE_SECRET_KEY'),
   });
   const publishableKey = s.pickStripeKey({
     kind: 'publishable',
     envValue: process.env.HOMEGROUPS_E2E_STRIPE_PUBLISHABLE_KEY,
     existingValue: existing.STRIPE_PUBLISHABLE_KEY,
+    fetchStaging: () => stagingSecret('STRIPE_PUBLISHABLE_KEY'),
   });
+  for (const picked of [secretKey, publishableKey]) {
+    if (picked.note) console.warn(`⚠ Not using the staging value: ${picked.note}`);
+  }
 
   const updates = {
     STRIPE_SECRET_KEY: secretKey.value,
@@ -127,7 +153,8 @@ function main() {
   if (secretKey.source === 'placeholder') {
     console.warn(
       '⚠ No sandbox secret key: set HOMEGROUPS_E2E_STRIPE_SECRET_KEY (sk_test_/rk_test_ of the Homegroups App ' +
-        'sandbox) and rerun, or Stripe callables (prices, checkout, subscriptions) will fail.',
+        'sandbox), or put it in homegroups-e2e Secret Manager as STRIPE_SECRET_KEY, and rerun; until then ' +
+        'Stripe callables (prices, checkout, subscriptions) fail.',
     );
   }
 }

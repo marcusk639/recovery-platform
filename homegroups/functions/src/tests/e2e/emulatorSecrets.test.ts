@@ -30,6 +30,44 @@ describe('pickStripeKey', () => {
     });
   });
 
+  describe('staging (homegroups-e2e Secret Manager) as the third source', () => {
+    it('is asked only when neither the env nor .secret.local has a key', () => {
+      const fetchStaging = jest.fn(() => key('sk_test'));
+      expect(pickStripeKey({ kind: 'secret', envValue: key('sk_test'), fetchStaging }).source).toBe(
+        'env',
+      );
+      expect(
+        pickStripeKey({ kind: 'secret', existingValue: key('rk_test'), fetchStaging }).source,
+      ).toBe('existing');
+      expect(fetchStaging).not.toHaveBeenCalled();
+    });
+
+    it('uses a test key from staging', () => {
+      expect(pickStripeKey({ kind: 'publishable', fetchStaging: () => key('pk_test') })).toEqual({
+        value: key('pk_test'),
+        source: 'staging',
+      });
+    });
+
+    it.each([
+      ['a placeholder value', 'e2e-placeholder'],
+      ['a missing secret', undefined],
+      ['a key of the wrong kind', `pk_test_${'x'.repeat(24)}`],
+    ])('falls back to the placeholder on %s', (_label, value) => {
+      const picked = pickStripeKey({ kind: 'secret', fetchStaging: () => value });
+      expect(picked.source).toBe('placeholder');
+      expect(picked.value).toMatch(/^sk_test_placeholder/);
+    });
+
+    it('never takes a live key from staging, and says so without the value', () => {
+      const value = key('sk_live');
+      const picked = pickStripeKey({ kind: 'secret', fetchStaging: () => value });
+      expect(picked.source).toBe('placeholder');
+      expect(picked.note).toMatch(/live/);
+      expect(picked.note).not.toContain(value);
+    });
+  });
+
   it('falls back to a placeholder when neither has one', () => {
     const picked = pickStripeKey({ kind: 'publishable' });
     expect(picked.source).toBe('placeholder');

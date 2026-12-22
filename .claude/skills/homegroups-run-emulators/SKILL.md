@@ -53,8 +53,10 @@ All commands run from `homegroups/functions/`.
 ## Stripe
 
 - Test mode only, in the Homegroups App sandbox, through the Stripe CLI profile `homegroups`.
-- The CLI profile can't provide an API key. Set `HOMEGROUPS_E2E_STRIPE_SECRET_KEY` (and optionally
-  `HOMEGROUPS_E2E_STRIPE_PUBLISHABLE_KEY`) before step 2, or Stripe callables fail.
+- The CLI profile can't provide an API key. The writer takes `HOMEGROUPS_E2E_STRIPE_SECRET_KEY` /
+  `HOMEGROUPS_E2E_STRIPE_PUBLISHABLE_KEY`, else a test key already in `.secret.local`, else
+  `STRIPE_SECRET_KEY` / `STRIPE_PUBLISHABLE_KEY` from `homegroups-e2e` Secret Manager. Without a
+  test key, Stripe callables fail.
 - Webhooks: `npm run stripe:listen` in another terminal, then `npm run stripe:trigger:payment-succeeded`
   or `npm run stripe:trigger:invoice-paid`.
 

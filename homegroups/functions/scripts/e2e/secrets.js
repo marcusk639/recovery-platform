@@ -34,9 +34,12 @@ function checkKey(kind, value, where) {
 
 /**
  * The Stripe key to write: the env value, else a test key already in
- * .secret.local, else a placeholder (Stripe calls then fail, the rest works).
+ * .secret.local, else the staging project's (fetchStaging, asked only then),
+ * else a placeholder (Stripe calls then fail, the rest works). A live or
+ * malformed env or file value is an error; a staging value that is not a test
+ * key of the right kind just falls through to the placeholder, with a note.
  */
-function pickStripeKey({ kind, envValue, existingValue }) {
+function pickStripeKey({ kind, envValue, existingValue, fetchStaging }) {
   if (!KINDS[kind]) throw new Error(`Unknown Stripe key kind "${kind}".`);
   if (envValue) {
     checkKey(kind, envValue, 'from the environment');
@@ -46,7 +49,15 @@ function pickStripeKey({ kind, envValue, existingValue }) {
     checkKey(kind, existingValue, 'already in .secret.local');
     return { value: existingValue, source: 'existing' };
   }
-  return { value: PLACEHOLDERS[kind], source: 'placeholder' };
+  const placeholder = { value: PLACEHOLDERS[kind], source: 'placeholder' };
+  const staged = fetchStaging ? fetchStaging() : undefined;
+  if (!staged) return placeholder;
+  try {
+    checkKey(kind, staged, 'in homegroups-e2e Secret Manager');
+    return { value: staged, source: 'staging' };
+  } catch (error) {
+    return { ...placeholder, note: error.message };
+  }
 }
 
 /** Product ids for the three Homegroups prices, from a Stripe price list. */
