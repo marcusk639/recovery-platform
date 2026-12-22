@@ -10,6 +10,7 @@ import { residentPath, sectionPath } from '../urls';
 import { useHouseAccess } from '../useHouseAccess';
 import { RecordActions } from './RecordActions';
 import { OpenItemsSection, PaymentsSection, RecoverySection, WeekSection } from './RecordSections';
+import { documentsParams, usePeerLeaderOwnRecord } from './own-record';
 import { fullName, phaseLabel, roomOf } from './rows';
 
 // One resident. Read-only in P3, apart from links to the phone's own screens.
@@ -21,6 +22,8 @@ export function ResidentRecord() {
   const { data } = useGuest(guestId ?? '', !!guestId);
   const guest = data as any;
   const { view } = useHouseAccess(house?.id ?? '');
+  // A peer leader's own record (D26): no staff notes, their own documents read-only.
+  const { own } = usePeerLeaderOwnRecord(house?.id ?? '', guest);
 
   if (!house) return null;
   if (!guestId || !guest) {
@@ -35,7 +38,7 @@ export function ResidentRecord() {
   const room = roomOf(house.rooms, guest.id);
   const movedIn = formatDay(guest.moveInDate);
   const documents = isRouteReleased(Routes.Documents, SHOW_LATER_AREAS)
-    ? () => navigation.navigate(Routes.Documents, { houseId: house.id, guestId: guest.id, title: `${guest.firstName ?? ''} Documents` })
+    ? () => navigation.navigate(Routes.Documents, documentsParams(house.id, guest, own))
     : null;
   return (
     <div style={page}>
@@ -57,7 +60,7 @@ export function ResidentRecord() {
         <WeekSection guest={guest} house={house} />
         {view === 'full' && <PaymentsSection guest={guest} houseId={house.id} />}
         <RecoverySection guest={guest} fullView={view === 'full'} />
-        <OpenItemsSection guest={guest} houseId={house.id} onDocuments={documents} />
+        <OpenItemsSection guest={guest} houseId={house.id} onDocuments={documents} ownRecord={own} />
       </div>
     </div>
   );

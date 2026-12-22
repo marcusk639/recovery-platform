@@ -46,6 +46,7 @@ import {
   AUTO_APPROVE_DELAY_DAYS,
   trackActivity,
 } from '../services/activityTracker';
+import {logger} from '../utils/logger';
 
 /**
  * Group model for managing group data
@@ -237,7 +238,7 @@ export class GroupModel {
         data: () => snapshot.data() as any,
       });
     } catch (error) {
-      console.error('Error getting group by ID:', error);
+      logger.error('Error getting group by ID', error);
       return null;
     }
   }
@@ -331,7 +332,7 @@ export class GroupModel {
         meetings: meetings || [],
       };
     } catch (error) {
-      console.error('Error creating group:', error);
+      logger.error('Error creating group', error);
       throw error;
     }
   }
@@ -364,7 +365,7 @@ export class GroupModel {
         data: () => updatedDoc.data() as GroupDocument,
       });
     } catch (error) {
-      console.error('Error updating group:', error);
+      logger.error('Error updating group', error);
       throw error;
     }
   }
@@ -377,7 +378,7 @@ export class GroupModel {
       // Use MemberModel to get group members from top-level collection
       return MemberModel.getGroupMembers(groupId);
     } catch (error) {
-      console.error('Error getting group members:', error);
+      logger.error('Error getting group members', error);
       throw error;
     }
   }
@@ -400,7 +401,7 @@ export class GroupModel {
       // Use MemberModel to add member to top-level collection
       await MemberModel.addMember(groupId, userId, user, isAdmin);
     } catch (error) {
-      console.error('Error adding group member:', error);
+      logger.error('Error adding group member', error);
       throw error;
     }
   }
@@ -413,7 +414,7 @@ export class GroupModel {
       // Use MemberModel to remove member from top-level collection
       await MemberModel.removeMember(groupId, userId);
     } catch (error) {
-      console.error('Error removing group member:', error);
+      logger.error('Error removing group member', error);
       throw error;
     }
   }
@@ -426,7 +427,7 @@ export class GroupModel {
       // Use MemberModel to make user an admin
       await MemberModel.makeAdmin(groupId, userId);
     } catch (error) {
-      console.error('Error making user admin:', error);
+      logger.error('Error making user admin', error);
       throw error;
     }
   }
@@ -443,7 +444,7 @@ export class GroupModel {
       // First check if the donation document exists
       const donationDoc = await getDoc(donationRef);
       if (!donationDoc.exists()) {
-        console.error('Donation document not found:', donationId);
+        logger.error('Donation document not found', donationId);
         throw new Error('Donation record not found');
       }
 
@@ -463,7 +464,7 @@ export class GroupModel {
 
       return GroupModel.getById(groupId);
     } catch (error) {
-      console.error('Error completing donation:', error);
+      logger.error('Error completing donation', error);
       throw error;
     }
   }
@@ -476,7 +477,7 @@ export class GroupModel {
       // Use MemberModel to remove user as admin
       await MemberModel.removeAdmin(groupId, userId);
     } catch (error) {
-      console.error('Error removing user as admin:', error);
+      logger.error('Error removing user as admin', error);
       throw error;
     }
   }
@@ -513,7 +514,7 @@ export class GroupModel {
         updatedAt: serverTimestamp(),
       });
     } catch (error) {
-      console.error('Error updating group info:', error);
+      logger.error('Error updating group info', error);
       throw error;
     }
   }
@@ -564,7 +565,7 @@ export class GroupModel {
       // Delete the group document
       await deleteDoc(groupRef);
     } catch (error) {
-      console.error('Error deleting group:', error);
+      logger.error('Error deleting group', error);
       throw error;
     }
   }
@@ -604,10 +605,10 @@ export class GroupModel {
       // Note: group.admins stores userId (Firebase Auth UID), not memberId
       const admins = members.filter(member => {
         if (!member.userId) {
-          console.warn(
-            `Member ${member.id} in group ${groupId} has no userId. ` +
-              `Cannot check admin status.`,
-          );
+          logger.warn('Group member has no userId; cannot check admin status', {
+            memberId: member.id,
+            groupId,
+          });
           return false;
         }
         return adminIds.includes(member.userId);
@@ -619,15 +620,15 @@ export class GroupModel {
       );
 
       if (adminIdsWithoutMembers.length > 0) {
-        console.warn(
-          `Group ${groupId} has admin IDs without member documents: ` +
-            `${adminIdsWithoutMembers.join(', ')}`,
-        );
+        logger.warn('Group has admin ids without member documents', {
+          groupId,
+          count: adminIdsWithoutMembers.length,
+        });
       }
 
       return admins;
     } catch (error) {
-      console.error('Error getting group admins:', error);
+      logger.error('Error getting group admins', error);
       throw error;
     }
   }
@@ -644,7 +645,7 @@ export class GroupModel {
       // Use MemberModel to update member position
       await MemberModel.updateMemberPosition(groupId, userId, position);
     } catch (error) {
-      console.error('Error updating member position:', error);
+      logger.error('Error updating member position', error);
       throw error;
     }
   }
@@ -660,7 +661,7 @@ export class GroupModel {
       // Use MemberModel to check if user is a member
       return MemberModel.isGroupMember(groupId, userId);
     } catch (error) {
-      console.error('Error checking if user is a member:', error);
+      logger.error('Error checking if user is a member', error);
       return false;
     }
   }
@@ -706,30 +707,29 @@ export class GroupModel {
 
           // If there's a mismatch, log a warning (but group.admins is authoritative)
           if (isInAdminsArray && !memberIsAdmin) {
-            console.warn(
-              `Admin status mismatch for user ${userId} in group ${groupId}: ` +
-                `in group.admins but member.isAdmin is false. ` +
-                `Consider syncing the member document.`,
+            logger.warn(
+              'Admin status mismatch: in group.admins but member.isAdmin is false',
+              {userId, groupId},
             );
           } else if (!isInAdminsArray && memberIsAdmin) {
-            console.warn(
-              `Admin status mismatch for user ${userId} in group ${groupId}: ` +
-                `member.isAdmin is true but not in group.admins. ` +
-                `The group.admins array is authoritative.`,
+            logger.warn(
+              'Admin status mismatch: member.isAdmin is true but not in group.admins',
+              {userId, groupId},
             );
           }
         }
       } catch (memberError) {
         // If we can't check the member document, that's okay - group.admins is authoritative
-        console.warn(
-          `Could not check member document for admin status: ${memberError}`,
+        logger.warn(
+          'Could not check member document for admin status',
+          memberError,
         );
       }
 
       // Return based on group.admins array (source of truth)
       return isInAdminsArray;
     } catch (error) {
-      console.error('Error checking if user is an admin:', error);
+      logger.error('Error checking if user is an admin', error);
       return false;
     }
   }
@@ -754,7 +754,7 @@ export class GroupModel {
         }),
       );
     } catch (error) {
-      console.error('Error getting recent groups:', error);
+      logger.error('Error getting recent groups', error);
       throw error;
     }
   }
@@ -815,7 +815,7 @@ export class GroupModel {
 
       return Array.from(results.values()).slice(0, limit);
     } catch (error) {
-      console.error('Error searching groups:', error);
+      logger.error('Error searching groups', error);
       throw error;
     }
   }
@@ -901,7 +901,7 @@ export class GroupModel {
       // Sort groups by name
       return groupsWithMeetings.sort((a, b) => a.name.localeCompare(b.name));
     } catch (error) {
-      console.error('Error getting user groups:', error);
+      logger.error('Error getting user groups', error);
       throw error;
     }
   }
@@ -980,7 +980,7 @@ export class GroupModel {
       // Sort by date
       return milestones.sort((a, b) => a.date.getTime() - b.date.getTime());
     } catch (error) {
-      console.error('Error getting group milestones:', error);
+      logger.error('Error getting group milestones', error);
       throw error;
     }
   }
@@ -1026,7 +1026,7 @@ export class GroupModel {
 
       return group;
     } catch (error) {
-      console.error('Error creating group from meeting:', error);
+      logger.error('Error creating group from meeting', error);
       throw error;
     }
   }
@@ -1041,7 +1041,7 @@ export class GroupModel {
         groupId: groupId,
       });
     } catch (error) {
-      console.error('Error updating meeting group ID:', error);
+      logger.error('Error updating meeting group ID', error);
       throw error;
     }
   }
@@ -1064,7 +1064,7 @@ export class GroupModel {
       // Update the meeting with the group ID
       await this.updateMeetingGroupId(meeting.id!, groupId);
     } catch (error) {
-      console.error('Error adding meeting to group:', error);
+      logger.error('Error adding meeting to group', error);
       throw error;
     }
   }
@@ -1082,9 +1082,7 @@ export class GroupModel {
     radius: number,
   ): Promise<HomeGroup[]> {
     try {
-      console.log(
-        `Calling searchGroupsByLocation cloud function with lat=${latitude}, lng=${longitude}, radius=${radius}`,
-      );
+      logger.debug('Calling searchGroupsByLocation', {radius});
 
       // Call the Cloud Function to search groups by location
       const searchFunction = httpsCallable<unknown, HomeGroup[]>(
@@ -1098,16 +1096,19 @@ export class GroupModel {
         radius: radius,
       });
 
-      console.log(`Cloud function returned ${result.data?.length || 0} groups`);
+      logger.debug('searchGroupsByLocation returned groups', {
+        count: result.data?.length || 0,
+      });
 
       const groups = result.data || [];
 
-      console.log(
-        `Found ${groups.length} groups within ${radius} miles using cloud function`,
-      );
+      logger.debug('Found groups within radius', {
+        count: groups.length,
+        radius,
+      });
       return groups;
     } catch (error) {
-      console.error('Error searching groups by location:', error);
+      logger.error('Error searching groups by location', error);
       throw error;
     }
   }
@@ -1366,13 +1367,14 @@ export class GroupModel {
       await updateDoc(memberRef, {
         isAdmin: true,
       });
-      console.log(
-        `Updated member document ${groupId}_${requestUid} to set isAdmin = true`,
-      );
+      logger.debug('Set member document isAdmin = true', {
+        groupId,
+        userId: requestUid,
+      });
     } else {
-      console.warn(
-        `Member document ${groupId}_${requestUid} does not exist. ` +
-          `User may need to join the group first.`,
+      logger.warn(
+        'Member document does not exist; user may need to join the group first',
+        {groupId, userId: requestUid},
       );
     }
 
@@ -1388,7 +1390,7 @@ export class GroupModel {
       });
     } catch (notifyError) {
       // Don't fail the whole operation if notification fails
-      console.warn('Failed to send approval notification:', notifyError);
+      logger.warn('Failed to send approval notification', notifyError);
     }
 
     // Track admin action for inactivity detection
@@ -1455,7 +1457,7 @@ export class GroupModel {
       });
     } catch (notifyError) {
       // Don't fail the whole operation if notification fails
-      console.warn('Failed to send denial notification:', notifyError);
+      logger.warn('Failed to send denial notification', notifyError);
     }
 
     // Track admin action for inactivity detection
@@ -1499,19 +1501,17 @@ export class GroupModel {
         await updateDoc(memberRef, {
           isAdmin: true,
         });
-        console.log(
-          `Updated member document ${groupId}_${userId} to set isAdmin = true`,
-        );
+        logger.debug('Set member document isAdmin = true', {groupId, userId});
       } else {
-        console.warn(
-          `Member document ${groupId}_${userId} does not exist. ` +
-            `User may need to join the group first.`,
+        logger.warn(
+          'Member document does not exist; user may need to join the group first',
+          {groupId, userId},
         );
       }
 
-      console.log('Admin assigned directly');
+      logger.debug('Admin assigned directly');
     } catch (error) {
-      console.error('Error assigning admin:', error);
+      logger.error('Error assigning admin', error);
       throw error;
     }
   }
@@ -1532,7 +1532,7 @@ export class GroupModel {
       const groupData = groupDoc.data() as GroupDocument;
       return groupData.isClaimed || false;
     } catch (error) {
-      console.error('Error checking if group is claimed:', error);
+      logger.error('Error checking if group is claimed', error);
       return false;
     }
   }

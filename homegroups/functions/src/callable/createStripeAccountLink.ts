@@ -8,6 +8,7 @@ import { db } from "../utils/firebase";
 import { stripe } from "../utils/stripe";
 import { APP_BASE_URL } from "../utils/appConfig";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface AccountLinkData {
   groupId: string;
@@ -83,7 +84,7 @@ export const createStripeAccountLink = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error(
+      logFailure(
         `Error creating Stripe account link for group ${groupId}:`,
         error,
       );

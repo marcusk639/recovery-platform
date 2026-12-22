@@ -29,6 +29,7 @@ import {
 import {MessagingProfile, getMessagingProfiles} from './messagingProfiles';
 import {GroupModel} from './GroupModel';
 import {ChatAttachment, DirectMessage, DirectConversation} from '../types';
+import {logger} from '../utils/logger';
 
 /**
  * Generate a deterministic thread ID for two users
@@ -133,7 +134,7 @@ export class DirectMessageModel {
 
       return {canMessage: true};
     } catch (error) {
-      console.error('Error checking if user can message:', error);
+      logger.error('Error checking if user can message', error);
       return {canMessage: false, reason: 'Error checking permissions'};
     }
   }
@@ -209,7 +210,7 @@ export class DirectMessageModel {
 
       return threadId;
     } catch (error) {
-      console.error('Error initializing thread:', error);
+      logger.error('Error initializing thread', error);
       throw error;
     }
   }
@@ -348,7 +349,7 @@ export class DirectMessageModel {
         )
         .reverse(); // Oldest first
     } catch (error) {
-      console.error('Error getting recent messages:', error);
+      logger.error('Error getting recent messages', error);
       throw error;
     }
   }
@@ -401,7 +402,7 @@ export class DirectMessageModel {
         )
         .reverse();
     } catch (error) {
-      console.error('Error getting messages before:', error);
+      logger.error('Error getting messages before', error);
       throw error;
     }
   }
@@ -489,7 +490,7 @@ export class DirectMessageModel {
         }
       }
     } catch (error) {
-      console.error('Error marking message as read:', error);
+      logger.error('Error marking message as read', error);
       throw error;
     }
   }
@@ -518,7 +519,7 @@ export class DirectMessageModel {
         [`reactions.${reactionType}`]: arrayUnion(currentUser.uid),
       });
     } catch (error) {
-      console.error('Error adding reaction:', error);
+      logger.error('Error adding reaction', error);
       throw error;
     }
   }
@@ -547,7 +548,7 @@ export class DirectMessageModel {
         [`reactions.${reactionType}`]: arrayRemove(currentUser.uid),
       });
     } catch (error) {
-      console.error('Error removing reaction:', error);
+      logger.error('Error removing reaction', error);
       throw error;
     }
   }
@@ -656,7 +657,7 @@ export class DirectMessageModel {
         }
       }
     } catch (error) {
-      console.error('Error deleting message:', error);
+      logger.error('Error deleting message', error);
       throw error;
     }
   }
@@ -693,7 +694,7 @@ export class DirectMessageModel {
         callback(messages);
       },
       error => {
-        console.error('Error listening for messages:', error);
+        logger.error('Error listening for messages', error);
       },
     );
 
@@ -794,7 +795,7 @@ export class DirectMessageModel {
       // Return paginated results
       return conversations.slice(startIndex, startIndex + limit);
     } catch (error) {
-      console.error('Error getting conversations:', error);
+      logger.error('Error getting conversations', error);
       throw error;
     }
   }

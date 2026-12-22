@@ -10,18 +10,29 @@
  * tests that need the real store use ./firestore instead. Removed with the
  * namespaced mock surface in Task 10f.
  */
-const doc = (parent, ...segments) =>
-  segments.length ? parent.doc(segments.join('/')) : parent.doc();
-const collection = (parent, ...segments) => parent.collection(segments.join('/'));
+const doc = (parent, ...segments) => {
+  if (!segments.length) {
+    return parent.doc();
+  }
+  // A firestore() mock with only collection(): doc(db, 'c', 'id') reaches
+  // db.collection('c').doc('id'), the chain the namespaced code called.
+  if (typeof parent.doc !== 'function' && segments.length === 2) {
+    return parent.collection(segments[0]).doc(segments[1]);
+  }
+  return parent.doc(segments.join('/'));
+};
+const collection = (parent, ...segments) =>
+  parent.collection(segments.join('/'));
 const collectionGroup = (firestore, id) => firestore.collectionGroup(id);
 
 const constraint =
-  (method) =>
+  method =>
   (...args) =>
-  (ref) =>
+  ref =>
     ref[method](...args);
 
-const query = (ref, ...constraints) => constraints.reduce((q, apply) => apply(q), ref);
+const query = (ref, ...constraints) =>
+  constraints.reduce((q, apply) => apply(q), ref);
 
 module.exports = {
   doc,
@@ -32,20 +43,21 @@ module.exports = {
   // Namespaced RNFirebase took a composite filter as where(Filter.or(...)).
   or:
     (...filters) =>
-    (ref) =>
-      ref.where({ operator: 'OR', queries: filters }),
+    ref =>
+      ref.where({operator: 'OR', queries: filters}),
   orderBy: constraint('orderBy'),
   limit: constraint('limit'),
   startAfter: constraint('startAfter'),
-  getDoc: (ref) => ref.get(),
-  getDocs: (ref) => ref.get(),
-  getDocFromServer: (ref) => ref.get(),
-  getDocsFromServer: (ref) => ref.get(),
-  setDoc: (ref, data, options) => (options === undefined ? ref.set(data) : ref.set(data, options)),
+  getDoc: ref => ref.get(),
+  getDocs: ref => ref.get(),
+  getDocFromServer: ref => ref.get(),
+  getDocsFromServer: ref => ref.get(),
+  setDoc: (ref, data, options) =>
+    options === undefined ? ref.set(data) : ref.set(data, options),
   updateDoc: (ref, data) => ref.update(data),
-  deleteDoc: (ref) => ref.delete(),
+  deleteDoc: ref => ref.delete(),
   addDoc: (ref, data) => ref.add(data),
   onSnapshot: (ref, ...handlers) => ref.onSnapshot(...handlers),
   runTransaction: (db, updateFunction) => db.runTransaction(updateFunction),
-  writeBatch: (db) => db.batch(),
+  writeBatch: db => db.batch(),
 };

@@ -17,6 +17,7 @@ import {
 } from '@react-native-firebase/firestore';
 import {GroupModel} from '../../models/GroupModel';
 import {HomeGroup, AdminRequestEscalationLevel} from '../../types';
+import {logger} from '../../utils/logger';
 
 interface AdminRequest {
   uid: string;
@@ -101,7 +102,7 @@ const PendingAdminRequestsSection: React.FC<
 
       setRequests(requestsWithNames);
     } catch (error) {
-      console.error('Error loading admin requests:', error);
+      logger.error('Error loading admin requests', error);
     } finally {
       setLoading(false);
     }

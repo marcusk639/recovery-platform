@@ -38,6 +38,7 @@ import {
 } from '../../components/onboarding';
 import AdminValuePropSlide from '../../components/onboarding/AdminValuePropSlide';
 import {HomeGroup} from '../../types';
+import {logger} from '../../utils/logger';
 
 // Type for pending actions that require authentication
 interface PendingAction {
@@ -210,7 +211,7 @@ const OnboardingScreen: React.FC = () => {
               title: 'Invite to Homegroups',
             });
           } catch (error) {
-            console.error('Error sharing:', error);
+            logger.error('Error sharing', error);
           }
           break;
         case 'claim':
@@ -255,7 +256,7 @@ const OnboardingScreen: React.FC = () => {
         selectedIntent === 'admin' ? 'claim' : undefined,
       );
     } catch (error: any) {
-      console.error('Error joining group:', error);
+      logger.error('Error joining group', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to join group. Please try again.',
@@ -304,7 +305,7 @@ const OnboardingScreen: React.FC = () => {
           break;
       }
     } catch (error: any) {
-      console.error('Error completing pending action after auth:', error);
+      logger.error('Error completing pending action after auth', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to complete action. Please try again.',
@@ -327,7 +328,9 @@ const OnboardingScreen: React.FC = () => {
       if (!userId) {
         // For seekers who skip auth, save to local AsyncStorage
         // They can browse meetings without an account
-        console.log('Completing onboarding without user account (seeker mode)');
+        logger.debug(
+          'Completing onboarding without user account (seeker mode)',
+        );
         await AsyncStorage.setItem(ANONYMOUS_ONBOARDING_KEY, 'true');
         dispatch(setOnboardingComplete(true));
         return;
@@ -343,7 +346,7 @@ const OnboardingScreen: React.FC = () => {
         }),
       ).unwrap();
     } catch (error) {
-      console.error('Error completing onboarding:', error);
+      logger.error('Error completing onboarding', error);
       // Still complete even if storage fails - this ensures UX isn't blocked
       await AsyncStorage.setItem(ANONYMOUS_ONBOARDING_KEY, 'true').catch(
         () => {},

@@ -154,20 +154,21 @@ in the live `regroup-app.com` account (`acct_1GfryQKsstp3aqoP`), were created
 - `charge.dispute.closed` — returns that share to the house if the dispute is won; puts the rent back on the resident's balance if it is lost
 - `charge.refunded` — also reverses the house's net share of each settled refund
 - `charge.refund.updated` — reverses a refund that was still pending when `charge.refunded` fired
+- `refund.updated` — the same steps as `charge.refund.updated`, which Stripe sends only for some payment methods; without it a pending card refund that later succeeds is never reversed (XL-15)
 - `refund.failed` — a refund that fails after it was made (an ACH credit the bank returns, a card the issuer can't credit): pays the house back what was reversed for it, takes the restored rent off the resident's balance again, marks the app's `rentRefunds` record `refund_failed` and tells the owners
 - `invoice.payment_succeeded`
 - `invoice.payment_failed`
+- `invoice.payment_action_required`
+- `customer.subscription.created`
 - `customer.subscription.deleted`
 - `customer.subscription.updated`
+- `customer.subscription.trial_will_end`
 - `payout.failed`
 
 The handler also has an `account.updated` case, but this endpoint does not
 subscribe to it: connected-account updates arrive through the Connect webhook (§4b).
 
-Since #254 the handler also acts on `customer.subscription.created`,
-`customer.subscription.trial_will_end` and `invoice.payment_action_required`,
-which the list above (the endpoint's recorded subscriptions) does not include.
-Add them to the live endpoint, then update this list.
+The list matches the live endpoint's 17 events (checked 2026-12-12).
 
 > **`payout.failed` here only sees the platform's own payouts.** The handler
 > (`handlePayoutFailed`) needs `event.account`, the connected account the payout

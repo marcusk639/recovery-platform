@@ -35,6 +35,7 @@ import {
   DirectConversationEntity,
 } from '../../store/slices/directMessagesSlice';
 import {formatTimestamp} from '../../utils/chatUtils';
+import {logger} from '../../utils/logger';
 
 type ConversationsListScreenNavigationProp = StackNavigationProp<
   MessagesStackParamList,
@@ -110,12 +111,12 @@ const ConversationsListScreen: React.FC = () => {
           try {
             await dispatch(fetchConversations(undefined)).unwrap();
           } catch (err) {
-            console.error('Error refreshing conversations:', err);
+            logger.error('Error refreshing conversations', err);
           }
         }, 500); // 500ms debounce
       },
       error => {
-        console.error('Error in conversations listener:', error);
+        logger.error('Error in conversations listener', error);
       },
     );
 
@@ -136,7 +137,7 @@ const ConversationsListScreen: React.FC = () => {
         await dispatch(fetchConversations()).unwrap();
       }
     } catch (err) {
-      console.error('Error loading conversations:', err);
+      logger.error('Error loading conversations', err);
     }
   };
 
@@ -152,7 +153,7 @@ const ConversationsListScreen: React.FC = () => {
         }),
       ).unwrap();
     } catch (err) {
-      console.error('Error loading more conversations:', err);
+      logger.error('Error loading more conversations', err);
     } finally {
       setLoadingMore(false);
     }

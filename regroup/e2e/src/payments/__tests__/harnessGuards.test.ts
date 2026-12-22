@@ -175,6 +175,7 @@ describe('functionsBase', () => {
 describe('assertEmulatorSecrets', () => {
   const KEY = 'sk_test_local_123';
   const WHSEC = 'whsec_local_456';
+  const WHSEC_CONNECT = 'whsec_local_connect_789';
   let dir: string;
   let configDir: string;
   let secretFile: string;
@@ -184,11 +185,12 @@ describe('assertEmulatorSecrets', () => {
     fs.mkdirSync(configDir);
     fs.writeFileSync(path.join(configDir, 'stripe-local-secret-key.txt'), `${KEY}\n`);
     fs.writeFileSync(path.join(configDir, 'stripe-local-webhook-secret.txt'), WHSEC);
+    fs.writeFileSync(path.join(configDir, 'stripe-local-connect-webhook-secret.txt'), WHSEC_CONNECT);
     secretFile = path.join(dir, '.secret.local');
   });
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
   const write = (lines: string[]) => fs.writeFileSync(secretFile, lines.join('\n'));
-  const good = [`STRIPE_SECRET_KEY=${KEY}`, `STRIPE_TEST_WEBHOOK_SECRET="${WHSEC}"`, `STRIPE_CONNECT_TEST_WEBHOOK_SECRET=${WHSEC}`];
+  const good = [`STRIPE_SECRET_KEY=${KEY}`, `STRIPE_TEST_WEBHOOK_SECRET="${WHSEC}"`, `STRIPE_CONNECT_TEST_WEBHOOK_SECRET=${WHSEC_CONNECT}`];
 
   it('accepts the regroup-local key and webhook secrets', () => {
     write(good);
@@ -198,9 +200,19 @@ describe('assertEmulatorSecrets', () => {
   it.each([
     ['another sandbox key', [`STRIPE_SECRET_KEY=sk_test_e2e_sandbox_999`, good[1], good[2]], /STRIPE_SECRET_KEY is not the regroup-local/],
     ['a missing webhook secret', [good[0], good[1]], /no STRIPE_CONNECT_TEST_WEBHOOK_SECRET/],
+    // One value for both endpoints would let a Connect handler that verifies with the platform secret pass.
+    ['the platform secret on the Connect endpoint', [good[0], good[1], `STRIPE_CONNECT_TEST_WEBHOOK_SECRET=${WHSEC}`], /STRIPE_CONNECT_TEST_WEBHOOK_SECRET is not the regroup-local/],
     ['an empty value', [good[0], 'STRIPE_TEST_WEBHOOK_SECRET=', good[2]], /no STRIPE_TEST_WEBHOOK_SECRET/],
     ['a key set twice, so the emulator may use the other one', [...good, 'STRIPE_SECRET_KEY=sk_test_e2e_sandbox_999'], /more than once/],
     ['a real SendGrid key', [...good, 'SENDGRID_API_KEY=SG.abc.def'], /SendGrid/],
+    // firebase-tools drops the whole file on any of these, and the emulator then uses the shell's values.
+    ['a line firebase-tools cannot parse', [...good, 'not a setting'], /line 4 .*firebase-tools/],
+    ['a lowercase name', [...good, 'stripe_secret_key=sk_test_e2e_sandbox_999'], /line 4 .*firebase-tools/],
+    ['a name firebase-tools reserves', [...good, 'GCLOUD_PROJECT=demo-regroup-payments'], /line 4 .*reserved/],
+    ['a prefix firebase-tools reserves', [...good, 'FIREBASE_TOKEN=abc'], /line 4 .*reserved/],
+    // firebase-tools reads an unclosed quote on to the next closing quote, swallowing the lines between.
+    ['an unclosed quote', ['FOO="x', `${good[0]} #"`, good[1], good[2]], /line 1 .*quote/],
+    ['an escaped quote, which firebase-tools reads on past', ['FOO="x\\"', `${good[0]} #"`, good[1], good[2]], /line 1 .*backslash/],
   ])('refuses %s, without printing a value', (_case, lines, error) => {
     write(lines);
     let message = '';
@@ -210,11 +222,35 @@ describe('assertEmulatorSecrets', () => {
       message = (err as Error).message;
     }
     expect(message).toMatch(error);
-    for (const secret of [KEY, WHSEC, 'sk_test_e2e_sandbox_999', 'SG.abc.def']) expect(message).not.toContain(secret);
+    for (const secret of [KEY, WHSEC, WHSEC_CONNECT, 'sk_test_e2e_sandbox_999', 'SG.abc.def']) expect(message).not.toContain(secret);
+  });
+
+  it('reads the file as firebase-tools does: comments, blank lines, export and trailing comments', () => {
+    write(['# regroup-local', '', `export ${good[0]}`, `${good[1]} # local sandbox`, `${good[2]}   # same secret`]);
+    expect(() => assertEmulatorSecrets(secretFile, configDir)).not.toThrow();
   });
 
   it('refuses a missing secret file', () => {
     expect(() => assertEmulatorSecrets(secretFile, configDir)).toThrow(/missing/);
+  });
+
+  it('refuses one webhook secret for both endpoints, without printing it', () => {
+    fs.writeFileSync(path.join(configDir, 'stripe-local-connect-webhook-secret.txt'), WHSEC);
+    write([good[0], good[1], `STRIPE_CONNECT_TEST_WEBHOOK_SECRET=${WHSEC}`]);
+    let message = '';
+    try {
+      assertEmulatorSecrets(secretFile, configDir);
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toMatch(/holds the platform webhook secret/);
+    expect(message).not.toContain(WHSEC);
+  });
+
+  it('refuses a missing Connect webhook secret file', () => {
+    fs.rmSync(path.join(configDir, 'stripe-local-connect-webhook-secret.txt'));
+    write(good);
+    expect(() => assertEmulatorSecrets(secretFile, configDir)).toThrow(/stripe-local-connect-webhook-secret\.txt/);
   });
 });
 
@@ -227,5 +263,15 @@ describe('assertSafeTarget', () => {
       E2E_FUNCTIONS_BASE: 'http://127.0.0.1:5001/demo-regroup-payments/us-central1',
     };
     await expect(assertSafeTarget(env)).rejects.toThrow(/only the payment suite emulator/);
+  });
+
+  it('refuses a Stripe key inherited from the shell before reading any secret', async () => {
+    const env = {
+      FIRESTORE_EMULATOR_HOST: '127.0.0.1:8180',
+      FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9399',
+      GCLOUD_PROJECT: 'demo-regroup-payments',
+      STRIPE_SECRET_KEY: 'sk_test_e2e_sandbox_999',
+    };
+    await expect(assertSafeTarget(env)).rejects.toThrow(/STRIPE_SECRET_KEY is set in the environment/);
   });
 });

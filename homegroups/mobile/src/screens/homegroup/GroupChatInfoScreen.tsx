@@ -19,6 +19,7 @@ import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {GroupMember} from '../../types';
 import {GroupModel} from '../../models/GroupModel';
 import {getAuth} from '@react-native-firebase/auth';
+import {logger} from '../../utils/logger';
 
 type GroupChatInfoScreenRouteProp = RouteProp<
   GroupStackParamList,
@@ -56,7 +57,7 @@ const GroupChatInfoScreen: React.FC = () => {
           setIsAdmin(isAdminUser);
         }
       } catch (error) {
-        console.error('Error loading group members:', error);
+        logger.error('Error loading group members', error);
         Alert.alert('Error', 'Failed to load group members. Please try again.');
       } finally {
         setIsLoading(false);

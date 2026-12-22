@@ -220,7 +220,7 @@ const GroupOverviewScreen: React.FC = () => {
       />
       <SubscriptionWebView
         visible={claim.paymentVisible}
-        onClose={claim.backToClaim}
+        onClose={claim.closePayment}
         onSuccess={claim.completeSubscription}
         onError={claim.failSubscription}
         userId={uid || ''}

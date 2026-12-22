@@ -5,6 +5,7 @@ import {
   log,
   recordError,
 } from '@react-native-firebase/crashlytics';
+import {logger} from '../../utils/logger';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -39,12 +40,13 @@ class ErrorBoundary extends React.Component<
       );
       recordError(getCrashlytics(), error);
     } catch (e) {
-      console.error('Failed to log error to Crashlytics:', e);
+      logger.error('Failed to log error to Crashlytics', e);
     }
 
     // Also log to console for development
-    console.error('ErrorBoundary caught an error:', error);
-    console.error('Component stack:', errorInfo.componentStack);
+    // Already recorded above; these are for the developer console only.
+    logger.debug('ErrorBoundary caught an error', error);
+    logger.debug('Component stack', errorInfo.componentStack);
   }
 
   handleRetry = () => {

@@ -16,6 +16,7 @@ import {StackNavigationProp} from '@react-navigation/stack';
 import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {GroupStackParamList} from '../../types/navigation';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
+import {logger} from '../../utils/logger';
 
 type CreateConscienceVoteRouteProp = RouteProp<
   GroupStackParamList,
@@ -97,7 +98,7 @@ const CreateConscienceVoteScreen: React.FC = () => {
         ],
       );
     } catch (error: any) {
-      console.error('Error creating vote:', error);
+      logger.error('Error creating vote', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to create vote. Please try again.',

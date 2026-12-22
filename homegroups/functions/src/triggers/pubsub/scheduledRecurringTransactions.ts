@@ -3,6 +3,7 @@ import * as functionsV1 from "firebase-functions/v1";
 import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
 import { db } from "../../utils/firebase";
+import { logFailure } from "../../utils/logFailure";
 
 /**
  * Runs daily at 00:30 UTC.
@@ -71,7 +72,7 @@ export const scheduledRecurringTransactions = functionsV1.pubsub
           `Created recurring transaction for group ${data.groupId}, next: ${nextDate.toISOString()}`,
         );
       } catch (error) {
-        functions.logger.error(
+        logFailure(
           `Failed to process recurring transaction ${doc.id}:`,
           error,
         );

@@ -30,9 +30,10 @@ const stats = {
   primarySupporterMet: 0,
 } as any;
 const rules = { meetings: 3, chore: true, work: 20 } as any;
+const disclosure = { recipient: 'County Drug Court', purpose: 'Weekly check-in', notice: 'Notice.' };
 
 async function htmlFor(guest: any, weekStats: any = stats, phaseRules: any = rules) {
-  await exportWeeklyReportPDF(guest, weekStats, '2026-10-05', phaseRules);
+  await exportWeeklyReportPDF(guest, weekStats, '2026-10-05', phaseRules, disclosure);
   return (generatePDF as jest.Mock).mock.calls[0][0].html as string;
 }
 

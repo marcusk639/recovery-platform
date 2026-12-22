@@ -5,7 +5,9 @@
 # also refuses a peer leader itself (RequireHouseRole; the Jest guard table,
 # OPS-041/049), and the payments rules check the tier. A peer leader still
 # helps run the house: Drug Testing and Resident Intake show (Applications are
-# for owners and managers, #321: peer-leader-applications.yaml).
+# for owners and managers, #321: peer-leader-applications.yaml). No compliance
+# report export on a resident's home, and the server's recordWeeklyReportExport
+# refuses one (OPS-050).
 # Persona: test-peer-leader, the admin claim on test-house-123 with a
 # house-roles tier of peerLeader (maestro/scripts/seed/docs.js staff()).
 # Run: maestro test -e APP_ID=com.rats.dev.e2e.emu maestro/flows/peer-leader-no-money.yaml
@@ -39,6 +41,39 @@ tags:
 - assertNotVisible:
     id: "house-settings-button"
 - assertNotVisible: ".*Payment Dashboard.*"
+# No compliance report export on a resident's home (it counts as Reports, owner
+# decisions 2026-11-09 and 2026-12-15). Staff notes, which a peer leader keeps,
+# sit just below where the card would be.
+- tapOn:
+    id: "guest-tab"
+- extendedWaitUntil:
+    visible:
+      id: "guest-overview-screen"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "staff-notes-section"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- assertNotVisible:
+    id: "export-compliance-report-card"
+# And the server refuses a peer leader's export outright, recording nothing.
+- runScript:
+    file: ../scripts/maestro-js/weekly-report-refused.js
+    env:
+      EMAIL: test-peer-leader@rats-e2e.com
+      PASSWORD: ${E2E_TEST_PASSWORD}
+      HOUSE_ID: test-house-123
+      GUEST_ID: guest-a
+      RECIPIENT: E2E peer leader refusal
+- assertTrue: ${output.signedIn}
+- assertTrue: ${output.refusalStatus === 'PERMISSION_DENIED'}
+- runScript:
+    file: ../scripts/maestro-js/weekly-report-recorded.js
+    env:
+      RECIPIENT: E2E peer leader refusal
+- assertTrue: ${output.weeklyReportCount === 0}
 - tapOn:
     id: "profile-tab"
 - extendedWaitUntil:

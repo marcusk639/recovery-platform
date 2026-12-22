@@ -22,6 +22,7 @@ import {generatePDF} from 'react-native-html-to-pdf';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {GroupStackParamList} from '../../types/navigation';
 import {generateAnniversaryCardHTML} from '../../components/milestones/AnniversaryCard';
+import {logger} from '../../utils/logger';
 
 type GroupMilestonesRouteProp = RouteProp<GroupStackParamList, 'GroupMilestones'>;
 type GroupMilestonesNavigationProp = StackNavigationProp<GroupStackParamList>;
@@ -93,7 +94,7 @@ const GroupMilestonesScreen: React.FC = () => {
       const result = await getMilestones({groupId});
       setData(result.data as MilestonesData);
     } catch (error: any) {
-      console.error('Error loading milestones:', error);
+      logger.error('Error loading milestones', error);
       Alert.alert('Error', 'Failed to load milestones.');
     } finally {
       setLoading(false);
@@ -210,7 +211,7 @@ const GroupMilestonesScreen: React.FC = () => {
       await loadData();
       Alert.alert('Success', `${getDaysLabel(selectedDays)} milestone recorded!`);
     } catch (error: any) {
-      console.error('Error recording milestone:', error);
+      logger.error('Error recording milestone', error);
       Alert.alert('Error', error.message || 'Failed to record milestone.');
     } finally {
       setRecording(false);
@@ -249,7 +250,7 @@ const GroupMilestonesScreen: React.FC = () => {
         });
       }
     } catch (error: any) {
-      console.error('Error sharing anniversary card:', error);
+      logger.error('Error sharing anniversary card', error);
       Alert.alert('Error', 'Failed to generate anniversary card.');
     }
   };

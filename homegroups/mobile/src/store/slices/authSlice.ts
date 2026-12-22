@@ -29,6 +29,7 @@ import {
   OnboardingIntent,
 } from '../../types';
 import {Sponsorship, SponsorSettings} from '../../types/sponsorship';
+import {logger} from '../../utils/logger';
 
 // Re-export for convenience
 export type {OnboardingData, OnboardingIntent};
@@ -151,8 +152,8 @@ const mapUserToSliceData = (
     ('recoveryDate' in user
       ? user.recoveryDate
       : 'sobrietyStartDate' in user && user.sobrietyStartDate
-        ? (user.sobrietyStartDate as Timestamp).toDate().toISOString()
-        : null) ?? null;
+      ? (user.sobrietyStartDate as Timestamp).toDate().toISOString()
+      : null) ?? null;
 
   const notificationSettingsData = user.notificationSettings ?? {};
   const privacySettingsData = user.privacySettings ?? {};
@@ -236,11 +237,11 @@ export const fetchUserData = createAsyncThunk<
     const user: User | null = await UserModel.getById(uid);
     const userData = mapUserToSliceData(user);
     if (!userData) {
-      console.warn(`No user document found or mapping failed for UID: ${uid}`);
+      logger.warn('No user document found or mapping failed for user');
     }
     return userData;
   } catch (error: any) {
-    console.error('Fetch user data error (UserModel):', error);
+    logger.error('Fetch user data error (UserModel)', error);
     return rejectWithValue(error.message || 'Failed to fetch user data');
   }
 });
@@ -337,7 +338,7 @@ export const updateUserPrivacySettings = createAsyncThunk<
         userData: mapUserToSliceData(updatedUser),
       };
     } catch (error: any) {
-      console.error('Error updating privacy settings (UserModel):', error);
+      logger.error('Error updating privacy settings (UserModel)', error);
       return rejectWithValue(
         error.message || 'Failed to update privacy settings',
       );
@@ -375,7 +376,7 @@ export const updateUserNotificationSettings = createAsyncThunk<
         userData: mapUserToSliceData(updatedUser),
       };
     } catch (error: any) {
-      console.error('Error updating notification settings (UserModel):', error);
+      logger.error('Error updating notification settings (UserModel)', error);
       return rejectWithValue(
         error.message || 'Failed to update notification settings',
       );
@@ -526,7 +527,7 @@ export const checkOnboardingStatus = createAsyncThunk<
     // Neither Firestore nor cache has completion - user needs onboarding
     return {complete: false, data: null};
   } catch (error: any) {
-    console.error('Error checking onboarding status:', error);
+    logger.error('Error checking onboarding status', error);
 
     // On error, fall back to AsyncStorage cache
     try {
@@ -541,7 +542,7 @@ export const checkOnboardingStatus = createAsyncThunk<
         return {complete: true, data: cachedData};
       }
     } catch (cacheError) {
-      console.error('Error reading cache:', cacheError);
+      logger.error('Error reading cache', cacheError);
     }
 
     return rejectWithValue(
@@ -595,7 +596,7 @@ export const completeOnboarding = createAsyncThunk<
 
       return onboardingData;
     } catch (error: any) {
-      console.error('Error completing onboarding:', error);
+      logger.error('Error completing onboarding', error);
       return rejectWithValue(error.message || 'Failed to complete onboarding');
     }
   },
@@ -658,8 +659,8 @@ export const signUpAndCompleteOnboarding = createAsyncThunk<
             );
           }
         } catch (groupError: any) {
-          console.warn(
-            'Failed to join group during onboarding:',
+          logger.warn(
+            'Failed to join group during onboarding',
             groupError.message,
           );
           // Don't fail the entire operation if group join fails
@@ -707,7 +708,7 @@ export const signUpAndCompleteOnboarding = createAsyncThunk<
         onboardingData,
       };
     } catch (error: any) {
-      console.error('Error in signUpAndCompleteOnboarding:', error);
+      logger.error('Error in signUpAndCompleteOnboarding', error);
 
       let errorMessage = 'Failed to complete sign up';
       if (error.code === 'auth/email-already-in-use') {
@@ -1013,7 +1014,7 @@ const authSlice = createSlice({
         }
       })
       .addCase(updateFcmToken.rejected, (state, action) => {
-        console.error('FCM Token update failed (reducer):', action.payload);
+        logger.error('FCM Token update failed (reducer)', action.payload);
       })
 
       .addCase(updateSponsorSettings.fulfilled, (state, action) => {

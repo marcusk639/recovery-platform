@@ -1,8 +1,10 @@
+import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { getUser, getInvitationsForHouse, houseCollection } from '../api/firestore';
+import { getUser, houseCollection } from '../api/firestore';
 import { changeSubscriptionHouses } from './operatorSubscriptionWrite';
-import { totalResidents } from './tierCaps';
+import { fetchClaimsByUid, isActiveGuestDoc, isPlausibleUid } from './guestMembership';
+import { holds } from './houseRoleStore';
 import { Invitation, InvitationRole } from '../entities/Invitation';
 import OperatorSubscription from '../entities/OperatorSubscription';
 
@@ -27,30 +29,82 @@ const isPendingResidentInvite = (inv: Invitation, redeemingToken?: string): bool
   roleConsumesResidentSlot(inv.role) &&
   new Date(inv.expiresAt).getTime() >= Date.now();
 
+type Tx = FirebaseFirestore.Transaction;
+const db = () => admin.firestore();
+
 /**
- * Counts outstanding (pending, unexpired, resident-consuming) invitations
- * across every house on the operator's subscription. Queried one house at a
- * time (single-field `houseId ==` equality) — see getInvitationsForHouse for
- * why this avoids needing a composite Firestore index.
+ * Outstanding (pending, unexpired, resident-consuming) invitations across the
+ * given houses, read in the caller's transaction. One single-field
+ * `houseId ==` query per house, so no composite index is needed.
  */
 async function countPendingResidentInvites(
+  tx: Tx,
   houseIds: string[],
   redeemingToken?: string,
 ): Promise<number> {
-  const perHouse = await Promise.all(houseIds.map((id) => getInvitationsForHouse(id)));
+  const perHouse = await Promise.all(
+    houseIds.map((id) => tx.get(db().collection('invitations').where('houseId', '==', id))),
+  );
   return perHouse
-    .flat()
-    .filter((inv) => isPendingResidentInvite(inv as Invitation, redeemingToken)).length;
+    .flatMap((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Invitation & { id: string }))
+    .filter((inv) => isPendingResidentInvite(inv, redeemingToken)).length;
+}
+
+/**
+ * Residents living in the given houses now, from the authoritative records,
+ * read in the caller's transaction: an account counts once per house when its
+ * LIVE custom claims hold the guest claim for the house (server-written; a
+ * departure, discharge, move or removal revokes it, triggers/firestore/
+ * guestWrite), found through an active guest doc of the house or a role
+ * record of the house (house-roles, server-only; covers a redeemed resident
+ * whose guest doc is not written yet). Admin-entered residents with no
+ * account hold no claim and are not counted, as the old counter never
+ * counted them either.
+ *
+ * Replaces subscriptionMetadata.houses[*].numberOfGuests, which was raised
+ * at every redeem and never lowered (and a client could lower it): a house
+ * that was once full stayed full after its residents left.
+ */
+async function countActiveResidents(tx: Tx, houseIds: string[]): Promise<number> {
+  const candidates = await Promise.all(
+    houseIds.map(async (houseId) => {
+      const [guests, roles] = await Promise.all([
+        tx.get(db().collection('guests').where('houseId', '==', houseId)),
+        tx.get(db().collection('house-roles').where('houseId', '==', houseId)),
+      ]);
+      const uids = new Set<string>();
+      for (const doc of guests.docs) {
+        const guest = doc.data();
+        if (isActiveGuestDoc(guest) && isPlausibleUid(guest.userId)) uids.add(guest.userId);
+      }
+      const prefix = `${houseId}_`;
+      for (const doc of roles.docs) {
+        const uid = doc.id.startsWith(prefix) ? doc.id.slice(prefix.length) : '';
+        if (isPlausibleUid(uid)) uids.add(uid);
+      }
+      return { houseId, uids: [...uids] };
+    }),
+  );
+  // Errors propagate: a cap check must not guess (fetchClaimsByUid).
+  const claimsByUid = await fetchClaimsByUid(candidates.flatMap((c) => c.uids));
+  return candidates.reduce(
+    (sum, { houseId, uids }) =>
+      sum + uids.filter((uid) => holds(claimsByUid.get(uid) ?? undefined, 'guest', houseId)).length,
+    0,
+  );
 }
 
 /**
  * Enforces the operator's resident cap before a guest/senior-peer invitation
- * is created or accepted. Counts BOTH already-occupied resident slots
- * (persisted `subscriptionMetadata.houses[*].numberOfGuests`) and
- * outstanding pending invitations, summed across every house on the
- * subscription — counting only accepted residents would let an operator
- * blow past the cap by sending many invitations at once and having them all
- * accepted later.
+ * is created or accepted. Counts BOTH the residents living in the houses now
+ * (countActiveResidents) and outstanding pending invitations, summed across
+ * every house on the subscription — counting only accepted residents would
+ * let an operator blow past the cap by sending many invitations at once and
+ * having them all accepted later.
+ *
+ * Every read is made in `tx`, the transaction that also writes the
+ * invitation at create (util/inviteCapacity), so two concurrent invitations
+ * cannot both take the last slot.
  *
  * Deliberately FAILS OPEN (allows the operation) when the limit cannot be
  * resolved — e.g. the house has no owner on record, the owner has no
@@ -72,7 +126,8 @@ async function countPendingResidentInvites(
 export async function assertResidentCapacityAvailable(
   ownerId: string | undefined,
   houseId: string,
-  redeemingToken?: string,
+  redeemingToken: string | undefined,
+  tx: Tx,
 ): Promise<void> {
   if (!ownerId) {
     logger.warn('residentCapacity: house has no resolvable owner — allowing', {
@@ -81,8 +136,10 @@ export async function assertResidentCapacityAvailable(
     return;
   }
 
-  const owner = await getUser(ownerId);
-  const meta = owner?.subscriptionMetadata;
+  const ownerSnap = await tx.get(db().collection('users').doc(ownerId));
+  const meta = ownerSnap.exists
+    ? (ownerSnap.data()?.subscriptionMetadata as OperatorSubscription | undefined)
+    : undefined;
   const maxResidents = meta?.maxResidents;
 
   if (!meta || maxResidents === undefined) {
@@ -99,8 +156,11 @@ export async function assertResidentCapacityAvailable(
   const houseIds = Object.keys(meta.houses ?? {});
   if (!houseIds.includes(houseId)) houseIds.push(houseId);
 
-  const pending = await countPendingResidentInvites(houseIds, redeemingToken);
-  const current = totalResidents(meta) + pending;
+  const [pending, residents] = await Promise.all([
+    countPendingResidentInvites(tx, houseIds, redeemingToken),
+    countActiveResidents(tx, houseIds),
+  ]);
+  const current = residents + pending;
 
   if (current + 1 > maxResidents) {
     logger.info('residentCapacity: blocked at plan limit', {
@@ -116,18 +176,18 @@ export async function assertResidentCapacityAvailable(
 }
 
 /**
- * Persists the newly-accepted resident so future cap checks see it as an
- * occupied slot rather than (transiently) a pending invitation. Same
- * `numberOfGuests` counter and tier-only guard as updateSubscriptionGuests'
- * add branch, but it neither refuses nor checks the cap: the cap was checked
- * when the invitation was created and redeemed, and the redeem has happened.
+ * Raises the newly-accepted resident's house in the `numberOfGuests`
+ * occupancy counter. The invite cap no longer reads that counter (it counts
+ * the residents living there, countActiveResidents), and no departure lowers
+ * it, so it is a running total of redeems, not occupancy. Same tier-only guard
+ * as updateSubscriptionGuests' add, but it neither refuses nor checks the cap:
+ * the cap was checked when the invitation was created and redeemed.
  * A house missing from the owner's map is counted there all the same, which
- * takes a property slot, and logged at error for ops to reconcile:
- * assertResidentCapacityAvailable admits such a house, so leaving the resident
- * out would let every redeem past the cap. A house whose doc is gone (deleted
- * since the invitation) isn't brought back: onHouseDeleted freed its slot. The
- * house is read in the count's transaction, so a delete whose slot is freed
- * while the count is written is seen too. No-op for non-tier subscriptions and
+ * takes a property slot, and logged at error for ops to reconcile. A house
+ * whose doc is gone (deleted since the invitation) isn't brought back:
+ * onHouseDeleted freed its slot. The house is read in the count's
+ * transaction, so a delete whose slot is freed while the count is written is
+ * seen too. No-op for non-tier subscriptions and
  * when the owner can't be resolved.
  */
 export async function recordResidentAccepted(

@@ -10,6 +10,7 @@ import {AnnouncementModel} from '../../models/AnnouncementModel';
 import {RootState} from '../types';
 import {trackActivity} from '../../services/activityTracker';
 import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {logger} from '../../utils/logger';
 
 // Define proper entity type
 export interface AnnouncementEntity extends Announcement {
@@ -142,8 +143,8 @@ export const createAnnouncement = createAsyncThunk<
       });
     } catch (notificationError) {
       // Log error but don't fail the announcement creation
-      console.warn(
-        'Failed to send announcement notifications:',
+      logger.warn(
+        'Failed to send announcement notifications',
         notificationError,
       );
     }

@@ -42,6 +42,7 @@ import {
   DirectMessageModel,
   generateThreadId,
 } from '../../models/DirectMessageModel';
+import {logger} from '../../utils/logger';
 
 type MemberDetailScreenRouteProp = RouteProp<
   GroupStackParamList,
@@ -122,7 +123,7 @@ const MemberDetailScreen: React.FC<Props> = ({route, navigation}) => {
           setIsCurrentUserAdmin(isUserAdmin);
         }
       } catch (error) {
-        console.error('Error loading member details:', error);
+        logger.error('Error loading member details', error);
       }
     };
 
@@ -215,7 +216,7 @@ const MemberDetailScreen: React.FC<Props> = ({route, navigation}) => {
         }
       })
       .catch(err => {
-        console.error('Error initiating phone call:', err);
+        logger.error('Error initiating phone call', err);
         Alert.alert('Error', 'Could not initiate phone call');
       });
   };
@@ -238,7 +239,7 @@ const MemberDetailScreen: React.FC<Props> = ({route, navigation}) => {
         }
       })
       .catch(err => {
-        console.error('Error opening SMS app:', err);
+        logger.error('Error opening SMS app', err);
         Alert.alert('Error', 'Could not open messaging app');
       });
   };
@@ -253,7 +254,7 @@ const MemberDetailScreen: React.FC<Props> = ({route, navigation}) => {
       // Refresh members to update the Redux store
       await dispatch(fetchGroupMembers(groupId)).unwrap();
     } catch (error) {
-      console.error('Error making member admin:', error);
+      logger.error('Error making member admin', error);
       Alert.alert('Error', 'Failed to make member an admin');
     } finally {
       setProcessingAction(false);
@@ -273,7 +274,7 @@ const MemberDetailScreen: React.FC<Props> = ({route, navigation}) => {
       // Refresh members to update the Redux store
       await dispatch(fetchGroupMembers(groupId)).unwrap();
     } catch (error) {
-      console.error('Error removing admin status:', error);
+      logger.error('Error removing admin status', error);
       Alert.alert('Error', 'Failed to remove admin status');
     } finally {
       setProcessingAction(false);
@@ -320,7 +321,7 @@ const MemberDetailScreen: React.FC<Props> = ({route, navigation}) => {
         otherUserPhotoURL: member.photoUrl || undefined,
       });
     } catch (error) {
-      console.error('Error starting direct message:', error);
+      logger.error('Error starting direct message', error);
       Alert.alert('Error', 'Failed to start conversation. Please try again.');
     } finally {
       setProcessingAction(false);
@@ -353,7 +354,7 @@ const MemberDetailScreen: React.FC<Props> = ({route, navigation}) => {
               await dispatch(fetchGroupMembers(groupId)).unwrap();
               navigation.goBack();
             } catch (error) {
-              console.error('Error removing member:', error);
+              logger.error('Error removing member', error);
               Alert.alert('Error', 'Failed to remove member from the group');
               setProcessingAction(false);
             }

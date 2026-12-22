@@ -34,11 +34,14 @@ import {
   updateFinancialRecord,
 } from '../treasury';
 
+const { setCurrentUser } = require('../../../__mocks__/firebase-modular/auth');
 const ISO = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
 const RECORDS = 'houses/h1/financial-records';
 
 beforeEach(() => {
   resetOpLog();
+  // D27: writers name the signed-in account (auth uid), never a profile id.
+  setCurrentUser({ uid: 'me-uid' });
 });
 
 afterEach(() => {
@@ -119,7 +122,9 @@ describe('reads', () => {
     expect(await getCurrentWeekRecord('h1')).toBeNull();
   });
 
-  it("sums the house's EES amounts for the week", async () => {
+  // ees-records hold dollars; treasury lines are cents, so the income it
+  // pre-fills is returned in cents ($120.00 -> 12000), not 100x too small.
+  it("sums the house's EES amounts for the week, in cents", async () => {
     seedQuery('ees-records', [
       { id: 'e1', houseId: 'h1', weekStart: '2026-10-05', amount: 120 },
       { id: 'e2', houseId: 'h1', weekStart: '2026-10-05' },
@@ -127,7 +132,7 @@ describe('reads', () => {
       { id: 'e4', houseId: 'h2', weekStart: '2026-10-05', amount: 999 },
     ]);
 
-    expect(await getEESIncomeForWeek('h1', '2026-10-05')).toBe(120);
+    expect(await getEESIncomeForWeek('h1', '2026-10-05')).toBe(12000);
     expect(getOpLog()).toEqual([
       {
         op: 'getDocs',
@@ -146,52 +151,110 @@ describe('reads', () => {
   });
 });
 
+// D27 (OD-10): the rules check who edits, submits, approves and rejects, and
+// accept only the record's own fields. Writers send only those and name the
+// signed-in account.
 describe('writes', () => {
-  it('creates a record at a generated id that it also stores', async () => {
+  it('creates a record at a generated id, naming the signed-in account as submitter and editor', async () => {
     const created = await createFinancialRecord('h1', {
+      houseId: 'h1',
       period: '2026-10-05',
       status: 'draft',
+      submittedBy: 'profile-id',
+      approvedByVote: true,
+      approvedBy: 'someone',
+      notes: 'not a record field',
+      savingsBalance: undefined,
     } as any);
 
-    expect(created).toEqual({ id: 'auto-1', period: '2026-10-05', status: 'draft' });
+    const data = {
+      houseId: 'h1',
+      period: '2026-10-05',
+      status: 'draft',
+      submittedBy: 'me-uid',
+      lastEditedBy: 'me-uid',
+      approvedByVote: false,
+      id: 'auto-1',
+    };
+    expect(created).toEqual(data);
+    expect(getOpLog()).toEqual([{ op: 'set', path: `${RECORDS}/auto-1`, data }]);
+  });
+
+  it('an edit sends only content fields and names the editor; it keeps the submitter on a draft', async () => {
+    seedDoc(`${RECORDS}/r1`, { status: 'draft', submittedBy: 'comp' });
+
+    await updateFinancialRecord('h1', 'r1', {
+      totalIncome: 5,
+      status: 'draft',
+      submittedBy: 'profile-id',
+      approvedByVote: false,
+      notes: 'n',
+    } as any);
+
     expect(getOpLog()).toEqual([
       {
-        op: 'set',
-        path: `${RECORDS}/auto-1`,
-        data: { period: '2026-10-05', status: 'draft', id: 'auto-1' },
+        op: 'update',
+        path: `${RECORDS}/r1`,
+        data: { totalIncome: 5, status: 'draft', lastEditedBy: 'me-uid' },
       },
     ]);
   });
 
-  it('updates the given fields', async () => {
-    seedDoc(`${RECORDS}/r1`, { status: 'draft' });
+  it('an edit that submits names the signed-in account as submitter', async () => {
+    seedDoc(`${RECORDS}/r1`, { status: 'draft', submittedBy: 'comp' });
 
-    await updateFinancialRecord('h1', 'r1', { notes: 'n' } as any);
+    await updateFinancialRecord('h1', 'r1', { status: 'submitted' } as any);
 
-    expect(getOpLog()).toEqual([{ op: 'update', path: `${RECORDS}/r1`, data: { notes: 'n' } }]);
+    expect(getOpLog()[0].data).toEqual({
+      status: 'submitted',
+      submittedBy: 'me-uid',
+      lastEditedBy: 'me-uid',
+    });
   });
 
-  it('submits, approves and rejects with exactly their fields', async () => {
+  it('submits, approves and rejects with exactly their fields, naming the signed-in account', async () => {
     seedDoc(`${RECORDS}/r1`, { status: 'draft' });
 
     await submitForApproval('h1', 'r1');
-    await approveRecord('h1', 'r1', 'u1');
+    await approveRecord('h1', 'r1', 'ignored-profile-id');
     await rejectRecord('h1', 'r1', 'wrong total');
 
     expect(getOpLog()).toEqual([
-      { op: 'update', path: `${RECORDS}/r1`, data: { status: 'submitted', submittedAt: ISO } },
       {
         op: 'update',
         path: `${RECORDS}/r1`,
-        data: { status: 'approved', approvedBy: 'u1', approvedAt: ISO },
+        data: {
+          status: 'submitted',
+          submittedAt: ISO,
+          submittedBy: 'me-uid',
+          lastEditedBy: 'me-uid',
+        },
       },
       {
         op: 'update',
         path: `${RECORDS}/r1`,
-        data: { status: 'rejected', rejectionReason: 'wrong total' },
+        data: { status: 'approved', approvedBy: 'me-uid', approvedAt: ISO },
+      },
+      {
+        op: 'update',
+        path: `${RECORDS}/r1`,
+        data: {
+          status: 'rejected',
+          rejectionReason: 'wrong total',
+          rejectedBy: 'me-uid',
+          rejectedAt: ISO,
+        },
       },
     ]);
     expect(readDoc(`${RECORDS}/r1`)?.status).toBe('rejected');
+  });
+
+  it('refuses to write when no account is signed in', async () => {
+    setCurrentUser(null);
+    await expect(approveRecord('h1', 'r1', 'u1')).rejects.toThrow(
+      'Failed to approve financial record',
+    );
+    expect(getOpLog()).toEqual([]);
   });
 
   it('reports a failed write with its message', async () => {

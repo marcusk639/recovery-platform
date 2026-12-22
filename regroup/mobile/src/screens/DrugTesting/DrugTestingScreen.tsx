@@ -5,6 +5,9 @@ import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useData } from '../../context/DataContext';
 import { useHouseDrugTests } from '../../state/queries/drugTestQueries';
+import { useGuests } from '../../state/queries/guestQueries';
+import { Guest } from '../../entities/Guest';
+import { FORMER_RESIDENT, residentName } from './residentName';
 import { DrugTest, DrugTestResult } from '../../entities/DrugTest';
 import { Routes } from '../../navigation/types';
 import RatsText from '../../components/rats-text/rats-text';
@@ -18,7 +21,7 @@ const RESULT_COLORS: Record<DrugTestResult, string> = {
   refused: '#9E9E9E',
 };
 
-function DrugTestRow({ test }: { test: DrugTest }) {
+function DrugTestRow({ test, resident }: { test: DrugTest; resident: string }) {
   const navigation = useNavigation<any>();
   const resultLabel =
     test.result.charAt(0).toUpperCase() + test.result.slice(1);
@@ -32,6 +35,12 @@ function DrugTestRow({ test }: { test: DrugTest }) {
         })
       }>
       <View style={styles.rowLeft}>
+        <RatsText
+          translate={false}
+          text={resident}
+          style={styles.resident}
+          testID={`drug-test-resident-${test.id}`}
+        />
         <RatsText
           translate={false}
           text={new Date(test.testDate).toLocaleDateString()}
@@ -70,6 +79,10 @@ export default function DrugTestingScreen() {
   const insets = useSafeAreaInsets();
   const { currentHouse } = useData();
   const { data: tests, isLoading } = useHouseDrugTests(currentHouse?.id ?? '');
+  // Staff only (guardedScreens): names each test's resident.
+  const { data: guestsMap = {} } = useGuests(currentHouse?.id ?? '');
+  const nameOf = (guestId: string) =>
+    residentName((guestsMap as Record<string, Guest>)[guestId]) ?? FORMER_RESIDENT;
 
   const [filter, setFilter] = useState<DrugTestResult | 'all'>('all');
 
@@ -119,7 +132,9 @@ export default function DrugTestingScreen() {
       <FlatList
         data={filteredTests}
         keyExtractor={item => item.id}
-        renderItem={({ item }) => <DrugTestRow test={item} />}
+        renderItem={({ item }) => (
+          <DrugTestRow test={item} resident={nameOf(item.guestId)} />
+        )}
         contentContainerStyle={styles.list}
       />
       <TouchableOpacity
@@ -157,6 +172,7 @@ const styles = StyleSheet.create({
   rowLeft: { flex: 1 },
   date: { fontSize: 15, fontWeight: '600' },
   observer: { fontSize: 13, color: '#666', marginTop: 2 },
+  resident: { fontSize: 15, fontWeight: '600', color: '#333', marginBottom: 2 },
   randomBadge: {
     fontSize: 11,
     color: '#1976D2',

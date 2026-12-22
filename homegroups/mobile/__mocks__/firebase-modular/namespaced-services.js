@@ -66,4 +66,26 @@ function crashlyticsPackage(crashlytics) {
   });
 }
 
-module.exports = {messagingPackage, crashlyticsPackage};
+// ref(getStorage(), path) calls storage().ref(path); putFile(ref, uri) and
+// getDownloadURL(ref) call the same methods on the ref the namespaced code used.
+function storagePackage(storage) {
+  return Object.assign(storage, {
+    getStorage: () => storage(),
+    ref: (instance, ...args) => instance.ref(...args),
+    putFile: (ref, ...args) => ref.putFile(...args),
+    getDownloadURL: ref => ref.getDownloadURL(),
+  });
+}
+
+function analyticsPackage(analytics) {
+  return Object.assign(analytics, withMethods(['logEvent', 'logScreenView']), {
+    getAnalytics: () => analytics(),
+  });
+}
+
+module.exports = {
+  messagingPackage,
+  crashlyticsPackage,
+  storagePackage,
+  analyticsPackage,
+};

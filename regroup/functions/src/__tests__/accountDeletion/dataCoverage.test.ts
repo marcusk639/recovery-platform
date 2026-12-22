@@ -118,6 +118,30 @@ const USER_DATA: Entry[] = [
     data: { guestId: 'g1', houseId: 'h1', amountCents: 100, status: 'charged' },
     fate: 'retained-by-policy',
   },
+  // retained-by-policy: a resident's accounting of disclosures, one entry per
+  // compliance export that included them (callable/complianceAudit.ts); kept
+  // like complianceExports. Export id, guest id, role, recipient, counts.
+  {
+    path: 'complianceDisclosures/x8_g1',
+    data: { exportId: 'x8', houseId: 'h1', guestId: 'g1', exporterRole: 'owner' },
+    fate: 'retained-by-policy',
+  },
+  // retained-by-policy: a resident's own rent payment record (rent/residentPayments.ts):
+  // guest id, amount, PaymentIntent id, initiating uid; payment audit trail like
+  // rent-collection-attempts, no contact details.
+  {
+    path: 'resident-payment-records/rp_x9',
+    data: { guestId: 'g1', houseId: 'h1', amountCents: 100, initiatedByUid: 'u1', source: 'resident' },
+    fate: 'retained-by-policy',
+  },
+  // retained-by-policy: the audit record of each compliance export
+  // (callable/complianceAudit.ts): who exported which residents' drug-test and
+  // meeting records, kept like those records; ids and counts only.
+  {
+    path: 'complianceExports/x8',
+    data: { houseId: 'h1', residentId: 'g1', guestIds: ['g1'], callerUid: 'u1' },
+    fate: 'retained-by-policy',
+  },
 ];
 
 /** Storage prefixes, same classification. */

@@ -37,6 +37,7 @@ import {
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {configureFastImage} from './src/config/fastImageDefaults';
 import {registerDevMenuItems} from './src/utils/devMenu';
+import {logger} from './src/utils/logger';
 
 configureFastImage();
 
@@ -116,7 +117,7 @@ const AppContent: React.FC = () => {
   const handleDeepLink = useCallback(
     async (url: string | null) => {
       if (!url) return;
-      console.log('Handling deep link:', url);
+      logger.debug('Handling deep link');
 
       try {
         const {path, params} = parseDeepLinkUrl(url);
@@ -125,11 +126,11 @@ const AppContent: React.FC = () => {
         if (path === 'stripe-redirect') {
           const status = params['redirect_status'];
           if (status === 'succeeded') {
-            console.log('Stripe payment completed successfully');
+            logger.debug('Stripe payment completed successfully');
             // The payment sheet will handle the success state
             return;
           } else {
-            console.log('Stripe payment failed or was cancelled');
+            logger.debug('Stripe payment failed or was cancelled');
             return;
           }
         }
@@ -138,7 +139,7 @@ const AppContent: React.FC = () => {
         if (path === 'payment-success') {
           const subscriptionId = params['subscriptionId'];
           const groupId = params['groupId'];
-          console.log('Subscription payment successful:', subscriptionId);
+          logger.debug('Subscription payment successful', subscriptionId);
 
           // Show success alert
           setTimeout(() => {
@@ -168,7 +169,7 @@ const AppContent: React.FC = () => {
 
         if (path === 'payment-cancelled') {
           const groupId = params['groupId'];
-          console.log('Subscription payment cancelled');
+          logger.debug('Subscription payment cancelled');
           // Navigate back to group overview
           if (groupId && navigationRef.current) {
             navigationRef.current.navigate('Main', {
@@ -185,7 +186,7 @@ const AppContent: React.FC = () => {
         if (path === 'payment-error') {
           const error = params['error'];
           const groupId = params['groupId'];
-          console.log('Subscription payment error:', error);
+          logger.debug('Subscription payment error', error);
           setTimeout(() => {
             Alert.alert(
               'Payment Failed',
@@ -236,7 +237,7 @@ const AppContent: React.FC = () => {
           }
 
           if (groupId) {
-            console.log('Navigating to group:', groupId);
+            logger.debug('Navigating to group', groupId);
             if (navigationRef.current) {
               navigationRef.current.navigate('Main', {
                 screen: 'Home',
@@ -254,7 +255,7 @@ const AppContent: React.FC = () => {
         if (path === 'join') {
           const code = params['code'];
           if (code) {
-            console.log('Extracted invite code:', code);
+            logger.debug('Extracted invite code from link');
             const state = store.getState();
             if (!state.auth.isAuthenticated || !state.auth.user) {
               Alert.alert(
@@ -271,7 +272,7 @@ const AppContent: React.FC = () => {
               return;
             }
             try {
-              console.log(`Calling joinGroupByInviteCode with code: ${code}`);
+              logger.debug('Calling joinGroupByInviteCode');
               const joinGroupFunction = httpsCallable(
                 getFunctions(),
                 'joinGroupByInviteCode',
@@ -284,7 +285,7 @@ const AppContent: React.FC = () => {
               };
 
               if (success && groupId) {
-                console.log(`Successfully joined group ${groupId}`);
+                logger.debug('Joined group from invite link', {groupId});
                 if (navigationRef.current) {
                   navigationRef.current.navigate('Main', {
                     screen: 'Home',
@@ -295,14 +296,14 @@ const AppContent: React.FC = () => {
                   });
                 }
               } else {
-                console.error('Failed to join group:', message);
+                logger.error('Failed to join group', message);
                 Alert.alert(
                   'Join Failed',
                   message || 'Could not join the group using this code.',
                 );
               }
             } catch (error: any) {
-              console.error('Error calling joinGroupByInviteCode:', error);
+              logger.error('Error calling joinGroupByInviteCode', error);
               Alert.alert(
                 'Error',
                 error.message ||
@@ -313,7 +314,7 @@ const AppContent: React.FC = () => {
           return;
         }
       } catch (e) {
-        console.error('Error handling deep link:', url, e);
+        logger.error('Error handling deep link', e);
       }
     },
     [dispatch],
@@ -359,9 +360,9 @@ const App = () => {
         // Log app start
         log(getCrashlytics(), 'App started');
 
-        console.log('Crashlytics initialized successfully');
+        logger.debug('Crashlytics initialized successfully');
       } catch (error) {
-        console.error('Failed to initialize Crashlytics:', error);
+        logger.error('Failed to initialize Crashlytics', error);
       }
     };
 
@@ -385,7 +386,7 @@ const App = () => {
 
           log(getCrashlytics(), `User signed in: ${user.uid}`);
         } catch (error) {
-          console.error('Failed to set Crashlytics user:', error);
+          logger.error('Failed to set Crashlytics user', error);
         }
       } else {
         // Clear user data on sign out
@@ -393,7 +394,7 @@ const App = () => {
           await setUserId(getCrashlytics(), '');
           log(getCrashlytics(), 'User signed out');
         } catch (error) {
-          console.error('Failed to clear Crashlytics user:', error);
+          logger.error('Failed to clear Crashlytics user', error);
         }
       }
     });
@@ -431,7 +432,7 @@ const App = () => {
     if (stripePublishableKey) {
       initStripe({publishableKey: stripePublishableKey});
     } else {
-      console.warn(
+      logger.warn(
         'STRIPE_TEST_PUBLISHABLE_KEY is not set (no .env); Stripe is disabled and payment flows will not work.',
       );
     }

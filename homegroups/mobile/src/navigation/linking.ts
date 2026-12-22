@@ -1,6 +1,7 @@
 import {Linking} from 'react-native';
 import type {LinkingOptions} from '@react-navigation/native';
 import type {RootStackParamList} from '../types/navigation';
+import {logger} from '../utils/logger';
 
 // Define the structure of expected deep link params - Simplified
 export type LinkingParams = RootStackParamList & {
@@ -43,12 +44,12 @@ export const linking: LinkingOptions<LinkingParams> = {
   },
   async getInitialURL() {
     const url = await Linking.getInitialURL();
-    console.log('Initial URL:', url);
+    logger.debug('Initial URL received');
     return url;
   },
   subscribe(listener) {
     const subscription = Linking.addEventListener('url', ({url}) => {
-      console.log('Deep link URL received:', url);
+      logger.debug('Deep link URL received');
       listener(url);
     });
 
@@ -56,7 +57,7 @@ export const linking: LinkingOptions<LinkingParams> = {
     const universalLinkSubscription = Linking.addEventListener(
       'url',
       ({url}) => {
-        console.log('Universal link received:', url);
+        logger.debug('Universal link received');
         if (url.startsWith('https://homegroups-app.com')) {
           listener(url);
         }

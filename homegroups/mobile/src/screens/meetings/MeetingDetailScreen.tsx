@@ -36,6 +36,7 @@ import {
   fetchGroupById,
   selectGroupById,
 } from '../../store/slices/groupsSlice';
+import {logger} from '../../utils/logger';
 
 type MeetingDetailRouteProp = RouteProp<GroupStackParamList, 'MeetingDetail'>;
 type MeetingDetailNavigationProp = StackNavigationProp<
@@ -77,7 +78,7 @@ const MeetingDetailScreen: React.FC = () => {
         .unwrap()
         .catch(err => {
           if (err?.name !== 'ConditionError') {
-            console.error('Error loading group for meeting detail:', err);
+            logger.error('Error loading group for meeting detail', err);
           }
         })
         .finally(() => setGroupLoading(false));

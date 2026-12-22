@@ -370,6 +370,14 @@ jobs:
     # blocks a mobile PR before launch. A skipped job counts as passed.
     if: needs.changes.outputs.portal == 'true'
     runs-on: ubuntu-latest
+    # The job hands a Stripe sandbox key to the PR's own code (the functions it
+    # starts), so the key lives in this environment, not in repository secrets:
+    # the environment's required reviewers approve a run before the key reaches
+    # it. Owner setup (repo Settings > Environments > regroup-portal-e2e):
+    # required reviewers, the two REGROUP_PORTAL_E2E_STRIPE_* secrets moved here
+    # from repository secrets. Until then GitHub creates it unprotected and the
+    # repository secrets still apply.
+    environment: regroup-portal-e2e
     timeout-minutes: 30
     # The tests share one set of emulators, so one worker per runner. Each shard is
     # its own runner with its own emulators; Playwright keeps a spec file in one shard.

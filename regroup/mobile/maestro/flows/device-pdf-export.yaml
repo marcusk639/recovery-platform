@@ -1,12 +1,19 @@
-# Device pass (#160) row 4: compliance PDF export from a resident's home.
-# Android: react-native-html-to-pdf writes the week's report and the app hands
-# the PDF to the system share sheet. iOS: export is switched off
-# on purpose until it is verified on a device (services/reportExport.ts
-# isPDFExportAvailable, decision record Task 6), so the app says so instead.
-# Persona: the manager, on the resident the guest tab opens on. The export needs
-# that resident's current-week summary, which the functions emulator writes a
-# few seconds after the seed.
-# Run: maestro/scripts/run-flows.sh device-pdf-export
+# Device pass (#160) row 4, EMU-004 and OPS-017: compliance PDF export from a
+# resident's home, as round 2 left it (M2, owner decision 2026-12-15).
+# Android: the owner or a manager says who the report is for and why
+# (WeeklyReportDisclosureForm), the server records the export and the
+# resident's accounting of disclosures (recordWeeklyReportExport) before
+# anything is built, react-native-html-to-pdf writes the PDF to the cache, and
+# the app hands it to the system "Save as" dialog (saveFileToDevice; React
+# Native's Share sends no file on Android), then deletes its own copy.
+# iOS: export is off until it is verified on a device
+# (services/reportExport.ts isPDFExportAvailable), so the card isn't shown.
+# Persona: test-manager, the seeded owner of test-house-123, on the resident
+# the guest tab opens on. The export needs that resident's current-week
+# summary, which the functions emulator writes a few seconds after the seed.
+# The record is found by this flow's own recipient text.
+# Run: maestro test -e APP_ID=com.regroup.app.e2e.emu \
+#   -e E2E_TEST_PASSWORD="$E2E_TEST_PASSWORD" maestro/flows/device-pdf-export.yaml
 appId: ${APP_ID}
 tags:
   - device
@@ -36,41 +43,120 @@ tags:
           env:
             GUEST_ID: guest-b
       - assertTrue: ${output.weekSummaryExists}
+# Nothing recorded for this recipient yet.
+- runScript:
+    file: ../scripts/maestro-js/weekly-report-recorded.js
+    env:
+      RECIPIENT: E2E County Drug Court
+- assertTrue: ${output.weeklyReportCount === 0}
 - tapOn:
     id: "guest-tab"
 - extendedWaitUntil:
     visible:
       id: "guest-overview-screen"
     timeout: 30000
-- scrollUntilVisible:
-    element:
-      id: "export-compliance-report-card"
-    direction: DOWN
-    centerElement: true
-    timeout: 20000
-- tapOn:
-    id: "export-compliance-report-card"
 - runFlow:
     when:
       platform: Android
     commands:
-      - assertNotVisible: "Export Error"
-      # The sheet must carry the PDF itself. It fails today, here and on main:
-      # GuestHome passes the file only as Share.share's `url`, which React
-      # Native sends on iOS alone, so Android opens an empty share sheet.
+      - scrollUntilVisible:
+          element:
+            id: "export-compliance-report-card"
+          direction: DOWN
+          centerElement: true
+          timeout: 20000
+      - tapOn:
+          id: "export-compliance-report-card"
       - extendedWaitUntil:
-          visible: ".*compliance_.*\\.pdf.*"
+          visible:
+            id: "weekly-report-recipient"
+          timeout: 15000
+      # Blank fields: the form says so and nothing is recorded or built.
+      - tapOn:
+          id: "weekly-report-export"
+      - assertVisible: "Enter who the report is for."
+      # Cancel records nothing either.
+      - tapOn:
+          id: "weekly-report-cancel"
+      - extendedWaitUntil:
+          notVisible:
+            id: "weekly-report-recipient"
+          timeout: 10000
+      - runScript:
+          file: ../scripts/maestro-js/weekly-report-recorded.js
+          env:
+            RECIPIENT: E2E County Drug Court
+      - assertTrue: ${output.weeklyReportCount === 0}
+      # Again, filled in.
+      - tapOn:
+          id: "export-compliance-report-card"
+      - extendedWaitUntil:
+          visible:
+            id: "weekly-report-recipient"
+          timeout: 15000
+      - tapOn:
+          id: "weekly-report-recipient"
+      - inputText: E2E County Drug Court
+      - tapOn:
+          id: "weekly-report-purpose"
+      - inputText: E2E weekly check-in
+      - hideKeyboard
+      - tapOn:
+          id: "weekly-report-export"
+      # The system "Save as" dialog, offering the report under the app's name.
+      - extendedWaitUntil:
+          visible: ".*Compliance report \\d{4}-\\d{2}-\\d{2}.*\\.pdf.*"
           timeout: 30000
       - assertNotVisible: "Export Failed"
-      - takeScreenshot: device-pdf-share-sheet
-      - pressKey: back
+      - takeScreenshot: device-pdf-save-dialog
+      # The record came first: one export, a weekly report by the owner, with
+      # the purpose typed, and the resident's disclosure entry.
+      - runScript:
+          file: ../scripts/maestro-js/weekly-report-recorded.js
+          env:
+            RECIPIENT: E2E County Drug Court
+      - assertTrue: ${output.weeklyReportCount === 1}
+      - assertTrue: ${output.weeklyReportKind === 'weeklyReport'}
+      - assertTrue: ${output.weeklyReportHouseId === 'test-house-123'}
+      - assertTrue: ${output.weeklyReportResidentId === 'guest-a' || output.weeklyReportResidentId === 'guest-b'}
+      - assertTrue: ${output.weeklyReportCallerRole === 'owner'}
+      - assertTrue: ${output.weeklyReportPurpose === 'E2E weekly check-in'}
+      - assertTrue: ${output.disclosureRecorded}
+      # Save it: the copy only succeeds if the PDF was really written. No
+      # hideKeyboard here: the dialog has none open, and on Android
+      # hideKeyboard presses Back, which cancels the dialog.
+      - tapOn: "SAVE|Save"
+      - extendedWaitUntil:
+          visible:
+            id: "guest-overview-screen"
+          timeout: 20000
+      - assertNotVisible: "Export Failed"
+      # The card is ready again (not "Generating PDF..."). The home screen
+      # comes back scrolled to the top.
+      - scrollUntilVisible:
+          element:
+            id: "export-compliance-report-card"
+          direction: DOWN
+          centerElement: true
+          timeout: 20000
+      - assertVisible: "Export Compliance Report"
 - runFlow:
     when:
       platform: iOS
     commands:
-      - extendedWaitUntil:
-          visible: ".*temporarily unavailable on iOS.*"
+      # Staff notes sit just below where the card would be.
+      - scrollUntilVisible:
+          element:
+            id: "staff-notes-section"
+          direction: DOWN
+          centerElement: true
           timeout: 20000
-      - tapOn: "OK"
+      - assertNotVisible:
+          id: "export-compliance-report-card"
+      - runScript:
+          file: ../scripts/maestro-js/weekly-report-recorded.js
+          env:
+            RECIPIENT: E2E County Drug Court
+      - assertTrue: ${output.weeklyReportCount === 0}
 - runFlow:
     file: ../subflows/logout.yaml

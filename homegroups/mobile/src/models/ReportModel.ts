@@ -567,7 +567,7 @@ export class ReportModel {
         callback(reports);
       },
       error => {
-        console.error('Error listening for reports:', error);
+        logger.error('Error listening for reports', error);
       },
     );
 

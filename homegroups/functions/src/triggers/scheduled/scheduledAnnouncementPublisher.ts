@@ -2,6 +2,7 @@ import * as admin from "firebase-admin";
 import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
 import { db, messaging } from "../../utils/firebase";
+import { logFailure } from "../../utils/logFailure";
 
 interface MemberData {
   userId: string;
@@ -172,7 +173,7 @@ export const scheduledAnnouncementPublisher = functionsV1.pubsub
           });
         }
       } catch (error) {
-        functions.logger.error(
+        logFailure(
           `Error publishing announcement ${announcementId} for group ${groupId}:`,
           error
         );

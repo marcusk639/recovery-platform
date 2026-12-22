@@ -7,6 +7,7 @@ import * as logger from "firebase-functions/logger";
 import { db, messaging } from "../utils/firebase";
 import * as admin from "firebase-admin";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface CompleteTreasurerHandoffData {
   groupId: string;
@@ -154,7 +155,7 @@ export const completeTreasurerHandoff = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error("Error completing treasurer handoff:", error);
+      logFailure("Error completing treasurer handoff:", error);
       throw new HttpsError("internal", "Failed to complete treasurer handoff.");
     }
   },
