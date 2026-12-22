@@ -5,7 +5,7 @@
  */
 
 import {configureStore} from '@reduxjs/toolkit';
-import groupsReducer, {searchGroups} from '../groupsSlice';
+import groupsReducer, {createGroup, searchGroups} from '../groupsSlice';
 
 // ─── Module-level mock infrastructure ─────────────────────────────────────────
 
@@ -229,5 +229,47 @@ describe('searchGroups thunk — coordinate-based search (MC-6)', () => {
     const state = store.getState().groups;
     expect(state.status).toBe('failed');
     expect(state.error).toBe('Cloud Function unavailable');
+  });
+});
+
+describe('createGroup thunk — onSuccess', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockFunctionsInstance.httpsCallable.mockReturnValue(mockCallable);
+  });
+
+  // Bug kept: onSuccess is called but not awaited, so the thunk fulfils and
+  // status is 'succeeded' while an async onSuccess (CreateGroupScreen applying
+  // a referral code) is still running. The screen re-enables Create Group then.
+  it('BUG (pinned): fulfils before an async onSuccess finishes', async () => {
+    const group = {id: 'g1', name: 'Group One'};
+    mockCallable.mockResolvedValue({data: {success: true, group}});
+    let finishOnSuccess!: () => void;
+    let onSuccessDone = false;
+    const onSuccess = jest.fn(
+      () =>
+        new Promise<void>(resolve => {
+          finishOnSuccess = () => {
+            onSuccessDone = true;
+            resolve();
+          };
+        }),
+    );
+
+    const store = buildStore();
+    const result = await store.dispatch(
+      createGroup({
+        groupData: {name: 'Group One'},
+        meetings: [],
+        paymentMethodId: 'pm_1',
+        onSuccess,
+      }),
+    );
+
+    expect(onSuccess).toHaveBeenCalledWith(group);
+    expect(result.type).toBe('groups/create/fulfilled');
+    expect(store.getState().groups.status).toBe('succeeded');
+    expect(onSuccessDone).toBe(false);
+    finishOnSuccess();
   });
 });

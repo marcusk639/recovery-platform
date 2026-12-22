@@ -92,10 +92,33 @@ service cloud.firestore {
     	return isGuest(houseIds) || isAdmin(houseIds);
     }
 
+    // An Oxford house with an active or trialing plan (owner decision OD-1a).
+    // houseType is server-only (createHouses, setOxfordEnabled; the houses
+    // update rule refuses client changes). It used to read house.oxfordEnabled,
+    // which no server code writes (only the emulator e2e seed did), so every
+    // real Oxford house was refused.
     function houseOxfordActive(houseId) {
       let h = get(/databases/$(database)/documents/houses/$(houseId)).data;
-      return h.oxfordEnabled == true &&
-        (h.subscriptionStatus == 'active' || h.subscriptionStatus == 'trialing');
+      return h.get('houseType', '') == 'oxford' &&
+        (h.get('subscriptionStatus', '') == 'active' || h.get('subscriptionStatus', '') == 'trialing');
+    }
+
+    // Owner decision OD-5: whether a house lets its peer leaders (rank 1)
+    // discharge residents. Owners and managers set
+    // houses/{houseId}.peerLeadersCanDischarge from the app (houses update
+    // rule); absent or false means off. Kept to one get(): the guests rules
+    // sit at the 1000-expression limit. A missing house doc makes the get()
+    // an error, which denies (= off).
+    function peerLeadersCanDischarge(houseId) {
+      return get(/databases/$(database)/documents/houses/$(houseId)).data
+        .get('peerLeadersCanDischarge', false) == true;
+    }
+    // A departure-class write (discharge, move-out, move to another house,
+    // delete, guest-archive write): managers and owners always; a peer leader
+    // only where the house has the setting on, and then still under the rank
+    // rules (plain residents only, never their own record).
+    function departureByRankAllowed(houseId) {
+      return callerRank(houseId) >= 2 || peerLeadersCanDischarge(houseId);
     }
 
     function isDemoAccount() {
@@ -153,12 +176,23 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
+    // OD-11: newsletter sign-ups, written and read only by the server
+    // (functions-xl's newsletter callable, Admin SDK). No client access.
+    match /newsletter-subscribers/{docId} {
+      allow read, write: if false;
+    }
+
     match /subscriptions/{subscriptionId} {
-      // House subscription records: admin of the relevant house only.
+      // House subscription records: admin of the relevant house may read.
       // Cloud Functions use the Admin SDK and bypass these rules entirely.
+      // No client writes (decision D6): the Stripe webhooks look a record up
+      // by stripeSubscriptionId and trust its userId and houseId, so a
+      // client-made record could redirect operator resolution for a real
+      // subscription. No mobile or portal code writes here; web's newsletter
+      // form (subscription.service pushEmail to subscriptions/emails) was
+      // already refused (no houseId) and stays refused (owner question OQ-4).
       allow read: if isAdmin([resource.data.houseId]);
-      allow create, update: if isAdmin([request.resource.data.houseId]);
-      allow delete: if isAdmin([resource.data.houseId]);
+      allow create, update, delete: if false;
     }
 
     match /beta-users/{docId} {
@@ -264,7 +298,7 @@ service cloud.firestore {
             'phase', 'step', 'status', 'isAdmin', 'infoEntered', 'hasJob',
             'rentOwed', 'choreFees', 'dailyHabit', 'supporters', 'jobs', 'version'
           ]) &&
-          d.get('status', 'active') == 'active' &&
+          d.get('status', '') == 'active' &&
           d.get('rentOwed', 0) == 0 &&
           d.get('choreFees', 0) == 0 &&
           d.get('dailyHabit', 0) == 0 &&
@@ -320,7 +354,12 @@ service cloud.firestore {
         return !('stripeCustomerId' in d) && !('defaultPaymentMethodId' in d);
       }
 
-      allow create: if createdByCaller(request.resource.data) &&
+      // Every create names its status (M7 follow-up, 2026-12-15): occupancy
+      // counts status == 'active' only, while claims, rent and EES read a
+      // missing status as active. The app always sends it (Guest entity
+      // default 'active'; intake, CSV import and invited self-create).
+      allow create: if request.resource.data.get('status', null) is string &&
+                       createdByCaller(request.resource.data) &&
                        billingIdsAbsent(request.resource.data) &&
                        moveOutDateValid(request.resource.data) &&
                        customRentValid(request.resource.data) &&
@@ -426,13 +465,21 @@ service cloud.firestore {
           callerRank(resource.data.houseId) >= 2 || settled(resource.data);
       }
 
+      // r is the caller's rank in the record's current house, computed once by
+      // the caller, and reused for the new house when the house is unchanged
+      // (the guests rules sit at the 1000-expression limit).
+      function departureRanksOk(r) {
+        return r > targetRank(resource.data) &&
+          (request.resource.data.houseId == resource.data.houseId ? r :
+            callerRank(request.resource.data.houseId)) > targetRank(request.resource.data) &&
+          (r >= 2 || peerLeadersCanDischarge(resource.data.houseId));
+      }
       function staffDepartureAllowed() {
         let own = resource.data.get('userId', '') == request.auth.uid;
         let changed = request.resource.data.diff(resource.data).affectedKeys()
           .hasAny(['status', 'moveOutDate', 'houseId']);
         return !(own && changed) &&
-          (!changed || (callerRank(resource.data.houseId) > targetRank(resource.data) &&
-            callerRank(request.resource.data.houseId) > targetRank(request.resource.data))) &&
+          (!changed || departureRanksOk(callerRank(resource.data.houseId))) &&
           (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['moveOutDate']) ||
            moveOutDateValid(request.resource.data));
       }
@@ -498,10 +545,13 @@ service cloud.firestore {
       // their own record.
       // Below a manager, only a settled record (above): deleting one that owes rent or chore
       // fees, then re-creating the resident without it, would clear what they owe.
+      // A peer leader's delete also needs the house's peerLeadersCanDischarge
+      // setting (OD-5).
       allow delete: if isAdmin([resource.data.houseId]) &&
         resource.data.get('userId', '') != request.auth.uid &&
         callerRank(resource.data.houseId) > targetRank(resource.data) &&
-        (callerRank(resource.data.houseId) >= 2 || settled(resource.data));
+        (callerRank(resource.data.houseId) >= 2 ||
+          (settled(resource.data) && peerLeadersCanDischarge(resource.data.houseId)));
     }
     
     match /guest-reports/{reportId} {
@@ -602,6 +652,16 @@ service cloud.firestore {
             .hasAny(['rentFrequency', 'monthlyRent', 'weeklyRent']) ||
           callerRank(houseId) >= 2;
       }
+      // peerLeadersCanDischarge (OD-5): owners and managers (rank >= 2) turn
+      // peer-leader discharge on or off from the app; a peer leader or a
+      // resident may not. Not server-owned. A boolean, or removed (= off).
+      function dischargeSettingAllowed() {
+        return !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['peerLeadersCanDischarge']) ||
+          (callerRank(houseId) >= 2 &&
+            (!('peerLeadersCanDischarge' in request.resource.data) ||
+              request.resource.data.peerLeadersCanDischarge is bool));
+      }
       function rentSettingsValid() {
         let changed = request.resource.data.diff(resource.data).affectedKeys();
         let d = request.resource.data;
@@ -620,35 +680,82 @@ service cloud.firestore {
       // (createHouses, the connect/disconnect/status callables, the Connect
       // webhooks, account deletion), so no client, the owner included, can
       // redirect rent.
+      // oxfordEnabled (decision D5a): a legacy field that houseOxfordActive()
+      // read until OD-1a and that no server code writes; a client admin of
+      // any house with an active plan could set it and unlock the Oxford
+      // writes. Kept server-owned so older app builds can't. isDemoHouse (D7):
+      // demo scoping (isDemoScopedHouses) and the public house listing
+      // (functions houses/houseListing.ts) trust it; createHouses sets it.
+      // currentCapacity (M7, 2026-12-15): the house's residents with status
+      // 'active', counted by the functions' onGuestWrite. DEPLOY ORDER: the
+      // functions (onGuestWrite recount) must deploy before these rules, or
+      // counts stop updating once clients can't write them. The public listing
+      // counts on its own. App builds before M7 wrote it in the same batch as a
+      // guest create or delete, so those builds can no longer add or delete
+      // residents (owner: no live users, only test builds).
       // The app strips these names from house saves (services/houseWrites.ts).
       allow update: if isDemoScopedHouses([houseId]) &&
         !request.resource.data.diff(resource.data).affectedKeys()
           .hasAny(['subscriptionStatus', 'guestGraceEndsAt', 'stripeAccountApi', 'superAdminId', 'houseType', 'ownerId',
-                   'rentChargesStartDate', 'rentChargesStartedAtMs', 'stripeAccountId', 'stripeStatus']) &&
+                   'rentChargesStartDate', 'rentChargesStartedAtMs', 'stripeAccountId', 'stripeStatus',
+                   'oxfordEnabled', 'isDemoHouse', 'currentCapacity']) &&
         rentSettingsValid() &&
         rentPricingAllowed() &&
+        dischargeSettingAllowed() &&
         (hasSuperAdminRoleInHouse([houseId]) ||
           (hasAdminRoleInHouse([houseId]) && !request.resource.data.diff(resource.data).affectedKeys()
             .hasAny(['stripeAccountId', 'stripeStatus', 'adminIds', 'ownerId', 'superAdminIds', 'adminId'])) ||
           // Residents (guest role, not admin) may write ONLY the fields their
-          // own app flows write (audited for PR #141): complaints and issues
-          // (Personal screen) and currentCapacity (sign-up createGuest).
+          // own app flows write (audited for PR #141): issues (Personal screen).
+          // Not currentCapacity (M7: server-counted, refused above). Not complaints (owner
+          // decision OD-7): the house doc is readable by every resident, so a
+          // complaint filed there was not confidential; residents file in
+          // /complaints, which only house admins and the plaintiff read.
           // Not rooms/phases: a resident could lower their own phase
           // thresholds, and the only resident path that wrote them (deleting
           // their own guest profile) is denied anyway (guest-archive create is
           // admin-only). Not house.disputes: the onActivityWritten Cloud
           // Function maintains it, and residents used to rewrite the whole map.
           (hasGuestRoleInHouse([houseId]) && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['complaints', 'issues', 'currentCapacity'])));
+            .hasOnly(['issues'])));
       
       match /chat/{chatId} {
         allow read, write: if isGuest([houseId]) || isAdmin([houseId]);
       }
 
-      // Oxford House: officer roster — read open to members; writes require active Oxford subscription
+      // Oxford House: officer seats (D27, owner decision OD-10, 2026-12-18).
+      // One doc per seat, officers/{role}, so a role has one holder by
+      // construction. Read: every house member. Owners and managers
+      // (callerRank >= 2) assign, renew and remove seats on an active Oxford
+      // plan; peer leaders no longer can. A seat given to an account names the
+      // holder's guest doc, which must be an active resident of this house with
+      // that account, and carries termEndsAt (a Timestamp: the app writes local
+      // midnight at the start of the day after termEndDate); the financial
+      // records rules read it. A name-only seat (onboarding, no account) stays
+      // valid. Older builds' auto-id officer docs match no seat and grant nothing.
       match /officers/{officerId} {
+        function seatGuestOk(d) {
+          let g = get(/databases/$(database)/documents/guests/$(d.guestId)).data;
+          return g.get('houseId', '') == houseId && g.get('userId', '') == d.userId &&
+            g.get('status', '') == 'active';
+        }
+        function seatOk(d) {
+          return officerId in ['president', 'treasurer', 'secretary', 'comptroller'] &&
+            d.get('role', '') == officerId &&
+            d.get('houseId', '') == houseId &&
+            d.keys().hasOnly(['id', 'role', 'houseId', 'isActive', 'name', 'userId', 'guestId',
+              'termStartDate', 'termEndDate', 'termEndsAt', 'electedAt', 'createdAt']) &&
+            d.get('isActive', false) is bool &&
+            (d.get('userId', null) == null ||
+              (d.userId is string && d.userId != '' &&
+               d.get('guestId', '') is string && d.get('guestId', '') != '' &&
+               d.get('termEndsAt', null) is timestamp &&
+               seatGuestOk(d)));
+        }
         allow read: if isGuestOrAdmin([houseId]);
-        allow create, update, delete: if isAdmin([houseId]) && houseOxfordActive(houseId);
+        allow create, update: if isAdmin([houseId]) && callerRank(houseId) >= 2 &&
+          houseOxfordActive(houseId) && seatOk(request.resource.data);
+        allow delete: if isAdmin([houseId]) && callerRank(houseId) >= 2;
       }
 
       // Oxford House: business meeting records — read open; writes require active Oxford subscription
@@ -661,7 +768,26 @@ service cloud.firestore {
       // Oxford House: governance votes — read open; creates and casts require active Oxford subscription
       match /votes/{voteId} {
         allow read: if isGuestOrAdmin([houseId]);
-        allow create: if isAdmin([houseId]) && houseOxfordActive(houseId);
+        // D25: a new vote carries only what the app's createVote writes
+        // (services/oxford/votes.ts, from screens/Oxford/Voting.tsx; meetingId
+        // is the Vote type's optional link to a house meeting), opens
+        // unclosed and unpassed, with an empty tally. Without this an admin
+        // could raw-create a vote already closed and passed (XL-32).
+        // castOxfordVote, and the closeOxfordVote callable functions-xl adds
+        // (callable/oxfordVoteClose.ts), use the Admin SDK.
+        function newVoteOk(d) {
+          return d.keys().hasOnly(['id', 'houseId', 'meetingId', 'topic', 'description', 'type',
+              'options', 'results', 'individualVotes', 'voterIds', 'threshold', 'isAnonymous',
+              'passed', 'closedAt', 'createdAt']) &&
+            d.get('houseId', houseId) == houseId &&
+            d.get('closedAt', null) == null &&
+            d.get('passed', null) == false &&
+            d.get('results', {}).size() == 0 &&
+            d.get('individualVotes', {}).size() == 0 &&
+            d.get('voterIds', []).size() == 0;
+        }
+        allow create: if isAdmin([houseId]) && houseOxfordActive(houseId) &&
+          newVoteOk(request.resource.data);
         // Hardened 2026-07-07: this used to allow any guest/admin of the
         // house to update ANY field of ANY vote doc with no scoping, which
         // is how a modified client (or a raw Firestore write) could inflate
@@ -675,13 +801,90 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Financial records — permanent audit trail, all members can read
+      // Financial records — permanent audit trail, all members can read.
+      // D27 (owner decision OD-10, 2026-12-18): the house's officers and its
+      // owners and managers keep the books, on an active Oxford plan.
+      // canKeepBooks (create, edit, submit): callerRank >= 2, or the
+      // comptroller, treasurer or president seat. canApprove (approve,
+      // reject): callerRank >= 2, or the treasurer or president seat; no
+      // fallback to other officers. A seat counts only while active, held by
+      // the caller, inside its term (termEndsAt), and while the caller is still
+      // a member of the house. Nobody approves or rejects a record they
+      // submitted or last edited, so the treasurer or president can't edit
+      // the comptroller's figures and then approve them. Every edit names its
+      // editor in lastEditedBy; a submit names the submitter. Clients only ever
+      // write approvedByVote: false. A rejection names its rejector and time
+      // (rejectedBy, rejectedAt); those and rejectionReason stay as they are
+      // through a correction and resubmit, until a later rejection. An
+      // approved record never changes. Never deleted.
       match /financial-records/{recordId} {
+        function holdsSeat(role) {
+          let p = /databases/$(database)/documents/houses/$(houseId)/officers/$(role);
+          return exists(p) && get(p).data.get('isActive', false) == true &&
+            get(p).data.get('userId', '') == request.auth.uid &&
+            get(p).data.get('termEndsAt', null) is timestamp &&
+            get(p).data.termEndsAt > request.time &&
+            isGuestOrAdmin([houseId]);
+        }
+        function canKeepBooks() {
+          return callerRank(houseId) >= 2 || holdsSeat('comptroller') ||
+            holdsSeat('treasurer') || holdsSeat('president');
+        }
+        function canApprove() {
+          return callerRank(houseId) >= 2 || holdsSeat('treasurer') || holdsSeat('president');
+        }
+        function contentFields() {
+          return ['period', 'totalIncome', 'totalExpenses', 'balance', 'breakdown',
+            'incomeLines', 'expenseLines', 'beginningCheckingBalance',
+            'endingCheckingBalance', 'savingsBalance', 'billsDue', 'chapterId',
+            'voteId', 'submittedAt'];
+        }
+        function notAuthor() {
+          return request.auth.uid != resource.data.get('submittedBy', '') &&
+            request.auth.uid != resource.data.get('lastEditedBy', '');
+        }
+        function changed() {
+          return request.resource.data.diff(resource.data).affectedKeys();
+        }
+        function newRecordOk(d) {
+          return d.keys().hasOnly(contentFields().concat(['id', 'houseId', 'status',
+              'submittedBy', 'lastEditedBy', 'approvedByVote'])) &&
+            d.get('houseId', '') == houseId &&
+            d.get('submittedBy', '') == request.auth.uid &&
+            d.get('lastEditedBy', '') == request.auth.uid &&
+            d.get('status', '') in ['draft', 'submitted'] &&
+            d.get('approvedByVote', false) == false;
+        }
+        function editOk(d) {
+          return resource.data.get('status', '') in ['draft', 'rejected'] &&
+            d.get('status', '') in ['draft', 'submitted'] &&
+            changed().hasOnly(contentFields().concat(['status', 'lastEditedBy', 'submittedBy'])) &&
+            d.get('lastEditedBy', '') == request.auth.uid &&
+            (d.get('submittedBy', '') == request.auth.uid ||
+              (d.status == 'draft' && d.get('submittedBy', '') == resource.data.get('submittedBy', ''))) &&
+            canKeepBooks();
+        }
+        function approveOk(d) {
+          return resource.data.get('status', '') == 'submitted' && d.get('status', '') == 'approved' &&
+            changed().hasOnly(['status', 'approvedBy', 'approvedAt']) &&
+            d.get('approvedBy', '') == request.auth.uid && d.get('approvedAt', null) is string &&
+            notAuthor() && canApprove();
+        }
+        function rejectOk(d) {
+          return resource.data.get('status', '') == 'submitted' && d.get('status', '') == 'rejected' &&
+            changed().hasOnly(['status', 'rejectedBy', 'rejectedAt', 'rejectionReason']) &&
+            d.get('rejectedBy', '') == request.auth.uid && d.get('rejectedAt', null) is string &&
+            d.get('rejectionReason', '') is string &&
+            notAuthor() && canApprove();
+        }
         allow read: if signedIn() && (
           isAdmin([houseId]) || isHouseGuest(houseId)
         );
-        allow create: if signedIn() && isAdmin([houseId]);
-        allow update: if signedIn() && isAdmin([houseId]);
+        allow create: if isGuestOrAdmin([houseId]) && houseOxfordActive(houseId) &&
+          newRecordOk(request.resource.data) && canKeepBooks();
+        allow update: if isGuestOrAdmin([houseId]) && houseOxfordActive(houseId) &&
+          (editOk(request.resource.data) || approveOk(request.resource.data) ||
+           rejectOk(request.resource.data));
         allow delete: if false;
       }
 
@@ -755,10 +958,37 @@ service cloud.firestore {
       allow read: if (isAdmin([resource.data.houseId]) &&
           callerRank(resource.data.houseId) >= 2) ||
         (isGuest([resource.data.houseId]) && isSameUser(resource.data.guestUserId));
+      // Each client create carries exactly what its app writer sends, so no
+      // server-owned field (refundRestoredCents, refundedAmountCents, disputed,
+      // receiptUrl, linkedTo, ...) can be seeded on a record the webhook later
+      // merges into and trusts (XL-3).
+      //  - pendingCardRecord: services/payments recordRentPayment, for the
+      //    caller's own card payment; the doc id is the PaymentIntent id when
+      //    there is one, and the webhook makes it the real record.
+      //  - manualPaymentRecord: services/payments recordManualPayment (cash,
+      //    check, Venmo, Zelle), managers and above only.
+      function paymentIdOk(d) {
+        return d.get('id', paymentId) == paymentId;
+      }
+      function pendingCardRecord(d) {
+        return d.keys().hasOnly(['id', 'guestId', 'houseId', 'amount', 'status', 'createdAt',
+                                 'description', 'stripePaymentIntentId', 'guestUserId']) &&
+          paymentIdOk(d) &&
+          d.get('status', '') == 'pending' &&
+          d.get('guestUserId', '') == request.auth.uid &&
+          d.get('stripePaymentIntentId', paymentId) in [paymentId, null];
+      }
+      function manualPaymentRecord(d) {
+        return d.keys().hasOnly(['id', 'guestId', 'houseId', 'amount', 'currency', 'status',
+                                 'description', 'createdAt', 'guestUserId']) &&
+          paymentIdOk(d) &&
+          d.get('status', '') == 'succeeded' &&
+          d.get('currency', 'usd') == 'usd' &&
+          d.amount is int && d.amount > 0 && d.amount <= 10000000;
+      }
       allow create: if isAdmin([request.resource.data.houseId]) && (
-        callerRank(request.resource.data.houseId) >= 2 || (
-          request.resource.data.get('status', '') == 'pending' &&
-          request.resource.data.get('guestUserId', '') == request.auth.uid));
+        pendingCardRecord(request.resource.data) ||
+        (callerRank(request.resource.data.houseId) >= 2 && manualPaymentRecord(request.resource.data)));
       allow update, delete: if false; // Only Cloud Functions should modify payments
     }
 
@@ -836,8 +1066,13 @@ service cloud.firestore {
         || (isGuest([request.resource.data.houseId]) && request.resource.data.plaintiff == request.auth.uid);
       // houseId is immutable on update; membership is checked against the
       // existing house so a complaint can't be re-parented into another house.
-      allow update: if isGuestOrAdmin([resource.data.houseId])
-        && request.resource.data.houseId == resource.data.houseId;
+      // A non-admin also may not change plaintiff or guestId (OD-7): reads
+      // follow the plaintiff, so a resident could otherwise point another
+      // resident's complaint at themselves and read it, or un-anonymize it.
+      allow update: if request.resource.data.houseId == resource.data.houseId && (
+        isAdmin([resource.data.houseId]) ||
+        (isGuest([resource.data.houseId]) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plaintiff', 'guestId', 'houseId'])));
       allow delete: if isAdmin([resource.data.houseId]);
     }
     
@@ -893,7 +1128,58 @@ service cloud.firestore {
       // may not seed it: it must be absent or empty. The Stripe ids must be
       // absent or empty too: the owner can delete and recreate this doc, and
       // account deletion reads them (the server still checks Stripe ownership).
+      // Role and onboarding flags (XL-1, XL-12; decisions D1a, D11). No rule
+      // grants access from them: roles come from the ID token's claims, and
+      // functions' checkoutGuard is moving to claims (XL-1; ship that first).
+      // What the rules hold:
+      //  - isSuperAdmin may be set only to false, or with a superAdmin claim
+      //    (the server sets it at operator setup; web sign-up writes false);
+      //  - potentialSuperAdmin is free at create (mobile operator sign-up),
+      //    and an update may only keep it or set it false;
+      //  - emailVerified, isAnonymous and orgSetupCompleted are free at create
+      //    and fixed after: the app's paywall read isAnonymous and
+      //    orgSetupCompleted, and the server sets orgSetupCompleted. Only an
+      //    anonymous session may create its doc with isAnonymous true.
+      // The apps read these flags as truthy, so "may only be false" means the
+      // value false (or absent), not "anything but true".
+      // isAdmin, isGuest and houseId stay client-written: mobile sets them
+      // before any claim exists (Landing role pick, invited sign-up, invite
+      // accept). The long-term fix moves those writes server-side.
+      // Mobile sign-up converts the anonymous session in place (same uid),
+      // and that session already wrote this doc (userSlice anonymouslyLogin),
+      // so sign-up's whole-doc setDoc (services/users createUser) arrives as
+      // an update. That one write, turning isAnonymous from true to false,
+      // counts as the account's create. Absent and false compare equal, so a
+      // save that echoes a default is no change.
+      function superAdminFlagOk(d) {
+        return d.get('isSuperAdmin', false) == false ||
+          ('superAdmin' in request.auth.token && request.auth.token.superAdmin is map &&
+            request.auth.token.superAdmin.size() > 0);
+      }
+      function anonymousFlagOk(d) {
+        return d.get('isAnonymous', false) == false ||
+          request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'anonymous';
+      }
+      // D18: the session must really have been linked to a credential, so a
+      // still-anonymous session can't make the "conversion" write itself.
+      function signUpConversion() {
+        return resource.data.get('isAnonymous', false) == true &&
+          request.resource.data.get('isAnonymous', false) == false &&
+          request.auth.token.get('firebase', {}).get('sign_in_provider', 'anonymous') != 'anonymous';
+      }
+      function flagKept(k) {
+        return request.resource.data.get(k, false) == resource.data.get(k, false);
+      }
+      function roleFlagChangesOk() {
+        let d = request.resource.data;
+        return (flagKept('isSuperAdmin') || superAdminFlagOk(d)) &&
+          (signUpConversion() || (
+            (d.get('potentialSuperAdmin', false) == false || flagKept('potentialSuperAdmin')) &&
+            flagKept('emailVerified') && flagKept('isAnonymous') && flagKept('orgSetupCompleted')));
+      }
       allow create: if isSameUser(userId) &&
+        superAdminFlagOk(request.resource.data) &&
+        anonymousFlagOk(request.resource.data) &&
         (!('subscriptionMetadata' in request.resource.data) ||
           ((!('status' in request.resource.data.subscriptionMetadata) ||
               request.resource.data.subscriptionMetadata.status == '') &&
@@ -921,6 +1207,7 @@ service cloud.firestore {
       // echoes the stamp read at login, and sign-up's whole-doc setDoc
       // (createUser) drops it (the backstop then uses updateTime).
       allow update: if isSameUser(userId) &&
+        roleFlagChangesOk() &&
         !request.resource.data.diff(resource.data).affectedKeys()
           .hasAny(['subscriptionMetadata']) &&
         (!request.resource.data.diff(resource.data).affectedKeys()
@@ -977,8 +1264,21 @@ service cloud.firestore {
       // house admins may create/update/delete (prevents residents overwriting
       // their own discharge/financial history).
       allow read: if isGuestOrAdmin([resource.data.houseId]);
-      allow create, update: if isAdmin([request.resource.data.houseId]);
-      allow delete: if isAdmin([resource.data.houseId]);
+      // An update needs the admin to hold BOTH the record's current house and
+      // the house the write leaves it in (as for guests): checking only the
+      // new houseId let an admin of any house move another house's archived
+      // record into their own and read or rewrite it.
+      // OD-5: the app writes this record only when it removes a resident
+      // (services/guest deleteGuest, house setup), so a peer leader writes it
+      // only where the house lets peer leaders discharge; a set over an
+      // existing record is an update. Deleting one (a discharged resident's
+      // discharge and financial history) is for managers and owners only.
+      allow create: if isAdmin([request.resource.data.houseId]) &&
+        departureByRankAllowed(request.resource.data.houseId);
+      allow update: if isAdmin([resource.data.houseId]) && isAdmin([request.resource.data.houseId]) &&
+        departureByRankAllowed(resource.data.houseId) &&
+        departureByRankAllowed(request.resource.data.houseId);
+      allow delete: if isAdmin([resource.data.houseId]) && callerRank(resource.data.houseId) >= 2;
     }
 
     // The guest doc an activity claims to be for (guest doc ids are not auth
@@ -1318,7 +1618,12 @@ service cloud.firestore {
     match /ees-records/{eesId} {
       allow read: if isGuestOrAdmin([resource.data.houseId]);
       allow create: if isAdmin([request.resource.data.houseId]);
-      allow update: if isAdmin([resource.data.houseId]);
+      // houseId is immutable: onGuestWrite (functions triggers/firestore/
+      // guestWrite.ts) recomputes a house's unpaid shares from the first
+      // unpaid record of that house and week, so a record moved in from
+      // another house would set what its residents owe.
+      allow update: if isAdmin([resource.data.houseId]) &&
+        request.resource.data.houseId == resource.data.houseId;
       allow delete: if isAdmin([resource.data.houseId]);
     }
 
@@ -1328,7 +1633,26 @@ service cloud.firestore {
         isAdmin([resource.data.houseId]) ||
         isSameUser(resource.data.observedBy)
       );
-      allow create: if signedIn() && isAdmin([request.resource.data.houseId]);
+      // D21: a record is about a resident of the house it names (the court
+      // export reads drug-tests by guestId), the caller observes it as
+      // themselves, and it carries only what the app writes
+      // (services/drugTests.ts logDrugTest: DrugTestForm's fields, optional
+      // scheduledDate, plus id, escalationTriggered and createdAt, a client ISO
+      // string). Who may file is unchanged: any house admin, peer leaders
+      // included (owner decision OD-8), except that a peer leader (rank 1),
+      // who is also a resident, may not file on their own guest record.
+      function drugTestSubjectOk(d) {
+        let g = get(/databases/$(database)/documents/guests/$(d.guestId)).data;
+        return g.houseId == d.houseId &&
+          (callerRank(d.houseId) >= 2 || g.get('userId', '') != request.auth.uid);
+      }
+      allow create: if signedIn() && isAdmin([request.resource.data.houseId]) &&
+        request.resource.data.keys().hasOnly(['id', 'guestId', 'houseId', 'testDate', 'result',
+          'testType', 'substancesDetected', 'observedBy', 'observerName', 'notes',
+          'scheduledDate', 'isRandom', 'escalationTriggered', 'createdAt']) &&
+        request.resource.data.get('observedBy', '') == request.auth.uid &&
+        request.resource.data.guestId is string &&
+        drugTestSubjectOk(request.resource.data);
       allow update, delete: if false;
     }
 
@@ -1370,7 +1694,16 @@ service cloud.firestore {
     }
 
     match /staffNotes/{noteId} {
-      allow read: if isAdmin([resource.data.houseId]);
+      // D24: a peer leader (rank 1) is also a resident, so they may not read or
+      // delete resident notes about their own guest record. Shift logs have no
+      // resident. The type check comes first so listShiftLogs (filtered on
+      // type == 'shift_log') stays provable; listResidentNotes filters on
+      // guestId, so the guest read is provable too.
+      function staffNoteVisible(d) {
+        return d.type == 'shift_log' || callerRank(d.houseId) >= 2 ||
+          get(/databases/$(database)/documents/guests/$(d.guestId)).data.get('userId', '') != request.auth.uid;
+      }
+      allow read: if isAdmin([resource.data.houseId]) && staffNoteVisible(resource.data);
       allow create: if isAdmin([request.resource.data.houseId]) &&
         staffNoteShape(request.resource.data) &&
         request.resource.data.authorId == request.auth.uid &&
@@ -1378,7 +1711,7 @@ service cloud.firestore {
       allow update: if isAdmin([resource.data.houseId]) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned']) &&
         request.resource.data.pinned is bool;
-      allow delete: if isAdmin([resource.data.houseId]);
+      allow delete: if isAdmin([resource.data.houseId]) && staffNoteVisible(resource.data);
     }
 
     match /documents/{docId} {
@@ -1400,7 +1733,16 @@ service cloud.firestore {
       // No permanent download link: documents open through getDocumentLink.
       allow create: if signedIn() && isAdmin([request.resource.data.houseId])
         && !('storageUrl' in request.resource.data);
-      allow delete: if signedIn() && isAdmin([resource.data.houseId]);
+      // D24: a peer leader (rank 1) may not delete a document filed on their
+      // own guest record. (Reading it stays allowed: every resident reads
+      // their own documents, ownResidentDocument above.)
+      function notOwnDocumentBelowManager(d) {
+        let gid = d.get('guestId', '');
+        return !(gid is string) || gid == '' || callerRank(d.houseId) >= 2 ||
+          get(/databases/$(database)/documents/guests/$(gid)).data.get('userId', '') != request.auth.uid;
+      }
+      allow delete: if signedIn() && isAdmin([resource.data.houseId]) &&
+        notOwnDocumentBelowManager(resource.data);
       allow update: if false;
     }
 

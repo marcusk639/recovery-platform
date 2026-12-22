@@ -69,6 +69,7 @@ const mockInvoicesRetrieve = jest.fn();
 const mockRestoreRefundedRent = jest.fn((..._args: any[]) => Promise.resolve(0));
 jest.mock("../../webhooks/refundRestore", () => ({
   rentDecrementCents: jest.requireActual("../../webhooks/refundRestore").rentDecrementCents,
+  rentAppliedFields: jest.requireActual("../../webhooks/refundRestore").rentAppliedFields,
   restoreRefundedRent: (...args: any[]) => mockRestoreRefundedRent(...args),
 }));
 
@@ -960,6 +961,251 @@ describe("stripeWebhook — payment_intent.succeeded", () => {
       { merge: true },
     );
     // Guest rentOwed is atomically decremented by the paid amount in cents.
+    expect(mockGuestUpdate).toHaveBeenCalledWith({
+      rentOwed: { __increment: -50000 },
+    });
+  });
+
+  it("overwrites restore fields a client pre-set on the payment record (XL-3)", async () => {
+    const guestId = "guest_1";
+    const houseId = "house_1";
+    const userId = "user_1";
+
+    const mockGuestUpdate = jest.fn().mockResolvedValue(undefined);
+    const mockPaymentSet = jest.fn().mockResolvedValue(undefined);
+    // The rentOwed decrement runs inside its own transaction so it applies
+    // exactly once per PaymentIntent. Route txn.update to the guest mock this
+    // test already asserts on, dropping the ref argument.
+    const mockTxnSet = jest.fn();
+    mockRunTransaction.mockImplementation(async (fn: (txn: any) => any) =>
+      fn({
+        // A record a client created before paying, with server-only fields set.
+        get: jest.fn().mockResolvedValue({
+          exists: true,
+          get: (field: string) =>
+            ({
+              status: "pending",
+              refundRestoredCents: 9_999_999,
+              disputeRestoredCents: 9_999_999,
+              disputeRestores: { dp_fake: 50000 },
+              refundRestoreEventMs: 9_999_999_999_999,
+              refundRestoreAsOfMs: 9_999_999_999_999,
+            })[field],
+        }),
+        set: mockTxnSet,
+        update: (_ref: any, data: any) => mockGuestUpdate(data),
+      }),
+    );
+    const mockUserGet = jest.fn().mockResolvedValue({
+      exists: true,
+      data: () => ({ messagingToken: [] }),
+    });
+
+    mockConstructEvent.mockReturnValue({
+      id: "evt_pi_succeeded",
+      type: "payment_intent.succeeded",
+      account: undefined,
+      data: {
+        object: {
+          id: "pi_test_1",
+          amount: 50000, // $500.00
+          currency: "usd",
+          metadata: { guestId, houseId },
+        },
+      },
+    });
+
+    mockCollectionFn.mockImplementation((col: string) => {
+      if (col === "guests") {
+        return {
+          doc: jest.fn().mockReturnValue({
+            get: jest.fn().mockResolvedValue({
+              exists: true,
+              data: () => ({
+                userId,
+                firstName: "Jane",
+                lastName: "Doe",
+                balance: 600,
+                houseId,
+                rentDueDate: "2026-06-30",
+              }),
+            }),
+            update: mockGuestUpdate,
+          }),
+        };
+      }
+      if (col === "payments") {
+        return {
+          doc: jest.fn().mockReturnValue({
+            set: mockPaymentSet,
+            update: jest.fn(),
+            get: jest.fn().mockResolvedValue({ exists: false }),
+          }),
+        };
+      }
+      if (col === "users") {
+        return {
+          doc: jest.fn().mockReturnValue({ get: mockUserGet }),
+          where: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
+            }),
+            get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
+          }),
+        };
+      }
+      return {
+        where: jest.fn().mockReturnValue({
+          where: jest.fn().mockReturnValue({
+            get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
+          }),
+          get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
+        }),
+        doc: jest.fn().mockReturnValue({
+          get: jest.fn().mockResolvedValue({ exists: false }),
+          update: jest.fn(),
+          set: jest.fn(),
+        }),
+      };
+    });
+
+    const req = makeReq();
+    const res = makeRes();
+
+    await (stripeWebhook as any)(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(mockTxnSet).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        rentApplied: true,
+        rentAppliedAmountCents: 50000,
+        refundRestoredCents: 0,
+        disputeRestoredCents: 0,
+        disputeRestores: "__FieldValue.delete__",
+        refundRestoreEventMs: "__FieldValue.delete__",
+        refundRestoreAsOfMs: "__FieldValue.delete__",
+      }),
+      { merge: true },
+    );
+    expect(mockGuestUpdate).toHaveBeenCalledWith({
+      rentOwed: { __increment: -50000 },
+    });
+  });
+
+  it("keeps the time a failed refund reconciled first read Stripe (XL-3)", async () => {
+    const guestId = "guest_1";
+    const houseId = "house_1";
+    const userId = "user_1";
+
+    const mockGuestUpdate = jest.fn().mockResolvedValue(undefined);
+    const mockPaymentSet = jest.fn().mockResolvedValue(undefined);
+    // The rentOwed decrement runs inside its own transaction so it applies
+    // exactly once per PaymentIntent. Route txn.update to the guest mock this
+    // test already asserts on, dropping the ref argument.
+    const mockTxnSet = jest.fn();
+    mockRunTransaction.mockImplementation(async (fn: (txn: any) => any) =>
+      fn({
+        // A record a client created before paying, with server-only fields set.
+        get: jest.fn().mockResolvedValue({
+          exists: true,
+          get: (field: string) =>
+            ({
+              status: "pending",
+              refundRestoredCents: 9_999_999,
+              disputeRestoredCents: 9_999_999,
+              disputeRestores: { dp_fake: 50000 },
+              refundRestoreEventMs: 9_999_999_999_999,
+              refundRestoreAsOfMs: 1_700_000_000_000, // a past Stripe read
+            })[field],
+        }),
+        set: mockTxnSet,
+        update: (_ref: any, data: any) => mockGuestUpdate(data),
+      }),
+    );
+    const mockUserGet = jest.fn().mockResolvedValue({
+      exists: true,
+      data: () => ({ messagingToken: [] }),
+    });
+
+    mockConstructEvent.mockReturnValue({
+      id: "evt_pi_succeeded",
+      type: "payment_intent.succeeded",
+      account: undefined,
+      data: {
+        object: {
+          id: "pi_test_1",
+          amount: 50000, // $500.00
+          currency: "usd",
+          metadata: { guestId, houseId },
+        },
+      },
+    });
+
+    mockCollectionFn.mockImplementation((col: string) => {
+      if (col === "guests") {
+        return {
+          doc: jest.fn().mockReturnValue({
+            get: jest.fn().mockResolvedValue({
+              exists: true,
+              data: () => ({
+                userId,
+                firstName: "Jane",
+                lastName: "Doe",
+                balance: 600,
+                houseId,
+                rentDueDate: "2026-06-30",
+              }),
+            }),
+            update: mockGuestUpdate,
+          }),
+        };
+      }
+      if (col === "payments") {
+        return {
+          doc: jest.fn().mockReturnValue({
+            set: mockPaymentSet,
+            update: jest.fn(),
+            get: jest.fn().mockResolvedValue({ exists: false }),
+          }),
+        };
+      }
+      if (col === "users") {
+        return {
+          doc: jest.fn().mockReturnValue({ get: mockUserGet }),
+          where: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
+            }),
+            get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
+          }),
+        };
+      }
+      return {
+        where: jest.fn().mockReturnValue({
+          where: jest.fn().mockReturnValue({
+            get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
+          }),
+          get: jest.fn().mockResolvedValue({ empty: true, docs: [] }),
+        }),
+        doc: jest.fn().mockReturnValue({
+          get: jest.fn().mockResolvedValue({ exists: false }),
+          update: jest.fn(),
+          set: jest.fn(),
+        }),
+      };
+    });
+
+    const req = makeReq();
+    const res = makeRes();
+
+    await (stripeWebhook as any)(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    const written = mockTxnSet.mock.calls.find(([, data]) => data.rentApplied === true)?.[1];
+    expect(written).toBeDefined();
+    expect("refundRestoreAsOfMs" in written).toBe(false);
+    expect(written.disputeRestoreUndone).toBe("__FieldValue.delete__");
     expect(mockGuestUpdate).toHaveBeenCalledWith({
       rentOwed: { __increment: -50000 },
     });

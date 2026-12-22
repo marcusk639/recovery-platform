@@ -261,6 +261,8 @@ const GuestSupporterSummary: React.FC<Props> = ({ navigation }) => {
             guestUserId={guest.userId}
             leftButtonTestID="change-sponsor-button"
             rightButtonTestID="meet-sponsor-button"
+            leftButtonNeedsAdmin
+            rightButtonNeedsAdmin
           />
         </View>
       </RatsStatCard>

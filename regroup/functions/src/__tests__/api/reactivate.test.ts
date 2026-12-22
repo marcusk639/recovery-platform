@@ -64,6 +64,11 @@ describe("reactivateSubscription", () => {
       // reactivateSubscription creates unconditionally, so it is keyed.
       expect.objectContaining({ idempotencyKey: expect.any(String) }),
     );
+    // Under the checkout lock: one bounded try (api/stripe LOCKED_CREATE_TIMEOUT_MS).
+    expect(mockSubscriptionsCreate).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ timeout: 20_000, maxNetworkRetries: 0 }),
+    );
     expect(fresh.subscriptionItemId).toBe("si_2");
     expect(fresh.tier).toBe("standard");
     expect(fresh.houseType).toBe("oxford");

@@ -70,6 +70,18 @@ function Row({ summary, healthLabel, manageSubscriptionUrl }: Props & { summary:
                   </a>
                 </>
               )}
+              {summary.lapsedPayments && (
+                <>
+                  {' · '}
+                  <HouseLink
+                    href={sectionPath(summary.houseId, 'payments')}
+                    route={SECTIONS.payments.route}
+                    params={{ houseId: summary.houseId, lapsed: true }}
+                    style={link}>
+                    Refunds and payment disputes
+                  </HouseLink>
+                </>
+              )}
             </span>
           )}
         </td>

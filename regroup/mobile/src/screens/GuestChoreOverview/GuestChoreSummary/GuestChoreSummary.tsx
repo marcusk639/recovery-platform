@@ -314,6 +314,7 @@ const GuestChoreSummary: React.FC<Props> = ({ navigation }) => {
             guestUserId={guest.userId}
             leftButtonTestID="change-chore-button"
             rightButtonTestID="complete-chore-button"
+            leftButtonNeedsAdmin
           />
         </View>
       </RatsStatCard>
