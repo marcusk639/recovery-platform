@@ -1006,6 +1006,16 @@ service cloud.firestore {
     }
 
     // ============================================
+    // GROUP CREATION ATTEMPTS (server-side only)
+    // Reservations (lease, Stripe customer/subscription IDs) that make the
+    // createGroupWithSubscription callable replay-safe. Written and read only
+    // by that callable via the Admin SDK; never by clients.
+    // ============================================
+    match /groupCreationAttempts/{groupId} {
+      allow read, write: if false;
+    }
+
+    // ============================================
     // TREASURER HANDOFFS (collection-group reads)
     // The mobile Treasury screen lists a user's own handoffs across all
     // groups with collectionGroup('treasurerHandoffs') filtered on
