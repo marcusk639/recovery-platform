@@ -19,7 +19,7 @@ import functions from '@react-native-firebase/functions';
 import auth, {FirebaseAuthTypes} from '@react-native-firebase/auth';
 import crashlytics from '@react-native-firebase/crashlytics';
 import {RootStackParamList} from './src/types/navigation';
-import {StripeProvider} from '@stripe/stripe-react-native';
+import {initStripe, StripeProvider} from '@stripe/stripe-react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
 import {parseDeepLinkUrl} from './src/utils/url';
@@ -29,6 +29,7 @@ import {
 } from './src/services/notifications';
 import {logger} from './src/utils/logger';
 import {useStripePublishableKey} from './src/hooks/useStripePublishableKey';
+import {StripeReadyContext} from './src/hooks/stripeReady';
 
 // Suppress all in-app LogBox toasts. They are dev-only, but in a debug build they stack up at
 // the bottom of the screen and overlap the bottom tab bar, intercepting taps meant for the tabs
@@ -470,6 +471,13 @@ const App = () => {
   // (account and live/test mode). '' until loaded: StripeProvider skips its
   // native initialise for an empty key, so the app boots and payments wait.
   const stripePublishableKey = useStripePublishableKey(!isOffline);
+  // StripeProvider initialises on its own; initStripe also registers the
+  // Android keep-JS-awake task the payment sheet starts.
+  useEffect(() => {
+    if (stripePublishableKey) {
+      initStripe({publishableKey: stripePublishableKey});
+    }
+  }, [stripePublishableKey]);
   return (
     <SafeAreaProvider>
       <Provider store={store}>
@@ -478,7 +486,9 @@ const App = () => {
           // merchantIdentifier="merchant.com.your-app-identifier" // Required for Apple Pay
           // urlScheme="your-url-scheme" // Required for some payment methods
         >
-          <AppContent />
+          <StripeReadyContext.Provider value={!!stripePublishableKey}>
+            <AppContent />
+          </StripeReadyContext.Provider>
         </StripeProvider>
       </Provider>
     </SafeAreaProvider>

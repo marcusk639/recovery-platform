@@ -13,7 +13,11 @@ import {
   reload,
   signOut,
 } from "firebase/auth";
-import { getStripe } from "../lib/stripeClient";
+import {
+  getStripe,
+  STRIPE_UNAVAILABLE_MESSAGE,
+  useStripeUnavailable,
+} from "../lib/stripeClient";
 import {
   Elements,
   CardElement,
@@ -427,6 +431,7 @@ function AuthForm() {
 // ---------- Checkout form (signed-in state) ----------
 function CheckoutForm({ user, group, onSuccess }) {
   const stripe = useStripe();
+  const stripeUnavailable = useStripeUnavailable();
   const elements = useElements();
   const [name, setName] = useState(user.displayName || "");
   const [busy, setBusy] = useState(false);
@@ -482,6 +487,9 @@ function CheckoutForm({ user, group, onSuccess }) {
       </Helper>
 
       {error && <ErrorBanner>{error}</ErrorBanner>}
+      {stripeUnavailable && (
+        <ErrorBanner>{STRIPE_UNAVAILABLE_MESSAGE}</ErrorBanner>
+      )}
 
       <Label htmlFor="name">Full name (on card)</Label>
       <Input

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { loadStripe } from '@stripe/stripe-js';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { app } from './firebase';
@@ -33,3 +34,23 @@ export function getStripe() {
   }
   return stripePromise;
 }
+
+/** True once Stripe failed to load, so a page can say payments are unavailable. */
+export function useStripeUnavailable() {
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    let active = true;
+    getStripe().then((stripe) => {
+      if (active && !stripe) {
+        setUnavailable(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return unavailable;
+}
+
+export const STRIPE_UNAVAILABLE_MESSAGE =
+  "Payments are unavailable right now. Please reload the page and try again.";

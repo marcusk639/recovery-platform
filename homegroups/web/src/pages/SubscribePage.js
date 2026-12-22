@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { getStripe } from "../lib/stripeClient";
+import {
+  getStripe,
+  STRIPE_UNAVAILABLE_MESSAGE,
+  useStripeUnavailable,
+} from "../lib/stripeClient";
 import {
   Elements,
   CardElement,
@@ -315,6 +319,7 @@ const cardElementOptions = {
 // Checkout Form Component
 function CheckoutForm({ params, price, priceFailed, onSuccess, onCancel }) {
   const stripe = useStripe();
+  const stripeUnavailable = useStripeUnavailable();
   const elements = useElements();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -387,6 +392,12 @@ function CheckoutForm({ params, price, priceFailed, onSuccess, onCancel }) {
           <ErrorMessage>
             <span>⚠️</span>
             {error}
+          </ErrorMessage>
+        )}
+        {stripeUnavailable && (
+          <ErrorMessage>
+            <span>⚠️</span>
+            {STRIPE_UNAVAILABLE_MESSAGE}
           </ErrorMessage>
         )}
         {priceFailed && (
