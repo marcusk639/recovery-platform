@@ -10,27 +10,12 @@ dotenv.config();
 import { setGlobalOptions } from "firebase-functions/v2";
 import { defineSecret } from "firebase-functions/params";
 
-// Secrets stored in Cloud Secret Manager. Firebase injects each one as
-// process.env.<NAME> at function startup. Existing process.env reads in
-// the codebase continue to work unchanged.
-const STRIPE_SECRET_KEY = defineSecret("STRIPE_SECRET_KEY");
-const STRIPE_WEBHOOK_SECRET = defineSecret("STRIPE_WEBHOOK_SECRET");
-const STRIPE_CONNECT_WEBHOOK_SECRET = defineSecret(
-  "STRIPE_CONNECT_WEBHOOK_SECRET",
-);
-const SENDGRID_API_KEY = defineSecret("SENDGRID_API_KEY");
-const RATS_API_KEY = defineSecret("RATS_API_KEY");
-const GOOGLE_MAPS_API_KEY = defineSecret("GOOGLE_MAPS_API_KEY");
+import { RUNTIME_SECRET_NAMES } from "./utils/runtimeSecrets";
 
+// Secrets stored in Cloud Secret Manager, bound to every function; see
+// utils/runtimeSecrets.ts. Firebase injects each one as process.env.<NAME>.
 setGlobalOptions({
-  secrets: [
-    STRIPE_SECRET_KEY,
-    STRIPE_WEBHOOK_SECRET,
-    STRIPE_CONNECT_WEBHOOK_SECRET,
-    SENDGRID_API_KEY,
-    RATS_API_KEY,
-    GOOGLE_MAPS_API_KEY,
-  ],
+  secrets: RUNTIME_SECRET_NAMES.map((name) => defineSecret(name)),
 });
 
 import "./utils/firebase";
