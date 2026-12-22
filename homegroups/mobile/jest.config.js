@@ -16,6 +16,7 @@ module.exports = {
     '<rootDir>/src/store/slices/__tests__/membershipHarness\\.ts$',
     '<rootDir>/src/store/slices/__tests__/authHarness\\.ts$',
     '<rootDir>/src/store/slices/__tests__/sponsorshipHarness\\.ts$',
+    '<rootDir>/src/store/slices/__tests__/firebaseFakeHarness\\.ts$',
     '<rootDir>/src/__tests__/groupOverviewHarness\\.tsx$',
     '<rootDir>/src/__tests__/createGroupHarness\\.tsx$',
     '<rootDir>/src/__tests__/createGroupQueries\\.ts$',
