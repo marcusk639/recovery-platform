@@ -30,7 +30,8 @@ jest.mock("firebase-functions", () =>
   require("./fakes/webhookDelivery").functionsMock(),
 );
 let mockTrigger: (change: unknown, context: unknown) => Promise<unknown>;
-jest.mock("firebase-functions/v1", () => ({
+jest.mock("firebase-functions/v1", () =>
+  require("./fakes/v1Mock").withRunWith({
   firestore: {
     document: () => ({
       onWrite: (handler: typeof mockTrigger) => (mockTrigger = handler),
