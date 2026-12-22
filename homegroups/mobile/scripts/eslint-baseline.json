@@ -1,5 +1,5 @@
 {
-  "total": 523,
+  "total": 520,
   "counts": {
     "src/components/announcement/AnnouncementDetail.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/components/announcement/AnnouncementDetail.tsx :: react-native/no-inline-styles": 1,
@@ -220,7 +220,6 @@
     "src/store/slices/__tests__/membershipHarness.ts :: eslint-comments/no-unused-disable": 1,
     "src/store/slices/__tests__/transactionsSlice.test.ts :: @typescript-eslint/no-unused-vars": 1,
     "src/store/slices/announcementsSlice.ts :: @typescript-eslint/no-unused-vars": 2,
-    "src/store/slices/authSlice.ts :: @typescript-eslint/no-unused-vars": 3,
     "src/store/slices/businessMeetingsSlice.ts :: @typescript-eslint/no-unused-vars": 1,
     "src/store/slices/chatSlice.ts :: @typescript-eslint/no-unused-vars": 4,
     "src/store/slices/directMessagesSlice.ts :: @typescript-eslint/no-unused-vars": 5,

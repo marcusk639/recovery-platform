@@ -54,7 +54,19 @@ jest.mock('@react-native-firebase/auth', () => {
     signOut: jest.fn(),
   };
   const fn: any = () => instance;
-  return {__esModule: true, default: fn};
+  // The slice is on the modular API (RN 0.88 upgrade); these reach the same
+  // instance jest.fns the specs stub and assert on.
+  return {
+    __esModule: true,
+    default: fn,
+    getAuth: () => instance,
+    onAuthStateChanged: (a: any, cb: any) => a.onAuthStateChanged(cb),
+    signInWithEmailAndPassword: (a: any, email: string, password: string) =>
+      a.signInWithEmailAndPassword(email, password),
+    createUserWithEmailAndPassword: (a: any, email: string, password: string) =>
+      a.createUserWithEmailAndPassword(email, password),
+    signOut: (a: any) => a.signOut(),
+  };
 });
 
 export * from '../authSlice';
@@ -116,11 +128,11 @@ export function modelUser(overrides: Record<string, unknown> = {}) {
   } as any;
 }
 
-export function makeStore(auth?: Partial<AuthState>) {
+export function makeStore(overrides?: Partial<AuthState>) {
   const base = authReducer(undefined, {type: '@@INIT'});
   return configureStore({
     reducer: {auth: authReducer},
-    preloadedState: {auth: {...base, ...auth}} as any,
+    preloadedState: {auth: {...base, ...overrides}} as any,
     // Matches src/store/index.ts: Firebase user objects live in state.
     middleware: gdm => gdm({serializableCheck: false}),
   });
