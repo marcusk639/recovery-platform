@@ -1,5 +1,6 @@
 import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
+import { MAPS_V1_SECRETS } from "../../utils/v1Secrets";
 import * as admin from "firebase-admin";
 import * as geofire from "geofire-common";
 import { db } from "../../utils/firebase";
@@ -13,7 +14,9 @@ import { logFailure } from "../../utils/logFailure";
 import * as logger from "firebase-functions/logger";
 
 // Triggered when a new group document is created
-export const onGroupCreateSetGeolocation = functionsV1.firestore
+export const onGroupCreateSetGeolocation = functionsV1
+  .runWith({ secrets: MAPS_V1_SECRETS })
+  .firestore
   .document("groups/{groupId}")
   .onCreate(async (snapshot, context) => {
     const groupId = context.params.groupId;

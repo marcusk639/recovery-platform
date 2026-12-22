@@ -1,4 +1,5 @@
 import * as functionsV1 from "firebase-functions/v1";
+import { MAPS_V1_SECRETS } from "../../utils/v1Secrets";
 import * as admin from "firebase-admin";
 import * as functions from "firebase-functions";
 import moment from "moment-timezone";
@@ -10,7 +11,9 @@ import {
 import { generateInstancesForMeeting } from "../../utils/meetingUtils";
 import { logFailure } from "../../utils/logFailure";
 
-export const updateFutureMeetingInstances = functionsV1.firestore
+export const updateFutureMeetingInstances = functionsV1
+  .runWith({ secrets: MAPS_V1_SECRETS })
+  .firestore
   .document("meetings/{meetingId}")
   .onUpdate(async (change, context) => {
     const meetingId = context.params.meetingId;

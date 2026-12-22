@@ -1,5 +1,6 @@
 import * as functions from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
+import { STRIPE_V1_SECRETS } from "../../utils/v1Secrets";
 import * as admin from "firebase-admin";
 import { stripe } from "../../utils/stripe";
 import { logFailure } from "../../utils/logFailure";
@@ -68,7 +69,9 @@ export async function reconcileSubscriptions(): Promise<void> {
   }
 }
 
-export const scheduledSubscriptionReconciler = functionsV1.pubsub
+export const scheduledSubscriptionReconciler = functionsV1
+  .runWith({ secrets: STRIPE_V1_SECRETS })
+  .pubsub
   .schedule("0 2 * * *")
   .timeZone("UTC")
   .onRun(async () => {
