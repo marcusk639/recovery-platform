@@ -48,21 +48,29 @@ jest.mock('../store/slices/authSlice', () => ({
 export const mockAuth: {currentUser: {uid: string} | null} = {
   currentUser: null,
 };
-jest.mock('@react-native-firebase/auth', () => () => mockAuth);
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').authPackage(
+    () => mockAuth,
+  ),
+);
 
 export const mockHttpsCallable = jest.fn();
 export const mockCallable = jest.fn();
 // Step 4's CreateGroupPaymentNotice fetches the live price on its own mock,
 // so mockCallable stays the referral code's alone.
 export const mockPriceCallable = jest.fn();
-jest.mock('@react-native-firebase/functions', () => () => ({
-  httpsCallable: (name: string) => {
-    mockHttpsCallable(name);
-    return name === 'getGroupSubscriptionPrice'
-      ? mockPriceCallable
-      : mockCallable;
-  },
-}));
+jest.mock('@react-native-firebase/functions', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').functionsPackage(
+    () => ({
+      httpsCallable: (name: string) => {
+        mockHttpsCallable(name);
+        return name === 'getGroupSubscriptionPrice'
+          ? mockPriceCallable
+          : mockCallable;
+      },
+    }),
+  ),
+);
 
 /** What getGroupSubscriptionPrice returns unless a suite says otherwise. */
 export const GROUP_PRICE = {
