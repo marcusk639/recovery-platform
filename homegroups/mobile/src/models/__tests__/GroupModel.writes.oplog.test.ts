@@ -127,30 +127,17 @@ describe('writes', () => {
     expect(readDoc('groups/g1')).toBeUndefined();
   });
 
-  it('completeDonation bumps the treasury and completes the donation', async () => {
+  it('completeDonation only reads the group back; the webhook credits the treasury', async () => {
     seedDoc('groups/g1', {name: 'G'});
     seedDoc('groups/g1/donations/d1', {status: 'pending'});
 
-    await GroupModel.completeDonation('g1', 25, 'd1');
+    await GroupModel.completeDonation('g1');
 
-    expect(getOpLog().slice(0, 3)).toEqual([
-      {op: 'get', path: 'groups/g1/donations/d1'},
-      {
-        op: 'update',
-        path: 'groups/g1',
-        data: {
-          'treasury.balance': {__fv: 'increment', n: 25},
-          'treasury.monthlyIncome': {__fv: 'increment', n: 25},
-          'treasury.summary.monthlyIncome': {__fv: 'increment', n: 25},
-          'treasury.summary.lastUpdated': SERVER_TS,
-        },
-      },
-      {
-        op: 'update',
-        path: 'groups/g1/donations/d1',
-        data: {status: 'completed', completedAt: SERVER_TS},
-      },
-    ]);
+    // #425: the Stripe webhook is the only writer of a card donation's
+    // credit, so the app neither bumps groups/g1.treasury nor touches the
+    // donation; it reads the group back for the screen.
+    expect(getOpLog()).toEqual([{op: 'get', path: 'groups/g1'}]);
+    expect(readDoc('groups/g1/donations/d1')).toEqual({status: 'pending'});
   });
 
   it('createFromMeeting adds the group, its admin member and links the meeting', async () => {
