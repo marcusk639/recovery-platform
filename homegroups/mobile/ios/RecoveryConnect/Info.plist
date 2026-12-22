@@ -78,6 +78,8 @@
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>We need to know your location to show you meetings near you</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Homegroups saves photos to your photo library only when you choose to save one</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>We need access to your photo library to upload a profile photo</string>
 	<key>RCTNewArchEnabled</key>
