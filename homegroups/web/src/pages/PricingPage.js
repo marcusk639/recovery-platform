@@ -1,20 +1,21 @@
-import React from "react";
-import { Link } from "react-router-dom";
-import styled from "styled-components";
-import { motion } from "framer-motion";
-import { useInView } from "react-intersection-observer";
-import NewsletterSignup from "../components/NewsletterSignup";
+import React from 'react';
+import { Link } from 'react-router-dom';
+import styled from 'styled-components';
+import { motion } from 'framer-motion';
+import { useInView } from 'react-intersection-observer';
+import NewsletterSignup from '../components/NewsletterSignup';
+import {
+  formatAnnualPrice,
+  formatPriceAmount,
+  useGroupSubscriptionPriceIfSignedIn,
+} from '../lib/groupPrice';
 
 const PageContainer = styled.div`
   padding-top: 70px;
 `;
 
 const HeroSection = styled.section`
-  background: linear-gradient(
-    135deg,
-    var(--primary-light) 0%,
-    var(--primary-color) 100%
-  );
+  background: linear-gradient(135deg, var(--primary-light) 0%, var(--primary-color) 100%);
   padding: 6rem 1rem 4rem;
   color: white;
   text-align: center;
@@ -46,8 +47,7 @@ const PageSubtitle = styled.p`
 
 const SectionContainer = styled.section`
   padding: 5rem 1rem;
-  background-color: ${(props) =>
-    props.alternate ? "var(--background-alt)" : "var(--background)"};
+  background-color: ${(props) => (props.alternate ? 'var(--background-alt)' : 'var(--background)')};
 `;
 
 const SectionContent = styled.div`
@@ -94,8 +94,7 @@ const PricingCard = styled(motion.div)`
   max-width: 380px;
   display: flex;
   flex-direction: column;
-  border: ${(props) =>
-    props.featured ? "2px solid var(--primary-color)" : "1px solid #e2e8f0"};
+  border: ${(props) => (props.featured ? '2px solid var(--primary-color)' : '1px solid #e2e8f0')};
   position: relative;
   overflow: hidden;
 
@@ -163,7 +162,7 @@ const FeatureItem = styled.li`
   font-size: 1rem;
 
   &:before {
-    content: "✓";
+    content: '✓';
     margin-right: 0.75rem;
     color: var(--success);
     font-weight: bold;
@@ -171,11 +170,9 @@ const FeatureItem = styled.li`
 `;
 
 const PricingButton = styled(Link)`
-  background-color: ${(props) =>
-    props.primary ? "var(--primary-color)" : "transparent"};
-  color: ${(props) => (props.primary ? "white" : "var(--primary-color)")};
-  border: ${(props) =>
-    props.primary ? "none" : "2px solid var(--primary-color)"};
+  background-color: ${(props) => (props.primary ? 'var(--primary-color)' : 'transparent')};
+  color: ${(props) => (props.primary ? 'white' : 'var(--primary-color)')};
+  border: ${(props) => (props.primary ? 'none' : '2px solid var(--primary-color)')};
   padding: 0.75rem 1.5rem;
   border-radius: 0.375rem;
   font-weight: 600;
@@ -185,7 +182,7 @@ const PricingButton = styled(Link)`
 
   &:hover {
     background-color: ${(props) =>
-      props.primary ? "var(--primary-dark)" : "var(--primary-light)"};
+      props.primary ? 'var(--primary-dark)' : 'var(--primary-light)'};
     text-decoration: none;
   }
 `;
@@ -236,20 +233,19 @@ const TableHead = styled.thead`
 
 const TableRow = styled.tr`
   &:nth-child(even) {
-    background-color: ${(props) =>
-      props.header ? "transparent" : "rgba(195, 218, 254, 0.2)"};
+    background-color: ${(props) => (props.header ? 'transparent' : 'rgba(195, 218, 254, 0.2)')};
   }
 `;
 
 const TableHeader = styled.th`
   padding: 1rem;
-  text-align: ${(props) => props.align || "left"};
+  text-align: ${(props) => props.align || 'left'};
   border-bottom: 1px solid #e2e8f0;
 `;
 
 const TableCell = styled.td`
   padding: 1rem;
-  text-align: ${(props) => props.align || "left"};
+  text-align: ${(props) => props.align || 'left'};
   border-bottom: 1px solid #e2e8f0;
 
   // For checkmarks
@@ -274,11 +270,7 @@ const FeatureCategory = styled.td`
 `;
 
 const EnterpriseContainer = styled.div`
-  background: linear-gradient(
-    to right,
-    var(--primary-dark),
-    var(--primary-color)
-  );
+  background: linear-gradient(to right, var(--primary-dark), var(--primary-color));
   border-radius: 0.5rem;
   padding: 3rem 2rem;
   color: white;
@@ -335,6 +327,10 @@ const PricingPage = () => {
     threshold: 0.1,
   });
 
+  // The live group price for signed-in visitors (the callable needs a
+  // signed-in user); everyone else sees no number rather than a stale one.
+  const { price } = useGroupSubscriptionPriceIfSignedIn();
+
   const cardVariants = {
     hidden: { opacity: 0, y: 20 },
     visible: (i) => ({
@@ -370,34 +366,35 @@ const PricingPage = () => {
 
   const faqItems = [
     {
-      question: "Do I need to pay to use Homegroups?",
+      question: 'Do I need to pay to use Homegroups?',
       answer:
-        "No! Finding meetings, joining groups, and all personal features are completely free. Only groups that want to use management features like treasury tracking and announcements need a subscription.",
+        'No! Finding meetings, joining groups, and all personal features are completely free. Only groups that want to use management features like treasury tracking and announcements need a subscription.',
     },
     {
-      question: "Who pays for the group subscription?",
-      answer:
-        "The group subscription is paid once per year by the group (typically $12/year). Many groups split this cost among members, which often works out to less than $1 per person per year. The group admin sets up the subscription.",
+      question: 'Who pays for the group subscription?',
+      answer: `The group subscription is paid once per year by the group${
+        price ? ` (currently ${formatAnnualPrice(price)})` : ''
+      }. Many groups split this cost among members. The group admin sets up the subscription.`,
     },
     {
       question: "What happens if my group doesn't have a subscription?",
       answer:
-        "Your group members can still use all individual features for free (finding meetings, messaging, etc.). However, group-specific features like treasury management, announcements, and member management will be unavailable until a subscription is activated.",
+        'Your group members can still use all individual features for free (finding meetings, messaging, etc.). However, group-specific features like treasury management, announcements, and member management will be unavailable until a subscription is activated.',
     },
     {
-      question: "Is there a trial period for group subscriptions?",
+      question: 'Is there a trial period for group subscriptions?',
       answer:
-        "Yes, groups get a 7-day free trial when setting up their subscription. This allows you to try all the group management features before committing to payment.",
+        'Yes, groups get a 7-day free trial when setting up their subscription. This allows you to try all the group management features before committing to payment.',
     },
     {
       question: "Can I use group features if I'm just a member?",
       answer:
-        "All individual features are free for everyone. To use group management features (like posting announcements or managing treasury), your group needs an active subscription. Once your group has a subscription, group admins can use all management features.",
+        'All individual features are free for everyone. To use group management features (like posting announcements or managing treasury), your group needs an active subscription. Once your group has a subscription, group admins can use all management features.',
     },
     {
-      question: "Do you offer discounts for multiple groups?",
+      question: 'Do you offer discounts for multiple groups?',
       answer:
-        "For intergroups, areas, or organizations managing multiple recovery groups, please contact us to discuss custom pricing options.",
+        'For intergroups, areas, or organizations managing multiple recovery groups, please contact us to discuss custom pricing options.',
     },
   ];
 
@@ -407,22 +404,19 @@ const PricingPage = () => {
         <HeroContent>
           <PageTitle>Simple, Affordable Pricing</PageTitle>
           <PageSubtitle>
-            Find meetings and connect with your recovery community—completely
-            free. Groups can unlock powerful management tools with an affordable
-            annual subscription.
+            Find meetings and connect with your recovery community—completely free. Groups can
+            unlock powerful management tools with an affordable annual subscription.
           </PageSubtitle>
         </HeroContent>
       </HeroSection>
 
       <SectionContainer>
         <SectionContent>
-          <SectionTitle>
-            Free for Individuals, Affordable for Groups
-          </SectionTitle>
+          <SectionTitle>Free for Individuals, Affordable for Groups</SectionTitle>
           <SectionDescription>
-            All individuals can find meetings, join groups, and use personal
-            features at no cost. Groups that want to use management features
-            like treasury tracking and announcements need a subscription.
+            All individuals can find meetings, join groups, and use personal features at no cost.
+            Groups that want to use management features like treasury tracking and announcements
+            need a subscription.
           </SectionDescription>
 
           <PricingContainer ref={pricingRef} as={motion.div}>
@@ -431,7 +425,7 @@ const PricingPage = () => {
               custom={0}
               variants={cardVariants}
               initial="hidden"
-              animate={pricingInView ? "visible" : "hidden"}
+              animate={pricingInView ? 'visible' : 'hidden'}
             >
               <PricingTitle>Free for Everyone</PricingTitle>
               <PricingPrice>
@@ -439,9 +433,8 @@ const PricingPage = () => {
               </PricingPrice>
               <PricingBilled>No payment required</PricingBilled>
               <PricingDescription>
-                For individuals finding meetings, joining groups, and connecting
-                with the recovery community. Completely free, no subscription
-                needed.
+                For individuals finding meetings, joining groups, and connecting with the recovery
+                community. Completely free, no subscription needed.
               </PricingDescription>
 
               <FeatureList>
@@ -464,29 +457,36 @@ const PricingPage = () => {
               custom={1}
               variants={cardVariants}
               initial="hidden"
-              animate={pricingInView ? "visible" : "hidden"}
+              animate={pricingInView ? 'visible' : 'hidden'}
             >
               <FeatureTag>FOR GROUPS</FeatureTag>
               <PricingTitle>Group Subscription</PricingTitle>
               <PricingPrice>
-                $12 <span>per year</span>
+                {price ? (
+                  <>
+                    {formatPriceAmount(price)} <span>per year</span>
+                  </>
+                ) : (
+                  <>
+                    Yearly <span>per group</span>
+                  </>
+                )}
               </PricingPrice>
               <PricingBilled>
-                Just $1/month • One payment per group
+                {price
+                  ? 'One payment per group'
+                  : 'Price shown before you pay • One payment per group'}
               </PricingBilled>
               <PricingDescription>
-                Required for groups to activate management features. Paid once
-                per year by the group (typically split among members). All
-                individual features remain free for everyone.
+                Required for groups to activate management features. Paid once per year by the group
+                (typically split among members). All individual features remain free for everyone.
               </PricingDescription>
 
               <FeatureList>
                 <FeatureItem>Create and manage your group</FeatureItem>
                 <FeatureItem>Post group announcements</FeatureItem>
                 <FeatureItem>Complete treasury management</FeatureItem>
-                <FeatureItem>
-                  Financial reports for business meetings
-                </FeatureItem>
+                <FeatureItem>Financial reports for business meetings</FeatureItem>
                 <FeatureItem>Treasurer transition tools</FeatureItem>
                 <FeatureItem>Service position tracking</FeatureItem>
                 <FeatureItem>Business meeting scheduling</FeatureItem>
@@ -506,8 +506,8 @@ const PricingPage = () => {
         <SectionContent>
           <SectionTitle>Feature Comparison</SectionTitle>
           <SectionDescription>
-            See all the features included in each plan to make the best decision
-            for your recovery group.
+            See all the features included in each plan to make the best decision for your recovery
+            group.
           </SectionDescription>
 
           <ComparisonContainer
@@ -515,7 +515,7 @@ const PricingPage = () => {
             as={motion.div}
             variants={tableVariants}
             initial="hidden"
-            animate={tableInView ? "visible" : "hidden"}
+            animate={tableInView ? 'visible' : 'hidden'}
           >
             <ComparisonTable>
               <TableHead>
@@ -527,9 +527,7 @@ const PricingPage = () => {
               </TableHead>
               <tbody>
                 <TableRow>
-                  <FeatureCategory colSpan="3">
-                    Meeting Features
-                  </FeatureCategory>
+                  <FeatureCategory colSpan="3">Meeting Features</FeatureCategory>
                 </TableRow>
                 <TableRow>
                   <TableCell>Meeting finder</TableCell>
@@ -618,9 +616,7 @@ const PricingPage = () => {
                 </TableRow>
 
                 <TableRow>
-                  <FeatureCategory colSpan="3">
-                    Additional Features
-                  </FeatureCategory>
+                  <FeatureCategory colSpan="3">Additional Features</FeatureCategory>
                 </TableRow>
                 <TableRow>
                   <TableCell>Direct messaging (private)</TableCell>
@@ -655,20 +651,15 @@ const PricingPage = () => {
             ref={enterpriseRef}
             as={motion.div}
             initial={{ opacity: 0, y: 30 }}
-            animate={
-              enterpriseInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 30 }
-            }
+            animate={enterpriseInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 30 }}
             transition={{ duration: 0.6 }}
           >
             <EnterpriseTitle>Managing Multiple Groups?</EnterpriseTitle>
             <EnterpriseDescription>
-              For intergroups, areas, or regions managing multiple recovery
-              groups, we offer custom solutions and discounts. Contact us to
-              discuss your needs.
+              For intergroups, areas, or regions managing multiple recovery groups, we offer custom
+              solutions and discounts. Contact us to discuss your needs.
             </EnterpriseDescription>
-            <EnterpriseButton to="/contact">
-              Contact Us for Multi-Group Pricing
-            </EnterpriseButton>
+            <EnterpriseButton to="/contact">Contact Us for Multi-Group Pricing</EnterpriseButton>
           </EnterpriseContainer>
         </SectionContent>
       </SectionContainer>
@@ -684,7 +675,7 @@ const PricingPage = () => {
                 custom={index}
                 variants={faqVariants}
                 initial="hidden"
-                animate={faqInView ? "visible" : "hidden"}
+                animate={faqInView ? 'visible' : 'hidden'}
               >
                 <FAQQuestion>{item.question}</FAQQuestion>
                 <FAQAnswer>{item.answer}</FAQAnswer>
