@@ -26,9 +26,10 @@ export interface AccountRateLimit {
 export const RATE_LIMIT_COLLECTION = 'rateLimits';
 
 /**
- * How long a counter doc outlives its window. Only sets `expireAt`: deleting
- * expired docs needs a TTL policy on `rateLimits.expireAt` (an ops step, see
- * functions/CLAUDE.md). Without one the docs stay, one per account and bucket.
+ * How long a counter doc outlives its window. Only sets `expireAt`: the TTL
+ * policy on `rateLimits.expireAt` (mobile/firebase/firestore.indexes.json,
+ * deployed with the indexes) deletes expired docs. Without it they stay, one
+ * per account and bucket.
  */
 const RETENTION_AFTER_WINDOW_MS = 24 * 60 * 60 * 1000;
 

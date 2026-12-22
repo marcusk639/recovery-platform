@@ -673,6 +673,27 @@ describe("createGroupSubscription — isAdditionalGroup", () => {
     );
   });
 
+  it("reports the annual cost of the price it subscribed to, not a fixed figure", async () => {
+    jest.resetModules();
+    const stripeModule = (await import("../utils/stripe")) as any;
+    stripeModule.stripe.prices.retrieve.mockResolvedValueOnce({
+      id: "price_full_12",
+      type: "recurring",
+      unit_amount: 2400,
+      currency: "usd",
+      recurring: { interval: "year", interval_count: 1 },
+    });
+    const { createGroupSubscription } =
+      await import("../callable/createGroupSubscription");
+
+    const result = (await (createGroupSubscription as any)(
+      makeRequest(userId, { groupId }),
+    )) as any;
+
+    expect(result.success).toBe(true);
+    expect(result.annualCost).toBe(24);
+  });
+
   it("throws unauthenticated if no auth", async () => {
     jest.resetModules();
     const { createGroupSubscription } =

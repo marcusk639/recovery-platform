@@ -1,7 +1,7 @@
-import * as functionsV1 from "firebase-functions/v1";
 import { db } from "../../utils/firebase";
 import * as admin from "firebase-admin";
 import * as logger from "firebase-functions/logger";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 /**
  * onUserCreated — Auth trigger
@@ -9,7 +9,7 @@ import * as logger from "firebase-functions/logger";
  * When a new user signs up, checks their email domain against the SSO domain index.
  * If a match is found and SSO is enabled, auto-joins the user to the configured group.
  */
-export const onUserCreated = functionsV1.auth.user().onCreate(async (user) => {
+export const onUserCreated = functionsV1WithSecrets.auth.user().onCreate(async (user) => {
   const email = user.email;
   if (!email || !email.includes("@")) return;
 

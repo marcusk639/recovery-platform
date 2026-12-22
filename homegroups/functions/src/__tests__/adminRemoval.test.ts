@@ -53,7 +53,8 @@ jest.mock("firebase-functions", () => ({
   logger: mockLogger,
 }));
 
-jest.mock("firebase-functions/v1", () => ({
+jest.mock("firebase-functions/v1", () =>
+  require("./fakes/v1Mock").withRunWith({
   pubsub: {
     schedule: () => ({
       timeZone: () => ({

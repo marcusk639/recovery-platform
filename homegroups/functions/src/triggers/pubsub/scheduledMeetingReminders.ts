@@ -2,11 +2,11 @@
 // V2.2 Task 4.2 — Meeting Reminders
 // Runs every hour. Finds meeting instances starting within the next hour
 // and sends FCM push notifications to users who have favorited that meeting.
-import * as functionsV1 from "firebase-functions/v1";
 import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
 import { db, messaging } from "../../utils/firebase";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 /**
  * Scheduled function that runs at the top of every hour.
@@ -14,7 +14,7 @@ import { logFailure } from "../../utils/logFailure";
  * finds all users who have `favoriteMeetings` containing the meetingId
  * of those instances, and sends them a reminder push notification.
  */
-export const scheduledMeetingReminders = functionsV1.pubsub
+export const scheduledMeetingReminders = functionsV1WithSecrets.pubsub
   .schedule("0 * * * *") // Top of every hour
   .timeZone("UTC")
   .onRun(async () => {

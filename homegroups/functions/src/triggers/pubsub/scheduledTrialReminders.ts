@@ -1,15 +1,15 @@
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { db, messaging } from "../../utils/firebase";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 /**
  * Scheduled Cloud Function that runs daily to send trial ending reminders.
  * Sends reminders at Day 5 (2 days remaining) and Day 7 (trial ending).
  * Schedule: Every day at 10:00 AM UTC
  */
-export const scheduledTrialReminders = functionsV1.pubsub
+export const scheduledTrialReminders = functionsV1WithSecrets.pubsub
   .schedule("0 10 * * *")
   .timeZone("UTC")
   .onRun(async () => {
