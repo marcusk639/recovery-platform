@@ -40,6 +40,9 @@ Personas are seeded by `homegroups/scripts/seed-e2e.js` (`seed-e2e-data.js`): `t
 | `split-treasury-reserve-cancel.yaml`  | Treasury -> Edit Prudent Reserve dialog -> input focused -> Cancel                                                    | test-admin                       | `treasury_overviews/e2e-admin-group` must have `prudentReserve` until #406's fix lands (see 2026-12-21) | no                                                                            | both         |
 | `split-create-group-steps.yaml`       | Create Group wizard steps 1-2 with fields focused, Back to step 1, header Back out; never creates                     | test-admin                       | none                                                                                                    | no                                                                            | both         |
 | `split-chat-image-viewer.yaml`        | Group chat -> tap an image attachment -> full-screen viewer (close and download buttons) -> close                     | test-admin                       | an image message in the chat (run `chat-send-photo.yaml` first)                                         | marks chat read only                                                          | both         |
+| `chat-attach-document.yaml`           | Chat attach -> Document -> system picker -> e2e-test-document.pdf -> preview -> Send; "📎" message listed             | test-admin                       | the PDF on the device first (commands in the flow header)                                               | yes: one Storage object + one chat message                                    | both         |
+| `chat-attach-camera.yaml`             | Chat attach -> Take Photo -> emulator camera -> shutter -> confirm -> preview -> Send; image message listed           | test-admin                       | an emulator with a virtual camera                                                                       | yes: one Storage object + one chat message                                    | Android only |
+| `treasury-report-share-pdf.yaml`      | Treasury -> Generate Report -> "Share as PDF" -> system share sheet opens without a crash -> closed                   | test-admin                       | `prudentReserve` on `treasury_overviews/e2e-admin-group` until #406's fix lands                         | no (a local PDF file only)                                                    | both         |
 
 Tags: every flow has `upgrade`; plus `read-only`, `writes-data`, `stripe`, `navigation`, `android-only`.
 
@@ -141,6 +144,63 @@ AutomaticMinimizationEnabled = 1`): the first iOS pass of `layout-keyboard` "pas
   lands on the keyboard; the 2026-12-15/17 passes likely ran with it minimized.
 - **Onboarding and handoff blockers persist** with the rules deployed to homegroups-e2e (identical
   to this head's `homegroups/firestore.rules`, released 2026-12-18 08:41 UTC).
+
+### Device checks (2026-12-21, phase 2)
+
+The real-phone runbook checks a simulator or emulator can cover, on the same head. For Android,
+`com.recoveryconnect` was reinstalled from the 2026-12-09 Debug APK (the one the 2026-12-17 pass
+used; no native change since), alongside the other session's `com.recoveryconnect.e2e.emu`.
+
+| Check                   | iOS (simulator)                                                             | Android API 36 (Play services)                                                                       |
+| ----------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Push, foreground        | pass: Alert "E2E push" -> View -> E2E Admin Group announcements             | pass (real FCM message): same                                                                        |
+| Push, background        | pass: Notification Center -> Open -> announcements                          | pass: shade -> tap -> announcements                                                                  |
+| Push, killed            | pass: cold start from the notification -> announcements                     | pass (process killed in the background, not force-stopped) -> announcements                          |
+| Check-in link           | **fail**: `recoveryconnect://` is not registered (LaunchServices error 115) | **fail**: "unable to resolve Intent"                                                                 |
+| `homegroups-app://join` | warm: joined ZZZ E2E Invite Target Group, overview opens; cold: handled too | same                                                                                                 |
+| https invite link       | opens the app (associated domains), then ignored                            | `autoVerify` not verified (state 1024): opens Chrome; with the package, the app opens and ignores it |
+| Camera                  | not possible (no camera on the simulator)                                   | camera, capture and preview pass; Send fails (chat send denied, finding above)                       |
+| Document picker         | picker and preview pass; upload `storage/unauthorized`                      | same                                                                                                 |
+| PDF export              | pass: share sheet with the 30 KB PDF, closed, no crash                      | sheet opens, no crash, but **no attachment** (below)                                                 |
+| Hermes dates            | pass (variant without the chat send)                                        | pass; screenshots identical to iOS except the clock                                                  |
+
+How these were driven (scratch scripts, not flows, because a shell step must sit between app
+states):
+
+- iOS push: `xcrun simctl push <udid> org.recoveryconnect payload.apns` with
+  `{"aps":{"alert":{"title":"E2E push","body":"..."}},"gcm.message_id":"e2e-push-1","type":"announcement","groupId":"e2e-admin-group","groupName":"E2E Admin Group"}`.
+  RNFirebase treats the payload as an FCM message only with `gcm.message_id`. Background and killed
+  are opened from Notification Center: a Maestro tap there slides the row, so tap "Open".
+- Android push: FCM HTTP v1 (`projects/homegroups-e2e/messages:send`) with the owner token
+  seed-e2e.js mints, to the token `android-notification-prompt.yaml` writes to
+  `users/{uid}.fcmTokens`. Killed = Home, then `adb shell am kill com.recoveryconnect`;
+  `am force-stop` would stop FCM delivery altogether.
+- Links: `xcrun simctl openurl` and `adb shell am start -W -a android.intent.action.VIEW -d <url>`,
+  warm (app on the group list) and cold (app terminated).
+
+Findings (all on main as well):
+
+- **Check-in QR links can't open the app.** MeetingQRCodeScreen.tsx:40 builds
+  `recoveryconnect://checkin?...`, but neither Info.plist (`homegroups-app` only) nor
+  AndroidManifest.xml registers `recoveryconnect`, and neither `linking.ts` nor App.tsx's
+  `handleDeepLink` has a `checkin` path. `homegroups-app://checkin?...` opens the app and does
+  nothing. Check-in works only through the in-app paths that call `checkInToMeeting`.
+- **https invite links are ignored.** `parseDeepLinkUrl` (src/utils/url.ts:21) returns the
+  pathname with its leading slash (`/join/ABC123`, or `/join` for `?code=`), and App.tsx only
+  handles `path === 'join'`; the code is also expected as `?code=`, not a path segment.
+  `recovery-connect-cad4b.web.app` isn't in the linking prefixes, and `JoinGroupFlow` (linking.ts)
+  names no registered screen ("NAVIGATE JoinGroupFlow … was not handled"). On Android the
+  `autoVerify` intent filters aren't verified on this emulator (state 1024), so the link goes to
+  Chrome. `homegroups-app://join?code=` works, warm and cold.
+- **Android PDF share attaches nothing.** `TreasuryReportService.shareAsPDF`
+  (TreasuryReportService.ts:426) passes only `url` to React Native's `Share.share`, which uses
+  `url` on iOS only; the Android chooser opens with no content. Needs a file share (content URI
+  via a FileProvider, e.g. react-native-share).
+- **Documents can't be sent:** the picker works, the upload to `chat_media/` is refused
+  (`storage/unauthorized`; #405's rules allow images only there).
+- Android, group Meetings screen: the header title "E2E Admin Group - Meetings" runs into the
+  header-right icon (iOS truncates it).
+- Seen in the Android log: `'Loading the Stripe publishable key', [Error: NOT_FOUND]`.
 
 ## Validation status (iOS 2026-12-15, Android 2026-12-17, Debug builds on homegroups-e2e)
 

@@ -1,0 +1,97 @@
+# Flow: Treasury -> Generate Report -> this month's report -> "Share as PDF" -> the system share
+# sheet opens without a crash -> close it (runbook: "PDF export").
+#
+# TreasuryReportScreen.handleSharePDF -> TreasuryReportService.shareAsPDF: react-native-html-to-pdf
+# writes <Group>_Treasury_Report_<yyyy-MM>.pdf (iOS Documents, Android Download), then
+# Share.share({url, title}). React Native's Share uses `url` on iOS only, so on Android the sheet
+# may open with no attachment: the Android screenshot is the check for that.
+# Persona: EMAIL, default test-admin@homegroups-e2e.com (admin of "E2E Admin Group").
+# Prerequisites: treasury_overviews/e2e-admin-group must have prudentReserve until #406's Treasury
+#   fix lands (README 2026-12-21), or Treasury crashes before the report.
+# Writes data: no. Generating the report is read-only (TreasuryReportModel.generateReport) and
+#   "Save Report" is never tapped; the PDF is a local file. Nothing is shared: the sheet is closed.
+# Platforms: iOS and Android. No hideKeyboard / system Back on Android before the sheet is up.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: treasury
+- extendedWaitUntil:
+    visible:
+      id: "treasury-summary-section"
+    timeout: 20000
+- tapOn:
+    id: "treasury-generate-report-button"
+- extendedWaitUntil:
+    visible:
+      text: "[A-Z][a-z]+ \\d{4}"
+    timeout: 15000
+# "Generate Report" shows only while the month has no report yet (same as hermes-dates.yaml).
+- scrollUntilVisible:
+    element:
+      text: ".*Generate Report.*"
+    direction: DOWN
+    timeout: 10000
+    optional: true
+- tapOn:
+    text: ".*Generate Report.*"
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: ".*Share as PDF.*"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- takeScreenshot: pdf-01-report
+- tapOn: ".*Share as PDF.*"
+# iOS: UIActivityViewController; Android: the system chooser. The labels exclude plain "Share",
+# which matches the screen's own "Share Text" button. Generating the PDF can take a while.
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*(Save to Files|Print|Markup|Copy|Nearby Share|Quick Share|Share with|Gmail|Drive|Messages).*"
+    timeout: 45000
+    label: "The system share sheet opened"
+- assertNotVisible:
+    text: "Error"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: pdf-02-share-sheet
+# Close the sheet: on iOS drag it down by its top edge (iOS 27's sheet has no Close button);
+# Android closes on Back.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "Close"
+          optional: true
+      - swipe:
+          start: "50%,59%"
+          end: "50%,99%"
+          duration: 500
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      text: ".*Share as PDF.*"
+    direction: DOWN
+    timeout: 15000
+    label: "Back on the report screen: the app did not crash"
+- takeScreenshot: pdf-03-after-close
