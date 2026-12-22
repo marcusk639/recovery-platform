@@ -74,3 +74,19 @@ The v1 form `functions.https.onCall(config, handler)` accepts the config object 
 
 - Unit tests: `npm test` (Jest).
 - Rules tests: `test:rules` / `test:rules:storage` (see Commands). CI: Node 22, Java 21 for the rules jobs.
+
+## E2E emulators (`scripts/e2e/`)
+
+```bash
+npm run e2e:emulators      # whole suite, seeded, foreground
+npm run e2e:seed           # reset + reseed a running suite (idempotent)
+npm run emulator:secrets   # rewrite .secret.local only
+npm run stripe:listen      # forward sandbox webhooks to the stripeWebhook / stripeConnectWebhook emulators
+npm run stripe:trigger:payment-succeeded   # also stripe:trigger:invoice-paid
+```
+
+- Project `demo-homegroups-e2e`, config `../firebase.e2e.json`. `ports.js` aborts (exit 3) when any emulator port is taken; Regroup and detox-recovery use the same ports.
+- `seed.js` writes only to loopback emulators of a `demo-` project (`guard.js`). It clears Auth and Firestore, then writes the accounts in `../e2e/testAccounts.json` (admin and member of `e2e-group-1`, plus a user with no group), the group, member docs, one meeting, and the claims `onMemberWrite` would set.
+- `.secret.local` (gitignored, 0600) holds every declared secret. `write-emulator-secrets.js` resolves the product IDs from the sandbox lookup keys (`homegroups_group_yearly`, `_intergroup_a_yearly`, `_intergroup_b_yearly`) and the webhook secret from `stripe listen --print-secret`, through the Stripe CLI profile `homegroups`. That profile is OAuth-only, so the API keys come from `HOMEGROUPS_E2E_STRIPE_SECRET_KEY` / `HOMEGROUPS_E2E_STRIPE_PUBLISHABLE_KEY`. Without them it writes a placeholder, and every Stripe call fails. Live keys are refused. Any `STRIPE_TEST_*` line, or variable in the launching shell, would switch `utils/stripe.ts` to the `STRIPE_TEST_*` names, so the writer refuses such lines and the start script unsets such variables.
+- `findMeetings` points at a local recovery-api emulator (`:5002`, `demo-recovery-api`). When none is running, the call is refused at once and it returns only Homegroups' own meetings.
+- The emulator binds `admin.firestore`, which drops `admin.firestore.FieldValue` / `.Timestamp` (used about 240 times). `emulator-admin-shim.js` restores them: `.secret.local` preloads it into the function workers through `NODE_OPTIONS`. Production is not affected. Importing from `firebase-admin/firestore` would remove the need for it.

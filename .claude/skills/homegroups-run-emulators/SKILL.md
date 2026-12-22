@@ -1,71 +1,64 @@
 ---
 name: homegroups-run-emulators
-description: Start Firebase emulators (Firestore, Functions, Auth, Hosting) if not already running and report status
+description: Start the Homegroups Firebase emulators (Auth, Firestore, Storage, Functions) under the emulator-only project demo-homegroups-e2e, seeded with the e2e test accounts, or report status if already running
 disable-model-invocation: true
 ---
 
-> **Unit:** `homegroups/` — all relative paths below resolve from there. From the repo root:
-> `cd "${CLAUDE_PROJECT_DIR:-$(pwd)}/homegroups"` first.
-# Start Firebase Emulators
+# Start the Homegroups emulators
 
-Start Firebase emulators for local development, or report status if already running.
+The emulators run under **`demo-homegroups-e2e`**, an emulator-only project id (the `demo-`
+prefix makes Firebase refuse real resources), with the config `homegroups/firebase.e2e.json`.
+Never start them with `recovery-connect-cad4b` or `homegroups-e2e`: those are real projects, and
+`homegroups/firebase.json` has no `emulators` block.
 
-All paths are relative to `homegroups/` (this skill's unit — the directory containing `firebase.json` and `.firebaserc`). If your shell is elsewhere, `cd` there first, e.g. `cd "${CLAUDE_PROJECT_DIR}/homegroups"`.
-
-**Project id:** `homegroups/.firebaserc` defines `default` = `recovery-connect-cad4b` and an `e2e` alias = `homegroups-e2e`. Always pass `--project` explicitly so emulators can't silently target the wrong one — do not rely on the implicit default.
+All commands run from `homegroups/functions/`.
 
 ## Steps
 
-1. **Check if emulators are already running**:
+1. **Check whether a suite is already up** (Homegroups, Regroup and detox-recovery share these
+   ports, so only one can run at a time):
 
    ```bash
-   curl -s http://localhost:4000 > /dev/null 2>&1 && echo "EMULATOR_UI_RUNNING" || echo "NOT_RUNNING"
+   node scripts/e2e/ports.js   # exit 0: all free. exit 3: busy, and it names the holder (pid, cwd)
    ```
 
-   Also check individual services:
+   If it reports a Homegroups suite (cwd under `homegroups/`), report status and stop; reseed with
+   `npm run e2e:seed` if asked. If another product holds the ports, stop and tell the user. Never
+   kill the holder.
+
+2. **Start and seed** (long-running; start it in the background and wait for `✅`):
 
    ```bash
-   curl -s http://localhost:8080 > /dev/null 2>&1 && echo "FIRESTORE: UP" || echo "FIRESTORE: DOWN"
-   curl -s http://localhost:5001 > /dev/null 2>&1 && echo "FUNCTIONS: UP" || echo "FUNCTIONS: DOWN"
-   curl -s http://localhost:9099 > /dev/null 2>&1 && echo "AUTH: UP" || echo "AUTH: DOWN"
-   curl -s http://localhost:5000 > /dev/null 2>&1 && echo "HOSTING: UP" || echo "HOSTING: DOWN"
+   npm run e2e:emulators
    ```
 
-2. **If all services are running**, report status and stop. Do not restart.
+   It aborts on a busy port, selects JDK 21, builds functions, writes `functions/.secret.local`
+   (`npm run emulator:secrets`), starts the emulators, waits for every port, then seeds.
 
-3. **If not running, start emulators in background** (run from `homegroups/`):
-
-   ```bash
-   firebase emulators:start --project recovery-connect-cad4b &
-   ```
-
-   Use `--project homegroups-e2e` instead when running against the e2e alias.
-
-   Wait up to 15 seconds for the Emulator UI to respond:
-
-   ```bash
-   for i in $(seq 1 15); do curl -s http://localhost:4000 > /dev/null 2>&1 && echo "READY" && break || sleep 1; done
-   ```
-
-4. **Verify all services** by re-running the port checks from step 1.
-
-5. **Report results**:
-   - Which services are running and on which ports
-   - Emulator UI URL: http://localhost:4000
-   - Any services that failed to start
+3. **Report**: the ports below, the UI at http://127.0.0.1:4000, and the accounts in
+   `homegroups/e2e/testAccounts.json`.
 
 ## Ports
 
 | Service   | Port |
 | --------- | ---- |
-| Hosting   | 5000 |
+| Auth      | 9099 |
 | Functions | 5001 |
 | Firestore | 8080 |
-| Auth      | 9099 |
+| Storage   | 9199 |
 | UI        | 4000 |
+| Hub       | 4400 |
+| Logging   | 4500 |
+
+## Stripe
+
+- Test mode only, in the Homegroups App sandbox, through the Stripe CLI profile `homegroups`.
+- The CLI profile can't provide an API key. Set `HOMEGROUPS_E2E_STRIPE_SECRET_KEY` (and optionally
+  `HOMEGROUPS_E2E_STRIPE_PUBLISHABLE_KEY`) before step 2, or Stripe callables fail.
+- Webhooks: `npm run stripe:listen` in another terminal, then `npm run stripe:trigger:payment-succeeded`
+  or `npm run stripe:trigger:invoice-paid`.
 
 ## Notes
 
-- Never restart emulators that are already running
-- If a specific service fails, check `firebase-debug.log` in the project root
-- Functions emulator requires `functions/lib/` to exist — run `cd functions && npm run build` first if missing
+- Stop with Ctrl-C (or stop the background task); it shuts the emulators down.
+- `firebase deploy --config firebase.e2e.json` is blocked by a predeploy guard.

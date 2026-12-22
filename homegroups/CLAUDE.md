@@ -28,12 +28,18 @@ Per-area commands, architecture, and domain rules live in subdirectory CLAUDE.md
 
 ## Commands
 
-### Firebase Emulators (root)
+### Firebase Emulators
+
+`firebase.json` has no `emulators` block. Run them through the e2e config, under the
+emulator-only project `demo-homegroups-e2e`:
 
 ```bash
-firebase emulators:start          # Starts Firestore :8080, Functions :5001, Auth :9099, Hosting :5000
-# Emulator UI at http://localhost:4000
+cd functions && npm run e2e:emulators   # port guard, build, .secret.local, start, seed; Ctrl-C stops
 ```
+
+Auth :9099, Functions :5001, Firestore :8080, Storage :9199, UI :4000 (config:
+`firebase.e2e.json`, which refuses `firebase deploy`). Seeded accounts are in
+`e2e/testAccounts.json`. Details: `functions/CLAUDE.md` (E2E emulators).
 
 ---
 

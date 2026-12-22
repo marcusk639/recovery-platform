@@ -16,7 +16,13 @@
     "logs": "firebase functions:log",
     "test": "jest --detectOpenHandles",
     "test:rules": "firebase emulators:exec --only firestore 'npm run test'",
-    "test:rules:storage": "firebase emulators:exec --only storage,firestore 'npm run test'"
+    "test:rules:storage": "firebase emulators:exec --only storage,firestore 'npm run test'",
+    "e2e:emulators": "bash scripts/e2e/e2e-emulators.sh",
+    "e2e:seed": "GCLOUD_PROJECT=demo-homegroups-e2e FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 node scripts/e2e/seed.js",
+    "emulator:secrets": "node scripts/e2e/write-emulator-secrets.js",
+    "stripe:listen": "stripe listen --project-name homegroups --all-snapshot --forward-to http://127.0.0.1:5001/demo-homegroups-e2e/us-central1/stripeWebhook --forward-connect-to http://127.0.0.1:5001/demo-homegroups-e2e/us-central1/stripeConnectWebhook",
+    "stripe:trigger:payment-succeeded": "stripe trigger payment_intent.succeeded --project-name homegroups",
+    "stripe:trigger:invoice-paid": "stripe trigger invoice.payment_succeeded --project-name homegroups"
   },
   "engines": {
     "node": "22"
