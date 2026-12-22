@@ -1,7 +1,7 @@
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import { db, messaging } from "../../utils/firebase";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 interface UserData {
   uid: string;
@@ -58,7 +58,7 @@ function daysSinceSobriety(startDate: Date): number {
  * Sends notifications to group members when someone reaches a milestone
  * Schedule: Every day at 9:00 AM UTC
  */
-export const scheduledMilestoneCheck = functionsV1.pubsub
+export const scheduledMilestoneCheck = functionsV1WithSecrets.pubsub
   .schedule("0 9 * * *") // 9:00 AM UTC daily
   .timeZone("UTC")
   .onRun(async () => {

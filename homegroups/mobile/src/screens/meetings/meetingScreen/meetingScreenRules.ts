@@ -5,6 +5,7 @@ import type {
   Meeting,
   MeetingType,
 } from '../../../types';
+import {hasCoordinates} from '../../../utils/locationUtils';
 
 export type TypeFilter = MeetingType | 'All';
 export type DayFilter = keyof DaysAndTimes | null;
@@ -76,15 +77,15 @@ const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
 
 /** Great-circle miles from `from` to the meeting, or '' when unknown. */
 export function distanceText(meeting: Meeting, from: Location | null): string {
-  if (!from || !meeting.lat || !meeting.lng) {
+  if (!from || !hasCoordinates(meeting)) {
     return '';
   }
-  const dLat = toRadians(meeting.lat - from.lat);
-  const dLon = toRadians(meeting.lng - from.lng);
+  const dLat = toRadians(meeting.lat! - from.lat);
+  const dLon = toRadians(meeting.lng! - from.lng);
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos(toRadians(from.lat)) *
-      Math.cos(toRadians(meeting.lat)) *
+      Math.cos(toRadians(meeting.lat!)) *
       Math.sin(dLon / 2) *
       Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));

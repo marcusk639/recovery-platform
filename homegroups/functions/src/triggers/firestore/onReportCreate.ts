@@ -2,13 +2,14 @@ import * as functions from "firebase-functions/v1";
 import { db, messaging } from "../../utils/firebase";
 import * as admin from "firebase-admin";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 /**
  * Firestore trigger that runs when a new report is created
  * - Notifies group admins about the new report
  * - Checks for repeat offenders (multiple reports against same user)
  */
-export const onReportCreate = functions.firestore
+export const onReportCreate = functionsV1WithSecrets.firestore
   .document("reports/{reportId}")
   .onCreate(async (snapshot, context) => {
     const reportId = context.params.reportId;

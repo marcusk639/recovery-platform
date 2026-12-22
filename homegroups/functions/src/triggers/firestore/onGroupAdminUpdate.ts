@@ -1,4 +1,3 @@
-import * as functions from "firebase-functions/v1";
 import { db } from "../../utils/firebase";
 import {
   stripe,
@@ -6,8 +5,9 @@ import {
   getDefaultPriceForProduct,
 } from "../../utils/stripe";
 import * as admin from "firebase-admin";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
-export const onGroupAdminUpdate = functions.firestore
+export const onGroupAdminUpdate = functionsV1WithSecrets.firestore
   .document("groups/{groupId}")
   .onUpdate(async (change, context) => {
     const beforeData = change.before.data();
