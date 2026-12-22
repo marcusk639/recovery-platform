@@ -1699,4 +1699,33 @@ describe("Treasury overviews reads", () => {
   });
 });
 
+describe("Group creation attempts (server-only reservations)", () => {
+  const ownerId = "owner123";
+  const path = "groupCreationAttempts/abc123";
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await context
+        .firestore()
+        .doc(path)
+        .set({ uid: ownerId, status: "pending", subscriptionId: "sub_1" });
+    });
+  });
+
+  test("even the owner cannot read, write or delete their reservation", async () => {
+    const db = getAuthenticatedContext(ownerId).firestore();
+    await assertFails(db.doc(path).get());
+    await assertFails(db.doc(path).update({ status: "complete" }));
+    await assertFails(db.doc(path).delete());
+    await assertFails(
+      db.doc("groupCreationAttempts/new1").set({ uid: ownerId }),
+    );
+  });
+
+  test("signed-out callers cannot read it", async () => {
+    const db = getUnauthenticatedContext().firestore();
+    await assertFails(db.doc(path).get());
+  });
+});
+
 console.log("Security rules tests completed!");

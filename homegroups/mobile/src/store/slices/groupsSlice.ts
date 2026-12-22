@@ -196,47 +196,54 @@ export const refreshGroupById = createAsyncThunk(
   },
 );
 
-export const createGroup = createAsyncThunk(
+type CreateGroupArgs = {
+  groupData: Partial<HomeGroup>;
+  meetings: Meeting[];
+  paymentMethodId: string;
+  /** Same for every retry of one attempt; the server dedupes on it. */
+  attemptId?: string;
+  /** replayed: the server returned a group an earlier try created. */
+  onSuccess?: (group: HomeGroup, info: {replayed: boolean}) => void;
+};
+
+export const createGroup = createAsyncThunk<
+  HomeGroup,
+  CreateGroupArgs,
+  // The payload stays the message the UI shows; the callable's error code
+  // (e.g. 'already-exists') rides on the rejected action's meta.
+  {rejectValue: string; rejectedMeta: {code?: string}}
+>(
   'groups/create',
   async (
-    {
-      groupData,
-      meetings,
-      paymentMethodId,
-      onSuccess,
-    }: {
-      groupData: Partial<HomeGroup>;
-      meetings: Meeting[];
-      paymentMethodId: string;
-      onSuccess?: (group: HomeGroup) => void;
-    },
+    {groupData, meetings, paymentMethodId, attemptId, onSuccess},
     {rejectWithValue},
   ) => {
     try {
       const currentUser = auth().currentUser;
       if (!currentUser) {
-        return rejectWithValue('No authenticated user');
+        return rejectWithValue('No authenticated user', {});
       }
 
       const createGroupWithSubscriptionCallable = functions().httpsCallable<
         unknown,
-        {success: boolean; group: HomeGroup}
+        {success: boolean; group: HomeGroup; replayed?: boolean}
       >('createGroupWithSubscription');
       const response = await createGroupWithSubscriptionCallable({
         groupData,
         meetings,
         paymentMethodId,
+        ...(attemptId ? {attemptId} : {}),
       });
 
-      const {success, group} = response.data;
+      const {success, group, replayed} = response.data;
 
       if (!success || !group) {
-        return rejectWithValue('Failed to create group with subscription.');
+        return rejectWithValue('Failed to create group with subscription.', {});
       }
 
       // Call onSuccess callback if provided
       if (onSuccess && typeof onSuccess === 'function') {
-        onSuccess(group);
+        onSuccess(group, {replayed: replayed === true});
       }
 
       return group;
@@ -244,6 +251,7 @@ export const createGroup = createAsyncThunk(
       logger.error('Error creating group with subscription', error);
       return rejectWithValue(
         error.message || 'Failed to create group with subscription.',
+        {code: typeof error?.code === 'string' ? error.code : undefined},
       );
     }
   },

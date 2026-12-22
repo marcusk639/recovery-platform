@@ -225,6 +225,18 @@ function buildMockDb() {
   return {
     collection: (collPath: string) => buildCollectionRef(collPath),
     batch: () => mockBatch,
+    // The group is saved in a transaction; its writes land on the same
+    // mocks a batch uses, so the assertions below read them unchanged.
+    runTransaction: async (fn: (tx: any) => Promise<unknown>) => {
+      const result = await fn({
+        get: (ref: any) => ref.get(),
+        set: mockBatchSet,
+        create: mockBatchSet,
+        update: mockBatchUpdate,
+      });
+      await mockBatchCommit();
+      return result;
+    },
   };
 }
 

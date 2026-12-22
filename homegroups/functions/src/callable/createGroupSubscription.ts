@@ -49,7 +49,8 @@ export async function checkAndRecordTrial(userId: string): Promise<void> {
 interface CreateSubscriptionData {
   groupId: string;
   /**
-   * When true, uses the discounted price for additional groups ($8/year).
+   * When true, uses the discounted price for additional groups
+   * (STRIPE_PRICE_ID_GROUP_ADDITIONAL).
    * Falls back to the full price if STRIPE_PRICE_ID_GROUP_ADDITIONAL is not
    * configured. Defaults to false (backward-compatible with existing callers).
    */
@@ -201,8 +202,11 @@ export const createGroupSubscription = onCall(
         success: true,
         subscriptionId: subscription.id,
         customerId: customerId,
-        // $8/year for additional groups (when discounted price configured), $12/year otherwise
-        annualCost: useDiscountedPrice ? 8 : 12,
+        // Dollars per year of the price just subscribed to (checked annual above).
+        annualCost:
+          typeof groupPrice.unit_amount === "number"
+            ? groupPrice.unit_amount / 100
+            : null,
         status: subscription.status,
         trialEnd: subscription.trial_end,
       };
