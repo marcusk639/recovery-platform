@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { loadStripe } from "@stripe/stripe-js";
+import { getStripe } from "../lib/stripeClient";
 import {
   Elements,
   CardElement,
@@ -18,22 +18,6 @@ import {
 } from "../lib/groupPrice";
 import styled from "styled-components";
 import { logger } from "../lib/logger";
-
-// Fail loud at module load if the Stripe key isn't bound. Silent fallback to a
-// placeholder string causes Stripe Elements to fail for every visitor — a
-// revenue-zero failure mode. See docs/LAUNCH_BLOCKERS.md #7.
-const STRIPE_PUBLISHABLE_KEY = process.env.REACT_APP_STRIPE_PUBLISHABLE_KEY;
-if (
-  !STRIPE_PUBLISHABLE_KEY ||
-  STRIPE_PUBLISHABLE_KEY === "pk_test_your_publishable_key"
-) {
-  throw new Error(
-    "REACT_APP_STRIPE_PUBLISHABLE_KEY is not configured. Set it in the build " +
-      "environment (e.g., .env.production or hosting env vars) and rebuild. " +
-      "See docs/LAUNCH_BLOCKERS.md #7.",
-  );
-}
-const stripePromise = loadStripe(STRIPE_PUBLISHABLE_KEY);
 
 // Initialize Firebase Functions
 const functions = getFunctions(app);
@@ -690,7 +674,7 @@ function SubscribePage() {
             deepLinkUrl={getDeepLinkUrl("success", subscriptionId)}
           />
         ) : (
-          <Elements stripe={stripePromise}>
+          <Elements stripe={getStripe()}>
             <CheckoutForm
               params={params}
               price={price}

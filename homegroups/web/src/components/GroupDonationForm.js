@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { loadStripe } from "@stripe/stripe-js";
+import { getStripe } from "../lib/stripeClient";
 import {
   Elements,
   useStripe,
@@ -198,13 +198,9 @@ const DonationForm = ({ groupId, groupName }) => {
   );
 };
 
-// Load stripe outside of component render
-const stripePromise = loadStripe(
-  process.env.REACT_APP_STRIPE_PUBLISHABLE_KEY || ""
-);
 
 const GroupDonationComponent = ({ groupId, groupName }) => (
-  <Elements stripe={stripePromise}>
+  <Elements stripe={getStripe()}>
     <DonationForm groupId={groupId} groupName={groupName} />
   </Elements>
 );

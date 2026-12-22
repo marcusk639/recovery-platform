@@ -18,6 +18,17 @@ const STRIPE_WEBHOOK_SECRET = defineSecret("STRIPE_WEBHOOK_SECRET");
 const STRIPE_CONNECT_WEBHOOK_SECRET = defineSecret(
   "STRIPE_CONNECT_WEBHOOK_SECRET",
 );
+// Not secret, but kept in Secret Manager so every function gets the same
+// values without a committed .env: the client publishable key and the
+// subscription products, all from the account STRIPE_SECRET_KEY belongs to.
+const STRIPE_PUBLISHABLE_KEY = defineSecret("STRIPE_PUBLISHABLE_KEY");
+const STRIPE_PRODUCT_ID_GROUP = defineSecret("STRIPE_PRODUCT_ID_GROUP");
+const STRIPE_PRODUCT_ID_INTERGROUP_A = defineSecret(
+  "STRIPE_PRODUCT_ID_INTERGROUP_A",
+);
+const STRIPE_PRODUCT_ID_INTERGROUP_B = defineSecret(
+  "STRIPE_PRODUCT_ID_INTERGROUP_B",
+);
 const SENDGRID_API_KEY = defineSecret("SENDGRID_API_KEY");
 const RATS_API_KEY = defineSecret("RATS_API_KEY");
 const GOOGLE_MAPS_API_KEY = defineSecret("GOOGLE_MAPS_API_KEY");
@@ -27,6 +38,10 @@ setGlobalOptions({
     STRIPE_SECRET_KEY,
     STRIPE_WEBHOOK_SECRET,
     STRIPE_CONNECT_WEBHOOK_SECRET,
+    STRIPE_PUBLISHABLE_KEY,
+    STRIPE_PRODUCT_ID_GROUP,
+    STRIPE_PRODUCT_ID_INTERGROUP_A,
+    STRIPE_PRODUCT_ID_INTERGROUP_B,
     SENDGRID_API_KEY,
     RATS_API_KEY,
     GOOGLE_MAPS_API_KEY,
@@ -86,6 +101,7 @@ export { getReferralStats } from "./callable/getReferralStats";
 export { applyReferralCode } from "./callable/applyReferralCode";
 export { getMultiGroupPricing } from "./callable/getMultiGroupPricing";
 export { getGroupSubscriptionPrice } from "./callable/getGroupSubscriptionPrice";
+export { getStripePublishableKey } from "./callable/getStripePublishableKey";
 export { notifyAdminUpgradeRequest } from "./callable/notifyAdminUpgradeRequest";
 export { getCrossGroupSponsors } from "./callable/getCrossGroupSponsors";
 export { createMultiGroupAnnouncement } from "./callable/createMultiGroupAnnouncement";

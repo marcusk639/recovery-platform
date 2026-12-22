@@ -19,7 +19,7 @@ import functions from '@react-native-firebase/functions';
 import auth, {FirebaseAuthTypes} from '@react-native-firebase/auth';
 import crashlytics from '@react-native-firebase/crashlytics';
 import {RootStackParamList} from './src/types/navigation';
-import {initStripe, StripeProvider} from '@stripe/stripe-react-native';
+import {StripeProvider} from '@stripe/stripe-react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
 import {parseDeepLinkUrl} from './src/utils/url';
@@ -28,6 +28,7 @@ import {
   NotificationHandler,
 } from './src/services/notifications';
 import {logger} from './src/utils/logger';
+import {useStripePublishableKey} from './src/hooks/useStripePublishableKey';
 
 // Suppress all in-app LogBox toasts. They are dev-only, but in a debug build they stack up at
 // the bottom of the screen and overlap the bottom tab bar, intercepting taps meant for the tabs
@@ -465,21 +466,10 @@ const App = () => {
     }
   }, [isOffline]);
 
-  // Guard the Stripe publishable key: react-native-dotenv inlines process.env.X only when a
-  // .env is present at bundle time. On any build without .env (CI, Maestro Cloud, a fresh clone)
-  // it is `undefined`, and stripe-react-native's native initialise force-casts it (`as! String`),
-  // crashing the app at launch (SIGTRAP). Skip init and pass a safe empty string when absent —
-  // payments are then unavailable, but the app boots.
-  const stripePublishableKey = process.env.STRIPE_TEST_PUBLISHABLE_KEY ?? '';
-  useEffect(() => {
-    if (stripePublishableKey) {
-      initStripe({publishableKey: stripePublishableKey});
-    } else {
-      logger.warn(
-        'STRIPE_TEST_PUBLISHABLE_KEY is not set (no .env); Stripe is disabled and payment flows will not work.',
-      );
-    }
-  }, [stripePublishableKey]);
+  // Fetched from the backend so it always matches the server's secret key
+  // (account and live/test mode). '' until loaded: StripeProvider skips its
+  // native initialise for an empty key, so the app boots and payments wait.
+  const stripePublishableKey = useStripePublishableKey(!isOffline);
   return (
     <SafeAreaProvider>
       <Provider store={store}>
