@@ -96,7 +96,7 @@ describe('GroupOverviewScreen — payment success callbacks', () => {
   });
 
   const SUPPORT =
-    'Payment was successful but we could not complete the admin request. Please contact support.';
+    'Payment was successful but we could not complete the admin request. Please contact support at admin@regroup-app.com.';
 
   it('keeps the payment page open after a success callback without an id', async () => {
     await reachPayment('msg');

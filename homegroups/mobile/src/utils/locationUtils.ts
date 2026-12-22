@@ -57,3 +57,15 @@ export const streetTypes = [
   'trail',
   'way',
 ];
+
+/**
+ * Whether a meeting has a usable position. A 0 counts as missing, as the
+ * meeting list and the distance already treat it. Returns a boolean so it is
+ * safe in `cond && <View/>`: a bare 0 there crashes React Native.
+ */
+export function hasCoordinates(place: {
+  lat?: number | null;
+  lng?: number | null;
+}): boolean {
+  return Boolean(place.lat && place.lng);
+}

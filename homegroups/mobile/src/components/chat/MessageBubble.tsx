@@ -113,11 +113,11 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
                     <Text style={styles.fileAttachmentName} numberOfLines={1}>
                       {attachment.name || 'Document'}
                     </Text>
-                    {attachment.size && (
+                    {attachment.size ? (
                       <Text style={styles.fileAttachmentSize}>
                         {formatFileSize(attachment.size)}
                       </Text>
-                    )}
+                    ) : null}
                   </View>
                   <Icon name="download" size={20} color="#757575" />
                 </TouchableOpacity>
@@ -144,11 +144,11 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
                     <View style={[styles.voiceWaveformBar, {height: 10}]} />
                     <View style={[styles.voiceWaveformBar, {height: 14}]} />
                   </View>
-                  {attachment.duration && (
+                  {attachment.duration ? (
                     <Text style={styles.voiceDuration}>
                       {formatDuration(attachment.duration)}
                     </Text>
-                  )}
+                  ) : null}
                 </View>
               );
             }
