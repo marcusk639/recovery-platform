@@ -32,18 +32,16 @@ jest.mock("firebase-admin", () => ({
   ),
 }));
 
-jest.mock("firebase-functions/v1", () => {
-  const builder = {
-    pubsub: {
-      schedule: jest.fn(() => ({
-        timeZone: jest.fn(() => ({
-          onRun: (handler: any) => handler,
-        })),
+jest.mock("firebase-functions/v1", () =>
+  require("../__tests__/fakes/v1Mock").withRunWith({
+  pubsub: {
+    schedule: jest.fn(() => ({
+      timeZone: jest.fn(() => ({
+        onRun: (handler: any) => handler,
       })),
-    },
-  };
-  return { ...builder, runWith: () => builder };
-});
+    })),
+  },
+}));
 
 jest.mock("firebase-functions", () => ({
   logger: {

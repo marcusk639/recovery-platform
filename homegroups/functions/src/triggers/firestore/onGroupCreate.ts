@@ -1,6 +1,4 @@
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
-import { MAPS_V1_SECRETS } from "../../utils/v1Secrets";
 import * as admin from "firebase-admin";
 import * as geofire from "geofire-common";
 import { db } from "../../utils/firebase";
@@ -12,11 +10,10 @@ import {
 import { Meeting } from "../../entities/Meeting";
 import { logFailure } from "../../utils/logFailure";
 import * as logger from "firebase-functions/logger";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 // Triggered when a new group document is created
-export const onGroupCreateSetGeolocation = functionsV1
-  .runWith({ secrets: MAPS_V1_SECRETS })
-  .firestore
+export const onGroupCreateSetGeolocation = functionsV1WithSecrets.firestore
   .document("groups/{groupId}")
   .onCreate(async (snapshot, context) => {
     const groupId = context.params.groupId;
@@ -49,7 +46,7 @@ export const onGroupCreateSetGeolocation = functionsV1
   });
 
 // Triggered when a new group document is created
-export const onGroupCreateFetchMeetings = functionsV1.firestore
+export const onGroupCreateFetchMeetings = functionsV1WithSecrets.firestore
   .document("groups/{groupId}")
   .onCreate(async (snapshot, context) => {
     const groupId = context.params.groupId;

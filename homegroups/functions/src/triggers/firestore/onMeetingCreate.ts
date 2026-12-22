@@ -1,19 +1,16 @@
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
-import { MAPS_V1_SECRETS } from "../../utils/v1Secrets";
 import moment from "moment-timezone";
 import { db } from "../../utils/firebase";
 import { MeetingDocument } from "../../entities/Meeting";
 import { generateInstancesForMeeting } from "../../utils/meetingUtils";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 /**
  * Triggered when a new meeting document is created.
  * Generates meeting instances immediately for the next 7 days.
  */
-export const onMeetingCreate = functionsV1
-  .runWith({ secrets: MAPS_V1_SECRETS })
-  .firestore
+export const onMeetingCreate = functionsV1WithSecrets.firestore
   .document("meetings/{meetingId}")
   .onCreate(async (snapshot, context) => {
     const meetingId = context.params.meetingId;
