@@ -31,6 +31,7 @@ module.exports = {
     '<rootDir>/src/__tests__/groupDonationHarness\\.tsx$',
     '<rootDir>/src/__tests__/groupChatHarness\\.tsx$',
     '<rootDir>/src/__tests__/groupAnnouncementsHarness\\.tsx$',
+    '<rootDir>/src/store/slices/__tests__/firebaseFakeExtensions\\.ts$',
   ],
   moduleNameMapper: {
     // Mock App.tsx to avoid loading the entire app in smoke tests
