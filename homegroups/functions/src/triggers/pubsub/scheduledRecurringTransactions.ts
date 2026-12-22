@@ -1,16 +1,16 @@
 // functions/src/triggers/pubsub/scheduledRecurringTransactions.ts
-import * as functionsV1 from "firebase-functions/v1";
 import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
 import { db } from "../../utils/firebase";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 /**
  * Runs daily at 00:30 UTC.
  * Finds all active recurring transactions whose nextDate is today or earlier,
  * creates the actual transaction, and advances nextDate.
  */
-export const scheduledRecurringTransactions = functionsV1.pubsub
+export const scheduledRecurringTransactions = functionsV1WithSecrets.pubsub
   .schedule("30 0 * * *")
   .timeZone("UTC")
   .onRun(async () => {

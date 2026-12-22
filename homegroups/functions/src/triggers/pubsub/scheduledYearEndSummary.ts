@@ -1,8 +1,8 @@
 // functions/src/triggers/pubsub/scheduledYearEndSummary.ts
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 // Groups created before this date have had 10+ months to accumulate treasury data.
 // Recomputed at runtime so the cutoff is always relative to the current year.
@@ -75,7 +75,7 @@ export async function sendYearEndSummaries(): Promise<void> {
 }
 
 // Runs November 1st at 10:00 AM UTC every year
-export const scheduledYearEndSummary = functionsV1.pubsub
+export const scheduledYearEndSummary = functionsV1WithSecrets.pubsub
   .schedule("0 10 1 11 *")
   .timeZone("UTC")
   .onRun(async () => {

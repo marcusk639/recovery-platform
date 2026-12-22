@@ -1,9 +1,9 @@
-import * as functionsV1 from "firebase-functions/v1";
 import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
 import { db } from "../../utils/firebase";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
-export const scheduledAdminRemovalExpiry = functionsV1.pubsub
+export const scheduledAdminRemovalExpiry = functionsV1WithSecrets.pubsub
   .schedule("0 1 * * *")
   .timeZone("UTC")
   .onRun(async () => {
