@@ -25,21 +25,8 @@ export FIREBASE_STORAGE_EMULATOR_HOST="127.0.0.1:9199"
 # the STRIPE_TEST_* names when STRIPE_TEST_SECRET_KEY is set, so drop them.
 for name in $(env | sed -n 's/^\(STRIPE_TEST_[A-Z_]*\)=.*/\1/p'); do unset "${name}"; done
 
-ensure_jdk21() {
-  local cur
-  cur="$(java -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1)"
-  [[ -n "${cur}" && "${cur}" -ge 21 ]] && return 0
-  for prefix in /opt/homebrew /usr/local; do
-    local home="${prefix}/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
-    if [[ -x "${home}/bin/java" ]]; then
-      export JAVA_HOME="${home}" PATH="${home}/bin:${PATH}"
-      echo "▶ Using JDK 21 at ${JAVA_HOME}."
-      return 0
-    fi
-  done
-  echo "✗ firebase-tools needs JDK 21+ (brew install openjdk@21)." >&2
-  return 1
-}
+# shellcheck source=jdk.sh
+source "${FUNCTIONS_DIR}/scripts/e2e/jdk.sh"
 
 wait_for_port() {
   for _ in $(seq 1 90); do

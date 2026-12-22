@@ -13,22 +13,43 @@ const seed = buildSeed(accounts, NOW);
 const docAt = (path: string) => seed.docs.find((d: { path: string }) => d.path === path)?.data;
 const uid = (id: string) => accounts.accounts.find((a: { id: string }) => a.id === id).uid;
 
-// What onMemberWrite.rebuildUserClaims computes from a user's member docs.
-function triggerClaims(userId: string) {
-  const members = seed.docs
+// The real onMemberWrite.rebuildUserClaims, run against the seed's member
+// docs, decides what the claims must be.
+let mockMembers: Array<Record<string, unknown>> = [];
+const mockSetClaims = jest.fn();
+jest.mock('firebase-functions', () => ({
+  logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
+}));
+jest.mock('firebase-functions/v1', () => ({
+  firestore: { document: () => ({ onWrite: (handler: unknown) => handler }) },
+}));
+jest.mock('../../utils/firebase', () => ({
+  db: {
+    collection: () => ({
+      where: (_field: string, _op: string, userId: string) => ({
+        get: async () => ({
+          docs: mockMembers.filter((m) => m.userId === userId).map((m) => ({ data: () => m })),
+        }),
+      }),
+    }),
+  },
+  auth: {
+    getUser: async () => ({ customClaims: {} }),
+    setCustomUserClaims: (...args: unknown[]) => mockSetClaims(...args),
+  },
+}));
+jest.mock('../../triggers/firestore/syncGroupMemberCount', () => ({ syncGroupMemberCount: jest.fn() }));
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { rebuildUserClaims } = require('../../triggers/firestore/onMemberWrite');
+
+/** The claims rebuildUserClaims sets for a user, or null when it sets none. */
+async function triggerClaims(userId: string) {
+  mockMembers = seed.docs
     .filter((d: { path: string }) => d.path.startsWith('members/'))
-    .map((d: { data: Record<string, any> }) => d.data)
-    .filter((m: Record<string, any>) => m.userId === userId);
-  return {
-    memberGroups: members.map((m: any) => m.groupId),
-    adminGroups: members
-      .filter((m: any) => m.isAdmin || m.roles?.includes('admin'))
-      .map((m: any) => m.groupId),
-    treasurerGroups: members
-      .filter((m: any) => m.isTreasurer || m.roles?.includes('treasurer'))
-      .map((m: any) => m.groupId),
-    superAdmin: false,
-  };
+    .map((d: { data: Record<string, unknown> }) => d.data);
+  mockSetClaims.mockClear();
+  await rebuildUserClaims(userId);
+  return mockSetClaims.mock.calls.length ? mockSetClaims.mock.calls[0][1] : null;
 }
 
 describe('buildSeed', () => {
@@ -79,9 +100,15 @@ describe('buildSeed', () => {
 
   it.each(['admin', 'member', 'newuser'])(
     'sets the same claims for %s as onMemberWrite would',
-    (id) => {
-      const expected = id === 'newuser' ? null : triggerClaims(uid(id));
-      expect(seed.claims[uid(id)] ?? null).toEqual(expected);
+    async (id) => {
+      const expected = await triggerClaims(uid(id));
+      if (id === 'newuser') {
+        // No membership: the trigger never runs for this user, so the seed sets none.
+        expect(expected).toEqual({ memberGroups: [], adminGroups: [], treasurerGroups: [], superAdmin: false });
+        expect(seed.claims[uid(id)]).toBeUndefined();
+      } else {
+        expect(seed.claims[uid(id)]).toEqual(expected);
+      }
     },
   );
 

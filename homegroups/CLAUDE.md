@@ -40,6 +40,8 @@ cd functions && npm run e2e:emulators   # port guard, build, .secret.local, star
 Auth :9099, Functions :5001, Firestore :8080, Storage :9199, UI :4000 (config:
 `firebase.e2e.json`, which refuses `firebase deploy`). Seeded accounts are in
 `e2e/testAccounts.json`. Details: `functions/CLAUDE.md` (E2E emulators).
+Any `firebase` command run by hand with `--config firebase.e2e.json` must also pass
+`--project demo-homegroups-e2e`: `.firebaserc` defaults to production (`recovery-connect-cad4b`).
 
 ---
 

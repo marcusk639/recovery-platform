@@ -167,3 +167,41 @@ describe('mergeSecretFile / parseSecretFile', () => {
     expect(mergeSecretFile('', { A: '1' })).toBe('A=1\n');
   });
 });
+
+describe('no line injection into .secret.local', () => {
+  it('trims surrounding whitespace from a key', () => {
+    expect(pickStripeKey({ kind: 'secret', envValue: ` ${key('sk_test')}\n` }).value).toBe(key('sk_test'));
+  });
+
+  it.each([
+    `${key('sk_test')}\nNODE_OPTIONS=--require=/tmp/x.js`,
+    `${key('sk_test')} extra`,
+    `${key('sk_test')}=`,
+  ])('refuses a key with anything after it: %p', (value) => {
+    expect(() => pickStripeKey({ kind: 'secret', envValue: value })).toThrow(/not a test-mode secret key/);
+  });
+
+  it('falls back to the placeholder for a staging value with an embedded line', () => {
+    const picked = pickStripeKey({
+      kind: 'publishable',
+      fetchStaging: () => `${key('pk_test')}\nEVIL=1`,
+    });
+    expect(picked.source).toBe('placeholder');
+  });
+
+  it('refuses a webhook secret or product id with an embedded line', () => {
+    expect(() => assertWebhookSecret(`${key('whsec')}\nEVIL=1`)).toThrow(/whsec_/);
+    expect(() =>
+      productIdsFromPrices([
+        { lookup_key: 'homegroups_group_yearly', product: 'prod_G\nEVIL=1', livemode: false },
+        { lookup_key: 'homegroups_intergroup_a_yearly', product: 'prod_A', livemode: false },
+        { lookup_key: 'homegroups_intergroup_b_yearly', product: 'prod_B', livemode: false },
+      ]),
+    ).toThrow(/product id/);
+  });
+
+  it('mergeSecretFile refuses any value with a line break', () => {
+    expect(() => mergeSecretFile('', { A: 'ok\nB=evil' })).toThrow(/line break/);
+    expect(() => mergeSecretFile('', { A: 'ok\rB=evil' })).toThrow(/line break/);
+  });
+});

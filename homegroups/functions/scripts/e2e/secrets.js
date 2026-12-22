@@ -7,9 +7,14 @@
 'use strict';
 
 const KINDS = {
-  secret: { pattern: /^(sk|rk)_test_/, label: 'test-mode secret key (sk_test_/rk_test_)' },
-  publishable: { pattern: /^pk_test_/, label: 'test-mode publishable key (pk_test_)' },
+  // Anchored end to end, so a value can never carry a second line into
+  // .secret.local.
+  secret: { pattern: /^(sk|rk)_test_[A-Za-z0-9_]+$/, label: 'test-mode secret key (sk_test_/rk_test_)' },
+  publishable: { pattern: /^pk_test_[A-Za-z0-9_]+$/, label: 'test-mode publishable key (pk_test_)' },
 };
+const PRODUCT_ID = /^prod_[A-Za-z0-9]+$/;
+const WEBHOOK_SECRET = /^whsec_[A-Za-z0-9]+$/;
+const trimmed = (value) => (typeof value === 'string' ? value.trim() : value);
 const PLACEHOLDERS = {
   secret: 'sk_test_placeholder_set_HOMEGROUPS_E2E_STRIPE_SECRET_KEY',
   publishable: 'pk_test_placeholder_set_HOMEGROUPS_E2E_STRIPE_PUBLISHABLE_KEY',
@@ -41,6 +46,8 @@ function checkKey(kind, value, where) {
  */
 function pickStripeKey({ kind, envValue, existingValue, fetchStaging }) {
   if (!KINDS[kind]) throw new Error(`Unknown Stripe key kind "${kind}".`);
+  envValue = trimmed(envValue);
+  existingValue = trimmed(existingValue);
   if (envValue) {
     checkKey(kind, envValue, 'from the environment');
     return { value: envValue, source: 'env' };
@@ -50,7 +57,7 @@ function pickStripeKey({ kind, envValue, existingValue, fetchStaging }) {
     return { value: existingValue, source: 'existing' };
   }
   const placeholder = { value: PLACEHOLDERS[kind], source: 'placeholder' };
-  const staged = fetchStaging ? fetchStaging() : undefined;
+  const staged = trimmed(fetchStaging ? fetchStaging() : undefined);
   if (!staged) return placeholder;
   try {
     checkKey(kind, staged, 'in homegroups-e2e Secret Manager');
@@ -69,13 +76,15 @@ function productIdsFromPrices(prices) {
   for (const [lookupKey, envName] of Object.entries(LOOKUP_KEYS)) {
     const price = prices.find((p) => p.lookup_key === lookupKey);
     if (!price) throw new Error(`No sandbox price has lookup_key ${lookupKey}.`);
-    ids[envName] = typeof price.product === 'string' ? price.product : price.product.id;
+    const id = typeof price.product === 'string' ? price.product : price.product.id;
+    if (!PRODUCT_ID.test(id)) throw new Error(`The ${lookupKey} price has a malformed product id.`);
+    ids[envName] = id;
   }
   return ids;
 }
 
 function assertWebhookSecret(value) {
-  if (typeof value !== 'string' || !/^whsec_/.test(value)) {
+  if (typeof value !== 'string' || !WEBHOOK_SECRET.test(value)) {
     throw new Error('`stripe listen --print-secret` did not return a whsec_ secret.');
   }
 }
@@ -92,6 +101,11 @@ function parseSecretFile(text) {
 
 /** The file with each update replacing its key's line, or appended. */
 function mergeSecretFile(text, updates) {
+  for (const [name, value] of Object.entries(updates)) {
+    if (/[\r\n]/.test(String(value))) {
+      throw new Error(`Refusing to write ${name}: its value contains a line break.`);
+    }
+  }
   const lines = text === '' ? [] : text.replace(/\n$/, '').split('\n');
   const pending = { ...updates };
   const merged = lines.map((line) => {
