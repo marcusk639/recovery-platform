@@ -1,7 +1,7 @@
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import { db } from "../../utils/firebase";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 interface SponsorSettings {
   isAvailable: boolean;
@@ -18,7 +18,7 @@ interface UserData {
  * Cloud Function triggered when a user document is updated
  * Syncs sponsorSettings to all member documents for that user
  */
-export const onUserSponsorSettingsUpdate = functionsV1.firestore
+export const onUserSponsorSettingsUpdate = functionsV1WithSecrets.firestore
   .document("users/{userId}")
   .onUpdate(async (change, context) => {
     const { userId } = context.params;

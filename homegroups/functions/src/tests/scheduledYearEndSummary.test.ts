@@ -24,7 +24,8 @@ jest.mock("firebase-admin", () => ({
   messaging: jest.fn(() => ({ sendEachForMulticast: mockSendEach })),
 }));
 
-jest.mock("firebase-functions/v1", () => ({
+jest.mock("firebase-functions/v1", () =>
+  require("../__tests__/fakes/v1Mock").withRunWith({
   pubsub: {
     schedule: jest.fn(() => ({
       timeZone: jest.fn(() => ({

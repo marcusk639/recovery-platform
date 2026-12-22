@@ -171,11 +171,10 @@ describe('GroupScheduleScreen — directions', () => {
     expect(texts(await openDetails(fields))).not.toContain('Get Directions');
   });
 
-  it('a zero coordinate hides directions and renders a stray 0', async () => {
-    // Pinned bug: `lat && lng && <View/>` renders the number 0 into the
-    // ScrollView, which React Native rejects outside a <Text>.
+  it('a zero coordinate hides directions without a stray 0', async () => {
+    // React Native rejects a bare 0 outside a <Text>, so it would crash.
     const root = await openDetails({lat: 51.5, lng: 0});
     expect(texts(root)).not.toContain('Get Directions');
-    expect(strayChildren(sheet(root))).toEqual([0]);
+    expect(strayChildren(sheet(root))).toEqual([]);
   });
 });

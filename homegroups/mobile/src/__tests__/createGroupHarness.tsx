@@ -12,7 +12,12 @@ import {flush, pressID, typeInto} from './createGroupQueries';
 
 export const mockNavigate = jest.fn();
 export const mockGoBack = jest.fn();
-const mockNavigation = {navigate: mockNavigate, goBack: mockGoBack};
+export const mockReplace = jest.fn();
+const mockNavigation = {
+  navigate: mockNavigate,
+  goBack: mockGoBack,
+  replace: mockReplace,
+};
 export const mockRoute: {params: Record<string, any> | undefined} = {
   params: undefined,
 };
@@ -280,8 +285,10 @@ export function unmountAll() {
 }
 
 export function setUp() {
-  beforeEach(() => {
+  beforeEach(async () => {
     jest.clearAllMocks();
+    // A pending create-group attempt ID persists per user; start clean.
+    await require('@react-native-async-storage/async-storage').clear();
     mockDispatch.mockImplementation(action => action);
     mockCallable.mockResolvedValue({data: {}});
     mockPriceCallable.mockResolvedValue({data: GROUP_PRICE});

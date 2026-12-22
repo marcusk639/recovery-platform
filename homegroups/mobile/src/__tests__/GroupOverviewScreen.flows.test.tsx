@@ -103,7 +103,7 @@ describe('GroupOverviewScreen — claim and subscribe', () => {
     });
     expect(Alert.alert).toHaveBeenCalledWith(
       'Error',
-      'Payment was successful but we could not complete the admin request. Please contact support.',
+      'Payment was successful but we could not complete the admin request. Please contact support at admin@regroup-app.com.',
     );
   });
 

@@ -35,7 +35,6 @@ export function useCreateGroupWizard() {
 
   const status = useAppSelector(selectGroupsStatus);
   const error = useAppSelector(selectGroupsError);
-  const isLoading = status === 'loading';
 
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [errors, setErrors] = useState(EMPTY_ERRORS);
@@ -45,8 +44,12 @@ export function useCreateGroupWizard() {
   const [cardDetails, setCardDetails] = useState<CardFormView.Details | null>(
     null,
   );
-  const submitGroup = useCreateGroupSubmit();
+  const {submit: submitGroup, phase} = useCreateGroupSubmit();
   const {meetings, currentMeeting} = editor;
+  // Loading from the first press, not just while the store is 'loading':
+  // the store only gets there after the payment method exists.
+  const isLoading = status === 'loading' || phase === 'submitting';
+  const isCreated = phase === 'created';
 
   // Alerts every new groups error, including one left from earlier.
   useEffect(() => {
@@ -124,6 +127,10 @@ export function useCreateGroupWizard() {
 
   const prevStep = (): void => {
     if (currentStep > 1) {
+      if (currentStep === LAST_STEP) {
+        // CardForm unmounts with step 4 and comes back empty.
+        setCardDetails(null);
+      }
       setCurrentStep(currentStep - 1);
     } else {
       // Unreachable: step 1 has no Back button.
@@ -135,6 +142,7 @@ export function useCreateGroupWizard() {
     currentStep,
     errors,
     isLoading,
+    isCreated,
     basics,
     editor,
     place,

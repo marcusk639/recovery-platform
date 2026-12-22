@@ -542,6 +542,171 @@ describe("Transactions Collection", () => {
   });
 });
 
+// Card donations are credited by the Stripe webhook (Admin SDK) as
+// transactions/stripe_<PaymentIntent id> with source "stripe". A client that
+// pre-created or edited one could suppress or change the credit.
+describe("Transactions written by the Stripe webhook", () => {
+  const groupId = "group123";
+  const treasurerId = "treasurer456";
+  const adminId = "admin123";
+  const memberUserId = "member789";
+  const stripeId = "stripe_pi_123";
+  const ordinaryId = "trans123";
+
+  const income = (extra: Record<string, unknown> = {}) => ({
+    groupId,
+    type: "income",
+    amount: 25,
+    description: "Card donation (Stripe)",
+    category: "donation",
+    createdBy: treasurerId,
+    createdAt: new Date(),
+    ...extra,
+  });
+  const treasurer = () =>
+    getAuthenticatedContext(treasurerId, {
+      treasurerGroups: [groupId],
+    }).firestore();
+  const admin = () =>
+    getAuthenticatedContext(adminId, { adminGroups: [groupId] }).firestore();
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await db
+        .collection("transactions")
+        .doc(stripeId)
+        .set(income({ createdBy: "stripe", source: "stripe" }));
+      await db.collection("transactions").doc(ordinaryId).set(income());
+    });
+  });
+
+  test("members can read a webhook-written donation", async () => {
+    const db = getAuthenticatedContext(memberUserId, {
+      memberGroups: [groupId],
+    }).firestore();
+    await assertSucceeds(db.collection("transactions").doc(stripeId).get());
+  });
+
+  test("a treasurer or admin cannot create a stripe_ record", async () => {
+    for (const db of [treasurer(), admin()]) {
+      await assertFails(
+        db.collection("transactions").doc("stripe_pi_new").set(income()),
+      );
+    }
+  });
+
+  test("a treasurer cannot create a record marked source stripe", async () => {
+    await assertFails(
+      treasurer()
+        .collection("transactions")
+        .doc("other")
+        .set(income({ source: "stripe" })),
+    );
+  });
+
+  test("a treasurer or admin cannot change a webhook-written donation", async () => {
+    for (const db of [treasurer(), admin()]) {
+      await assertFails(
+        db.collection("transactions").doc(stripeId).update({ amount: 1 }),
+      );
+    }
+  });
+
+  test("a treasurer cannot mark an ordinary record source stripe", async () => {
+    await assertFails(
+      treasurer()
+        .collection("transactions")
+        .doc(ordinaryId)
+        .update({ source: "stripe" }),
+    );
+  });
+
+  test("a treasurer or admin cannot delete a webhook-written donation", async () => {
+    for (const db of [treasurer(), admin()]) {
+      await assertFails(db.collection("transactions").doc(stripeId).delete());
+    }
+  });
+
+  test("a treasurer still edits and deletes ordinary records", async () => {
+    const db = treasurer();
+    await assertSucceeds(
+      db.collection("transactions").doc(ordinaryId).update({ amount: 30 }),
+    );
+    await assertSucceeds(db.collection("transactions").doc(ordinaryId).delete());
+  });
+});
+
+// Donation records are created by createStripePaymentIntent with the cents
+// charged and the PaymentIntent id; the webhook credits the treasury only if
+// they still match the charge. The only client write still in use is the
+// pre-2026-12 app marking its own donation completed.
+describe("Donation records", () => {
+  const groupId = "group123";
+  const treasurerId = "treasurer456";
+  const adminId = "admin123";
+  const donorId = "donor789";
+  const donationPath = `groups/${groupId}/donations/don_1`;
+
+  const treasurer = () =>
+    getAuthenticatedContext(treasurerId, {
+      treasurerGroups: [groupId],
+    }).firestore();
+  const admin = () =>
+    getAuthenticatedContext(adminId, { adminGroups: [groupId] }).firestore();
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await context.firestore().doc(donationPath).set({
+        userId: donorId,
+        amount: 2500,
+        paymentMethod: "stripe",
+        transactionId: "pi_1",
+        status: "pending",
+        createdAt: new Date(),
+      });
+    });
+  });
+
+  test("an admin may still mark it completed, as older app builds do", async () => {
+    await assertSucceeds(
+      admin()
+        .doc(donationPath)
+        .update({ status: "completed", completedAt: new Date() }),
+    );
+  });
+
+  test("a treasurer or admin cannot change the amount or payment id", async () => {
+    for (const db of [treasurer(), admin()]) {
+      await assertFails(db.doc(donationPath).update({ amount: 100 }));
+      await assertFails(db.doc(donationPath).update({ transactionId: "pi_x" }));
+      await assertFails(db.doc(donationPath).update({ currency: "eur" }));
+      await assertFails(db.doc(donationPath).update({ stripeChargeId: "ch_x" }));
+    }
+  });
+
+  test("a treasurer cannot change the amount alongside marking it completed", async () => {
+    await assertFails(
+      treasurer()
+        .doc(donationPath)
+        .update({ status: "completed", completedAt: new Date(), amount: 1 }),
+    );
+  });
+
+  test("a treasurer cannot set any other status", async () => {
+    await assertFails(treasurer().doc(donationPath).update({ status: "failed" }));
+  });
+
+  test("the donor cannot update their donation", async () => {
+    const db = getAuthenticatedContext(donorId, {
+      memberGroups: [groupId],
+    }).firestore();
+    await assertFails(
+      db.doc(donationPath).update({ status: "completed", completedAt: new Date() }),
+    );
+  });
+});
+
 describe("Direct Message Threads", () => {
   const threadId = "thread123";
   const user1Id = "user1";
@@ -1531,6 +1696,35 @@ describe("Treasury overviews reads", () => {
       }).firestore();
       await assertSucceeds(overview(storedGroupMember, otherGroupId));
     });
+  });
+});
+
+describe("Group creation attempts (server-only reservations)", () => {
+  const ownerId = "owner123";
+  const path = "groupCreationAttempts/abc123";
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await context
+        .firestore()
+        .doc(path)
+        .set({ uid: ownerId, status: "pending", subscriptionId: "sub_1" });
+    });
+  });
+
+  test("even the owner cannot read, write or delete their reservation", async () => {
+    const db = getAuthenticatedContext(ownerId).firestore();
+    await assertFails(db.doc(path).get());
+    await assertFails(db.doc(path).update({ status: "complete" }));
+    await assertFails(db.doc(path).delete());
+    await assertFails(
+      db.doc("groupCreationAttempts/new1").set({ uid: ownerId }),
+    );
+  });
+
+  test("signed-out callers cannot read it", async () => {
+    const db = getUnauthenticatedContext().firestore();
+    await assertFails(db.doc(path).get());
   });
 });
 

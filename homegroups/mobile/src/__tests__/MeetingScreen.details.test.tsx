@@ -124,6 +124,25 @@ describe('MeetingScreen — details modal', () => {
     expect(openURL).toHaveBeenCalledWith('https://zoom.example/j/1');
   });
 
+  // React Native throws "Text strings must be rendered within a <Text>"
+  // for a bare string or number outside <Text>; the test renderer doesn't.
+  const bareTextOutsideText = (root: ReactTestInstance) =>
+    root
+      .findAll(n => typeof n.type === 'string' && n.type !== 'Text')
+      .flatMap(n => n.children.filter(c => typeof c !== 'object'))
+      .map(String);
+
+  it.each([
+    ['latitude', {lat: 0, lng: -74}],
+    ['longitude', {lat: 51.5, lng: 0}],
+  ])('opens a meeting at %s 0 without a bare 0 outside <Text>', async (_, at) => {
+    const m = meeting({id: 'zero', ...at});
+    const root = await openDetails(m);
+    expect(bareTextOutsideText(byTestID(root, 'meeting-details-modal-zero')[1])).toEqual([]);
+    expect(details(root, 'zero')).not.toContain('Get Directions');
+    expect(details(root, 'zero')).not.toContain('Distance:');
+  });
+
   it('hides the join button for an online meeting without a link', async () => {
     const root = await openDetails(meeting({online: true, link: null}));
     expect(has(root, 'meeting-details-join-link-button')).toBe(false);

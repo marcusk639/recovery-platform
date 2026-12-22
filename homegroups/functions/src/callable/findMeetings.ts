@@ -18,6 +18,7 @@ import {
 } from "../utils/directoryMapping";
 import { requireAuth } from "../utils/callableWrapper";
 import { logFailure } from "../utils/logFailure";
+import { RUNTIME_SECRET_NAMES } from "../utils/runtimeSecrets";
 
 // recovery-api service key. The non-secret base URL is read from the
 // RECOVERY_API_BASE_URL env var inside the recoveryApi client.
@@ -265,7 +266,9 @@ const DEFAULT_MAX_DISTANCE_KM = 10;
 const DIRECTORY_MAX_RADIUS_METERS = 100_000;
 
 export const findMeetings = onCall(
-  { secrets: [RECOVERY_PLATFORM_API_KEY] },
+  // Its own secrets option replaces setGlobalOptions', so the shared list
+  // is repeated here to keep every function on the same secrets.
+  { secrets: [RECOVERY_PLATFORM_API_KEY, ...RUNTIME_SECRET_NAMES] },
   async (request: CallableRequest) => {
     const uid = requireAuth(request);
 

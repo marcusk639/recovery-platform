@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import styled from "styled-components";
+import { formatAnnualPrice, useGroupSubscriptionPrice } from "../lib/groupPrice";
 import { httpsCallable } from "firebase/functions";
 import {
   onAuthStateChanged,
@@ -13,7 +14,11 @@ import {
   reload,
   signOut,
 } from "firebase/auth";
-import { loadStripe } from "@stripe/stripe-js";
+import {
+  getStripe,
+  STRIPE_UNAVAILABLE_MESSAGE,
+  useStripeUnavailable,
+} from "../lib/stripeClient";
 import {
   Elements,
   CardElement,
@@ -22,18 +27,8 @@ import {
 } from "@stripe/react-stripe-js";
 import { auth, functions } from "../lib/firebase";
 import { logger } from "../lib/logger";
+import { SUPPORT_EMAIL } from "../lib/support";
 
-const STRIPE_PUBLISHABLE_KEY = process.env.REACT_APP_STRIPE_PUBLISHABLE_KEY;
-if (!STRIPE_PUBLISHABLE_KEY) {
-  // Fail loudly at load time instead of producing a confusing "Invalid API
-  // Key" error during checkout.
-  logger.error(
-    "REACT_APP_STRIPE_PUBLISHABLE_KEY is not set — payments will fail.",
-  );
-}
-const stripePromise = STRIPE_PUBLISHABLE_KEY
-  ? loadStripe(STRIPE_PUBLISHABLE_KEY)
-  : null;
 
 // Map Firebase Auth error codes to user-friendly messages. Anything not in
 // this table falls through to a generic message so raw Firebase error strings
@@ -437,14 +432,17 @@ function AuthForm() {
 // ---------- Checkout form (signed-in state) ----------
 function CheckoutForm({ user, group, onSuccess }) {
   const stripe = useStripe();
+  const stripeUnavailable = useStripeUnavailable();
   const elements = useElements();
   const [name, setName] = useState(user.displayName || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // The price this claim charges; never take payment without showing it.
+  const { price, failed: priceFailed } = useGroupSubscriptionPrice(true);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!stripe || !elements) return;
+    if (!stripe || !elements || !price) return;
     setBusy(true);
     setError(null);
 
@@ -487,11 +485,20 @@ function CheckoutForm({ user, group, onSuccess }) {
     <form onSubmit={handleSubmit}>
       <SectionHeading>Confirm and pay</SectionHeading>
       <Helper>
-        $12/year subscription for {group ? group.name : "this group"}. Covers
-        admin tools for the whole group. Cancel anytime.
+        {price ? `${formatAnnualPrice(price)} subscription` : "Annual subscription"}{" "}
+        for {group ? group.name : "this group"}. Covers admin tools for the
+        whole group. Cancel anytime.
       </Helper>
 
+      {priceFailed && (
+        <ErrorBanner>
+          We couldn't load the price. Please refresh the page and try again.
+        </ErrorBanner>
+      )}
       {error && <ErrorBanner>{error}</ErrorBanner>}
+      {stripeUnavailable && (
+        <ErrorBanner>{STRIPE_UNAVAILABLE_MESSAGE}</ErrorBanner>
+      )}
 
       <Label htmlFor="name">Full name (on card)</Label>
       <Input
@@ -508,8 +515,10 @@ function CheckoutForm({ user, group, onSuccess }) {
         <CardElement options={CARD_STYLE} />
       </CardField>
 
-      <PrimaryButton type="submit" disabled={!stripe || busy}>
-        {busy ? "Processing…" : "Subscribe — $12/year"}
+      <PrimaryButton type="submit" disabled={!stripe || !price || busy}>
+        {busy
+          ? "Processing…"
+          : `Subscribe${price ? ` — ${formatAnnualPrice(price)}` : ""}`}
       </PrimaryButton>
     </form>
   );
@@ -653,7 +662,8 @@ const ClaimGroupPage = () => {
               <SectionHeading>This group is already claimed</SectionHeading>
               <Helper>
                 An admin has already taken responsibility for {groupLabel}. If
-                you believe this is incorrect, contact support.
+                you believe this is incorrect, contact support at{" "}
+                <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
               </Helper>
               <BackLink to={`/groups/${id}`}>← Back to group page</BackLink>
             </>
@@ -712,7 +722,7 @@ const ClaimGroupPage = () => {
                     Sign out
                   </LinkButton>
                 </SignedInRow>
-                <Elements stripe={stripePromise}>
+                <Elements stripe={getStripe()}>
                   <CheckoutForm
                     user={user}
                     group={group}

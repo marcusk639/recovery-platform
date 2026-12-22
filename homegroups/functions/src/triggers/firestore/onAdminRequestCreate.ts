@@ -1,7 +1,7 @@
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import { db, messaging } from "../../utils/firebase";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 type EscalationLevel = "normal" | "timed" | "instant";
 
@@ -68,7 +68,7 @@ function getUrgencyConfig(escalationLevel: EscalationLevel): {
  * Cloud Function triggered when a group document is updated
  * Specifically watches for new pending admin requests to notify existing admins
  */
-export const onAdminRequestCreate = functionsV1.firestore
+export const onAdminRequestCreate = functionsV1WithSecrets.firestore
   .document("groups/{groupId}")
   .onUpdate(async (change, context) => {
     const { groupId } = context.params;
