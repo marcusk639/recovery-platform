@@ -1,7 +1,7 @@
-import * as functionsV1 from "firebase-functions/v1";
 import * as functions from "firebase-functions";
 import { db, messaging } from "../../utils/firebase";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 /**
  * Internal handler — exported for testing.
@@ -140,7 +140,7 @@ export async function scheduledMilestoneRemindersHandler(): Promise<void> {
  * Sends reminder notifications to group admins when a member's milestone
  * falls within the next 3 days.
  */
-export const scheduledMilestoneReminders = functionsV1.pubsub
+export const scheduledMilestoneReminders = functionsV1WithSecrets.pubsub
   .schedule("0 6 * * *")
   .timeZone("UTC")
   .onRun(async () => {

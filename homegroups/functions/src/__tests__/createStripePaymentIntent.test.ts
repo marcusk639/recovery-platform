@@ -92,7 +92,11 @@ describe("createStripePaymentIntent", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     docStore = {};
-    setDoc("groups", groupId, { name: "Donation Group" });
+    // A group that can take card donations has a Connect account.
+    setDoc("groups", groupId, {
+      name: "Donation Group",
+      stripeConnectAccountId: "acct_connected_1",
+    });
     setDoc("users", userId, { displayName: "Donor One" });
     mockCustomersCreate.mockResolvedValue({ id: "cus_new_donor" });
     mockPaymentIntentsCreate.mockResolvedValue({
@@ -199,16 +203,26 @@ describe("createStripePaymentIntent", () => {
     expect(piArgs.application_fee_amount).toBe(50); // 5% of 1000
   });
 
-  it("omits transfer_data when the group has no Connect account", async () => {
+  // Changed on purpose: it used to charge on the platform account, which
+  // kept the whole donation while the treasury now counts it as the group's.
+  it("refuses a group with no Connect account before charging anything", async () => {
+    setDoc("groups", groupId, { name: "Donation Group" });
     jest.resetModules();
     const { createStripePaymentIntent } =
       await import("../callable/createStripePaymentIntent");
-    await (createStripePaymentIntent as any)(
-      makeRequest(userId, userEmail, { groupId, amount: 1000 }),
-    );
-
-    const piArgs = mockPaymentIntentsCreate.mock.calls[0][0];
-    expect(piArgs.transfer_data).toBeUndefined();
+    await expect(
+      (createStripePaymentIntent as any)(
+        makeRequest(userId, userEmail, { groupId, amount: 1000 }),
+      ),
+    ).rejects.toMatchObject({
+      code: "failed-precondition",
+      message: "This group can't take card donations yet.",
+    });
+    expect(mockPaymentIntentsCreate).not.toHaveBeenCalled();
+    expect(mockCustomersCreate).not.toHaveBeenCalled();
+    expect(
+      Object.keys(docStore).filter((k) => k.includes("/donations/")),
+    ).toEqual([]);
   });
 
   it("passes the pre-generated donation doc ID as the Stripe idempotency key", async () => {

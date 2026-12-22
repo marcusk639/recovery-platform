@@ -4,7 +4,8 @@ jest.mock("firebase-functions", () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
 
-jest.mock("firebase-functions/v1", () => ({
+jest.mock("firebase-functions/v1", () =>
+  require("./fakes/v1Mock").withRunWith({
   firestore: {
     document: (path: string) => ({
       onCreate: (handler: any) => handler,

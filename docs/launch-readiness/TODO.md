@@ -96,6 +96,25 @@ Status legend: ☐ open · ◐ in progress · ☑ done
   signed-in user (roadmap #8).
 - ☐ **40 npm vulns (3 critical, 16 high)** + EOL stack (RN 0.72, RNFirebase v17,
   SendGrid v7) (roadmap #13).
+- ☐ **Restricted Stripe key for the portal e2e CI job** (owner; team review S1,
+  2026-12-18). Until it's done, the job uses the full-access `sk_test_` sandbox key
+  from repository secrets, which a pull request from this repo can read and use.
+  1. In the Stripe Dashboard, switch to the **regroup-e2e** sandbox
+     (`acct_1UUsyi44OQke4tKl`), not regroup-app.com. Go to Developers → API keys →
+     Create secret key, choose custom permissions, and name it `regroup-portal-e2e-ci`.
+     Grant only **Charges: Read** for connected accounts. The job's one Stripe call is
+     `listHousePayments` (`charges.list` on the house's connected account). If a
+     payments test then fails on a Stripe permission error, add Charges: Read for the
+     platform too.
+  2. Copy the key (Stripe shows it once) and set it without pasting it anywhere:
+     `pbpaste | gh secret set REGROUP_PORTAL_E2E_STRIPE_SECRET_KEY --env regroup-portal-e2e`,
+     then clear the clipboard. `REGROUP_PORTAL_E2E_STRIPE_ACCOUNT_ID` is already set in
+     that environment (`acct_1UXlYAKUCmeSsrQr`, the sandbox's connected account).
+  3. Once #413 (which adds `environment: regroup-portal-e2e` to `ci.yml`) is on main and
+     a portal e2e run passes with the new key, delete both repository-level
+     `REGROUP_PORTAL_E2E_STRIPE_*` secrets and roll the old full-access sandbox key.
+  The environment has no required reviewers, by owner decision (2026-12-12): the
+  restricted key is the protection, so keep its permissions to Charges: Read.
 
 ### Both
 

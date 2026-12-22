@@ -20,17 +20,76 @@ export function parseCustomAmount(value: string | undefined): number | null {
   return num > 0 ? num : null;
 }
 
+/** ",", the Arabic thousands separator "٬" (U+066C) and Arabic comma "،". */
+const COMMAS = ',٬،';
+/** Space, no-break space, narrow no-break space, thin space. */
+const SPACES = ' \u00a0\u202f\u2009';
+
+/** A lone comma with at most two digits after it, and no dot: "9,99". */
+const COMMA_DECIMAL = new RegExp(`^[^.${COMMAS}]*[${COMMAS}]\\d{0,2}\\D*$`);
+/** "/" between digits, as Persian keyboards type the decimal point. */
+const SLASH_DECIMAL = /(\d)\/(?=\d)/g;
+/**
+ * A space after the whole-dollar digits with at most two digits after it, or
+ * a "/" right after them: the next keys decide what it is, so it is kept.
+ */
+const PENDING_TAIL = new RegExp(`^([^.]*\\d)([${SPACES}]\\d{0,2}|/)$`);
+/** A comma or space with a digit on each side, and the digits after it. */
+const INNER_SEPARATOR = new RegExp(`\\d([${COMMAS}${SPACES}])(?=(\\d+))`, 'g');
+
+/** Arabic-Indic and Persian digits as 0-9, and "٫" (U+066B) as ".". */
+function toAsciiNumber(text: string): string {
+  return text
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/٫/g, '.');
+}
+
+/** Digits and one decimal point (two places), or "" when ambiguous. */
+function resolve(text: string): string {
+  const groupsThousands = [...text.matchAll(INNER_SEPARATOR)].every(
+    ([, , digitsAfter]) => digitsAfter.length === 3,
+  );
+  if (!groupsThousands) {
+    return '';
+  }
+  const [whole, ...rest] = text.replace(/[^0-9.]/g, '').split('.');
+  return rest.length ? `${whole}.${rest.join('').slice(0, 2)}` : whole;
+}
+
 /**
  * The card amount field keeps digits and the first decimal point, with at most
- * two decimal places, so "12.50" stays "12.50". The iOS decimal pad shows ","
- * in many regions, so a lone comma followed by at most two digits (and no dot)
- * is the decimal point: "9,99" is 9.99, not 999. Other commas group thousands.
+ * two decimal places, so "12.50" stays "12.50". The field's
+ * keyboardType="numeric" is iOS's decimal pad, which shows the region's
+ * decimal separator ("," in many regions, "٫" in Arabic ones) and can type
+ * Arabic-Indic or Persian digits; on Android it is a decimal number keyboard
+ * whose keys depend on the keyboard app, and React Native filters none of
+ * them, nor anything pasted. So:
+ * - Arabic-Indic and Persian digits become 0-9, and "٫" is the decimal point;
+ * - "/" between digits is the decimal point ("۵/۵۰" is 5.50);
+ * - a lone ",", "٬" or "،" before at most two digits (and no dot) is the
+ *   decimal point, so "9,99" and "9٬99" are 9.99, not 999;
+ * - any other comma, or a space, between digits must group exactly three:
+ *   "1,000" and "1 000" are 1000, but "1,5,0" is ambiguous and returns ""
+ *   (Pay off) rather than a guess;
+ * - a space after the whole dollars with at most two digits after it, or a
+ *   trailing "/", is kept as typed (Pay off) until the next keys decide it.
+ *
+ * The field shows what this returns and sends it back with the next key, so
+ * nothing typed is dropped that a later key could need: typing "9 99" or
+ * "۵/۵۰" key by key reads the same as pasting it, never 999 or 550.
  */
 export function sanitizeCardAmount(text: string): string {
-  const decimalComma = /^[^.,]*,\d{0,2}\D*$/.test(text);
-  const normalized = decimalComma ? text.replace(',', '.') : text;
-  const [whole, ...rest] = normalized.replace(/[^0-9.]/g, '').split('.');
-  return rest.length ? `${whole}.${rest.join('').slice(0, 2)}` : whole;
+  const slashed = toAsciiNumber(text).replace(SLASH_DECIMAL, '$1.');
+  const normalized = COMMA_DECIMAL.test(slashed)
+    ? slashed.replace(new RegExp(`[${COMMAS}]`), '.')
+    : slashed;
+  const pending = normalized.match(PENDING_TAIL);
+  if (!pending) {
+    return resolve(normalized);
+  }
+  const head = resolve(pending[1]);
+  return head && head + pending[2];
 }
 
 /** The card amount in dollars, or NaN when it is empty or not a number. */
