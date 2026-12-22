@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import type {Location, Meeting} from '../../../types';
 import {formatDataAsOf} from '../../../utils/formatDataAsOf';
+import {hasCoordinates} from '../../../utils/locationUtils';
 import {detailsStyles as styles} from './detailsStyles';
 import {
   detailsLocationName,
@@ -74,10 +75,7 @@ function DetailsActions({meeting, onCreateGroup}: ActionsProps) {
         </View>
       )}
 
-      {/* KNOWN BUG (kept from the original screen, follow-up PR): a lat or lng
-          of exactly 0 renders the number 0 outside <Text>, which crashes
-          React Native ("Text strings must be rendered within a <Text>"). */}
-      {!meeting.online && meeting.lat && meeting.lng && (
+      {!meeting.online && hasCoordinates(meeting) && (
         <View style={styles.detailsSection}>
           <TouchableOpacity
             style={styles.directionsButton}
@@ -123,10 +121,7 @@ export function MeetingDetailsBody({
         {dataAsOf ? <Text style={styles.detailsNotes}>{dataAsOf}</Text> : null}
       </View>
 
-      {/* KNOWN BUG (kept from the original screen, follow-up PR): a lat or lng
-          of exactly 0 renders the number 0 outside <Text>, which crashes
-          React Native ("Text strings must be rendered within a <Text>"). */}
-      {from && meeting.lat && meeting.lng && (
+      {from && hasCoordinates(meeting) && (
         <View style={styles.detailsSection}>
           <Text style={styles.detailsLabel}>Distance:</Text>
           <Text style={styles.detailsText}>

@@ -8,6 +8,7 @@ import {
   requestGroupAdminAccess,
 } from '../../../store/slices/groupsSlice';
 import {logger} from '../../../utils/logger';
+import {SUPPORT_EMAIL} from '../../../config/support';
 
 type Step = 'closed' | 'claim' | 'valueProp' | 'payment';
 
@@ -19,8 +20,8 @@ const freshPayment = (): PaymentProgress => ({
   granting: false,
 });
 
-const SUPPORT_MESSAGE =
-  'Payment was successful but we could not complete the admin request. Please contact support.';
+const CONTACT_SUPPORT = `Please contact support at ${SUPPORT_EMAIL}.`;
+const SUPPORT_MESSAGE = `Payment was successful but we could not complete the admin request. ${CONTACT_SUPPORT}`;
 
 // Codes requestAdminAccessWithSubscription uses to refuse a claim. Their
 // messages are written for the user; other failures' messages are not.
@@ -47,7 +48,9 @@ function supportMessage(error: unknown): string {
     ? message.trim()
     : `${message.trim()}.`;
   const prefix = `Payment was successful but we could not complete the admin request: ${reason}`;
-  return /support/i.test(reason) ? prefix : `${prefix} Please contact support.`;
+  return /support/i.test(reason)
+    ? `${prefix} Email ${SUPPORT_EMAIL}.`
+    : `${prefix} ${CONTACT_SUPPORT}`;
 }
 
 /**
