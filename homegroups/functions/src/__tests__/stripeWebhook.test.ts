@@ -90,12 +90,13 @@ jest.mock("firebase-functions", () => ({
 const mockDocCreate = jest.fn().mockResolvedValue(undefined);
 const mockDocUpdate = jest.fn().mockResolvedValue(undefined);
 const mockDocDelete = jest.fn().mockResolvedValue(undefined);
+const mockDocGet = jest.fn().mockResolvedValue({ exists: false });
 
 jest.mock("../utils/firebase", () => ({
   db: {
     collection: jest.fn().mockReturnValue({
       doc: jest.fn().mockReturnValue({
-        get: jest.fn().mockResolvedValue({ exists: false }),
+        get: mockDocGet,
         set: jest.fn().mockResolvedValue(undefined),
         create: mockDocCreate,
         update: mockDocUpdate,
@@ -344,8 +345,14 @@ describe("stripeWebhook — intergroup handler wiring (C8)", () => {
   // ----------------------------------------------------------------
 
   it("skips processing and does not call handlers when event was already processed", async () => {
-    // Simulate create() failing with ALREADY_EXISTS (gRPC code 6)
+    // Simulate create() failing with ALREADY_EXISTS (gRPC code 6), on a lock
+    // an earlier delivery finished. (A lock still "processing" now gets 409
+    // so Stripe retries; see stripeWebhookDonation.test.ts.)
     mockDocCreate.mockRejectedValue({ code: 6 });
+    mockDocGet.mockResolvedValueOnce({
+      exists: true,
+      data: () => ({ status: "processed" }),
+    });
 
     const subscription = makeSubscription("sub_dup");
     const event = makeEvent("customer.subscription.updated", subscription);

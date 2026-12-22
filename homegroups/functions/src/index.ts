@@ -182,6 +182,7 @@ export { scheduledTrialReminders } from "./triggers/pubsub/scheduledTrialReminde
 export { scheduledRenewalReminders } from "./triggers/pubsub/scheduledRenewalReminders";
 export { scheduledYearEndSummary } from "./triggers/pubsub/scheduledYearEndSummary";
 export { scheduledSubscriptionReconciler } from "./triggers/pubsub/scheduledSubscriptionReconciler";
+export { scheduledGroupCreationCleanup } from "./triggers/pubsub/scheduledGroupCreationCleanup";
 export { scheduledAnnouncementPublisher } from "./triggers/scheduled/scheduledAnnouncementPublisher";
 export { scheduledAdminRemovalExpiry } from "./triggers/pubsub/scheduledAdminRemovalExpiry";
 export { scheduledRecurringTransactions } from "./triggers/pubsub/scheduledRecurringTransactions";

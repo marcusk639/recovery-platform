@@ -25,9 +25,9 @@
  *   refresh keeps the first one's expiry, so a chain of refreshes cannot extend
  *   access past an hour without the operator reopening setup from the app.
  *
- * `expireAt` is also the field a Firestore TTL policy would delete on (an ops
- * step, as for `rateLimits`); without one, unused tokens stay, harmless, once
- * expired.
+ * `expireAt` is also the field the Firestore TTL policy deletes on (in
+ * mobile/firebase/firestore.indexes.json, as for `rateLimits`); without it,
+ * unused tokens stay, harmless, once expired.
  */
 import { createHash, randomBytes } from "crypto";
 import * as admin from "firebase-admin";

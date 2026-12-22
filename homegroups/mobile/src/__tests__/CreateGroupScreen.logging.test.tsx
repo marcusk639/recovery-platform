@@ -6,7 +6,7 @@ import {
   flush,
   logger,
   mockCallable,
-  mockNavigate,
+  mockReplace,
   next,
   pickLocation,
   render,
@@ -92,7 +92,7 @@ describe('CreateGroupScreen — logging', () => {
     expect(logError).toHaveBeenCalledTimes(1);
     expect(logError).toHaveBeenCalledWith('Applying referral code', failure);
     expect(logWarn).not.toHaveBeenCalled();
-    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledTimes(1);
     expectNoPII(logError.mock.calls.map(([context]) => [context]));
   });
 
@@ -106,7 +106,7 @@ describe('CreateGroupScreen — logging', () => {
     await createWithReferral(root);
     expect(logWarn.mock.calls).toEqual([['Applying referral code', failure]]);
     expect(logError).not.toHaveBeenCalled();
-    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledTimes(1);
   });
 
   it('reports an expected referral failure as a warning in development', async () => {
@@ -193,7 +193,7 @@ describe('CreateGroupScreen — logging', () => {
         for (const value of [...QUOTED, ...PII]) {
           expect(sent).not.toContain(value);
         }
-        expect(mockNavigate).toHaveBeenCalledTimes(1);
+        expect(mockReplace).toHaveBeenCalledTimes(1);
       },
     );
   });

@@ -14,6 +14,7 @@ import {
   mockCreatePaymentMethod,
   mockHttpsCallable,
   mockNavigate,
+  mockReplace,
   mockPriceCallable,
   next,
   referralCalls,
@@ -126,16 +127,18 @@ describe('CreateGroupScreen — step 4, payment', () => {
     expect(isIDDisabled(root, 'create-group-next-button')).toBe(true);
   });
 
-  // Bug kept: Back unmounts CardForm, but the wizard keeps the last
-  // cardDetails. Returning to step 4 shows a remounted, probably empty card
-  // form with Create Group already enabled. Pinned as current behavior.
-  it('BUG (pinned): returning to step 4 keeps card complete though CardForm remounted empty', async () => {
+  // Back unmounts CardForm, so returning to step 4 shows a remounted, empty
+  // card form. Create Group used to stay enabled from the old card; it now
+  // waits for the new form to be completed.
+  it('requires the card again after Back, since CardForm remounts empty', async () => {
     const root = await render();
     await toStep4(root);
     await completeCard();
     await back(root);
     expect(hasText(root, 'Group Location')).toBe(true);
     await next(root);
+    expect(isIDDisabled(root, 'create-group-next-button')).toBe(true);
+    await completeCard();
     expect(isIDDisabled(root, 'create-group-next-button')).toBe(false);
   });
 });
@@ -188,9 +191,11 @@ describe('CreateGroupScreen — creation failures', () => {
     expect(createGroup).not.toHaveBeenCalled();
   });
 
-  // Bug kept: nothing blocks a second press while the payment method is
-  // being created, so a double tap creates two payment methods and groups.
-  it('submits twice on a double tap', async () => {
+  // A double tap used to create two payment methods, two groups and two
+  // subscriptions: the store only reaches 'loading' once createGroup is
+  // dispatched, after the payment method exists. The submit is now
+  // single-flight from the first tap.
+  it('submits once on a double tap', async () => {
     const pending: Array<(v: unknown) => void> = [];
     mockCreatePaymentMethod.mockImplementation(
       () => new Promise(resolve => pending.push(resolve)),
@@ -200,27 +205,30 @@ describe('CreateGroupScreen — creation failures', () => {
     await completeCard();
     await next(root);
     await next(root);
-    expect(mockCreatePaymentMethod).toHaveBeenCalledTimes(2);
+    expect(mockCreatePaymentMethod).toHaveBeenCalledTimes(1);
     await act(async () => {
       pending.forEach(resolve => resolve({paymentMethod: {id: 'pm_1'}}));
       await flush();
     });
-    expect(createGroup).toHaveBeenCalledTimes(2);
+    expect(createGroup).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('CreateGroupScreen — after the group is created', () => {
-  it('opens the new group', async () => {
+  // replace, not navigate: the wizard leaves the stack, so a later
+  // navigate('CreateGroup') opens a fresh wizard, not this locked one.
+  it('opens the new group in place of the wizard', async () => {
     const root = await render();
     await toStep4(root);
     await submit(root);
     await succeed();
     expect(referralCalls()).toBe(0);
-    expect(mockNavigate).toHaveBeenCalledTimes(1);
-    expect(mockNavigate).toHaveBeenCalledWith('GroupOverview', {
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith('GroupOverview', {
       groupId: 'g1',
       groupName: 'Serenity',
     });
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it('applies a referral code first, trimmed and upper-cased', async () => {
@@ -236,7 +244,7 @@ describe('CreateGroupScreen — after the group is created', () => {
       order.push('callable');
       return {data: {}};
     });
-    mockNavigate.mockImplementation(() => order.push('navigate'));
+    mockReplace.mockImplementation(() => order.push('navigate'));
     await succeed();
     expect(mockHttpsCallable).toHaveBeenCalledWith('applyReferralCode');
     expect(mockCallable).toHaveBeenCalledWith({code: 'ABC12', groupId: 'g1'});
@@ -253,7 +261,7 @@ describe('CreateGroupScreen — after the group is created', () => {
     await submit(root);
     await succeed();
     expect(referralCalls()).toBe(0);
-    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledTimes(1);
   });
 
   it('opens the group even when the referral code fails', async () => {
@@ -268,7 +276,7 @@ describe('CreateGroupScreen — after the group is created', () => {
     await succeed();
     expect(referralCalls()).toBe(1);
     expect(mockCallable).toHaveBeenCalledTimes(1);
-    expect(mockNavigate).toHaveBeenCalledWith('GroupOverview', {
+    expect(mockReplace).toHaveBeenCalledWith('GroupOverview', {
       groupId: 'g1',
       groupName: 'Serenity',
     });
