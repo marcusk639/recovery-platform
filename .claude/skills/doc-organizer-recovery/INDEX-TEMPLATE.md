@@ -104,5 +104,5 @@ _Updated by `/doc-organizer-recovery --check`_
 | Unclassified docs     | {HC_UNCLASSIFIED} | {HC_UNCLASSIFIED_DETAIL} |
 | Stale plans (90d+)    | {HC_STALE}        | {HC_STALE_DETAIL}        |
 | Missing required docs | {HC_MISSING}      | {HC_MISSING_DETAIL}      |
-| CLAUDE.md ref drift   | {HC_DRIFT}        | {HC_DRIFT_DETAIL}        |
+| AGENTS.md ref drift   | {HC_DRIFT}        | {HC_DRIFT_DETAIL}        |
 ```

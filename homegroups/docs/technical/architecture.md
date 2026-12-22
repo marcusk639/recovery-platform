@@ -442,7 +442,7 @@ AppNavigator
 
 - **Collection**: `meetingInstances/`
 - **Listeners**: `subscribeTodayInstanceForMeeting` — subscribes to today's meeting instance for a given meeting (filtered by `meetingId` and a `scheduledAt` range for the current day), returning the matching instance (or `null` if none exists yet) and an unsubscribe function
-- **Usage**: Backs the QR check-in screen's live attendee-count display (see `mobile/CLAUDE.md`'s QR Code Meeting Check-In section)
+- **Usage**: Backs the QR check-in screen's live attendee-count display (see the "QR code meeting check-in" section of `mobile/AGENTS.md`)
 
 ---
 

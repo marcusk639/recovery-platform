@@ -1,6 +1,6 @@
 # New Machine Setup
 
-How to get `recovery-platform` running on a fresh machine. For what the repo contains and day-to-day commands, see [README.md](README.md). For conventions, see [CLAUDE.md](CLAUDE.md).
+How to get `recovery-platform` running on a fresh machine. For what the repo contains and day-to-day commands, see [README.md](README.md). For conventions, see [AGENTS.md](AGENTS.md).
 
 ## 1. Tools
 
@@ -22,7 +22,7 @@ cd recovery-platform
 ./scripts/install-git-hooks.sh
 ```
 
-Work happens in git worktrees off `origin/main`, not on long-lived branches. See the Gotchas in [CLAUDE.md](CLAUDE.md).
+Work happens in git worktrees off `origin/main`, not on long-lived branches. See the Gotchas in [AGENTS.md](AGENTS.md).
 
 ## 3. Install the packages you need
 

@@ -65,7 +65,7 @@ All five mismatches are now fixed on both sides. The feature stays inert only be
 
 ### partner / business
 
-- ⬜ Confirm the **partner agreement** (firing is deferred pending it — `detox-recovery/CLAUDE.md` "Disabled integrations").
+- ⬜ Confirm the **partner agreement** (firing is deferred pending it — `detox-recovery/AGENTS.md` "Disabled integrations").
 
 ---
 
@@ -111,4 +111,4 @@ Re-comment `RECOVERY_API_URL` in `apphosting.yaml` and redeploy detox — `fireR
 - recovery-api auth: `recovery-api/src/middleware/auth.ts` (`requireServiceAuth`, `VALID_APP_IDS`, `ServiceAuthContext`)
 - secret: `recovery-api/src/config.ts` (`RECOVERY_PLATFORM_API_KEY`)
 - registry (to create): `recovery-api/src/config/apps.ts`
-- deferral note: `detox-recovery/CLAUDE.md` "Disabled integrations"
+- deferral note: `detox-recovery/AGENTS.md` "Disabled integrations"

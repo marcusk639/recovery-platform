@@ -128,7 +128,7 @@ strips any field not declared on the schema, so a client can't smuggle in
 
 ## 5. Rule: no PII in logs, ever
 
-Per the platform-wide rule in the root `CLAUDE.md`: never log names, contact
+Per the platform-wide rule in the root `AGENTS.md`: never log names, contact
 info, health data, or recovery status — to `logger.*` calls, Cloud Functions
 logs, or error responses. Log **ids** and sanitized context only:
 

@@ -99,16 +99,16 @@ test -f "{product}/docs/README.md" || echo "MISSING: {product}/docs/README.md"
 
 ---
 
-### 5. CLAUDE.md Drift
+### 5. AGENTS.md Drift
 
-**Condition:** A CLAUDE.md file contains a markdown link or path reference pointing
+**Condition:** An AGENTS.md file contains a markdown link or path reference pointing
 to a `.md` file that no longer exists on disk.
 
 **Detection:**
 
 ```bash
-# For each CLAUDE.md in monorepo:
-grep -n '](.*\.md)' {product}/CLAUDE.md
+# For each AGENTS.md in monorepo:
+grep -n '](.*\.md)' {product}/AGENTS.md
 # Extract path from each match, verify file exists
 ```
 
@@ -117,7 +117,7 @@ grep -n '](.*\.md)' {product}/CLAUDE.md
 **Report format:**
 
 ```
-✗ BROKEN REF: homegroups/CLAUDE.md line 42
+✗ BROKEN REF: homegroups/AGENTS.md line 42
   → References: homegroups/docs/OLD-PATH.md (file not found)
   → Nearest match: homegroups/docs/technical/architecture.md
 ```
@@ -165,7 +165,7 @@ After writing the report, update the `## Health Check Status` section in
 | Unclassified docs | ✓ 0 | — |
 | Stale plans (90d+) | ⚠ 3 | See [health-report-2026-06-01.md](superpowers/specs/health-report-2026-06-01.md) |
 | Missing required docs | ✓ 0 | — |
-| CLAUDE.md ref drift | ✓ 0 | — |
+| AGENTS.md ref drift | ✓ 0 | — |
 ```
 
 Update the `> Last reorganized:` header line to reflect the current health check date.

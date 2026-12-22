@@ -5,7 +5,7 @@ which reason changed.
 
 ## regroup callables deliberately not gated by entitlement
 
-`regroup/functions/CLAUDE.md` lists callables that stay open to a lapsed operator on purpose: resident rent
+`.claude/rules/regroup-paywall.md` lists callables that stay open to a lapsed operator on purpose: resident rent
 payment, claim revocations, invitation redemption, the billing and auth escape hatches (subscription create,
 reactivate, billing portal, payment-method update, the Stripe Connect trio) and read-only reports. Gating them
 would strand residents or lock an operator out of paying. Don't report a missing entitlement check on these.
@@ -18,7 +18,7 @@ Read the code before calling a grant or a denial wrong, because the docs describ
 
 `detox-recovery/app/api/contact/route.ts` and `detox-recovery/app/api/subscribe/route.ts` return
 `200 { success: true }` when the honeypot trips, when optional provider env vars are missing, and on idempotent
-duplicates. This is the anti-bot design in `detox-recovery/CLAUDE.md` and `detox-recovery/lib/abuse-protection.ts`.
+duplicates. This is the anti-bot design in `detox-recovery/AGENTS.md` and `detox-recovery/lib/abuse-protection.ts`.
 It is not class 9. A new form must include the honeypot input.
 
 ## Firebase web API keys in client config
@@ -30,7 +30,7 @@ config are still class 11.
 
 ## No rules file in regroup/web
 
-regroup web shares the rules in `regroup/mobile/firebase/firestore.rules` (`regroup/web/CLAUDE.md`). A "missing
+regroup web shares the rules in `regroup/mobile/firebase/firestore.rules` (`regroup/web/AGENTS.md`). A "missing
 rules" flag scoped to `regroup/web/` is wrong. A new web write to a new collection still needs a rule in the mobile file.
 
 ## The two public homegroups callables

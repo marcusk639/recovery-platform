@@ -13,7 +13,7 @@
  * This is cooperative: an unmodified app refreshes, but a client that ignores
  * the marker can keep using its old token until it expires. Callables read
  * live claims, so they are not affected. See "Stale tokens" in
- * functions/CLAUDE.md for why refresh tokens are not revoked.
+ * .claude/rules/regroup-house-roles-invitations.md for why refresh tokens are not revoked.
  */
 import { auth, firestore } from 'firebase-admin';
 import { logger } from 'firebase-functions';

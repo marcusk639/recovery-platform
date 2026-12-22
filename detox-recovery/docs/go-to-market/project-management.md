@@ -9,7 +9,7 @@ sources:
   - detox-recovery/docs/operations/manual-tasks/2026-05-21-external-service-setup.md
   - detox-recovery/docs/operations/manual-tasks/2026-05-23-mailerlite-automation-setup.md
   - detox-recovery/docs/operations/manual-tasks/2026-05-23-lemon-squeezy-migration.md
-  - detox-recovery/CLAUDE.md
+  - detox-recovery/AGENTS.md
 supersedes: []
 ---
 
