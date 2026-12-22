@@ -1,0 +1,63 @@
+# Flow: group chat -> tap an image attachment -> full-screen ImageViewer -> close (main's split of
+# GroupChatScreen into screens/homegroup/groupChat/; ImageViewer.tsx offsets its close and
+# download buttons by the Android status and navigation bar insets, useModalInsets).
+#
+# Checks: the viewer opens over the chat with its close (top right) and download (bottom right)
+#   buttons; screenshot: both must sit clear of the status bar and the navigation bar; the close
+#   button closes it and the composer is back. The download button is never tapped (it opens the
+#   image URL in the browser).
+# Prerequisites: an image message in E2E Admin Group's chat, e.g. from chat-send-photo.yaml (the
+#   seed has none). Without one the flow fails at the first wait with a label saying so.
+# Selectors: the image attachment has no testID or text (MessageAttachments.tsx ImageAttachment);
+#   its touchable's label is its zoom icon's glyph, magnify-plus-outline U+F06ED. The viewer's
+#   buttons are likewise their glyphs: close U+F0156, download U+F01DA (MaterialDesignIcons
+#   glyph map). Matched with the regex escape \x{...}.
+# Persona: EMAIL, default test-admin@homegroups-e2e.com.
+# Writes data: marks the chat read only (opening the chat), like nav-chat-info-back.yaml.
+# Platforms: iOS and Android.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: chat
+- extendedWaitUntil:
+    visible:
+      id: "chat-message-input"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      text: ".*📷 Image.*"
+    timeout: 15000
+    label: "Needs an image message in the chat (run chat-send-photo.yaml first)"
+- takeScreenshot: split-chat-image-01-chat
+- tapOn:
+    text: ".*\\x{F06ED}.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      text: ".*\\x{F01DA}.*"
+    timeout: 10000
+    label: "Image viewer open: its download button shows"
+- assertVisible: ".*\\x{F0156}.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: split-chat-image-02-viewer
+- tapOn: ".*\\x{F0156}.*"
+- extendedWaitUntil:
+    notVisible:
+      text: ".*\\x{F01DA}.*"
+    timeout: 5000
+- assertVisible:
+    id: "chat-message-input"
