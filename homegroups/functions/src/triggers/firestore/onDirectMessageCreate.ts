@@ -1,7 +1,7 @@
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import { db, messaging } from "../../utils/firebase";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 interface DirectMessageData {
   senderId: string;
@@ -32,7 +32,7 @@ interface ThreadData {
  * Firestore path:
  *   direct_message_threads/{threadId}/messages/{messageId}
  */
-export const onDirectMessageCreate = functionsV1.firestore
+export const onDirectMessageCreate = functionsV1WithSecrets.firestore
   .document(
     "direct_message_threads/{threadId}/messages/{messageId}"
   )

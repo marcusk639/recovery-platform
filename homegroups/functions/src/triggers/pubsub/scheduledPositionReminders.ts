@@ -1,15 +1,15 @@
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { db, messaging } from "../../utils/firebase";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 /**
  * Scheduled Cloud Function that runs daily to send position expiry reminders.
  * Notifies position holders and group admins at 30, 7, and 1 day intervals.
  * Schedule: Every day at 9:00 AM UTC
  */
-export const scheduledPositionReminders = functionsV1.pubsub
+export const scheduledPositionReminders = functionsV1WithSecrets.pubsub
   .schedule("0 9 * * *")
   .timeZone("UTC")
   .onRun(async () => {

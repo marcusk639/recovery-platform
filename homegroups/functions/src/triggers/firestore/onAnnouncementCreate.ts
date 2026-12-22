@@ -1,9 +1,9 @@
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { db, messaging } from "../../utils/firebase";
 import { pruneStaleTokens } from "../../utils/fcm";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 interface AnnouncementData {
   title: string;
@@ -44,7 +44,7 @@ interface UserData {
  * have IDs like {groupId}_{userId} and a "groupId" field — NOT from the
  * groups/{groupId}/members subcollection which is always empty.
  */
-export const onAnnouncementCreate = functionsV1.firestore
+export const onAnnouncementCreate = functionsV1WithSecrets.firestore
   .document("announcements/{announcementId}")
   .onCreate(async (snap, context) => {
     const { announcementId } = context.params;

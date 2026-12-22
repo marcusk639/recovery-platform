@@ -1,8 +1,8 @@
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import { db } from "../../utils/firebase";
 import { rebuildUserClaims } from "./onMemberWrite";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 interface GroupData {
   treasurers?: string[];
@@ -13,7 +13,7 @@ interface GroupData {
  * Cloud Function triggered when a group document is updated
  * Specifically watches for changes to the treasurers array and syncs claims accordingly
  */
-export const onGroupTreasurerUpdate = functionsV1.firestore
+export const onGroupTreasurerUpdate = functionsV1WithSecrets.firestore
   .document("groups/{groupId}")
   .onUpdate(async (change, context) => {
     const { groupId } = context.params;
