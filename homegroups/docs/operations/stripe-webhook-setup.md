@@ -8,10 +8,10 @@ Nothing in the repo configures the Stripe side. An event that is not enabled on 
 
 Both are exported from `functions/src/http/stripeWebhook.ts` (region `us-central1`) and share one `processEvent`.
 
-| Function               | URL path               | Stripe listener type            | Signing secret (Secret Manager)  | Test-mode secret              |
-| ---------------------- | ---------------------- | ------------------------------- | -------------------------------- | ----------------------------- |
-| `stripeWebhook`        | `/stripeWebhook`       | Events on **your account**      | `STRIPE_WEBHOOK_SECRET`          | `STRIPE_TEST_WEBHOOK_SECRET`  |
-| `stripeConnectWebhook` | `/stripeConnectWebhook`| Events on **Connected accounts**| `STRIPE_CONNECT_WEBHOOK_SECRET`  | `STRIPE_TEST_CONNECT_WEBHOOK_SECRET` |
+| Function               | URL path               | Stripe listener type            | Signing secret (Secret Manager)  |
+| ---------------------- | ---------------------- | ------------------------------- | -------------------------------- |
+| `stripeWebhook`        | `/stripeWebhook`       | Events on **your account**      | `STRIPE_WEBHOOK_SECRET`          |
+| `stripeConnectWebhook` | `/stripeConnectWebhook`| Events on **Connected accounts**| `STRIPE_CONNECT_WEBHOOK_SECRET`  |
 
 Production URL: `https://us-central1-recovery-connect-cad4b.cloudfunctions.net/<function>` (confirm with `firebase functions:list --project recovery-connect-cad4b`).
 
@@ -20,6 +20,7 @@ Facts that decide where an event must be enabled:
 - Donations are **destination charges on the platform account**. Their PaymentIntents, charges, refunds and disputes all belong to the platform account, so every event below goes on the **platform** endpoint (`stripeWebhook`).
 - Events from a connected account carry a top-level `account` id. The handlers deliberately ignore those for money: no donation credit, refund or dispute is booked from them (`donationIncome.ts`, `donationReversals.ts`, `donationDisputes.ts`). Do not enable the refund and dispute events on the Connect endpoint expecting them to book anything.
 - Test and live are separate in Stripe: each mode has its own endpoints and its own `whsec_` secrets. The code picks the mode from the key in use (`STRIPE_TEST_SECRET_KEY` set means test) and acknowledges, without using, events from the other mode (`stripeLivemode` check).
+- **Production is live only.** `recovery-connect-cad4b` binds only the names in `functions/src/utils/runtimeSecrets.ts`, and `runtimeSecrets.test.ts` fails if a `STRIPE_TEST_*` name is added: binding `STRIPE_TEST_SECRET_KEY` would switch production to test mode. So a test-mode endpoint pointed at the production URL always gets `400 invalid signature`. Never set `STRIPE_TEST_*` secrets on `recovery-connect-cad4b` to fix that. Run test-mode checks in the emulator (section 5D), or in a non-production project whose `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` hold test values (an `sk_test_` key selects test mode). `homegroups-e2e` currently has placeholder secrets, so it needs real test values first.
 
 ## 2. Events to enable on the platform endpoint (`stripeWebhook`)
 
@@ -45,7 +46,7 @@ Optional, log-only (safe to leave off): `invoice.upcoming`, `charge.succeeded`, 
 
 ## 3. Add the events (Dashboard), start to finish
 
-Do this once in **test mode**, verify (section 5), then repeat in **live mode**. The mode toggle is at the top of the Dashboard.
+For production, do this in **live mode** (the mode toggle is at the top of the Dashboard). To rehearse in test mode first, point a test-mode endpoint at a non-production project or use `stripe listen` (section 5D), never at the production URL (section 1).
 
 1. Open Stripe Dashboard -> **Developers** -> **Webhooks**.
 2. Find the destination whose URL ends in `/stripeWebhook` (not `/stripeConnectWebhook`). If none exists, create one: **Add endpoint**, paste the function URL, choose **Events on your account**, then continue with step 4. Copy its signing secret (step 6).
@@ -54,10 +55,8 @@ Do this once in **test mode**, verify (section 5), then repeat in **live mode**.
 5. **Save**. Editing the event list does not change the signing secret, so no redeploy is needed.
 6. Only when you created a new endpoint: reveal its **Signing secret** (`whsec_...`) and store it:
    ```bash
-   # live
+   # live endpoint only: production binds no STRIPE_TEST_* secret (section 1)
    firebase functions:secrets:set STRIPE_WEBHOOK_SECRET --project recovery-connect-cad4b
-   # test-mode endpoint
-   firebase functions:secrets:set STRIPE_TEST_WEBHOOK_SECRET --project recovery-connect-cad4b
    firebase deploy --only functions:stripeWebhook,functions:stripeConnectWebhook --project recovery-connect-cad4b
    ```
    Never commit a `whsec_` value. A wrong or missing secret makes every delivery fail with `400 invalid signature` (or `500` when the secret is unset).
@@ -100,6 +99,8 @@ Order: deploy functions and rules, then enable the events, then verify.
 
 Dashboard -> Webhooks -> the endpoint -> **Event deliveries**. Each event should show `200`. `400` means a bad signing secret; `409` means the event is being processed (Stripe retries, normal); `500` means the handler failed and Stripe will retry (read the function logs).
 
+B and C use test cards, so run them in the emulator (D) or a non-production project with test keys, not on `recovery-connect-cad4b`. On production, check A once the events are enabled.
+
 ### B. Refund, test mode
 
 1. Make a test card donation to a group (card `4242 4242 4242 4242`). Note the treasury balance and the PaymentIntent id `pi_...`.
@@ -123,7 +124,7 @@ stripe listen --forward-to http://localhost:5001/recovery-connect-cad4b/us-centr
   --events payment_intent.succeeded,charge.refunded,refund.updated,refund.failed,charge.dispute.created,charge.dispute.closed
 ```
 
-`stripe listen` prints a `whsec_...`: put it in `functions/.secret.local` as `STRIPE_TEST_WEBHOOK_SECRET` (never commit it). `stripe trigger` fixtures are not tied to a Homegroups donation, so they only prove delivery and signature; use B and C for the real flow. Run only one product's emulators at a time.
+`stripe listen` prints a `whsec_...`: put it in `functions/.secret.local` as `STRIPE_WEBHOOK_SECRET`, with an `sk_test_` key as `STRIPE_SECRET_KEY` (never commit either). Use the bound names: the functions declare only the names in `runtimeSecrets.ts`. `stripe trigger` fixtures are not tied to a Homegroups donation, so they only prove delivery and signature; use B and C for the real flow. Run only one product's emulators at a time.
 
 ## 6. What the handlers return, and why it matters
 
@@ -144,7 +145,7 @@ Stripe **disables an endpoint that keeps failing**, and this endpoint also carri
 | Refund happened, treasury unchanged               | Is `charge.refunded` enabled on the **platform** endpoint, in the right mode? Is the delivery `200`? Log "Unhandled event type" means functions were not deployed. |
 | Log "Ignoring an event from the other mode"      | Test event reached a live key (or the reverse). Check the secret and key pair for that mode. |
 | Log "Refund event from a connected account ignored" | The event came through, or from, a connected account. Donations are platform charges; check the destination type. |
-| `400 invalid signature`                           | Wrong `whsec_` for that endpoint and mode; re-set the secret and redeploy.                    |
+| `400 invalid signature`                           | Wrong `whsec_` for that endpoint; re-set `STRIPE_WEBHOOK_SECRET` (or `STRIPE_CONNECT_WEBHOOK_SECRET`) and redeploy. A test-mode endpoint aimed at production always gets `400` (section 1): don't bind `STRIPE_TEST_*` secrets there. |
 | No dispute email                                  | Logs for `DISPUTE ALERT NOT SENT`; `alertFailedAt` on `stripe_disputes/{id}`; a superAdmin user with an email; `SENDGRID_API_KEY`. |
 | An event was missed while it was disabled         | Dashboard -> the event -> **Resend** to the endpoint. Handlers are safe to re-run; each sync re-reads Stripe's current state. |
 
