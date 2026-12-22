@@ -54,6 +54,26 @@ export class IntergroupModel {
     return groups;
   }
 
+  /** The intergroup a group belongs to (`groups/{id}.orgId`), if any. */
+  static async getGroupOrgId(groupId: string): Promise<string | undefined> {
+    const snap = await firestore().collection('groups').doc(groupId).get();
+    if (!snap.exists) {
+      return undefined;
+    }
+    return snap.data()?.orgId as string | undefined;
+  }
+
+  /** The intergroup's `brandingId`, if it exists and has one. */
+  static async getBrandingId(
+    intergroupId: string,
+  ): Promise<string | undefined> {
+    const snap = await intergroups().doc(intergroupId).get();
+    if (!snap.exists) {
+      return undefined;
+    }
+    return snap.data()?.brandingId as string | undefined;
+  }
+
   /**
    * Get all intergroups the given user is a member or admin of.
    * @param userId Firebase Auth UID.
