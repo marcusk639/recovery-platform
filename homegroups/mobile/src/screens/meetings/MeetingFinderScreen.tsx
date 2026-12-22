@@ -7,7 +7,9 @@
 // This screen replaces the existing MeetingScreen.tsx as the Meetings tab
 // content when wired in — it adds:
 //   • List | Map toggle
-//   • Meeting type filter chips (AA, NA, Al-Anon, CA, All)
+//   • Meeting type filter chips (All, AA, NA, Celebrate Recovery, IOP).
+//     Religious and Al-Anon stay valid MeetingTypes but have no chip:
+//     findMeetings has no data source for them.
 //   • Day-of-week filter chips
 //   • Favorite star on each card
 //   • "Is this your group? Get it on Homegroups" CTA for external meetings
@@ -87,7 +89,6 @@ const TYPE_CHIPS: ('All' | MeetingType)[] = [
   'NA',
   'Celebrate Recovery',
   'IOP',
-  'Religious',
 ];
 
 type ViewMode = 'list' | 'map';
