@@ -12,6 +12,8 @@ module.exports = {
     // without this line Jest collects it and fails it for having no tests.
     '<rootDir>/src/store/slices/__tests__/membershipHarness\\.ts$',
     '<rootDir>/src/store/slices/__tests__/authHarness\\.ts$',
+    '<rootDir>/src/store/slices/__tests__/sponsorshipHarness\\.ts$',
+    '<rootDir>/src/store/slices/__tests__/firebaseFakeHarness\\.ts$',
     '<rootDir>/src/__tests__/groupOverviewHarness\\.tsx$',
     '<rootDir>/src/__tests__/createGroupHarness\\.tsx$',
     '<rootDir>/src/__tests__/createGroupQueries\\.ts$',
@@ -26,6 +28,7 @@ module.exports = {
     '<rootDir>/src/__tests__/groupDonationHarness\\.tsx$',
     '<rootDir>/src/__tests__/groupChatHarness\\.tsx$',
     '<rootDir>/src/__tests__/groupAnnouncementsHarness\\.tsx$',
+    '<rootDir>/src/store/slices/__tests__/firebaseFakeExtensions\\.ts$',
   ],
   moduleNameMapper: {
     // Mock App.tsx to avoid loading the entire app in smoke tests

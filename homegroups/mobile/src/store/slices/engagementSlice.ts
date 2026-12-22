@@ -5,39 +5,16 @@ import {
   PayloadAction,
 } from '@reduxjs/toolkit';
 import {addUserScopeReset} from '../userScope';
-import {
-  collection,
-  doc,
-  documentId,
-  getDoc,
-  getDocs,
-  getFirestore,
-  limit as queryLimit,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-} from '@react-native-firebase/firestore';
 import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
+import {EngagementModel} from '../../models/EngagementModel';
+import type {GratitudeEntry, StreakData} from '../../models/EngagementModel';
+
+export type {GratitudeEntry, StreakData} from '../../models/EngagementModel';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-export interface GratitudeEntry {
-  date: string; // YYYY-MM-DD (UTC)
-  entries: string[]; // 1–3 items
-  createdAt: number; // Unix ms
-}
-
-export interface StreakData {
-  currentStreak: number;
-  longestStreak: number;
-  lastCheckIn: string | null; // YYYY-MM-DD (UTC) or null
-  checkInDates: string[]; // last 30 days YYYY-MM-DD (UTC)
-}
 
 export interface EngagementState {
   gratitude: {
@@ -132,22 +109,7 @@ export const fetchTodayGratitude = createAsyncThunk(
       const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
-      const dateStr = todayUTC();
-      const entryDoc = await getDoc(
-        doc(getFirestore(), 'users', user.uid, 'gratitudeEntries', dateStr),
-      );
-
-      if (!entryDoc.exists()) return null;
-
-      const data = entryDoc.data()!;
-      return {
-        date: entryDoc.id,
-        entries: (data.entries as string[]) ?? [],
-        createdAt:
-          typeof data.createdAt?.toMillis === 'function'
-            ? data.createdAt.toMillis()
-            : Date.now(),
-      } as GratitudeEntry;
+      return await EngagementModel.getGratitudeEntry(user.uid, todayUTC());
     } catch (err: any) {
       return rejectWithValue(err.message ?? 'Failed to fetch gratitude entry');
     }
@@ -161,25 +123,7 @@ export const fetchPastGratitudeEntries = createAsyncThunk(
       const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
-      const snapshot = await getDocs(
-        query(
-          collection(getFirestore(), 'users', user.uid, 'gratitudeEntries'),
-          orderBy(documentId(), 'desc'),
-          queryLimit(limit),
-        ),
-      );
-
-      return snapshot.docs.map(entryDoc => {
-        const data = entryDoc.data();
-        return {
-          date: entryDoc.id,
-          entries: (data.entries as string[]) ?? [],
-          createdAt:
-            typeof data.createdAt?.toMillis === 'function'
-              ? data.createdAt.toMillis()
-              : 0,
-        } as GratitudeEntry;
-      });
+      return await EngagementModel.getRecentGratitudeEntries(user.uid, limit);
     } catch (err: any) {
       return rejectWithValue(
         err.message ?? 'Failed to fetch past gratitude entries',
@@ -206,18 +150,7 @@ export const saveGratitudeEntry = createAsyncThunk(
       }
 
       const dateStr = todayUTC();
-      const docRef = doc(
-        getFirestore(),
-        'users',
-        user.uid,
-        'gratitudeEntries',
-        dateStr,
-      );
-
-      await setDoc(docRef, {
-        entries: sanitised,
-        createdAt: serverTimestamp(),
-      });
+      await EngagementModel.saveGratitudeEntry(user.uid, dateStr, sanitised);
 
       const entry: GratitudeEntry = {
         date: dateStr,
@@ -242,13 +175,7 @@ export const fetchStreak = createAsyncThunk(
       const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
-      const userDoc = await getDoc(doc(getFirestore(), 'users', user.uid));
-      if (!userDoc.exists()) return null;
-
-      const data = userDoc.data()!;
-      if (!data.streakData) return null;
-
-      return data.streakData as StreakData;
+      return await EngagementModel.getStreak(user.uid);
     } catch (err: any) {
       return rejectWithValue(err.message ?? 'Failed to fetch streak');
     }
@@ -268,9 +195,7 @@ export const recordCheckIn = createAsyncThunk(
 
       const newStreakData = computeStreak(currentStreak, dateStr);
 
-      await updateDoc(doc(getFirestore(), 'users', user.uid), {
-        streakData: newStreakData,
-      });
+      await EngagementModel.setStreak(user.uid, newStreakData);
 
       return newStreakData;
     } catch (err: any) {

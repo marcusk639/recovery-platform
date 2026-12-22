@@ -6,18 +6,6 @@ import {
   createSelector,
 } from '@reduxjs/toolkit';
 import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  getFirestore,
-  orderBy,
-  query,
-  setDoc,
-  Timestamp,
-  where,
-} from '@react-native-firebase/firestore';
-import {
   getDownloadURL,
   getStorage,
   putFile,
@@ -27,6 +15,7 @@ import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
 import {GroupResourceDocument} from '../../types/schema';
+import {GroupResourceModel} from '../../models/GroupResourceModel';
 
 const resourcesAdapter = createEntityAdapter<GroupResourceDocument>({
   sortComparer: (a, b) => {
@@ -67,19 +56,7 @@ export const loadGroupResources = createAsyncThunk<
   {rejectValue: string}
 >('groupResources/load', async (groupId, {rejectWithValue}) => {
   try {
-    const snap = await getDocs(
-      query(
-        collection(getFirestore(), 'groups', groupId, 'resources'),
-        where('isActive', '==', true),
-        orderBy('createdAt', 'desc'),
-      ),
-    );
-
-    const resources = snap.docs.map((resourceDoc: any) => ({
-      ...resourceDoc.data(),
-      id: resourceDoc.id,
-    })) as GroupResourceDocument[];
-
+    const resources = await GroupResourceModel.getActive(groupId);
     return {groupId, resources};
   } catch (error: any) {
     return rejectWithValue(error.message || 'Failed to load group resources');
@@ -110,7 +87,7 @@ export const uploadGroupResource = createAsyncThunk<
       if (!user) throw new Error('Not authenticated');
 
       // Generate a resource ID
-      const resourceId = doc(collection(getFirestore(), '_temp')).id;
+      const resourceId = GroupResourceModel.newUploadId();
       const storagePath = `groups/${groupId}/resources/${resourceId}/${filename}`;
       const storageRef = ref(getStorage(), storagePath);
 
@@ -129,11 +106,12 @@ export const uploadGroupResource = createAsyncThunk<
       const downloadUrl = await getDownloadURL(storageRef);
 
       // Fetch uploader name
-      const userDoc = await getDoc(doc(getFirestore(), 'users', user.uid));
-      const uploaderName = userDoc.data()?.displayName || user.email || 'Admin';
+      const uploaderName =
+        (await GroupResourceModel.getUploaderDisplayName(user.uid)) ||
+        user.email ||
+        'Admin';
 
-      const now = Timestamp.now();
-      const resourceData: GroupResourceDocument = {
+      return await GroupResourceModel.create({
         id: resourceId,
         groupId,
         title: title.trim(),
@@ -144,19 +122,10 @@ export const uploadGroupResource = createAsyncThunk<
         filename,
         uploadedBy: user.uid,
         uploaderName,
-        createdAt: now,
-        updatedAt: now,
         isActive: true,
         ...(description ? {description: description.trim()} : {}),
         ...(fileSize ? {fileSize} : {}),
-      };
-
-      await setDoc(
-        doc(getFirestore(), 'groups', groupId, 'resources', resourceId),
-        resourceData,
-      );
-
-      return resourceData;
+      });
     } catch (error: any) {
       return rejectWithValue(error.message || 'Failed to upload resource');
     }
@@ -181,16 +150,13 @@ export const addGroupResourceLink = createAsyncThunk<
       const user = getAuth().currentUser;
       if (!user) throw new Error('Not authenticated');
 
-      const userDoc = await getDoc(doc(getFirestore(), 'users', user.uid));
-      const uploaderName = userDoc.data()?.displayName || user.email || 'Admin';
+      const uploaderName =
+        (await GroupResourceModel.getUploaderDisplayName(user.uid)) ||
+        user.email ||
+        'Admin';
 
-      const now = Timestamp.now();
-      const resourceRef = doc(
-        collection(getFirestore(), 'groups', groupId, 'resources'),
-      );
-
-      const resourceData: GroupResourceDocument = {
-        id: resourceRef.id,
+      return await GroupResourceModel.create({
+        id: GroupResourceModel.newId(groupId),
         groupId,
         title: title.trim(),
         type,
@@ -198,18 +164,11 @@ export const addGroupResourceLink = createAsyncThunk<
         externalUrl: url.trim(),
         uploadedBy: user.uid,
         uploaderName,
-        createdAt: now,
-        updatedAt: now,
         isActive: true,
         ...(description ? {description: description.trim()} : {}),
-      };
-
-      await setDoc(resourceRef, resourceData);
-      return resourceData;
+      });
     } catch (error: any) {
-      return rejectWithValue(
-        error.message || 'Failed to add resource link',
-      );
+      return rejectWithValue(error.message || 'Failed to add resource link');
     }
   },
 );
@@ -219,20 +178,15 @@ export const deleteGroupResource = createAsyncThunk<
   {groupId: string; resourceId: string},
   {groupId: string; resourceId: string},
   {rejectValue: string}
->(
-  'groupResources/delete',
-  async ({groupId, resourceId}, {rejectWithValue}) => {
-    try {
-      const fn = httpsCallable(getFunctions(), 'deleteGroupResource');
-      await fn({groupId, resourceId});
-      return {groupId, resourceId};
-    } catch (error: any) {
-      return rejectWithValue(
-        error.message || 'Failed to delete group resource',
-      );
-    }
-  },
-);
+>('groupResources/delete', async ({groupId, resourceId}, {rejectWithValue}) => {
+  try {
+    const fn = httpsCallable(getFunctions(), 'deleteGroupResource');
+    await fn({groupId, resourceId});
+    return {groupId, resourceId};
+  } catch (error: any) {
+    return rejectWithValue(error.message || 'Failed to delete group resource');
+  }
+});
 
 const groupResourcesSlice = createSlice({
   name: 'groupResources',

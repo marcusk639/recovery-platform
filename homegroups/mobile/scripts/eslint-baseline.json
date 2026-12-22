@@ -1,5 +1,5 @@
 {
-  "total": 520,
+  "total": 516,
   "counts": {
     "src/components/announcement/AnnouncementDetail.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/components/announcement/AnnouncementDetail.tsx :: react-native/no-inline-styles": 1,
@@ -38,7 +38,7 @@
     "src/models/DirectMessageModel.ts :: @typescript-eslint/no-unused-vars": 1,
     "src/models/GroupModel.ts :: @typescript-eslint/no-shadow": 8,
     "src/models/GroupModel.ts :: @typescript-eslint/no-unused-vars": 4,
-    "src/models/IntergroupModel.ts :: @typescript-eslint/no-unused-vars": 2,
+    "src/models/IntergroupModel.ts :: @typescript-eslint/no-unused-vars": 1,
     "src/models/MeetingModel.ts :: @typescript-eslint/no-unused-vars": 1,
     "src/models/MemberModel.ts :: @typescript-eslint/no-shadow": 8,
     "src/models/ReportModel.ts :: @typescript-eslint/no-shadow": 9,
@@ -231,7 +231,7 @@
     "src/store/slices/membersSlice.ts :: @typescript-eslint/no-unused-vars": 4,
     "src/store/slices/referralSlice.ts :: @typescript-eslint/no-unused-vars": 1,
     "src/store/slices/reflectionsSlice.ts :: @typescript-eslint/no-unused-vars": 1,
-    "src/store/slices/sponsorshipSlice.ts :: @typescript-eslint/no-unused-vars": 9,
+    "src/store/slices/sponsorshipSlice.ts :: @typescript-eslint/no-unused-vars": 6,
     "src/store/slices/stepWorkSlice.ts :: @typescript-eslint/no-unused-vars": 1,
     "src/store/slices/transactionsSlice.ts :: @typescript-eslint/no-unused-vars": 4,
     "src/store/slices/transactionsSlice.ts :: no-void": 2,

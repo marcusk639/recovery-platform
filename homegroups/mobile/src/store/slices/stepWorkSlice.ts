@@ -1,16 +1,7 @@
 // mobile/src/store/slices/stepWorkSlice.ts
 import {createSlice, createAsyncThunk, createSelector} from '@reduxjs/toolkit';
 import {addUserScopeReset} from '../userScope';
-import {
-  arrayUnion,
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  getFirestore,
-  setDoc,
-  Timestamp,
-} from '@react-native-firebase/firestore';
+import type {Timestamp} from '@react-native-firebase/firestore';
 import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
 import {
@@ -18,6 +9,7 @@ import {
   StepNoteDocument,
   CompletedStep,
 } from '../../types/schema';
+import {StepWorkModel} from '../../models/StepWorkModel';
 
 // ---------------------------------------------------------------------------
 // State
@@ -62,22 +54,7 @@ export const loadStepProgress = createAsyncThunk(
   async (userId: string | undefined, {rejectWithValue}) => {
     try {
       const uid = userId ?? currentUserId();
-      const snap = await getDoc(
-        doc(getFirestore(), 'users', uid, 'stepProgress', 'current'),
-      );
-
-      if (!snap.exists()) {
-        return null;
-      }
-
-      const data = snap.data()!;
-      return {
-        currentStep: data.currentStep ?? 1,
-        startedAt: data.startedAt,
-        completedSteps: data.completedSteps ?? [],
-        sponsorId: data.sponsorId,
-        allowSponsorAccess: data.allowSponsorAccess ?? false,
-      } as StepProgressDocument;
+      return await StepWorkModel.getProgress(uid);
     } catch (error: any) {
       return rejectWithValue(error.message);
     }
@@ -90,21 +67,7 @@ export const updateCurrentStep = createAsyncThunk(
   async (step: number, {rejectWithValue}) => {
     try {
       const uid = currentUserId();
-      const ref = doc(getFirestore(), 'users', uid, 'stepProgress', 'current');
-
-      const snap = await getDoc(ref);
-      if (!snap.exists()) {
-        // Create the document if it doesn't exist yet
-        const now = Timestamp.now();
-        await setDoc(ref, {
-          currentStep: step,
-          startedAt: now,
-          completedSteps: [],
-          allowSponsorAccess: false,
-        });
-      } else {
-        await setDoc(ref, {currentStep: step}, {merge: true});
-      }
+      await StepWorkModel.setCurrentStep(uid, step);
       return step;
     } catch (error: any) {
       return rejectWithValue(error.message);
@@ -121,37 +84,7 @@ export const completeStep = createAsyncThunk(
   ) => {
     try {
       const uid = currentUserId();
-      const ref = doc(getFirestore(), 'users', uid, 'stepProgress', 'current');
-
-      const now = Timestamp.now();
-      const nowDate = now.toDate();
-      const startDate = startedAt ? startedAt.toDate() : nowDate;
-      const durationDays = Math.max(
-        0,
-        Math.floor(
-          (nowDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24),
-        ),
-      );
-
-      const completedStep: CompletedStep = {
-        step,
-        completedAt: now,
-        durationDays,
-      };
-
-      const nextStep = Math.min(step + 1, 12);
-
-      await setDoc(
-        ref,
-        {
-          currentStep: nextStep,
-          completedSteps: arrayUnion(completedStep),
-          startedAt: now, // reset startedAt for the new step
-        },
-        {merge: true},
-      );
-
-      return {completedStep, nextStep};
+      return await StepWorkModel.completeStep(uid, step, startedAt);
     } catch (error: any) {
       return rejectWithValue(error.message);
     }
@@ -171,18 +104,7 @@ export const saveStepNote = createAsyncThunk(
   ) => {
     try {
       const uid = currentUserId();
-      const now = Timestamp.now();
-      const ref = doc(getFirestore(), 'users', uid, 'stepNotes', String(step));
-
-      const note: Omit<StepNoteDocument, 'step'> & {step: number} = {
-        step,
-        content,
-        isPrivate,
-        updatedAt: now,
-      };
-
-      await setDoc(ref, note, {merge: true});
-      return note as StepNoteDocument;
+      return await StepWorkModel.saveNote(uid, step, content, isPrivate);
     } catch (error: any) {
       return rejectWithValue(error.message);
     }
@@ -195,21 +117,7 @@ export const loadStepNotes = createAsyncThunk(
   async (userId: string | undefined, {rejectWithValue}) => {
     try {
       const uid = userId ?? currentUserId();
-      const snap = await getDocs(
-        collection(getFirestore(), 'users', uid, 'stepNotes'),
-      );
-
-      const notes: Record<number, StepNoteDocument> = {};
-      snap.docs.forEach(noteDoc => {
-        const data = noteDoc.data();
-        notes[data.step] = {
-          step: data.step,
-          content: data.content ?? '',
-          updatedAt: data.updatedAt,
-          isPrivate: data.isPrivate ?? true,
-        };
-      });
-      return notes;
+      return await StepWorkModel.getNotes(uid);
     } catch (error: any) {
       return rejectWithValue(error.message);
     }

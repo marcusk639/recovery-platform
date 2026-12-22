@@ -5,25 +5,11 @@ import {
   createEntityAdapter,
   createSelector,
 } from '@reduxjs/toolkit';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  getFirestore,
-  orderBy,
-  query,
-  setDoc,
-  Timestamp,
-  updateDoc,
-  where,
-} from '@react-native-firebase/firestore';
 import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
-import {
-  RecurringTransaction,
-  RecurrenceFrequency,
-} from '../../types/domain/recurring-transaction';
+import {RecurringTransaction} from '../../types/domain/recurring-transaction';
+import {RecurringTransactionModel} from '../../models/RecurringTransactionModel';
+import type {NewRecurringTransaction} from '../../models/RecurringTransactionModel';
 
 const adapter = createEntityAdapter<RecurringTransaction>({
   sortComparer: (a, b) => a.nextDate.localeCompare(b.nextDate),
@@ -43,37 +29,11 @@ const initialState: RecurringTransactionsState = {
   error: null,
 };
 
-function docToRecurring(data: any, id: string): RecurringTransaction {
-  const d = data;
-  return {
-    id,
-    groupId: d.groupId,
-    type: d.type,
-    amount: d.amount,
-    description: d.description,
-    category: d.category,
-    frequency: d.frequency as RecurrenceFrequency,
-    nextDate: d.nextDate.toDate().toISOString(),
-    dayOfMonth: d.dayOfMonth,
-    isActive: d.isActive,
-    createdBy: d.createdBy,
-    createdAt: d.createdAt?.toDate().toISOString() ?? new Date().toISOString(),
-    updatedAt: d.updatedAt?.toDate().toISOString() ?? new Date().toISOString(),
-  };
-}
-
 export const fetchRecurringTransactions = createAsyncThunk(
   'recurringTransactions/fetch',
   async (groupId: string, {rejectWithValue}) => {
     try {
-      const snap = await getDocs(
-        query(
-          collection(getFirestore(), 'recurring_transactions'),
-          where('groupId', '==', groupId),
-          orderBy('nextDate', 'asc'),
-        ),
-      );
-      const items = snap.docs.map(item => docToRecurring(item.data(), item.id));
+      const items = await RecurringTransactionModel.getByGroup(groupId);
       return {groupId, items};
     } catch (error: any) {
       return rejectWithValue(
@@ -85,49 +45,12 @@ export const fetchRecurringTransactions = createAsyncThunk(
 
 export const createRecurringTransaction = createAsyncThunk(
   'recurringTransactions/create',
-  async (
-    params: {
-      groupId: string;
-      type: 'income' | 'expense';
-      amount: number;
-      description: string;
-      category: string;
-      frequency: RecurrenceFrequency;
-      startDate: Date;
-    },
-    {rejectWithValue},
-  ) => {
+  async (params: NewRecurringTransaction, {rejectWithValue}) => {
     try {
       const currentUser = getAuth().currentUser;
       if (!currentUser) throw new Error('Not authenticated');
 
-      const ref = doc(collection(getFirestore(), 'recurring_transactions'));
-      const now = Timestamp.now();
-      await setDoc(ref, {
-        id: ref.id,
-        groupId: params.groupId,
-        type: params.type,
-        amount: params.amount,
-        description: params.description,
-        category: params.category,
-        frequency: params.frequency,
-        nextDate: Timestamp.fromDate(params.startDate),
-        isActive: true,
-        createdBy: currentUser.uid,
-        createdAt: now,
-        updatedAt: now,
-      });
-
-      return docToRecurring(
-        {
-          ...params,
-          nextDate: {toDate: () => params.startDate},
-          isActive: true,
-          createdAt: {toDate: () => new Date()},
-          updatedAt: {toDate: () => new Date()},
-        },
-        ref.id,
-      );
+      return await RecurringTransactionModel.create(params, currentUser.uid);
     } catch (error: any) {
       return rejectWithValue(
         error.message || 'Failed to create recurring transaction',
@@ -143,10 +66,7 @@ export const toggleRecurringActive = createAsyncThunk(
     {rejectWithValue},
   ) => {
     try {
-      await updateDoc(
-        doc(collection(getFirestore(), 'recurring_transactions'), id),
-        {isActive, updatedAt: Timestamp.now()},
-      );
+      await RecurringTransactionModel.setActive(id, isActive);
       return {id, isActive};
     } catch (error: any) {
       return rejectWithValue(
@@ -160,9 +80,7 @@ export const deleteRecurringTransaction = createAsyncThunk(
   'recurringTransactions/delete',
   async (id: string, {rejectWithValue}) => {
     try {
-      await deleteDoc(
-        doc(collection(getFirestore(), 'recurring_transactions'), id),
-      );
+      await RecurringTransactionModel.delete(id);
       return id;
     } catch (error: any) {
       return rejectWithValue(
