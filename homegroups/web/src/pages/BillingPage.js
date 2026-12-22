@@ -12,6 +12,12 @@ import { collection, query, where, getDocs } from "firebase/firestore";
 import { app, auth, db } from "../lib/firebase";
 import styled from "styled-components";
 import { logger } from "../lib/logger";
+import {
+  formatAnnualPrice,
+  formatPlanPrice,
+  planPriceOf,
+  useGroupSubscriptionPrice,
+} from "../lib/groupPrice";
 
 // Initialize Firebase Functions
 const functions = getFunctions(app);
@@ -339,6 +345,11 @@ function BillingPage() {
   );
   const [subscriptionInfo, setSubscriptionInfo] = useState(null);
   const [redirecting, setRedirecting] = useState(false);
+  // What the group pays: its own subscription's price, else the current
+  // price (what a new or reactivated subscription charges).
+  const planPrice = planPriceOf(subscriptionInfo);
+  const { price: currentPrice, failed: currentPriceFailed } =
+    useGroupSubscriptionPrice(Boolean(subscriptionInfo) && !planPrice);
 
   // Email sign-in state
   const [email, setEmail] = useState("");
@@ -837,7 +848,15 @@ function BillingPage() {
               </InfoRow>
               <InfoRow>
                 <InfoLabel>Plan</InfoLabel>
-                <InfoValue>$12/year</InfoValue>
+                <InfoValue>
+                  {planPrice
+                    ? formatPlanPrice(planPrice)
+                    : currentPrice
+                    ? formatAnnualPrice(currentPrice)
+                    : currentPriceFailed
+                    ? "Annual group plan"
+                    : "…"}
+                </InfoValue>
               </InfoRow>
               {subscriptionInfo.subscriptionDetails?.currentPeriodEnd && (
                 <InfoRow>

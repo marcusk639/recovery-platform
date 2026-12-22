@@ -22,6 +22,34 @@ export function formatAnnualPrice(price) {
 const isPrice = (data) =>
   typeof data?.unitAmount === "number" && typeof data?.currency === "string";
 
+// Statuses in which the group's own subscription keeps billing (the Billing
+// page offers "Manage Billing" for exactly these). Any other status means a
+// new subscription, which charges the current price.
+const KEEPS_OWN_PRICE = new Set([
+  "active",
+  "trialing",
+  "past_due",
+  "incomplete",
+]);
+
+/**
+ * The price on a group's own subscription, from getGroupSubscriptionInfo's
+ * planPrice. Null when unknown or when the group would have to subscribe
+ * again (canceled, unpaid, expired): that charges the current price instead.
+ */
+export function planPriceOf(subscriptionInfo) {
+  const plan = subscriptionInfo?.planPrice;
+  if (!KEEPS_OWN_PRICE.has(subscriptionInfo?.subscriptionStatus)) {
+    return null;
+  }
+  return isPrice(plan) && typeof plan.interval === "string" ? plan : null;
+}
+
+/** "$24/year", or "$2/month" for a plan billed monthly. */
+export function formatPlanPrice(plan) {
+  return `${formatPriceAmount(plan)}/${plan.interval}`;
+}
+
 /**
  * The annual group price checkout charges, loaded once `enabled` is true
  * (the callable needs a signed-in user). `failed` means it could not be

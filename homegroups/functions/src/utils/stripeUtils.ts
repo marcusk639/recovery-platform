@@ -924,14 +924,6 @@ export function findSubscriptionItemId(
 }
 
 /**
- * Get current subscription cost (flat rate)
- */
-export async function getSubscriptionCost(groupId: string): Promise<number> {
-  // Flat rate: $12/year ($1/month equivalent)
-  return 12;
-}
-
-/**
  * Check if a webhook event has already been processed (idempotency)
  */
 export async function isEventProcessed(eventId: string): Promise<boolean> {

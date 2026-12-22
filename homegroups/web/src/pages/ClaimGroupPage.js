@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import styled from "styled-components";
+import { formatAnnualPrice, useGroupSubscriptionPrice } from "../lib/groupPrice";
 import { httpsCallable } from "firebase/functions";
 import {
   onAuthStateChanged,
@@ -442,10 +443,12 @@ function CheckoutForm({ user, group, onSuccess }) {
   const [name, setName] = useState(user.displayName || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // The price this claim charges; never take payment without showing it.
+  const { price, failed: priceFailed } = useGroupSubscriptionPrice(true);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!stripe || !elements) return;
+    if (!stripe || !elements || !price) return;
     setBusy(true);
     setError(null);
 
@@ -488,10 +491,16 @@ function CheckoutForm({ user, group, onSuccess }) {
     <form onSubmit={handleSubmit}>
       <SectionHeading>Confirm and pay</SectionHeading>
       <Helper>
-        $12/year subscription for {group ? group.name : "this group"}. Covers
-        admin tools for the whole group. Cancel anytime.
+        {price ? `${formatAnnualPrice(price)} subscription` : "Annual subscription"}{" "}
+        for {group ? group.name : "this group"}. Covers admin tools for the
+        whole group. Cancel anytime.
       </Helper>
 
+      {priceFailed && (
+        <ErrorBanner>
+          We couldn't load the price. Please refresh the page and try again.
+        </ErrorBanner>
+      )}
       {error && <ErrorBanner>{error}</ErrorBanner>}
 
       <Label htmlFor="name">Full name (on card)</Label>
@@ -509,8 +518,10 @@ function CheckoutForm({ user, group, onSuccess }) {
         <CardElement options={CARD_STYLE} />
       </CardField>
 
-      <PrimaryButton type="submit" disabled={!stripe || busy}>
-        {busy ? "Processing…" : "Subscribe — $12/year"}
+      <PrimaryButton type="submit" disabled={!stripe || !price || busy}>
+        {busy
+          ? "Processing…"
+          : `Subscribe${price ? ` — ${formatAnnualPrice(price)}` : ""}`}
       </PrimaryButton>
     </form>
   );
