@@ -1,8 +1,8 @@
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import { db, auth } from "../../utils/firebase";
 import { syncGroupMemberCount } from "./syncGroupMemberCount";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 interface MemberData {
   userId: string;
@@ -114,7 +114,7 @@ async function rebuildUserClaims(userId: string): Promise<void> {
  * Cloud Function triggered when a member document is created, updated, or deleted
  * Syncs custom claims for the affected user
  */
-export const onMemberWrite = functionsV1.firestore
+export const onMemberWrite = functionsV1WithSecrets.firestore
   .document("members/{memberId}")
   .onWrite(async (change, context) => {
     const { memberId } = context.params;

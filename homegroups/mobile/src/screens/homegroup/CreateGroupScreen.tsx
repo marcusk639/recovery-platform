@@ -77,7 +77,12 @@ const CreateGroupScreen: React.FC = () => {
           <WizardFooter
             currentStep={currentStep}
             isLastStep={isLastStep}
-            canContinue={!(isLastStep && !wizard.cardDetails?.complete)}
+            canContinue={
+              !(
+                isLastStep &&
+                (!wizard.cardDetails?.complete || wizard.isCreated)
+              )
+            }
             isLoading={wizard.isLoading}
             onBack={wizard.prevStep}
             onNext={wizard.nextStep}

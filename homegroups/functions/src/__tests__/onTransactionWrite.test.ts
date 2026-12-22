@@ -72,7 +72,8 @@ jest.mock("firebase-functions", () => ({
 // call it directly in tests.
 let capturedHandler: (change: unknown, context: unknown) => Promise<unknown>;
 
-jest.mock("firebase-functions/v1", () => ({
+jest.mock("firebase-functions/v1", () =>
+  require("./fakes/v1Mock").withRunWith({
   firestore: {
     document: jest.fn().mockReturnValue({
       onWrite: jest.fn().mockImplementation((handler: Function) => {

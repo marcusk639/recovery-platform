@@ -51,6 +51,16 @@ export const createStripePaymentIntent = onCall(
         throw new HttpsError("not-found", "Group not found.");
       }
       const groupName = groupDoc.data()?.name || "Homegroups Group";
+      // A card donation is the group's money, paid to its Connect account;
+      // without one the platform would keep it while the treasury counted
+      // it as the group's.
+      const stripeConnectAccountId = groupDoc.data()?.stripeConnectAccountId;
+      if (!stripeConnectAccountId) {
+        throw new HttpsError(
+          "failed-precondition",
+          "This group can't take card donations yet.",
+        );
+      }
 
       // Get or create Stripe Customer ID for the donating user
       const userDoc = await db.collection("users").doc(userId).get();
@@ -69,10 +79,6 @@ export const createStripePaymentIntent = onCall(
         });
         logger.info(`Stripe customer ${customerId} created for user ${userId}`);
       }
-      // Check if group has a connected account
-      const groupData = groupDoc.data();
-      const stripeConnectAccountId = groupData?.stripeConnectAccountId;
-
       // Create PaymentIntent
       const paymentIntentParams: any = {
         amount: amount, // Amount in cents
@@ -89,23 +95,17 @@ export const createStripePaymentIntent = onCall(
         // receipt_email: userEmail, // Optionally send Stripe receipt
       };
 
-      // If group has a connected account, use transfer_data to route funds
-      // This keeps the PaymentIntent on the platform so webhooks are received reliably
-      if (stripeConnectAccountId) {
-        paymentIntentParams.transfer_data = {
-          destination: stripeConnectAccountId,
-        };
-        paymentIntentParams.application_fee_amount = Math.round(
-          amount * PLATFORM_FEE_PERCENT,
-        );
-        logger.info(
-          `Creating payment intent with transfer to connected account ${stripeConnectAccountId}`,
-        );
-      } else {
-        logger.info(
-          `Creating payment intent for platform account (no connected account)`,
-        );
-      }
+      // A destination charge: the PaymentIntent stays on the platform, so
+      // its webhooks reach stripeWebhook, and the funds go to the group.
+      paymentIntentParams.transfer_data = {
+        destination: stripeConnectAccountId,
+      };
+      paymentIntentParams.application_fee_amount = Math.round(
+        amount * PLATFORM_FEE_PERCENT,
+      );
+      logger.info(
+        `Creating payment intent with transfer to connected account ${stripeConnectAccountId}`,
+      );
 
       // Pre-generate the donation document ID so we can use it as the
       // idempotency key for Stripe — client SDKs may retry callable

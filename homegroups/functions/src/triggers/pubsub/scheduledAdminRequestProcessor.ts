@@ -7,11 +7,11 @@
  * - Updates admin activity statuses
  */
 
-import * as functionsV1 from "firebase-functions/v1";
 import * as functions from "firebase-functions";
 import {db, messaging} from "../../utils/firebase";
 import * as admin from "firebase-admin";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 // Run every hour
 const SCHEDULE = "every 1 hours";
@@ -55,7 +55,7 @@ interface UserDocument {
 /**
  * Process timed admin requests that have reached their auto-approve date
  */
-export const scheduledAdminRequestProcessor = functionsV1.pubsub
+export const scheduledAdminRequestProcessor = functionsV1WithSecrets.pubsub
   .schedule(SCHEDULE)
   .timeZone("America/Los_Angeles")
   .onRun(async () => {
