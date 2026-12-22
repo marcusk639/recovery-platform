@@ -17,7 +17,12 @@ export interface Donation {
   createdAt: Date;
   paymentMethod: string;
   transactionId: string;
-  status: "pending" | "completed" | "failed";
+  status: "pending" | "completed" | "failed" | "refunded";
+  /** Cents refunded so far, set by the Stripe refund webhook. */
+  amountRefunded?: number;
+  disputeId?: string;
+  /** Stripe's dispute status, e.g. needs_response, won, lost. */
+  disputeStatus?: string;
 }
 
 export interface Transaction {

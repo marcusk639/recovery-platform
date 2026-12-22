@@ -19,8 +19,12 @@ import {
   handleTrialWillEnd,
   handlePaymentIntentSucceeded,
   handlePaymentIntentFailed,
-  handleDisputeCreated,
 } from "../utils/stripeUtils";
+import { handleChargeRefunded } from "../utils/donationReversals";
+import {
+  handleDisputeCreated,
+  handleDisputeClosed,
+} from "../utils/donationDisputes";
 import { db } from "../utils/firebase";
 import * as admin from "firebase-admin";
 import { logFailure } from "../utils/logFailure";
@@ -223,9 +227,38 @@ async function processEvent(
       );
       break;
 
+    // --- Refund Events ---
+    case "charge.refunded":
+      await handleChargeRefunded(
+        (event.data.object as Stripe.Charge).id,
+        connectedAccountId,
+      );
+      break;
+
+    case "refund.updated":
+    case "refund.failed": {
+      const refund = event.data.object as Stripe.Refund;
+      const chargeId =
+        typeof refund.charge === "string" ? refund.charge : refund.charge?.id;
+      if (chargeId) {
+        await handleChargeRefunded(chargeId, connectedAccountId);
+      }
+      break;
+    }
+
     // --- Dispute Events ---
     case "charge.dispute.created":
-      await handleDisputeCreated(event.data.object as Stripe.Dispute);
+      await handleDisputeCreated(
+        event.data.object as Stripe.Dispute,
+        connectedAccountId,
+      );
+      break;
+
+    case "charge.dispute.closed":
+      await handleDisputeClosed(
+        event.data.object as Stripe.Dispute,
+        connectedAccountId,
+      );
       break;
 
     // --- Informational Events (log only) ---

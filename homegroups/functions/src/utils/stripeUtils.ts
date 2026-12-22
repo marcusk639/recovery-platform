@@ -16,6 +16,7 @@ import {
   markDonationFailed,
   recordDonationIncome,
 } from "./donationIncome";
+import { syncChargeReversals } from "./donationReversals";
 
 // --- Typed Stripe helpers ---
 
@@ -607,10 +608,16 @@ export async function handlePaymentIntentSucceeded(
     }
 
     if (donationDoc) {
-      await donationDoc.ref.update({
-        status: "completed",
-        completedAt: admin.firestore.FieldValue.serverTimestamp(),
-        stripeChargeId: paymentIntent.latest_charge,
+      // Read the donation as this write leaves it: a refund booked since
+      // the query above must still be re-applied below.
+      const booked = await db.runTransaction(async (tx) => {
+        const fresh = (await tx.get(donationDoc.ref)).data();
+        tx.update(donationDoc.ref, {
+          status: "completed",
+          completedAt: admin.firestore.FieldValue.serverTimestamp(),
+          stripeChargeId: paymentIntent.latest_charge,
+        });
+        return fresh;
       });
 
       logger.info(`Donation marked as completed`, {
@@ -618,6 +625,16 @@ export async function handlePaymentIntentSucceeded(
         groupId,
         status: "completed",
       });
+
+      // A refund or dispute booked before this event (it arrived late, or
+      // again) is re-applied, so "completed" above cannot hide a refund.
+      const chargeId =
+        typeof paymentIntent.latest_charge === "string"
+          ? paymentIntent.latest_charge
+          : paymentIntent.latest_charge?.id;
+      if (chargeId && (booked?.amountRefunded > 0 || booked?.disputeId)) {
+        await syncChargeReversals(chargeId);
+      }
 
       // Legacy per-group income record. getGroupDashboardMetrics queries
       // this subcollection, but filters on `date`, which this record lacks,
@@ -690,40 +707,6 @@ export async function handlePaymentIntentFailed(
       );
     }
   }
-}
-
-/**
- * Handle charge.dispute.created event
- */
-export async function handleDisputeCreated(
-  dispute: Stripe.Dispute,
-): Promise<void> {
-  const chargeId =
-    typeof dispute.charge === "string" ? dispute.charge : dispute.charge?.id;
-  const paymentIntentId =
-    typeof dispute.payment_intent === "string"
-      ? dispute.payment_intent
-      : dispute.payment_intent?.id;
-
-  logger.error(`CHARGEBACK ALERT: Dispute created`, {
-    amount: dispute.amount,
-    reason: dispute.reason,
-    status: dispute.status,
-  });
-
-  // Store the dispute for tracking
-  await db.collection("stripe_disputes").doc(dispute.id).set({
-    disputeId: dispute.id,
-    chargeId: chargeId,
-    paymentIntentId: paymentIntentId,
-    amount: dispute.amount,
-    currency: dispute.currency,
-    reason: dispute.reason,
-    status: dispute.status,
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
-  });
-
-  // TODO: Send alert to super admins via email/Slack
 }
 
 // --- Referral Reward Logic ---
