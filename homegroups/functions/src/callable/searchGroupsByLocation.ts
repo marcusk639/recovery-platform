@@ -8,7 +8,12 @@ import { db } from "../utils/firebase";
 import * as geofire from "geofire-common";
 import { Query } from "firebase-admin/firestore"; // Firestore types if needed
 import { MeetingType } from "../entities/Meeting"; // Assuming MeetingType is defined here
-import { requireAuth } from "../utils/callableWrapper";
+import {
+  PublicGroupFields,
+  pickPublicGroupFields,
+  rateLimitSignedOut,
+} from "../utils/publicGroupSearch";
+import { logFailure } from "../utils/logFailure";
 
 // Define the expected input data structure
 interface SearchGroupsData {
@@ -18,32 +23,8 @@ interface SearchGroupsData {
   type?: MeetingType; // Optional filter by meeting type
 }
 
-export interface PublicSearchResult {
-  id: string;
-  name: string;
-  type: string;
-  placeName?: string;
-  city?: string;
-  state?: string;
-  isClaimed: boolean;
+export interface PublicSearchResult extends PublicGroupFields {
   distanceInM: number;
-}
-
-function pickPublicSearchFields(
-  groupData: Record<string, unknown>,
-  id: string,
-  distanceInM: number,
-): PublicSearchResult {
-  return {
-    id,
-    name: (groupData.name as string) ?? "",
-    type: (groupData.type as string) ?? "",
-    placeName: groupData.placeName as string | undefined,
-    city: groupData.city as string | undefined,
-    state: groupData.state as string | undefined,
-    isClaimed: groupData.isClaimed === true,
-    distanceInM,
-  };
 }
 
 /**
@@ -64,8 +45,10 @@ function calculateDistanceMeters(
  */
 export const searchGroupsByLocation = onCall(
   async (request: CallableRequest<SearchGroupsData>) => {
+    // No requireAuth: onboarding searches before sign-in. Results carry only
+    // public fields and skip groups that opted out of the public profile.
+    await rateLimitSignedOut(request, "searchGroupsByLocation");
     const { lat, lng, radius, type } = request.data;
-    requireAuth(request);
 
     // Validate required parameters
     if (lat === undefined || lng === undefined || radius === undefined) {
@@ -139,13 +122,10 @@ export const searchGroupsByLocation = onCall(
             if (distanceInM <= radiusInM) {
               const publicEnabled = groupData?.publicProfileEnabled ?? true;
               if (publicEnabled !== false) {
-                matchingGroups.push(
-                  pickPublicSearchFields(
-                    groupData,
-                    doc.id,
-                    Math.round(distanceInM),
-                  ),
-                );
+                matchingGroups.push({
+                  ...pickPublicGroupFields(groupData, doc.id),
+                  distanceInM: Math.round(distanceInM),
+                });
               }
             }
           }
@@ -166,7 +146,7 @@ export const searchGroupsByLocation = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error("Error in searchGroupsByLocation:", error);
+      logFailure("Error in searchGroupsByLocation:", error);
       throw new HttpsError(
         "internal",
         "Error searching for groups by location.",

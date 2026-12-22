@@ -67,6 +67,12 @@ jest.mock("../utils/firebase", () => ({
   messaging: { sendEachForMulticast: jest.fn() },
 }));
 
+const mockEnforceRateLimit = jest.fn();
+jest.mock("../utils/rateLimit", () => ({
+  enforceRateLimit: (key: string) => mockEnforceRateLimit(key),
+  callerKey: () => "203.0.113.9",
+}));
+
 // Mock geofire-common so tests don't compute real geohash bounds
 jest.mock("geofire-common", () => ({
   geohashQueryBounds: jest.fn().mockReturnValue([["a", "z"]]),
@@ -75,39 +81,57 @@ jest.mock("geofire-common", () => ({
 
 // ---- Tests ----
 
-describe("searchGroupsByLocation auth check (FH-3)", () => {
+describe("searchGroupsByLocation callers (FH-3, signed out since 2026-12-18)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it("throws unauthenticated error when request.auth is null", async () => {
+  // Onboarding searches before sign-in (owner decision, 2026-12-18). The
+  // callable returns only public fields and skips opted-out groups, so a
+  // signed-out caller gets the same results as a signed-in one.
+  const emptyGroups = () =>
+    mockCollection.mockImplementation(() => ({
+      where: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnValue({
+        startAt: jest.fn().mockReturnValue({
+          endAt: jest.fn().mockReturnValue({
+            get: jest.fn().mockResolvedValue({ docs: [] }),
+          }),
+        }),
+      }),
+      get: jest.fn().mockResolvedValue({ docs: [] }),
+    }));
+
+  it("answers a signed-out caller (request.auth null)", async () => {
+    emptyGroups();
     jest.resetModules();
     const { searchGroupsByLocation } =
       await import("../callable/searchGroupsByLocation");
 
-    const unauthRequest = {
+    const result = await (searchGroupsByLocation as Function)({
       auth: null,
       data: { lat: 40.7128, lng: -74.006, radius: 10 },
-    };
+    });
 
-    await expect(
-      (searchGroupsByLocation as Function)(unauthRequest),
-    ).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(result).toEqual([]);
+    expect(mockCollection).toHaveBeenCalledWith("groups");
+    expect(mockEnforceRateLimit).toHaveBeenCalledWith(
+      "searchGroupsByLocation:203.0.113.9",
+    );
   });
 
-  it("throws unauthenticated error when request.auth is undefined", async () => {
+  it("still validates a signed-out caller's coordinates (request.auth undefined)", async () => {
     jest.resetModules();
     const { searchGroupsByLocation } =
       await import("../callable/searchGroupsByLocation");
 
-    const unauthRequest = {
-      auth: undefined,
-      data: { lat: 40.7128, lng: -74.006, radius: 10 },
-    };
-
     await expect(
-      (searchGroupsByLocation as Function)(unauthRequest),
-    ).rejects.toMatchObject({ code: "unauthenticated" });
+      (searchGroupsByLocation as Function)({
+        auth: undefined,
+        data: { lat: 999, lng: -74.006, radius: 10 },
+      }),
+    ).rejects.toMatchObject({ code: "invalid-argument" });
+    expect(mockCollection).not.toHaveBeenCalled();
   });
 
   it("proceeds past auth check when request.auth is present and returns groups array", async () => {
@@ -135,6 +159,8 @@ describe("searchGroupsByLocation auth check (FH-3)", () => {
     // Should not throw unauthenticated; returns an array (possibly empty)
     const result = await (searchGroupsByLocation as Function)(authRequest);
     expect(Array.isArray(result)).toBe(true);
+    // Only signed-out callers are rate-limited.
+    expect(mockEnforceRateLimit).not.toHaveBeenCalled();
   });
 
   it("still throws invalid-argument for bad coordinates after auth passes", async () => {

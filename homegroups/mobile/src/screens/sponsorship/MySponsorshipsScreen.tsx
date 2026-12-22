@@ -34,6 +34,7 @@ import {
   ProfileStackParamList,
   GroupStackParamList,
 } from '../../types/navigation';
+import {logger} from '../../utils/logger';
 
 type MySponsorshipsNavigationProp = StackNavigationProp<ProfileStackParamList>;
 
@@ -204,7 +205,7 @@ const MySponsorshipsScreen: React.FC = () => {
       setPendingRequestsToMe(requestsToMe);
       setPendingRequestsFromMe(requestsFromMe);
     } catch (error) {
-      console.error('Error loading sponsorship data:', error);
+      logger.error('Error loading sponsorship data', error);
       Alert.alert(
         'Error',
         'Failed to load sponsorship data. Please try again.',

@@ -9,6 +9,7 @@
 import * as admin from 'firebase-admin';
 import * as path from 'path';
 import * as fs from 'fs';
+import { splitArgs, checkServiceAccountProject, confirmLiveRun, SplitArgs } from './migrationTarget';
 
 // Migration statistics
 interface MigrationStats {
@@ -33,7 +34,7 @@ enum ActivityType {
 }
 
 // Initialize Firebase Admin
-function initializeFirebase(serviceAccountPath?: string) {
+function initializeFirebase(projectId: string, serviceAccountPath?: string) {
   if (admin.apps.length > 0) {
     return admin.app();
   }
@@ -55,8 +56,16 @@ function initializeFirebase(serviceAccountPath?: string) {
     process.exit(1);
   }
 
+  try {
+    checkServiceAccountProject(serviceAccount, projectId);
+  } catch (error) {
+    console.error(`❌ ${(error as Error).message}`);
+    process.exit(1);
+  }
+
   return admin.initializeApp({
     credential: admin.credential.cert(serviceAccount),
+    projectId,
   });
 }
 
@@ -133,7 +142,7 @@ async function runMigration(dryRun: boolean = true): Promise<MigrationStats> {
       const guestId = guestDoc.id;
 
       try {
-        console.log(`\n👤 Processing: ${guest.firstName} ${guest.lastName} (${guestId})`);
+        console.log(`\n👤 Processing guest ${guestId}`); // ids only: never log names (PII)
 
         // Skip if no week data
         if (!guest.currentWeek && !guest.previousWeek && !guest.nextWeek) {
@@ -442,16 +451,25 @@ function printSummary(stats: MigrationStats, dryRun: boolean): void {
 
 // Main execution
 async function main() {
-  const args = process.argv.slice(2);
-  const command = args[0] || 'dry-run';
-  const credentialsPath = args[1];
+  let target: SplitArgs;
+  try {
+    target = splitArgs(process.argv.slice(2));
+  } catch (error) {
+    console.error(`❌ ${(error as Error).message}`);
+    console.error('  ts-node migrate-admin.ts dry-run --project=<id> [credentials-path]');
+    process.exit(1);
+  }
+  const { projectId } = target;
+  const command = target.positional[0] || 'dry-run';
+  const credentialsPath = target.positional[1];
 
   console.log('\n╔══════════════════════════════════════════════════════════════╗');
   console.log('║   RATS Database Migration: Week/Day → Activity Model        ║');
   console.log('╚══════════════════════════════════════════════════════════════╝\n');
 
   // Initialize Firebase
-  initializeFirebase(credentialsPath);
+  initializeFirebase(projectId, credentialsPath);
+  console.log(`Target project: ${projectId}\n`);
 
   try {
     switch (command) {
@@ -459,26 +477,25 @@ async function main() {
         console.log('Running DRY RUN...\n');
         await runMigration(true);
         console.log('\nTo execute for real, run:');
-        console.log('  ts-node migrate-admin.ts execute\n');
+        console.log(`  ts-node migrate-admin.ts execute --project=${projectId}\n`);
         break;
 
-      case 'execute':
-        console.log('⚠️  WARNING: This will modify your production database!\n');
-        console.log('Are you sure you want to proceed? (yes/no): ');
+      case 'execute': {
+        console.log(`⚠️  WARNING: This will modify the ${projectId} database!\n`);
 
-        const readline = require('readline').createInterface({
-          input: process.stdin,
-          output: process.stdout,
-        });
-
-        const answer = await new Promise<string>((resolve) => {
-          readline.question('', (ans: string) => {
-            readline.close();
-            resolve(ans.trim().toLowerCase());
+        const ask = (question: string) =>
+          new Promise<string>((resolve) => {
+            const rl = require('readline').createInterface({
+              input: process.stdin,
+              output: process.stdout,
+            });
+            rl.question(question, (ans: string) => {
+              rl.close();
+              resolve(ans);
+            });
           });
-        });
 
-        if (answer !== 'yes') {
+        if (!(await confirmLiveRun(projectId, { yes: false, ask }))) {
           console.log('\n❌ Migration cancelled.\n');
           process.exit(0);
         }
@@ -486,12 +503,13 @@ async function main() {
         console.log('\n🚀 Executing migration...\n');
         await runMigration(false);
         break;
+      }
 
       default:
         console.log('Unknown command:', command);
         console.log('\nUsage:');
-        console.log('  ts-node migrate-admin.ts dry-run [credentials-path]');
-        console.log('  ts-node migrate-admin.ts execute [credentials-path]');
+        console.log('  ts-node migrate-admin.ts dry-run --project=<id> [credentials-path]');
+        console.log('  ts-node migrate-admin.ts execute --project=<id> [credentials-path]');
         process.exit(1);
     }
   } catch (error) {

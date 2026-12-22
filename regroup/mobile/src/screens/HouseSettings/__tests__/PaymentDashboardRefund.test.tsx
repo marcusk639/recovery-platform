@@ -186,6 +186,18 @@ describe('PaymentDashboard refunds', () => {
     expect(getByTestId('refund-modal-props')).toHaveTextContent('pi_1|Alice Smith|house1');
   });
 
+  // OD-3: a lapsed owner or manager may still refund (opened from the paywall).
+  it('still offers Refund in the lapsed mode', async () => {
+    setupStore(ALICE);
+    mockGetHousePaymentRecords.mockResolvedValue([record('pi_1')]);
+    const { findByTestId, getByTestId } = render(
+      <PaymentDashboard navigation={mockNavigation} route={{ params: { lapsed: true } }} />,
+      { wrapper: makeWrapper() },
+    );
+    fireEvent.press(await findByTestId('refund-button-pi_1'));
+    expect(getByTestId('refund-modal-props')).toHaveTextContent('pi_1|Alice Smith|house1');
+  });
+
   it('offers it on a partly refunded payment too', async () => {
     setupStore(ALICE);
     mockGetHousePaymentRecords.mockResolvedValue([record('pi_1', { refundedAmountCents: 30000 })]);

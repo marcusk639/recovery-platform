@@ -11,7 +11,13 @@ import { getFunctions, httpsCallable } from "firebase/functions";
 import { onAuthStateChanged, signInWithCustomToken } from "firebase/auth";
 import { logEvent } from "firebase/analytics";
 import { app, auth, analytics } from "../lib/firebase";
+import {
+  formatAnnualPrice,
+  formatPriceAmount,
+  useGroupSubscriptionPrice,
+} from "../lib/groupPrice";
 import styled from "styled-components";
+import { logger } from "../lib/logger";
 
 // Fail loud at module load if the Stripe key isn't bound. Silent fallback to a
 // placeholder string causes Stripe Elements to fail for every visitor — a
@@ -323,7 +329,7 @@ const cardElementOptions = {
 };
 
 // Checkout Form Component
-function CheckoutForm({ params, onSuccess, onCancel }) {
+function CheckoutForm({ params, price, priceFailed, onSuccess, onCancel }) {
   const stripe = useStripe();
   const elements = useElements();
   const [loading, setLoading] = useState(false);
@@ -333,8 +339,12 @@ function CheckoutForm({ params, onSuccess, onCancel }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // Never take payment without having shown the price.
+    if (!price) {
+      return;
+    }
     logEvent(analytics, "subscription_attempt", {
-      price_usd: 12,
+      price_usd: price.unitAmount / 100,
       billing_period: "annual",
     });
     if (!stripe || !elements) {
@@ -379,7 +389,7 @@ function CheckoutForm({ params, onSuccess, onCancel }) {
         throw new Error(result.data.error || "Failed to create subscription");
       }
     } catch (err) {
-      console.error("Subscription error:", err);
+      logger.error("Subscription error", err);
       setError(err.message || "An error occurred. Please try again.");
     } finally {
       setLoading(false);
@@ -393,6 +403,12 @@ function CheckoutForm({ params, onSuccess, onCancel }) {
           <ErrorMessage>
             <span>⚠️</span>
             {error}
+          </ErrorMessage>
+        )}
+        {priceFailed && (
+          <ErrorMessage>
+            <span>⚠️</span>
+            We couldn't load the price. Please close this page and try again.
           </ErrorMessage>
         )}
 
@@ -423,14 +439,14 @@ function CheckoutForm({ params, onSuccess, onCancel }) {
           <CardElement options={cardElementOptions} />
         </CardElementContainer>
 
-        <SubmitButton type="submit" disabled={!stripe || loading}>
+        <SubmitButton type="submit" disabled={!stripe || !price || loading}>
           {loading ? (
             <>
               <Spinner />
               Processing...
             </>
           ) : (
-            <>🔒 Subscribe - $12/year</>
+            <>🔒 Subscribe{price ? ` - ${formatAnnualPrice(price)}` : ""}</>
           )}
         </SubmitButton>
 
@@ -516,6 +532,9 @@ function SubscribePage() {
   const [subscriptionId, setSubscriptionId] = useState(null);
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const { price, failed: priceFailed } = useGroupSubscriptionPrice(
+    Boolean(user),
+  );
 
   // Parse URL parameters from mobile app
   const authToken = searchParams.get("token");
@@ -538,7 +557,7 @@ function SubscribePage() {
     try {
       await signInWithCustomToken(auth, authToken);
     } catch (err) {
-      console.error("Custom token auth failed:", err);
+      logger.error("Custom token auth failed", err);
     } finally {
       setAuthLoading(false);
     }
@@ -573,7 +592,7 @@ function SubscribePage() {
 
   const handleSuccess = (subId) => {
     logEvent(analytics, "subscription_complete", {
-      price_usd: 12,
+      price_usd: price ? price.unitAmount / 100 : null,
       billing_period: "annual",
     });
     setSubscriptionId(subId);
@@ -653,10 +672,14 @@ function SubscribePage() {
               <GroupDetail>Group Admin Subscription</GroupDetail>
             </GroupInfo>
 
-            <PriceSection>
-              <PriceAmount>$12</PriceAmount>
-              <PriceInterval>per year • Cancel anytime</PriceInterval>
-            </PriceSection>
+            {!priceFailed && (
+              <PriceSection>
+                <PriceAmount>
+                  {price ? formatPriceAmount(price) : "…"}
+                </PriceAmount>
+                <PriceInterval>per year • Cancel anytime</PriceInterval>
+              </PriceSection>
+            )}
           </>
         )}
 
@@ -670,6 +693,8 @@ function SubscribePage() {
           <Elements stripe={stripePromise}>
             <CheckoutForm
               params={params}
+              price={price}
+              priceFailed={priceFailed}
               onSuccess={handleSuccess}
               onCancel={handleCancel}
             />

@@ -14,13 +14,14 @@ import {
 } from '@react-native-firebase/messaging';
 import App from './App';
 import {name as appName} from './app.json';
+import {logger} from './src/utils/logger';
 
 // Set up background message handler (must be done outside of React component lifecycle)
 setBackgroundMessageHandler(getMessaging(), async remoteMessage => {
-  console.log('Background notification received:', remoteMessage);
+  logger.debug('Background notification received');
   // Background notifications are handled automatically by FCM
   // This handler is for any additional background processing if needed
 });
 
-console.log('AppRegistry', AppRegistry);
+logger.debug('AppRegistry', AppRegistry);
 AppRegistry.registerComponent(appName, () => App);

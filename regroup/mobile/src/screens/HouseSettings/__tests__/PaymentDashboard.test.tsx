@@ -213,6 +213,36 @@ describe("PaymentDashboard", () => {
     expect(mockMayEditRentMoney).toHaveBeenCalledWith(PAYMENT_TEST_HOUSE.id);
   });
 
+  // OD-3: opened from the paywall, a lapsed owner or manager may refund and
+  // answer disputes here, but not record payments or open the balances.
+  it("opened from the paywall, offers neither Record Payment nor the balances", async () => {
+    setupStore();
+    mockGetHousePaymentRecords.mockResolvedValue([]);
+    const { findByTestId, queryByTestId } = render(
+      <PaymentDashboard navigation={mockNavigation} route={{ params: { lapsed: true } }} />,
+      { wrapper: makeWrapper() },
+    );
+    fireEvent.press(await findByTestId("outstanding-stat"));
+    expect(mockNavigation.navigate).not.toHaveBeenCalledWith("balanceDashboard");
+    expect(queryByTestId("manual-payment-fab")).toBeNull();
+  });
+
+  // A notification tap opens the dashboard without the paywall's param: a
+  // lapsed house still gets the lapsed mode.
+  it("keeps a lapsed house to the lapsed mode when opened without the paywall's param", async () => {
+    setupStore();
+    mockUseSelectedHouse.mockReturnValue({
+      house: { ...PAYMENT_TEST_HOUSE, subscriptionStatus: "canceled" },
+      houseId: PAYMENT_TEST_HOUSE.id,
+      isLoading: false,
+    });
+    mockGetHousePaymentRecords.mockResolvedValue([]);
+    const { findByTestId, queryByTestId } = renderDashboard();
+    fireEvent.press(await findByTestId("outstanding-stat"));
+    expect(mockNavigation.navigate).not.toHaveBeenCalledWith("balanceDashboard");
+    expect(queryByTestId("manual-payment-fab")).toBeNull();
+  });
+
   it("hides the record-payment button from anyone below manager", async () => {
     setupStore();
     mockMayEditRentMoney.mockReturnValue(false);

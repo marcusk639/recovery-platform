@@ -29,6 +29,7 @@ import {
 } from '../../types/schema';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
+import {logger} from '../../utils/logger';
 
 type MinutesArchiveRouteProp = RouteProp<GroupStackParamList, 'MinutesArchive'>;
 type MinutesArchiveNavigationProp = StackNavigationProp<GroupStackParamList>;
@@ -94,7 +95,7 @@ const MinutesArchiveScreen: React.FC = () => {
       setItems(withMinutes);
       setFilteredItems(withMinutes);
     } catch (error) {
-      console.error('Error loading minutes archive:', error);
+      logger.error('Error loading minutes archive', error);
       Alert.alert('Error', 'Failed to load minutes archive.');
     } finally {
       setLoading(false);

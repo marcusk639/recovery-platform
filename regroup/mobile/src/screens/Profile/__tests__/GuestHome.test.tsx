@@ -121,8 +121,28 @@ jest.mock("../../../state/queries", () => ({
 }));
 
 // ─── reportExport mock ────────────────────────────────────────────────────────
+const mockExportWeeklyReportPDF = jest.fn(() => Promise.resolve("/tmp/report.pdf"));
+const mockIsPDFExportAvailable = jest.fn(() => true);
 jest.mock("../../../services/reportExport", () => ({
-  exportWeeklyReportPDF: jest.fn(() => Promise.resolve("/tmp/report.pdf")),
+  exportWeeklyReportPDF: (...args: any[]) => mockExportWeeklyReportPDF(...(args as [])),
+  isPDFExportAvailable: () => mockIsPDFExportAvailable(),
+}));
+
+// ─── weeklyReportRecord mock (records the report on the server, then builds it) ─
+const mockExportRecordedWeeklyReport = jest.fn((_params: any) =>
+  Promise.resolve("/tmp/report.pdf")
+);
+jest.mock("../../../services/weeklyReportRecord", () => ({
+  exportRecordedWeeklyReport: (params: any) =>
+    mockExportRecordedWeeklyReport(params),
+}));
+
+// ─── local file helpers (M2) ─────────────────────────────────────────────────
+const mockSaveFileToDevice = jest.fn((_options: any) => Promise.resolve(true));
+const mockDiscardLocalFile = jest.fn((_path: any) => Promise.resolve());
+jest.mock("../../../services/localFiles", () => ({
+  saveFileToDevice: (options: any) => mockSaveFileToDevice(options),
+  discardLocalFile: (path: any) => mockDiscardLocalFile(path),
 }));
 
 // ─── react-native-html-to-pdf mock ───────────────────────────────────────────
@@ -718,10 +738,17 @@ describe("GuestHome", () => {
       const { getByText } = renderScreen({ selectedGuest: guestWithRent });
       expect(getByText("$500.00 due")).toBeTruthy();
     });
+
+    // M3: a credit (OD-4) is shown as a credit, not as "No balance due".
+    it("shows a credit balance as a credit", () => {
+      const guestWithCredit = { ...BASE_GUEST, rentOwed: -2500, choreFees: 0 };
+      const { getByText } = renderScreen({ selectedGuest: guestWithCredit });
+      expect(getByText("$25.00 credit")).toBeTruthy();
+    });
   });
 
-  // ─── Admin-only export card ────────────────────────────────────────────────
-  describe("export compliance report (admin only)", () => {
+  // ─── Owner/manager-only export card ────────────────────────────────────────
+  describe("export compliance report (owners and managers only)", () => {
     it("shows the export card when the user is an admin", () => {
       mockIsAdmin.mockReturnValue(true);
       const { getByTestId } = renderScreen();
@@ -732,6 +759,175 @@ describe("GuestHome", () => {
       mockIsAdmin.mockReturnValue(false);
       const { queryByTestId } = renderScreen();
       expect(queryByTestId("export-compliance-report-card")).toBeNull();
+    });
+
+    // Owner decision 2026-12-15: Reports are for owners and managers
+    // (2026-11-09), so a peer leader (staff claim, no owner/manager tier) gets
+    // no card; the server refuses them either way.
+    it("does not show the export card to a peer leader", () => {
+      mockIsAdmin.mockReturnValue(true);
+      mockMayViewHouseMoney = false;
+      try {
+        const { queryByTestId } = renderScreen();
+        expect(queryByTestId("export-compliance-report-card")).toBeNull();
+      } finally {
+        mockMayViewHouseMoney = true;
+      }
+    });
+
+    // M2: export is off on iOS (reportExport isPDFExportAvailable), so the card
+    // must not be offered there.
+    it("does not show the export card where PDF export is unavailable", () => {
+      mockIsAdmin.mockReturnValue(true);
+      mockIsPDFExportAvailable.mockReturnValueOnce(false);
+      const { queryByTestId } = renderScreen();
+      expect(queryByTestId("export-compliance-report-card")).toBeNull();
+    });
+
+    // M2: React Native's Share drops `url` on Android, so the PDF was never
+    // sent. The file is saved through the system dialog, then deleted.
+    describe("with a week to export", () => {
+      beforeEach(() => {
+        mockIsAdmin.mockReturnValue(true);
+        mockIsPDFExportAvailable.mockReturnValue(true);
+        // GuestHome reads the week from activityQueries' useWeekSummary.
+        jest
+          .requireMock("../../../state/queries/activityQueries")
+          .useWeekSummary.mockReturnValue({
+            data: WEEK_SUMMARY_DATA,
+            isLoading: false,
+            isError: false,
+          });
+      });
+      afterEach(() => {
+        jest
+          .requireMock("../../../state/queries/activityQueries")
+          .useWeekSummary.mockReturnValue({ data: null, isLoading: false, isError: false });
+      });
+
+      const BASIS = { recipient: "County Drug Court", purpose: "Weekly check-in" };
+      // Tap the card, then submit the recipient and purpose form it opens.
+      const exportWith = async (getByTestId: any, basis: object = BASIS) => {
+        await act(async () => {
+          fireEvent.press(getByTestId("export-compliance-report-card"));
+        });
+        const [form] = mockShowFormModal.mock.calls[mockShowFormModal.mock.calls.length - 1];
+        await act(async () => {
+          form.props.onSubmit(basis);
+        });
+      };
+
+      it("asks who the report is for and why before building or recording anything", async () => {
+        mockShowFormModal.mockClear();
+        const { getByTestId } = renderScreen();
+        await act(async () => {
+          fireEvent.press(getByTestId("export-compliance-report-card"));
+        });
+        expect(mockShowFormModal).toHaveBeenCalledWith(expect.anything(), "Export Compliance Report");
+        expect(mockExportRecordedWeeklyReport).not.toHaveBeenCalled();
+        expect(mockSaveFileToDevice).not.toHaveBeenCalled();
+      });
+
+      it("records the report for this resident's week with the recipient and purpose", async () => {
+        mockExportRecordedWeeklyReport.mockClear();
+        const { getByTestId } = renderScreen();
+        await exportWith(getByTestId);
+        await waitFor(() => expect(mockDiscardLocalFile).toHaveBeenCalledWith("/tmp/report.pdf"));
+        expect(mockExportRecordedWeeklyReport).toHaveBeenCalledWith(
+          expect.objectContaining({
+            houseId: expect.any(String),
+            guest: expect.objectContaining({ id: expect.any(String) }),
+            weekStart: "2026-02-16",
+            basis: BASIS,
+          })
+        );
+      });
+
+      it("saves nothing and shows a fixed message when the server refuses the record", async () => {
+        const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+        mockSaveFileToDevice.mockClear();
+        mockExportRecordedWeeklyReport.mockRejectedValueOnce(
+          Object.assign(new Error("Resident Jane Doe: internal detail"), {
+            code: "permission-denied",
+          })
+        );
+        const { getByTestId } = renderScreen();
+        await exportWith(getByTestId);
+        await waitFor(() => expect(alertSpy).toHaveBeenCalled());
+        expect(alertSpy).toHaveBeenCalledWith(
+          "Export Failed",
+          "Only the house's owners and managers can export compliance reports."
+        );
+        expect(mockSaveFileToDevice).not.toHaveBeenCalled();
+        alertSpy.mockRestore();
+      });
+
+      it("saves the generated PDF as a file, then deletes the app's copy", async () => {
+        const { getByTestId } = renderScreen();
+        await exportWith(getByTestId);
+        await waitFor(() => expect(mockDiscardLocalFile).toHaveBeenCalledWith("/tmp/report.pdf"));
+        expect(mockSaveFileToDevice).toHaveBeenCalledWith({
+          path: "/tmp/report.pdf",
+          fileName: "Compliance report 2026-02-16.pdf",
+          mimeType: "application/pdf",
+        });
+      });
+
+      it("deletes the app's copy when saving fails, and says so", async () => {
+        const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+        mockSaveFileToDevice.mockRejectedValueOnce(new Error("Could not save the file."));
+        const { getByTestId } = renderScreen();
+        await exportWith(getByTestId);
+        await waitFor(() => expect(mockDiscardLocalFile).toHaveBeenCalledWith("/tmp/report.pdf"));
+        expect(alertSpy).toHaveBeenCalledWith("Export Failed", "Could not save the file.");
+        alertSpy.mockRestore();
+      });
+
+      it("says nothing when the user cancels the save dialog", async () => {
+        const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+        mockSaveFileToDevice.mockResolvedValueOnce(false);
+        const { getByTestId } = renderScreen();
+        await exportWith(getByTestId);
+        await waitFor(() => expect(mockDiscardLocalFile).toHaveBeenCalledWith("/tmp/report.pdf"));
+        expect(alertSpy).not.toHaveBeenCalled();
+        alertSpy.mockRestore();
+      });
+    });
+  });
+
+  // OD-5: a peer leader discharges only where the house allows it
+  // (houses/{id}.peerLeadersCanDischarge); owners and managers always may.
+  describe("discharge resident (OD-5)", () => {
+    afterEach(() => {
+      mockMayViewHouseMoney = true;
+    });
+
+    it("shows the discharge card to an owner or manager", () => {
+      mockIsAdmin.mockReturnValue(true);
+      mockMayViewHouseMoney = true;
+      const { getByTestId } = renderScreen();
+      expect(getByTestId("discharge-resident-card")).toBeTruthy();
+    });
+
+    it("hides it from a peer leader when the house setting is absent or off", () => {
+      mockIsAdmin.mockReturnValue(true);
+      mockMayViewHouseMoney = false;
+      for (const setting of [undefined, false]) {
+        const { queryByTestId, unmount } = renderScreen({
+          house: { ...BASE_HOUSE, peerLeadersCanDischarge: setting } as any,
+        });
+        expect(queryByTestId("discharge-resident-card")).toBeNull();
+        unmount();
+      }
+    });
+
+    it("shows it to a peer leader when the house allows it", () => {
+      mockIsAdmin.mockReturnValue(true);
+      mockMayViewHouseMoney = false;
+      const { getByTestId } = renderScreen({
+        house: { ...BASE_HOUSE, peerLeadersCanDischarge: true } as any,
+      });
+      expect(getByTestId("discharge-resident-card")).toBeTruthy();
     });
   });
 
@@ -754,6 +950,52 @@ describe("GuestHome", () => {
       mockIsAdmin.mockReturnValue(true);
       const { queryByTestId } = renderScreen();
       expect(queryByTestId("make-payment-button")).toBeNull();
+    });
+  });
+
+  // D23/D24: a peer leader viewing their own resident record gets no staff
+  // notes or staff document tools about themselves (the rules refuse them),
+  // and their own read-only documents instead. The signed-in user is admin-1.
+  describe("a peer leader's own record", () => {
+    const ownRecord = { ...BASE_GUEST, userId: "admin-1" };
+    afterEach(() => {
+      mockMayViewHouseMoney = true;
+    });
+
+    it("hides Staff Notes and manage-Documents, and shows My Documents", () => {
+      mockIsAdmin.mockReturnValue(true);
+      mockMayViewHouseMoney = false;
+      const { queryByTestId, getByTestId } = renderScreen({ selectedGuest: ownRecord });
+      expect(queryByTestId("staff-notes-section")).toBeNull();
+      expect(queryByTestId("documents-card")).toBeNull();
+      expect(getByTestId("my-documents-card")).toBeTruthy();
+    });
+
+    it("opens their own documents read-only", () => {
+      mockIsAdmin.mockReturnValue(true);
+      mockMayViewHouseMoney = false;
+      const { getByTestId } = renderScreen({ selectedGuest: ownRecord });
+      fireEvent.press(getByTestId("my-documents-card"));
+      expect(mockNavigation.navigate).toHaveBeenCalledWith(
+        "documents",
+        expect.objectContaining({ readOnly: true, title: "My Documents" }),
+      );
+    });
+
+    it("keeps them for a peer leader on another resident's record", () => {
+      mockIsAdmin.mockReturnValue(true);
+      mockMayViewHouseMoney = false;
+      const { getByTestId } = renderScreen();
+      expect(getByTestId("staff-notes-section")).toBeTruthy();
+      expect(getByTestId("documents-card")).toBeTruthy();
+    });
+
+    it("keeps them for an owner or manager, own record or not", () => {
+      mockIsAdmin.mockReturnValue(true);
+      mockMayViewHouseMoney = true;
+      const { getByTestId } = renderScreen({ selectedGuest: ownRecord });
+      expect(getByTestId("staff-notes-section")).toBeTruthy();
+      expect(getByTestId("documents-card")).toBeTruthy();
     });
   });
 

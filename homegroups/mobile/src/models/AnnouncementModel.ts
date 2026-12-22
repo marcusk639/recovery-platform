@@ -27,6 +27,7 @@ import {
 import type {DocumentSnapshot} from '@react-native-firebase/firestore';
 import {getAuth} from '@react-native-firebase/auth';
 import {GroupModel} from './GroupModel'; // For permission checks
+import {logger} from '../utils/logger';
 
 /**
  * Model for handling Announcement data
@@ -96,7 +97,7 @@ export class AnnouncementModel {
       );
       return announcements;
     } catch (error) {
-      console.error('Error getting announcements for group', error);
+      logger.error('Error getting announcements for group', error);
       throw error;
     }
   }
@@ -133,7 +134,7 @@ export class AnnouncementModel {
         updatedAt: now.toDate(),
       } as Announcement;
     } catch (error) {
-      console.error('Error creating announcement', error);
+      logger.error('Error creating announcement', error);
       throw error;
     }
   }
@@ -169,7 +170,7 @@ export class AnnouncementModel {
 
       await updateDoc(docRef, data);
     } catch (error) {
-      console.error('Error updating announcement', error);
+      logger.error('Error updating announcement', error);
       throw error;
     }
   }
@@ -181,7 +182,7 @@ export class AnnouncementModel {
     try {
       await deleteDoc(doc(getFirestore(), COLLECTION_PATHS.ANNOUNCEMENTS, id));
     } catch (error) {
-      console.error('Error deleting announcement', error);
+      logger.error('Error deleting announcement', error);
       throw error;
     }
   }
@@ -227,7 +228,7 @@ export class AnnouncementModel {
         }
       }
     } catch (error) {
-      console.error('Error managing pinned announcements', error);
+      logger.error('Error managing pinned announcements', error);
       throw error;
     }
   }
@@ -276,7 +277,7 @@ export class AnnouncementModel {
 
       return announcements;
     } catch (error) {
-      console.error('Error fetching announcements for group:', groupId, error);
+      logger.error('Error fetching announcements for group', error);
       throw new Error('Failed to fetch announcements.');
     }
   }
@@ -359,7 +360,7 @@ export class AnnouncementModel {
         publishedAt: isScheduled ? undefined : now,
       };
     } catch (error) {
-      console.error('Error creating announcement:', error);
+      logger.error('Error creating announcement', error);
       throw new Error('Failed to create announcement.');
     }
   }
@@ -431,7 +432,7 @@ export class AnnouncementModel {
       );
       await deleteDoc(docRef);
     } catch (error) {
-      console.error('Error deleting announcement:', announcementId, error);
+      logger.error('Error deleting announcement', error);
       throw new Error('Failed to delete announcement.');
     }
   }

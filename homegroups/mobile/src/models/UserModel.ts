@@ -19,6 +19,7 @@ import {
   setDoc,
   updateDoc,
 } from '@react-native-firebase/firestore';
+import {logger} from '../utils/logger';
 /**
  * User model for managing user data
  */
@@ -145,28 +146,28 @@ export class UserModel {
           new Date(user.recoveryDate),
         );
       } catch (e) {
-        console.warn('Invalid recovery date');
+        logger.warn('Invalid recovery date');
       }
     }
     if (user.createdAt) {
       try {
         firestoreData.createdAt = Timestamp.fromDate(new Date(user.createdAt));
       } catch (e) {
-        console.warn('Invalid createdAt date');
+        logger.warn('Invalid createdAt date');
       }
     }
     if (user.updatedAt) {
       try {
         firestoreData.updatedAt = Timestamp.fromDate(new Date(user.updatedAt));
       } catch (e) {
-        console.warn('Invalid updatedAt date');
+        logger.warn('Invalid updatedAt date');
       }
     }
     if (user.lastLogin) {
       try {
         firestoreData.lastLogin = Timestamp.fromDate(new Date(user.lastLogin));
       } catch (e) {
-        console.warn('Invalid lastLogin date');
+        logger.warn('Invalid lastLogin date');
       }
     }
 
@@ -215,7 +216,7 @@ export class UserModel {
       const idTokenResult = await currentUser.getIdTokenResult(true);
       return !!idTokenResult.claims.superAdmin;
     } catch (error) {
-      console.error('Error checking super admin status:', error);
+      logger.error('Error checking super admin status', error);
       return false;
     }
   }
@@ -236,7 +237,7 @@ export class UserModel {
         data: () => userDoc.data() as UserDocument,
       });
     } catch (error) {
-      console.error('Error getting user:', error);
+      logger.error('Error getting user', error);
       throw error;
     }
   }
@@ -296,7 +297,7 @@ export class UserModel {
 
       return newUser;
     } catch (error) {
-      console.error('Error creating user:', error);
+      logger.error('Error creating user', error);
       throw error;
     }
   }
@@ -344,7 +345,7 @@ export class UserModel {
             : null;
         } catch (e) {
           if (__DEV__)
-            console.warn('UserModel: failed to parse recoveryDate', e);
+            logger.warn('UserModel: failed to parse recoveryDate', e);
         }
       }
       // Always update updatedAt
@@ -385,7 +386,7 @@ export class UserModel {
         data: () => updatedDoc.data() as UserDocument,
       });
     } catch (error) {
-      console.error('Error updating user:', error);
+      logger.error('Error updating user', error);
       throw error;
     }
   }
@@ -410,7 +411,7 @@ export class UserModel {
 
       return userData.favoriteMeetings || [];
     } catch (error) {
-      console.error('Error adding favorite meeting:', error);
+      logger.error('Error adding favorite meeting', error);
       throw error;
     }
   }
@@ -435,7 +436,7 @@ export class UserModel {
 
       return userData.favoriteMeetings || [];
     } catch (error) {
-      console.error('Error removing favorite meeting:', error);
+      logger.error('Error removing favorite meeting', error);
       throw error;
     }
   }
@@ -457,7 +458,7 @@ export class UserModel {
       const userDoc = await getDoc(userRef);
 
       if (!userDoc.exists()) {
-        console.warn(
+        logger.warn(
           'User document not found in Firestore when syncing from auth',
         );
         return null;
@@ -490,7 +491,7 @@ export class UserModel {
         data: () => updatedDoc.data() as UserDocument,
       });
     } catch (error) {
-      console.error('Error syncing user profile from auth:', error);
+      logger.error('Error syncing user profile from auth', error);
       return null;
     }
   }
@@ -537,7 +538,7 @@ export class UserModel {
         data: () => updatedDoc.data() as UserDocument,
       });
     } catch (error) {
-      console.error('Error updating user photo URL:', error);
+      logger.error('Error updating user photo URL', error);
       throw error;
     }
   }
@@ -569,7 +570,7 @@ export class UserModel {
 
       return {complete: onboardingComplete, data: onboardingData};
     } catch (error) {
-      console.error('Error getting onboarding status:', error);
+      logger.error('Error getting onboarding status', error);
       return {complete: false, data: null};
     }
   }
@@ -600,9 +601,9 @@ export class UserModel {
         updatedAt: serverTimestamp(),
       });
 
-      if (__DEV__) console.log(`Onboarding completed for user ${uid}`);
+      logger.debug('Onboarding completed for user');
     } catch (error) {
-      console.error('Error setting onboarding status:', error);
+      logger.error('Error setting onboarding status', error);
       throw error;
     }
   }
@@ -636,7 +637,7 @@ export class UserModel {
 
       await updateDoc(userRef, updateData);
     } catch (error) {
-      console.error('Error updating last activity:', error);
+      logger.error('Error updating last activity', error);
       // Don't throw - activity tracking shouldn't block main functionality
     }
   }
@@ -656,7 +657,7 @@ export class UserModel {
         updatedAt: now,
       });
     } catch (error) {
-      console.error('Error updating last login:', error);
+      logger.error('Error updating last login', error);
     }
   }
 
@@ -699,7 +700,7 @@ export class UserModel {
         },
       };
     } catch (error) {
-      console.error('Error getting activity info:', error);
+      logger.error('Error getting activity info', error);
       return {
         lastActivityAt: null,
         lastLoginAt: null,
@@ -725,11 +726,11 @@ export class UserModel {
         fcmTokens: arrayUnion(token),
         updatedAt: serverTimestamp(),
       });
-      if (__DEV__) console.log(`FCM token added/updated for user ${uid}`);
+      logger.debug('FCM token added or updated for user');
     } catch (error) {
       // Log error but don't necessarily throw, as failing to save a token
       // might not be a critical app failure, though it impacts notifications.
-      console.error(`Error adding FCM token for user ${uid}:`, error);
+      logger.error('Error adding FCM token for user', error);
       // Optionally re-throw if you want the thunk to reject:
       // throw new Error('Failed to update FCM token in Firestore.');
     }

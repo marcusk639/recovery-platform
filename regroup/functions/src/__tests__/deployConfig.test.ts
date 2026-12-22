@@ -154,6 +154,71 @@ describe('preflight-billing against the committed production config', () => {
   });
 });
 
+describe('preflight-billing config gates (configFindings)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const preflight = require(path.join(REGROUP_DIR, 'scripts/preflight-billing.js'));
+  const PIN = '2026-01-28.clover';
+  const complete = (): Record<string, string> =>
+    Object.fromEntries([
+      ...preflight.CONFIG_REQUIRED.map((k: string) => [k, `value-${k}`]),
+      ['STRIPE_API_VERSION', PIN],
+      ['CONNECT_BASE_URL', 'https://regroup-app.com/connect'],
+      ['TIER_BILLING_ENABLED', 'true'],
+    ]);
+  const check = (env: Record<string, string>, opts: Record<string, unknown> = {}) =>
+    preflight.configFindings(env, { expectedApiVersion: PIN, ...opts });
+
+  it('passes a complete go-live config with no findings', () => {
+    expect(check(complete())).toEqual({ errors: [], warnings: [] });
+  });
+
+  // HIGH 80: a stale functions/.env.<project> without the flag deployed clean,
+  // and every checkout was refused.
+  it.each([undefined, '', 'TRUE', 'yes'])('blocks when TIER_BILLING_ENABLED is %p', (flag) => {
+    const env = complete();
+    if (flag === undefined) delete env.TIER_BILLING_ENABLED;
+    else env.TIER_BILLING_ENABLED = flag;
+    const { errors } = check(env);
+    expect(errors.join('\n')).toMatch(/TIER_BILLING_ENABLED/);
+  });
+
+  it('only warns about missing price vars when the flag is explicitly false', () => {
+    const env: Record<string, string> = { ...complete(), TIER_BILLING_ENABLED: 'false' };
+    delete env.STRIPE_PRICE_TRAD_STARTER;
+    const { errors, warnings } = check(env);
+    expect(errors).toEqual([]);
+    expect(warnings.join('\n')).toMatch(/STRIPE_PRICE_TRAD_STARTER/);
+  });
+
+  it('blocks missing price vars when billing is on, or under --strict', () => {
+    const on = complete();
+    delete on.STRIPE_PRICE_OXFORD_PLUS_ANNUAL;
+    expect(check(on).errors.join('\n')).toMatch(/STRIPE_PRICE_OXFORD_PLUS_ANNUAL/);
+    const off = { ...on, TIER_BILLING_ENABLED: 'false' };
+    expect(check(off, { strict: true }).errors.join('\n')).toMatch(/STRIPE_PRICE_OXFORD_PLUS_ANNUAL/);
+  });
+
+  it('blocks a missing CONNECT_BASE_URL with billing off (rent onboarding needs it)', () => {
+    const env = { ...complete(), TIER_BILLING_ENABLED: 'false', CONNECT_BASE_URL: ' ' };
+    expect(check(env).errors.join('\n')).toMatch(/CONNECT_BASE_URL/);
+  });
+
+  it('blocks a STRIPE_API_VERSION that differs from the pin with billing off', () => {
+    const env = { ...complete(), TIER_BILLING_ENABLED: 'false', STRIPE_API_VERSION: '2020-08-27' };
+    expect(check(env).errors.join('\n')).toMatch(/STRIPE_API_VERSION is "2020-08-27"/);
+  });
+
+  it('blocks an unreadable pin with billing off', () => {
+    const env = { ...complete(), TIER_BILLING_ENABLED: 'false' };
+    expect(check(env, { pinProblem: 'renamed' }).errors.join('\n')).toMatch(/pinned Stripe API version/);
+  });
+
+  it('reads the pin this test assumes from functions/src/util/stripeApiVersion.ts', () => {
+    const src = fs.readFileSync(path.join(REGROUP_DIR, 'functions/src/util/stripeApiVersion.ts'), 'utf8');
+    expect(src).toMatch(new RegExp(`PINNED_API_VERSION\\s*=\\s*["']${PIN.replace('.', '\\.')}["']`));
+  });
+});
+
 describe('scripts/deploy-batched.sh', () => {
   const scriptPath = path.join(REGROUP_DIR, 'scripts/deploy-batched.sh');
   // Comments dropped, as in deployList.test.ts: the header mentions the plain deploy.

@@ -25,6 +25,7 @@ import {
   ReportContentType,
 } from '../types/schema';
 import {UserModel} from './UserModel';
+import {logger} from '../utils/logger';
 
 /**
  * Report type for app representation
@@ -571,7 +572,7 @@ export class ReportModel {
         callback(reports);
       },
       error => {
-        console.error('Error listening for reports:', error);
+        logger.error('Error listening for reports', error);
       },
     );
 

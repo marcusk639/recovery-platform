@@ -26,6 +26,7 @@ import {
 import {GroupModel} from './GroupModel';
 import {ReportModel} from './ReportModel';
 import type {DocumentSnapshot} from '@react-native-firebase/firestore';
+import {logger} from '../utils/logger';
 
 // Define Chat Attachment type
 export interface ChatAttachment {
@@ -180,7 +181,7 @@ export class ChatModel {
 
       return groupId;
     } catch (error) {
-      console.error('Error initializing group chat:', error);
+      logger.error('Error initializing group chat', error);
       throw error;
     }
   }
@@ -325,7 +326,7 @@ export class ChatModel {
         )
         .reverse();
     } catch (error) {
-      console.error('Error getting recent messages:', error);
+      logger.error('Error getting recent messages', error);
       throw error;
     }
   }
@@ -378,7 +379,7 @@ export class ChatModel {
         )
         .reverse();
     } catch (error) {
-      console.error('Error getting messages before:', error);
+      logger.error('Error getting messages before', error);
       throw error;
     }
   }
@@ -407,7 +408,7 @@ export class ChatModel {
         [`readBy.${currentUser.uid}`]: true,
       });
     } catch (error) {
-      console.error('Error marking message as read:', error);
+      logger.error('Error marking message as read', error);
       throw error;
     }
   }
@@ -437,7 +438,7 @@ export class ChatModel {
         [`reactions.${reactionType}`]: arrayUnion(currentUser.uid),
       });
     } catch (error) {
-      console.error('Error adding reaction:', error);
+      logger.error('Error adding reaction', error);
       throw error;
     }
   }
@@ -467,7 +468,7 @@ export class ChatModel {
         [`reactions.${reactionType}`]: arrayRemove(currentUser.uid),
       });
     } catch (error) {
-      console.error('Error removing reaction:', error);
+      logger.error('Error removing reaction', error);
       throw error;
     }
   }
@@ -507,7 +508,7 @@ export class ChatModel {
         callback(messages);
       },
       error => {
-        console.error('Error listening for messages:', error);
+        logger.error('Error listening for messages', error);
       },
     );
 
@@ -604,7 +605,7 @@ export class ChatModel {
         }
       }
     } catch (error) {
-      console.error('Error deleting message:', error);
+      logger.error('Error deleting message', error);
       throw error;
     }
   }

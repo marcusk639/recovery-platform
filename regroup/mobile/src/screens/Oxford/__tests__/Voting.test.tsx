@@ -66,12 +66,22 @@ const mockGetVotes = jest.fn();
 const mockCreateVote = jest.fn();
 const mockCastVote = jest.fn();
 const mockCalculateResult = jest.fn();
+const mockCloseVote = jest.fn();
 
 jest.mock('../../../services/oxford/votes', () => ({
   getVotes: (...args: any[]) => mockGetVotes(...args),
   createVote: (...args: any[]) => mockCreateVote(...args),
   castVote: (...args: any[]) => mockCastVote(...args),
+  closeVote: (...args: any[]) => mockCloseVote(...args),
   calculateResult: (...args: any[]) => mockCalculateResult(...args),
+  effectiveThreshold: jest.requireActual('../../../services/oxford/votes').effectiveThreshold,
+}));
+
+// House admins close votes (closeOxfordVote checks the live admin claim).
+let mockRoleToken: any = { claims: {}, role: { 'house-1': 'admin' } };
+jest.mock('../../../context/auth', () => ({
+  ...jest.requireActual('../../../context/auth'),
+  useRoleToken: () => mockRoleToken,
 }));
 
 // ─── Context mock ─────────────────────────────────────────────────────────────
@@ -426,7 +436,7 @@ describe('Voting', () => {
       mockGetVotes.mockResolvedValue([failedVote]);
       const { getByText } = renderScreen();
       await waitFor(() => {
-        expect(getByText('FAILED')).toBeTruthy();
+        expect(getByText('DID NOT PASS')).toBeTruthy();
       });
     });
 
@@ -647,6 +657,100 @@ describe('Voting', () => {
   });
 
   // ─── Create form ──────────────────────────────────────────────────────────
+  // XL-32: nothing closed a vote, so every vote stayed PENDING forever.
+  describe('close vote', () => {
+    afterEach(() => {
+      mockRoleToken = { claims: {}, role: { 'house-1': 'admin' } };
+    });
+
+    it('offers a house admin Close vote, confirms, closes and shows the result', async () => {
+      mockGetVotes.mockResolvedValue([makeVote()]);
+      mockCloseVote.mockResolvedValue({ passed: true, closedAt: '2026-02-23T00:00:00.000Z' });
+      const { findByTestId } = renderScreen({ userAsGuest: USER_AS_GUEST });
+
+      fireEvent.press(await findByTestId('close-vote-vote-1'));
+      expect(Alert.alert).toHaveBeenCalledWith(
+        'Close this vote?',
+        expect.any(String),
+        expect.any(Array),
+      );
+      const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as Array<any>;
+      await act(async () => {
+        await buttons.find((b) => b.text === 'Close vote').onPress();
+      });
+
+      expect(mockCloseVote).toHaveBeenCalledWith('house-1', 'vote-1');
+      expect(Alert.alert).toHaveBeenCalledWith('Vote closed', 'The vote passed.');
+    });
+
+    it('offers a resident no Close vote', async () => {
+      mockRoleToken = { claims: {}, role: { 'house-1': 'guest' } };
+      mockGetVotes.mockResolvedValue([makeVote()]);
+      const { findByText, queryByTestId } = renderScreen({ userAsGuest: USER_AS_GUEST });
+      await findByText('YES');
+      expect(queryByTestId('close-vote-vote-1')).toBeNull();
+    });
+
+    it('shows the stored result for a closed vote: passed', async () => {
+      const actual = jest.requireActual('../../../services/oxford/votes');
+      mockCalculateResult.mockImplementation(actual.calculateResult);
+      mockGetVotes.mockResolvedValue([
+        makeVote({ closedAt: '2026-02-20T00:00:00.000Z', passed: true, results: { yes: 1 } }),
+      ]);
+      const { findByText } = renderScreen({ userAsGuest: USER_AS_GUEST });
+      expect(await findByText('PASSED')).toBeTruthy();
+    });
+
+    it('shows a closed vote the server did not pass, even one with no ballots, as Did not pass', async () => {
+      const actual = jest.requireActual('../../../services/oxford/votes');
+      mockCalculateResult.mockImplementation(actual.calculateResult);
+      mockGetVotes.mockResolvedValue([
+        makeVote({
+          closedAt: '2026-02-20T00:00:00.000Z',
+          passed: false,
+          results: { yes: 0, no: 0, abstain: 0 },
+        }),
+      ]);
+      const { findByText, queryByText } = renderScreen({ userAsGuest: USER_AS_GUEST });
+      expect(await findByText('DID NOT PASS')).toBeTruthy();
+      expect(queryByText('PENDING')).toBeNull();
+    });
+
+    it('disables Close vote while the close is in flight', async () => {
+      let finish: (v: any) => void = () => {};
+      mockCloseVote.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      mockGetVotes.mockResolvedValue([makeVote()]);
+      const { findByTestId, getByTestId } = renderScreen({ userAsGuest: USER_AS_GUEST });
+
+      fireEvent.press(await findByTestId('close-vote-vote-1'));
+      const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as Array<any>;
+      let closing: Promise<unknown> = Promise.resolve();
+      await act(async () => {
+        closing = buttons.find((b) => b.text === 'Close vote').onPress();
+      });
+      await waitFor(() =>
+        expect(getByTestId('close-vote-vote-1').props.accessibilityState).toEqual(
+          expect.objectContaining({ disabled: true }),
+        ),
+      );
+      await act(async () => {
+        finish({ passed: false, closedAt: '2026-02-23T00:00:00.000Z' });
+        await closing;
+      });
+    });
+
+    it('offers no Close vote and no cast buttons once a vote is closed', async () => {
+      mockCalculateResult.mockReturnValue('passed');
+      mockGetVotes.mockResolvedValue([makeVote({ closedAt: '2026-02-20T00:00:00.000Z' })]);
+      const { findByText, queryByTestId, queryByText } = renderScreen({
+        userAsGuest: USER_AS_GUEST,
+      });
+      await findByText('PASSED');
+      expect(queryByTestId('close-vote-vote-1')).toBeNull();
+      expect(queryByText('YES')).toBeNull();
+    });
+  });
+
   describe('create form', () => {
     it('shows create form when "Open New Vote" is pressed', async () => {
       mockGetVotes.mockResolvedValue([]);

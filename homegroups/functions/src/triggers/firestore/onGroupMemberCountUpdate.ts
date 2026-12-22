@@ -1,4 +1,5 @@
 import * as functions from "firebase-functions/v1";
+import * as logger from "firebase-functions/logger";
 
 // Note: This trigger is kept for potential future use, but subscription updates
 // are no longer needed since we use flat-rate pricing ($12/year).
@@ -20,7 +21,7 @@ export const onGroupMemberCountUpdate = functions.firestore
     }
 
     // Log member count change (subscription uses flat rate, so no update needed)
-    console.log(
+    logger.info(
       `Member count changed for group ${groupId}: ${beforeMemberCount} -> ${afterMemberCount} (subscription cost unchanged - flat rate pricing)`
     );
   });

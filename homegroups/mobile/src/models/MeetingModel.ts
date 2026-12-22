@@ -25,6 +25,7 @@ import {getAuth} from '@react-native-firebase/auth';
 import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import moment from 'moment';
 import {GroupModel} from './GroupModel';
+import {logger} from '../utils/logger';
 
 /**
  * Meeting model for managing meeting data
@@ -107,7 +108,7 @@ export class MeetingModel {
           new Date(meeting.createdAt),
         );
       } catch (e) {
-        if (__DEV__) console.warn('MeetingModel: failed to parse createdAt', e);
+        if (__DEV__) logger.warn('MeetingModel: failed to parse createdAt', e);
       }
     }
     if (meeting.updatedAt) {
@@ -116,7 +117,7 @@ export class MeetingModel {
           new Date(meeting.updatedAt),
         );
       } catch (e) {
-        if (__DEV__) console.warn('MeetingModel: failed to parse updatedAt', e);
+        if (__DEV__) logger.warn('MeetingModel: failed to parse updatedAt', e);
       }
     }
 
@@ -141,7 +142,7 @@ export class MeetingModel {
         data: () => meetingSnap.data() as MeetingDocument,
       });
     } catch (error) {
-      console.error('Error getting meeting:', error);
+      logger.error('Error getting meeting', error);
       throw error;
     }
   }
@@ -206,7 +207,7 @@ export class MeetingModel {
         id: docRef.id,
       };
     } catch (error) {
-      console.error('Error creating meeting:', error);
+      logger.error('Error creating meeting', error);
       throw error;
     }
   }
@@ -235,8 +236,7 @@ export class MeetingModel {
         updatedAt: Timestamp.now(),
       };
 
-      // Log the update payload for debugging
-      console.log('Updating meeting with payload:', updatePayload);
+      logger.debug('Updating meeting', {meetingId});
 
       // Update the document
       await updateDoc(meetingRef, updatePayload);
@@ -248,7 +248,7 @@ export class MeetingModel {
         data: () => updatedDoc.data() as MeetingDocument,
       });
     } catch (error) {
-      console.error('Error updating meeting:', error);
+      logger.error('Error updating meeting', error);
       throw error;
     }
   }
@@ -313,7 +313,7 @@ export class MeetingModel {
 
       return meetings;
     } catch (error) {
-      console.error('Error finding meetings:', error);
+      logger.error('Error finding meetings', error);
       throw error;
     }
   }
@@ -337,7 +337,7 @@ export class MeetingModel {
 
       return favorites.includes(meetingId);
     } catch (error) {
-      console.error('Error checking if meeting is favorite:', error);
+      logger.error('Error checking if meeting is favorite', error);
       return false;
     }
   }
@@ -422,7 +422,7 @@ export class MeetingModel {
 
       return instances;
     } catch (error) {
-      console.error('Error fetching meeting instances from model:', error);
+      logger.error('Error fetching meeting instances from model', error);
       throw error;
     }
   }
@@ -464,16 +464,9 @@ export class MeetingModel {
         chairpersonId: chairpersonId,
         chairpersonName: chairpersonName,
       });
-      console.log(
-        `Updated chairperson for instance ${instanceId} to ${
-          chairpersonName || 'none'
-        }`,
-      );
+      logger.debug('Updated chairperson for meeting instance', {instanceId});
     } catch (error) {
-      console.error(
-        `Error updating chairperson for instance ${instanceId}:`,
-        error,
-      );
+      logger.error('Error updating chairperson for meeting instance', error);
       throw new Error('Failed to update meeting chairperson.');
     }
   }
@@ -606,12 +599,9 @@ export class MeetingModel {
       updatePayload.instanceModifiedAt = Timestamp.now();
 
       await updateDoc(instanceRef, updatePayload);
-      console.log(
-        `Updated instance ${instanceId} with overrides:`,
-        newOverrides,
-      );
+      logger.debug('Updated meeting instance overrides', {instanceId});
     } catch (error) {
-      console.error(`Error updating instance ${instanceId}:`, error);
+      logger.error('Error updating meeting instance', error);
       throw error;
     }
   }

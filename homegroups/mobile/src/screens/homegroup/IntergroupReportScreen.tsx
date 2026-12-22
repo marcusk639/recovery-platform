@@ -25,6 +25,7 @@ import {IntergroupReportDocument} from '../../types/schema';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 import {IntergroupReportService} from '../../services/reports/IntergroupReportService';
+import {logger} from '../../utils/logger';
 
 type IntergroupReportRouteProp = RouteProp<GroupStackParamList, 'IntergroupReport'>;
 type IntergroupReportNavigationProp = StackNavigationProp<GroupStackParamList>;
@@ -71,7 +72,7 @@ const IntergroupReportScreen: React.FC = () => {
         populateFields(data);
       }
     } catch (error) {
-      console.error('Error loading intergroup report:', error);
+      logger.error('Error loading intergroup report', error);
     } finally {
       setLoading(false);
     }

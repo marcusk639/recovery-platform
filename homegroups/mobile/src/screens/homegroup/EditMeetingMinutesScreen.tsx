@@ -23,6 +23,7 @@ import {
 } from '../../types/schema';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
+import {logger} from '../../utils/logger';
 
 type EditMeetingMinutesRouteProp = RouteProp<
   GroupStackParamList,
@@ -118,7 +119,7 @@ const EditMeetingMinutesScreen: React.FC = () => {
         }
       }
     } catch (err) {
-      console.error('Error loading existing minutes:', err);
+      logger.error('Error loading existing minutes', err);
     } finally {
       setLoading(false);
     }

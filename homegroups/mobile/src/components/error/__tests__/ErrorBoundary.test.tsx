@@ -67,7 +67,7 @@ it('still renders the fallback when Crashlytics throws', () => {
 
   expect(mockCrashlytics.recordError).not.toHaveBeenCalled();
   expect(console.error).toHaveBeenCalledWith(
-    'Failed to log error to Crashlytics:',
+    'Failed to log error to Crashlytics',
     expect.any(Error),
   );
   expect(tree.root.findAllByType(Text).map(t => t.props.children)).toContain(

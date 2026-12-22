@@ -8,6 +8,7 @@ import { db } from "../utils/firebase";
 import { assertGroupActive } from "../utils/subscriptionGuard";
 import * as admin from "firebase-admin";
 import { requireAuth } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 // Characters for code generation (excludes confusing chars: I, O, 0, 1, L)
 const CODE_CHARACTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -156,7 +157,7 @@ export const generateReferralCode = onCall(
       if (error instanceof HttpsError) {
         throw error;
       }
-      logger.error("Error in generateReferralCode:", error);
+      logFailure("Error in generateReferralCode:", error);
       throw new HttpsError("internal", "Failed to generate referral code.");
     }
   },

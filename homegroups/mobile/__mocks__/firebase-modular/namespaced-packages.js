@@ -38,7 +38,10 @@ function firestorePackage(firestore) {
 }
 
 function authPackage(auth) {
-  return Object.assign(auth, {getAuth: () => auth()});
+  return Object.assign(auth, {
+    getAuth: () => auth(),
+    signOut: instance => instance.signOut(),
+  });
 }
 
 function functionsPackage(functions) {

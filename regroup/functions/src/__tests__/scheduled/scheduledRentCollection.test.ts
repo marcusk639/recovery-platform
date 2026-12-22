@@ -12,6 +12,8 @@ const mockHouseGet = jest.fn(async (id: string) => ({
 }));
 
 jest.mock('../../api/firestore', () => ({
+  // No resident payments in flight (residentPaymentHolds.ts).
+  residentPaymentCollection: require('./helpers/fakeApiFirestore').fakeEmptyCollection(),
   guestCollection: {
     where: jest.fn().mockReturnThis(),
     get: jest.fn().mockResolvedValue({
@@ -99,6 +101,11 @@ jest.mock('../../config', () => ({
   },
 }));
 
+// The job selects residents, decides their holds, then re-reads balances
+// (dueAfterHolds.ts): a one-off guest snapshot answers both reads.
+const selectAndReread = (guests: { get: jest.Mock }, snapshot: unknown) =>
+  guests.get.mockResolvedValueOnce(snapshot).mockResolvedValueOnce(snapshot);
+
 describe('runRentCollection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -128,7 +135,7 @@ describe('runRentCollection', () => {
     it('ignores a destination stored on the guest and uses the house', async () => {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const { guestCollection } = require('../../api/firestore');
-      guestCollection.get.mockResolvedValueOnce({
+      selectAndReread(guestCollection, {
         empty: false,
         size: 1,
         docs: [
@@ -231,7 +238,7 @@ describe('runRentCollection', () => {
   it('rounds a non-integer rentOwed before charging (H-fns-1)', async () => {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { guestCollection } = require('../../api/firestore');
-    guestCollection.get.mockResolvedValueOnce({
+    selectAndReread(guestCollection, {
       empty: false,
       size: 1,
       docs: [
@@ -262,7 +269,7 @@ describe('runRentCollection', () => {
     const { guestCollection } = require('../../api/firestore');
 
     const seedConnectGuest = (overrides: Record<string, unknown>) => {
-      guestCollection.get.mockResolvedValueOnce({
+      selectAndReread(guestCollection, {
         empty: false,
         size: 1,
         docs: [

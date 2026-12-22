@@ -136,8 +136,11 @@ describe("addGuestAuthorization", () => {
       grantedBy: "u1",
       via: "addGuestAuthorization",
     });
-    // A resident grant needs no tier above the existing guard.
-    expect(mockAssertMayGrantTier).not.toHaveBeenCalled();
+    // A resident grant needs a peer leader or above, by live claims (the
+    // guard reads the token, which stays stale for up to an hour).
+    expect(mockAssertMayGrantTier).toHaveBeenCalledWith(
+      expect.objectContaining({ callerUid: "u1", houseId: "house-1", grant: "resident" }),
+    );
     expect(result).toBe(true);
   });
 

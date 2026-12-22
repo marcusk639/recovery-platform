@@ -29,6 +29,7 @@ import {
   updatePrudentReserve,
 } from '../../store/slices/treasurySlice';
 import {useAppDispatch, useAppSelector} from '../../store';
+import {logger} from '../../utils/logger';
 
 type GroupEditDetailsScreenProps = {
   navigation: StackNavigationProp<GroupStackParamList, 'GroupEditDetails'>;
@@ -115,7 +116,7 @@ const GroupEditDetailsScreen: React.FC<GroupEditDetailsScreenProps> = ({
           setError('Group not found');
         }
       } catch (error) {
-        console.error('Error loading group data:', error);
+        logger.error('Error loading group data', error);
         setError('Failed to load group information');
       } finally {
         setLoading(false);
@@ -194,7 +195,7 @@ const GroupEditDetailsScreen: React.FC<GroupEditDetailsScreenProps> = ({
 
       navigation.goBack();
     } catch (error) {
-      console.error('Error updating group:', error);
+      logger.error('Error updating group', error);
       Alert.alert('Error', 'Failed to update group details. Please try again.');
     } finally {
       setSaving(false);

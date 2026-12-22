@@ -29,6 +29,7 @@ import {selectGroupById} from '../../store/slices/groupsSlice';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 import {BylawsReportService} from '../../services/reports/BylawsReportService';
+import {logger} from '../../utils/logger';
 
 type GroupBylawsRouteProp = RouteProp<GroupStackParamList, 'GroupBylaws'>;
 type GroupBylawsNavigationProp = StackNavigationProp<GroupStackParamList>;
@@ -76,7 +77,7 @@ const GroupBylawsScreen: React.FC = () => {
         setVersions([]);
       }
     } catch (error) {
-      console.error('Error loading bylaws:', error);
+      logger.error('Error loading bylaws', error);
       Alert.alert('Error', 'Failed to load guidelines.');
     } finally {
       setLoading(false);

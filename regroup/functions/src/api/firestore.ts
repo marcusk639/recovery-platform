@@ -30,6 +30,8 @@ export const activityCollection = ratsFirestore.collection('activities');
 export const paymentsCollection = ratsFirestore.collection('payments');
 export const invitationCollection = ratsFirestore.collection('invitations');
 export const rentCollectionAttemptCollection = ratsFirestore.collection('rent-collection-attempts');
+// A resident's own rent payments in flight (rent/residentPayments.ts).
+export const residentPaymentCollection = ratsFirestore.collection('resident-payment-records');
 // Server-only (no client rule => default deny): one doc per deleted house id,
 // written by onHouseDeleted shortly after the delete; createHouses refuses
 // tombstoned ids (defence in depth, see houseTombstone.ts).

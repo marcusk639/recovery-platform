@@ -202,6 +202,13 @@ export const ActionButtons: React.FC<{
   rightButtonProps?: any;
   leftButtonTestID?: string;
   rightButtonTestID?: string;
+  /**
+   * The button writes guest fields only house staff may change (firestore.rules:
+   * a resident edits only their profile fields, decision D2), so a resident
+   * without the house's admin claim does not see it on their own record.
+   */
+  leftButtonNeedsAdmin?: boolean;
+  rightButtonNeedsAdmin?: boolean;
 }> = ({
   leftButtonLabel,
   rightButtonLabel,
@@ -214,11 +221,37 @@ export const ActionButtons: React.FC<{
   rightButtonProps,
   leftButtonTestID,
   rightButtonTestID,
+  leftButtonNeedsAdmin = false,
+  rightButtonNeedsAdmin = false,
 }) => {
   return (
     <AuthConsumer>
       {({ token }) => {
         if (user?.id === guestUserId || house?.isDemoHouse) {
+          const staff = (!!house && isAdmin(token, house.id)) || !!house?.isDemoHouse;
+          const showLeft = !leftButtonNeedsAdmin || staff;
+          const showRight = !rightButtonNeedsAdmin || staff;
+          if (!showLeft && !showRight) return null;
+          if (!showLeft || !showRight) {
+            return showLeft ? (
+              <RatsButton
+                testID={leftButtonTestID}
+                light
+                containerStyle={{ flex: 1 }}
+                onPress={leftButtonOnPress}
+                title={leftButtonLabel}
+                {...leftButtonProps}
+              />
+            ) : (
+              <RatsButton
+                testID={rightButtonTestID}
+                containerStyle={{ flex: 1 }}
+                onPress={rightButtonOnPress}
+                title={rightButtonLabel}
+                {...rightButtonProps}
+              />
+            );
+          }
           return (
             <View>
               <View

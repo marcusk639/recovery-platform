@@ -16,6 +16,7 @@ import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 import {GroupModel} from '../../models/GroupModel';
 import {UserModel} from '../../models/UserModel';
+import {logger} from '../../utils/logger';
 
 const AdminPanelScreen: React.FC = () => {
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
@@ -41,7 +42,7 @@ const AdminPanelScreen: React.FC = () => {
           navigation.goBack();
         }
       } catch (error) {
-        console.error('Error checking super admin status:', error);
+        logger.error('Error checking super admin status', error);
         setIsSuperAdmin(false);
       }
     };
@@ -63,7 +64,7 @@ const AdminPanelScreen: React.FC = () => {
       setUserIdToAssign('');
       setDirectAssignModalVisible(false);
     } catch (error: any) {
-      console.error('Error assigning admin:', error);
+      logger.error('Error assigning admin', error);
       Alert.alert('Error', error.message || 'Failed to assign admin.');
     } finally {
       setProcessing(false);

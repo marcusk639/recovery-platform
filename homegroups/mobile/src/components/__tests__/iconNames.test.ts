@@ -67,6 +67,14 @@ const REVIEWED_DYNAMIC = new Set<string>([
   'screens/moderation/ModerationQueueScreen.tsx|getContentTypeIcon(item.contentType) as MaterialDesignIconsIconName',
   'screens/onboarding/AdminValuePropScreen.tsx|icon as MaterialDesignIconsIconName',
   'screens/onboarding/OnboardingSlide.tsx|slide.icon as MaterialDesignIconsIconName',
+  // From main's screen splits: each field is typed as its family's glyph-name
+  // union, so tsc checks every value it can take.
+  'screens/homegroup/groupSearch/FilterModals.tsx|iconName',
+  'screens/homegroup/groupTreasury/HandoffAlerts.tsx|props.icon',
+  'screens/homegroup/groupTreasury/TreasuryActions.tsx|link.icon',
+  'screens/profile/profileScreen/EngagementSections.tsx|props.icon',
+  'screens/profile/profileScreen/ResourceLinks.tsx|row.icon',
+  'screens/profile/profileScreen/ResourceLinks.tsx|row.chevron',
 ]);
 
 interface Site {

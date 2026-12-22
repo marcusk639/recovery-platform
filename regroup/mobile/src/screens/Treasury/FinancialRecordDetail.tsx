@@ -114,7 +114,7 @@ const FinancialRecordDetail: React.FC = () => {
   const { houseId, recordId } = params;
 
   const { currentUser, currentHouse } = useData();
-  const { canCreate, canApprove } = useTreasuryRole(houseId);
+  const { canCreate, canApproveRecord } = useTreasuryRole(houseId);
 
   const { data: record, isLoading } = useQuery<FinancialRecord | null>({
     queryKey: treasuryKeys.record(houseId, recordId),
@@ -453,7 +453,7 @@ const FinancialRecordDetail: React.FC = () => {
         </View>
 
         {/* Approval section */}
-        {record.status === "submitted" && canApprove && (
+        {record.status === "submitted" && canApproveRecord(record) && (
           <View style={[CARD_STYLE, styles.section]} testID="approval-section">
             <View style={styles.actionRow}>
               <TouchableOpacity

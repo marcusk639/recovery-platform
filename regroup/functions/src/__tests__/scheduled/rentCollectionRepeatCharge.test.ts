@@ -14,8 +14,13 @@ import { FakeRentAttemptStore, fakeGuestDoc, cardDecline } from './helpers/fakeR
 
 const mockCreatePaymentIntent = jest.fn();
 const attemptStore = new FakeRentAttemptStore();
+const mockAppliedPayments = new Map<string, Record<string, unknown>>([
+  ['pi_settled', { rentApplied: true, rentAppliedAmountCents: 50000 }],
+]);
 
 jest.mock('../../api/firestore', () => ({
+  // No resident payments in flight (residentPaymentHolds.ts).
+  residentPaymentCollection: require('./helpers/fakeApiFirestore').fakeEmptyCollection(),
   guestCollection: { where: jest.fn().mockReturnThis(), get: jest.fn() },
   rentCollectionAttemptCollection: {
     doc: (id?: string) => attemptStore.doc(id),
@@ -24,14 +29,23 @@ jest.mock('../../api/firestore', () => ({
   // Required lazily: this factory runs while the module under test is still
   // importing, before a top-level import of the helper has initialized.
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  paymentsCollection: require('./helpers/fakeApiFirestore').fakeEmptyCollection(),
+  // Settled payments: payment_intent.succeeded's transaction sets rentApplied.
+  paymentsCollection: require('./helpers/fakeApiFirestore').fakePaymentsCollection(
+    () => mockAppliedPayments,
+  ),
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   houseCollection: require('./helpers/fakeApiFirestore').fakeActiveHouseCollection(),
 }));
 
 jest.mock('stripe', () =>
   jest.fn().mockImplementation(() => ({
-    paymentIntents: { create: mockCreatePaymentIntent },
+    paymentIntents: {
+      // A stale attempt with no PaymentIntent id is looked up by metadata;
+      // none found means no money moved (staleAttempts.ts).
+      search: jest.fn().mockResolvedValue({ data: [] }),
+      // ...confirmed by a list of the customer's PaymentIntents (round 6).
+      list: jest.fn().mockResolvedValue({ data: [], has_more: false }),
+      create: mockCreatePaymentIntent },
     paymentMethods: { retrieve: jest.fn() },
   })),
 );
@@ -171,6 +185,7 @@ describe('rent collection: in-flight repeat-charge guard', () => {
       houseId: 'house-1',
       amountCents: 50000,
       status: 'pending',
+      stripeCustomerId: 'cus_guest-1', // the customer charged (round 6)
       createdAt: longAgo.toISOString(),
     });
     seedGuest();
@@ -198,11 +213,16 @@ describe('rent collection: in-flight repeat-charge guard', () => {
   });
 
   it('ignores a settled attempt, which no longer holds the amount', async () => {
+    // Settled = reconciled by the payment_intent.succeeded webhook (it stamps
+    // reconciledAt) AND applied (payments/{id}.rentApplied); `charged` alone
+    // is still in flight (rentCollectionChargedInFlight.test.ts).
     attemptStore.seedAttempt({
       guestId: 'guest-1',
       houseId: 'house-1',
       amountCents: 50000,
       status: 'charged',
+      paymentIntentId: 'pi_settled',
+      reconciledAt: { toMillis: () => Date.now() },
       createdAt: new Date().toISOString(),
     });
     seedGuest();

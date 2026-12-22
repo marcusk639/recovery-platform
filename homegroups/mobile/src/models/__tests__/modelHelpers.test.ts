@@ -81,7 +81,8 @@ describe('withModelErrorHandling', () => {
         throw err;
       }),
     ).rejects.toThrow('boom');
-    expect(consoleSpy).toHaveBeenCalledWith('Test op:', err);
+    // Logged through logger.error, which prints the label as the context.
+    expect(consoleSpy).toHaveBeenCalledWith('Test op', err);
     consoleSpy.mockRestore();
   });
 });

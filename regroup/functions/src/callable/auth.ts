@@ -79,15 +79,15 @@ export const addGuestAuthorization = onCall(async (request) => {
     callableName: "addGuestAuthorization",
     enforceEntitlement: true,
   });
-  // Tiers (util/houseRoles): making a peer leader needs a manager or above.
-  if (guest.isAdmin) {
-    await assertMayGrantTier({
-      callerUid: request.auth.uid,
-      houseId: guest.houseId,
-      grant: "peerLeader",
-      callableName: "addGuestAuthorization",
-    });
-  }
+  // Tiers (util/houseRoles), from the caller's LIVE claims and record, not the
+  // token the guard read (stale up to an hour after a revoke): a resident
+  // needs a peer leader or above, a peer leader a manager or above.
+  await assertMayGrantTier({
+    callerUid: request.auth.uid,
+    houseId: guest.houseId,
+    grant: guest.isAdmin ? "peerLeader" : "resident",
+    callableName: "addGuestAuthorization",
+  });
 
   try {
     // Record first, then claims, then the record again (util/houseRoles,

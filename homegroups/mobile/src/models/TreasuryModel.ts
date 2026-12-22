@@ -26,6 +26,7 @@ import {
 } from '@react-native-firebase/firestore';
 import {getAuth} from '@react-native-firebase/auth';
 import {TransactionDocument} from '../types/schema';
+import {logger} from '../utils/logger';
 
 /**
  * Treasury model for managing financial data
@@ -100,7 +101,7 @@ export class TreasuryModel {
         }),
       );
     } catch (error) {
-      console.error('Error getting transactions:', error);
+      logger.error('Error getting transactions', error);
       throw error;
     }
   }
@@ -143,7 +144,7 @@ export class TreasuryModel {
         lastMonthReset: data.lastMonthReset?.toDate(),
       };
     } catch (error) {
-      console.error('Error getting treasury stats:', error);
+      logger.error('Error getting treasury stats', error);
       throw error;
     }
   }
@@ -212,10 +213,9 @@ export class TreasuryModel {
 
       // Resolve the effective date: use the caller-supplied date when provided,
       // otherwise fall back to the current time.
-      const effectiveDate =
-        transactionData.transactionDate
-          ? new Date(transactionData.transactionDate)
-          : new Date();
+      const effectiveDate = transactionData.transactionDate
+        ? new Date(transactionData.transactionDate)
+        : new Date();
 
       // Strip the non-domain field before building the Firestore document so
       // it does not bleed into the stored data or the returned Transaction.
@@ -261,7 +261,7 @@ export class TreasuryModel {
         data: () => createdTransaction.data() as TransactionDocument,
       });
     } catch (error) {
-      console.error('Error creating transaction:', error);
+      logger.error('Error creating transaction', error);
       throw error;
     }
   }
@@ -354,7 +354,7 @@ export class TreasuryModel {
         data: () => updatedDoc.data() as TransactionDocument,
       });
     } catch (error) {
-      console.error('Error updating transaction:', error);
+      logger.error('Error updating transaction', error);
       throw error;
     }
   }
@@ -383,7 +383,7 @@ export class TreasuryModel {
       // is eliminated.
       await deleteDoc(transactionRef);
     } catch (error) {
-      console.error('Error deleting transaction:', error);
+      logger.error('Error deleting transaction', error);
       throw error;
     }
   }
@@ -419,14 +419,15 @@ export class TreasuryModel {
         );
       }
 
-      const currentBalance = (overviewDoc.data() as TreasuryOverviewDocument).balance ?? 0;
+      const currentBalance =
+        (overviewDoc.data() as TreasuryOverviewDocument).balance ?? 0;
       await updateDoc(overviewRef, {
         prudentReserve: newReserve,
         availableFunds: currentBalance - newReserve,
         lastUpdated: serverTimestamp(),
       });
     } catch (error) {
-      console.error('Error updating prudent reserve:', error);
+      logger.error('Error updating prudent reserve', error);
       throw error;
     }
   }
@@ -481,7 +482,7 @@ export class TreasuryModel {
         }),
       );
     } catch (error) {
-      console.error('Error getting transactions for date range:', error);
+      logger.error('Error getting transactions for date range', error);
       throw error;
     }
   }
@@ -510,7 +511,7 @@ export class TreasuryModel {
         }),
       );
     } catch (error) {
-      console.error('Error getting transactions before date:', error);
+      logger.error('Error getting transactions before date', error);
       throw error;
     }
   }
@@ -611,7 +612,7 @@ export class TreasuryModel {
         excessFunds: excessFunds > 0 ? excessFunds : undefined,
       };
     } catch (error) {
-      console.error('Error generating report:', error);
+      logger.error('Error generating report', error);
       throw error;
     }
   }
@@ -663,7 +664,7 @@ export class TreasuryModel {
         createdAt: now,
       };
     } catch (error) {
-      console.error('Error saving report:', error);
+      logger.error('Error saving report', error);
       throw error;
     }
   }
@@ -712,7 +713,7 @@ export class TreasuryModel {
         };
       });
     } catch (error) {
-      console.error('Error getting saved reports:', error);
+      logger.error('Error getting saved reports', error);
       throw error;
     }
   }

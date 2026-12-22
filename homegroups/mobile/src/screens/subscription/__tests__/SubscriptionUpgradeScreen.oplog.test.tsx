@@ -1,10 +1,10 @@
 /**
- * SubscriptionUpgradeScreen's getMultiGroupPricing callable (operation log)
- * and its purchase-funnel analytics events.
+ * SubscriptionUpgradeScreen's getGroupSubscriptionPrice callable (operation
+ * log) and its purchase-funnel analytics events.
  *
- * Characterization for the React Native 0.88 upgrade (plan Task 7a, money):
- * written and passing on the namespaced API, and must pass unchanged after the
- * screen moves to the modular API.
+ * Characterization for the React Native 0.88 upgrade (plan Task 7a, money).
+ * The screen shows the live group price for every admin since main's
+ * live-price fix, which replaced the getMultiGroupPricing call.
  */
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';
@@ -58,34 +58,33 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it('an admin of another group gets multi-group pricing, with an empty payload', async () => {
+const ANNUAL_PRICE = {unitAmount: 2400, currency: 'usd', interval: 'year'};
+
+it('an admin of another group loads the live price, with an empty payload', async () => {
   mockUser = {uid: 'u1', adminGroups: ['g0']};
-  seedCall('getMultiGroupPricing', {
-    fullPriceUsd: 12,
-    additionalPriceUsd: 6,
-    existingActiveGroupCount: 1,
-    isFirstGroup: false,
-    recommendedPriceUsd: 6,
-    additionalPriceId: 'price_add',
-  });
+  seedCall('getGroupSubscriptionPrice', ANNUAL_PRICE);
 
   await render();
 
   expect(getOpLog()).toEqual([
-    {op: 'call', path: 'getMultiGroupPricing', data: {}},
+    {op: 'call', path: 'getGroupSubscriptionPrice', data: {}},
   ]);
 });
 
-it('a first-time admin calls nothing', async () => {
+it('a first-time admin loads the same live price', async () => {
   mockUser = {uid: 'u1', adminGroups: []};
+  seedCall('getGroupSubscriptionPrice', ANNUAL_PRICE);
 
   await render();
 
-  expect(getOpLog()).toEqual([]);
+  expect(getOpLog()).toEqual([
+    {op: 'call', path: 'getGroupSubscriptionPrice', data: {}},
+  ]);
 });
 
 it('logs the view and, on upgrade, the attempt at the displayed price', async () => {
   mockUser = {uid: 'u1', adminGroups: []};
+  seedCall('getGroupSubscriptionPrice', ANNUAL_PRICE);
   const tree = await render();
 
   await act(async () => {
@@ -94,6 +93,6 @@ it('logs the view and, on upgrade, the attempt at the displayed price', async ()
 
   expect((analytics.logEvent as jest.Mock).mock.calls).toEqual([
     ['subscription_view', {source: 'upgrade_screen'}],
-    ['subscription_attempt', {price_usd: 12, billing_period: 'annual'}],
+    ['subscription_attempt', {price_usd: 24, billing_period: 'annual'}],
   ]);
 });

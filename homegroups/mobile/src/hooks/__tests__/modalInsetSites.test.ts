@@ -34,10 +34,11 @@ const REVIEWED_WITHOUT_INSETS: Record<string, string> = {
   'screens/homegroup/GroupAnnouncementDetailsScreen.tsx': CENTERED,
   'screens/homegroup/GroupMilestonesScreen.tsx': CENTERED,
   'screens/homegroup/GroupSponsorsScreen.tsx': CENTERED,
-  'screens/homegroup/GroupTreasuryScreen.tsx': CENTERED,
   'screens/homegroup/groupOverview/ClaimGroupModal.tsx': CENTERED,
   'screens/homegroup/groupOverview/StripeSetupModal.tsx': CENTERED,
-  'screens/profile/ProfileManagementScreen.tsx': CENTERED,
+  'screens/homegroup/groupTreasury/PrudentReserveModal.tsx': CENTERED,
+  'screens/meetings/meetingScreen/LocationPickerModal.tsx': SAC_ROOT,
+  'screens/profile/profileManagement/DeleteAccountModal.tsx': CENTERED,
 };
 
 const SRC = path.resolve(__dirname, '..', '..');

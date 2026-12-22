@@ -14,8 +14,8 @@
  *             functions/.env.<projectId>. These files ARE bundled into the
  *             deploy. .env.local is EMULATOR-ONLY and is NOT deployed, so it is
  *             deliberately excluded here. The deploying shell's process.env is
- *             also NOT shipped, so it is NOT consulted. Missing CONFIG → hard
- *             fail ONCE billing is live; warn-only before then (see ENFORCEMENT).
+ *             also NOT shipped, so it is NOT consulted. What blocks: see
+ *             ENFORCEMENT.
  *
  *   [SECRET] — Stripe secret/webhook keys defined via defineSecret() and bound
  *             with { secrets: [...] }. These live in Firebase Secret Manager,
@@ -25,17 +25,22 @@
  *             confirmed, so a CLI/auth quirk never false-fails a healthy deploy
  *             (use --strict to make unconfirmed secrets fatal).
  *
- * ENFORCEMENT — the CONFIG gate is fail-closed only when billing is actually on:
- *   - TIER_BILLING_ENABLED=true in the deployed config → missing CONFIG is FATAL
- *     (exit 1). This is the go-live state; shipping it incomplete is RG-P0-1.
- *   - flag absent/false (pre-launch) → missing CONFIG is a loud WARNING, exit 0,
- *     so an unrelated functions deploy is not blocked before billing is wired.
+ * ENFORCEMENT — each CONFIG check blocks whenever what it guards ships
+ * (configFindings below):
+ *   - TIER_BILLING_ENABLED must be written out, "true" or "false"; absent
+ *     (a stale file) → FATAL, since it would ship with every checkout refused.
+ *   - CONNECT_BASE_URL missing, STRIPE_API_VERSION diverging from the pin, or
+ *     an unreadable pin → FATAL with the flag on or off (rent and Connect use
+ *     them too).
+ *   - tier price vars missing → FATAL when TIER_BILLING_ENABLED=true (the
+ *     go-live state; shipping it incomplete is RG-P0-1), a loud WARNING when it
+ *     is "false", so an unrelated functions deploy is not blocked pre-launch.
  *   - --strict → enforce regardless (a go-live readiness check; also makes
  *     unconfirmed secrets fatal).
  *
  * The wired predeploy (firebase.json) passes NO --strict, and deliberately so.
  * Under --strict every warning is fatal, and two warnings fire on healthy
- * deploys: the informational "TIER_BILLING_ENABLED is not true" line on any
+ * deploys: the informational "TIER_BILLING_ENABLED is false" line on any
  * pre-go-live deploy, and any [SECRET] that `firebase functions:secrets:access`
  * cannot confirm — which needs secretmanager.versions.access, an IAM permission
  * a deployer does not otherwise require. Wiring --strict into the predeploy
@@ -261,16 +266,101 @@ function checkSecret(name, projectId) {
   return r.status === 0 ? 'ok' : 'missing';
 }
 
+// [CONFIG] that applies whatever the billing flag says: Connect onboarding
+// (rent collection) calls connectBaseUrl(), which throws when it is unset.
+const ALWAYS_REQUIRED = ['CONNECT_BASE_URL'];
+// [CONFIG] that only tier checkout reads: required once TIER_BILLING_ENABLED=true.
+const BILLING_REQUIRED = CONFIG_REQUIRED.filter((k) => !ALWAYS_REQUIRED.includes(k));
+
+/**
+ * What the deployed config means for this deploy: { errors, warnings }. Pure, so
+ * the gates are testable (functions/src/__tests__/deployConfig.test.ts).
+ *
+ * A check blocks whenever what it guards ships, not only once billing is on:
+ * - TIER_BILLING_ENABLED must be written out, "true" or "false". A file without
+ *   it (a stale functions/.env.<project>) used to deploy clean with every
+ *   checkout refused; now the deploy says so and stops.
+ * - CONNECT_BASE_URL and the STRIPE_API_VERSION pin apply to every deploy (rent
+ *   and Connect use them too), so a missing URL, a divergent version or an
+ *   unreadable pin blocks with the flag on or off.
+ * - The tier price vars apply only when TIER_BILLING_ENABLED=true (or --strict);
+ *   with an explicit "false" they are a warning.
+ */
+function configFindings(env, { strict = false, expectedApiVersion, pinProblem } = {}) {
+  const errors = [];
+  const warnings = [];
+  const missing = (k) => !env[k] || env[k].trim() === '';
+  const flag = (env.TIER_BILLING_ENABLED || '').trim();
+  const billingEnabled = flag === 'true';
+
+  if (flag !== 'true' && flag !== 'false') {
+    errors.push(
+      `TIER_BILLING_ENABLED is ${flag ? `"${flag}"` : 'not set'} in the deployed config. ` +
+        'Write it out as "true" (tier checkout on) or "false" (checkout refused until ' +
+        'go-live): a config without it is usually a stale file, and would ship with every ' +
+        'new checkout and reactivation refused (failed-precondition).',
+    );
+  } else if (!billingEnabled) {
+    warnings.push(
+      'TIER_BILLING_ENABLED is "false" in the deployed config — tier billing is NOT ' +
+        'live: every NEW checkout and reactivation is refused (failed-precondition, ' +
+        '"New subscriptions are not available right now"; there is no legacy fallback), ' +
+        'and missing tier price vars are a warning, not a deploy blocker (pass --strict, ' +
+        'or set TIER_BILLING_ENABLED=true, to enforce).',
+    );
+  }
+
+  // STRIPE_API_VERSION: presence alone is not enough. The override reaches every
+  // Stripe client (rent included), so a present-but-divergent value silently
+  // changes the shape of the objects Stripe returns to every outbound call
+  // service-wide. Nothing downstream validates the cast to
+  // Stripe.LatestApiVersion at runtime, so it blocks with the flag on or off. The
+  // pin must parse before that can be checked, so a parse failure blocks too.
+  if (pinProblem) {
+    errors.push(
+      `cannot read the pinned Stripe API version: ${pinProblem} ` +
+        'STRIPE_API_VERSION in the deployed config is therefore UNCHECKED.',
+    );
+  }
+  const deployedApiVersion = (env.STRIPE_API_VERSION || '').trim();
+  if (expectedApiVersion && deployedApiVersion && deployedApiVersion !== expectedApiVersion) {
+    errors.push(
+      `STRIPE_API_VERSION is "${deployedApiVersion}" but this service is written ` +
+        `against "${expectedApiVersion}" (PINNED_API_VERSION in ` +
+        'functions/src/util/stripeApiVersion.ts). The deployed value overrides the ' +
+        'pin for every Stripe client, changing the shape of the objects Stripe ' +
+        'returns to outbound calls. (It does NOT change inbound webhook payload ' +
+        'shapes — those follow the API version set on the endpoint in the Stripe ' +
+        'Dashboard, which is a separate manual check.) Align them, or bump the pin ' +
+        'deliberately with its own verification.',
+    );
+  }
+
+  const missingAlways = ALWAYS_REQUIRED.filter(missing);
+  if (missingAlways.length) {
+    errors.push(
+      `required [CONFIG] var(s) missing from the deployed .env: ${missingAlways.join(', ')} ` +
+        '(prod CONNECT_BASE_URL is https://regroup-app.com/connect). Without it no house ' +
+        'can connect a bank account to collect rent.',
+    );
+  }
+  const missingBilling = BILLING_REQUIRED.filter(missing);
+  if (missingBilling.length) {
+    const message =
+      `${missingBilling.length} tier billing [CONFIG] var(s) missing from the deployed .env:\n    - ` +
+      missingBilling.join('\n    - ') +
+      '\n  Reference values are in regroup/scripts/stripe-prices.env. Do NOT use ' +
+      'functions/.env.local (emulator-only, not deployed). Do NOT put Stripe SECRET/webhook ' +
+      'keys here — those go in Secret Manager.';
+    (billingEnabled || strict ? errors : warnings).push(message);
+  }
+  return { errors, warnings };
+}
+
 function main() {
   const strict = process.argv.includes('--strict');
   const projectId = resolveProjectId();
   const { env, files } = loadDeployConfig(projectId);
-  const warnings = [];
-  // Declared. The API-version gate below pushed onto an undeclared `errors`,
-  // which under 'use strict' threw ReferenceError: errors is not defined — so the
-  // enforced path crashed with a stack trace instead of printing its message. It
-  // did block the deploy, by crashing, which is not the same as reporting.
-  const errors = [];
 
   console.log(
     `[preflight-billing] project: ${projectId || '(unresolved)'} | ` +
@@ -296,57 +386,11 @@ function main() {
   // lookup, so a stale file never reaches the CLI.
   refuseStaleDeployConfig({ projectId, regroupDir: REGROUP_DIR, deployedEnv: env, parseEnvFile });
 
-  // Enforcement flips automatically at go-live. Setting TIER_BILLING_ENABLED=true
-  // in the deployed config is the exact moment (runbook RG-P0-1 step 2) an operator
-  // asserts tier billing is ON — from then on, incomplete billing CONFIG is a hard
-  // deploy blocker. BEFORE that (flag absent/false) billing is not live, so missing
-  // CONFIG is a loud WARNING only and does NOT block an unrelated functions deploy
-  // (e.g. a meetings/invite hotfix shipped before ops has filled the billing .env).
-  // `--strict` forces enforcement early — use it as a go-live readiness check.
-  const billingEnabled = env.TIER_BILLING_ENABLED === 'true';
-  const enforce = billingEnabled || strict;
-
-  // --- [CONFIG] gate --------------------------------------------------------
-  const missingConfig = CONFIG_REQUIRED.filter((k) => !env[k] || env[k].trim() === '');
-  if (!billingEnabled) {
-    warnings.push(
-      'TIER_BILLING_ENABLED is not "true" in the deployed config — tier billing is NOT ' +
-        'live: every NEW checkout and reactivation is refused (failed-precondition, ' +
-        '"New subscriptions are not available right now"; there is no legacy fallback), ' +
-        'and any missing billing CONFIG below is a warning, not a deploy blocker (pass ' +
-        '--strict, or set TIER_BILLING_ENABLED=true, to enforce).',
-    );
-  }
-  // STRIPE_API_VERSION: presence alone is not enough. The override reaches every
-  // Stripe client, so a present-but-divergent value silently changes the shape of
-  // the objects Stripe returns to every outbound call service-wide — the same
-  // class of bug as the four-way split this replaced, just uniform instead of
-  // inconsistent. Treated as an error under enforcement rather than a warning,
-  // because nothing downstream validates the cast to Stripe.LatestApiVersion at
-  // runtime.
-  //
-  // The pin must parse before any of that can be checked, so a parse failure is
-  // reported at the same severity rather than silently skipping the comparison.
-  if (API_VERSION_PIN_PROBLEM) {
-    const message =
-      `cannot read the pinned Stripe API version: ${API_VERSION_PIN_PROBLEM} ` +
-      `STRIPE_API_VERSION in the deployed config is therefore UNCHECKED.`;
-    (enforce ? errors : warnings).push(message);
-  }
-
-  const deployedApiVersion = (env.STRIPE_API_VERSION || '').trim();
-  if (EXPECTED_API_VERSION && deployedApiVersion && deployedApiVersion !== EXPECTED_API_VERSION) {
-    const message =
-      `STRIPE_API_VERSION is "${deployedApiVersion}" but this service is written ` +
-      `against "${EXPECTED_API_VERSION}" (PINNED_API_VERSION in ` +
-      `functions/src/util/stripeApiVersion.ts). The deployed value overrides the ` +
-      `pin for every Stripe client, changing the shape of the objects Stripe ` +
-      `returns to outbound calls. (It does NOT change inbound webhook payload ` +
-      `shapes — those follow the API version set on the endpoint in the Stripe ` +
-      `Dashboard, which is a separate manual check.) Align them, or bump the pin ` +
-      `deliberately with its own verification.`;
-    (enforce ? errors : warnings).push(message);
-  }
+  const { errors, warnings } = configFindings(env, {
+    strict,
+    expectedApiVersion: EXPECTED_API_VERSION,
+    pinProblem: API_VERSION_PIN_PROBLEM,
+  });
 
   // --- [SECRET] best-effort check (warn-only unless --strict) ---------------
   const secretIssues = [];
@@ -372,8 +416,6 @@ function main() {
 
   for (const w of warnings) console.warn(`[preflight-billing] ⚠ ${w}`);
 
-  // Hard errors block before the CONFIG report, which can `return` early and
-  // would otherwise swallow them.
   if (errors.length) {
     for (const e of errors) console.error(`[preflight-billing] ✗ ${e}`);
     console.error(
@@ -382,43 +424,19 @@ function main() {
     process.exit(1);
   }
 
-  if (missingConfig.length) {
-    console.error(
-      `[preflight-billing] ${enforce ? '✗' : '⚠'} ${missingConfig.length} required [CONFIG] var(s) missing from the deployed .env:`,
-    );
-    for (const k of missingConfig) console.error(`    - ${k}`);
-    console.error(
-      '\n  Put these (price IDs, API version, CONNECT_BASE_URL — prod ' +
-        'https://regroup-app.com/connect — and TIER_BILLING_ENABLED) in functions/.env or ' +
-        `functions/.env.${projectId || '<projectId>'} — reference values are in ` +
-        'regroup/scripts/stripe-prices.env. Do NOT use functions/.env.local (emulator-only, not deployed). ' +
-        'Do NOT put Stripe SECRET/webhook keys here — those go in Secret Manager.',
-    );
-    if (enforce) {
-      console.error(
-        `[preflight-billing] ✗ ${billingEnabled ? 'TIER_BILLING_ENABLED=true but billing CONFIG is incomplete' : '--strict'} — deploy blocked.`,
-      );
-      process.exit(1);
-    }
-    console.warn(
-      '[preflight-billing] ⚠ tier billing is not live (TIER_BILLING_ENABLED≠true) — allowing ' +
-        'this deploy, but checkout is refused until billing is enabled, and once it is, a ' +
-        'checkout whose price var is missing fails with internal until the vars above are set.',
-    );
-    return;
-  }
-
   if (strict && warnings.length) {
     console.error('[preflight-billing] ✗ --strict: warnings above are fatal. Deploy blocked.');
     process.exit(1);
   }
 
   console.log(
-    `[preflight-billing] ✓ all ${CONFIG_REQUIRED.length} required [CONFIG] vars present` +
+    '[preflight-billing] ✓ deploy config checked' +
       (warnings.length
         ? ` (${warnings.length} warning(s) above — not fatal without --strict)`
         : ''),
   );
 }
 
-main();
+module.exports = { configFindings, CONFIG_REQUIRED, ALWAYS_REQUIRED, BILLING_REQUIRED };
+
+if (require.main === module) main();

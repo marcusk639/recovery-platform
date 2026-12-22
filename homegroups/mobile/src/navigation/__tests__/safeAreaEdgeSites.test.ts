@@ -41,6 +41,8 @@ const UNDER_HEADER = [
   'homegroup/SavedTreasuryReportsScreen.tsx',
   'homegroup/TreasurerHandoffScreen.tsx',
   'homegroup/TreasuryReportScreen.tsx',
+  'homegroup/groupDonation/CardPaymentForm.tsx',
+  'homegroup/groupDonation/SuccessView.tsx',
   'meetings/MeetingDetailScreen.tsx',
   'messages/DirectMessageScreen.tsx',
   'messages/UnifiedInboxScreen.tsx',
@@ -77,6 +79,7 @@ const FULL_SCREEN = [
   'auth/LoginScreen.tsx',
   'auth/RegisterScreen.tsx',
   'meetings/MeetingScreen.tsx',
+  'meetings/meetingScreen/LocationPickerModal.tsx',
   'onboarding/OnboardingScreen.tsx',
 ];
 

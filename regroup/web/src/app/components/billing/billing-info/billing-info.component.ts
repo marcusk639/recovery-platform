@@ -14,10 +14,8 @@ import { PaymentMethod } from 'ngx-stripe/lib/interfaces/payment-intent';
 import { ModalService } from 'src/app/services/modal.service';
 import { AngularFireAnalytics } from '@angular/fire/analytics';
 import { BillingInterval, HouseType } from 'src/app/entities/TierCatalog';
-import {
-  isCardAuthenticationFailure,
-  stripeCardAuthenticator,
-} from 'src/app/services/stripe/card-authentication';
+import { stripeCardAuthenticator } from 'src/app/services/stripe/card-authentication';
+import { isAccountKept } from 'src/app/services/auth/checkout-outcome';
 
 /** A kept signup whose session is gone can't retry here: it signs in first. */
 export const ACCOUNT_KEPT_SIGN_IN_MESSAGE =
@@ -229,7 +227,7 @@ export class BillingInfoComponent implements OnInit {
             }
           } else if (result.error) {
             this.setLoading(false);
-            this.displayErrors('card-errors', result.error);
+            this.displayErrors('card-errors', { error: result.error });
           }
         })
         .catch(async (error) => {
@@ -237,9 +235,10 @@ export class BillingInfoComponent implements OnInit {
           // card or a subscription validation error) rather than a generic
           // message that hides why checkout failed.
           let message = (error && (error as any).message) || 'Payment failed. Please try again.';
-          if (isCardAuthenticationFailure(error) && error.accountKept) {
-            // A new signup whose 3-D Secure round trip failed keeps its account
-            // (signed in, no plan): the retry checks out that account.
+          if (isAccountKept(error)) {
+            // A new signup whose 3-D Secure round trip failed, or whose checkout
+            // failed ambiguously, keeps its account (signed in, no recorded
+            // plan): the retry checks out that account.
             const account = await this.authService.signedInAccount().catch((): null => null);
             if (account) {
               this.user = account;

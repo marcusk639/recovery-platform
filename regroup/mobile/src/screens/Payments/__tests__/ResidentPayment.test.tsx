@@ -454,12 +454,14 @@ describe('ResidentPayment', () => {
     expect(mockPresentPaymentSheet).not.toHaveBeenCalled();
   });
 
-  it('shows the raw error message for non-network createPaymentIntent failures', async () => {
+  // Owner follow-up 2026-12-17: an unmarked server message is never shown;
+  // only refusals the server marks details.userFacing are (paymentIntentErrors.ts).
+  it('shows the generic text, not the raw message, for an unmarked createPaymentIntent failure', async () => {
     mockCreatePaymentIntent.mockRejectedValueOnce(
       new Error('Payment intent creation failed: invalid account'),
     );
 
-    const { getByTestId, getByText } = renderScreen();
+    const { getByTestId, getByText, queryByText } = renderScreen();
 
     fireEvent.changeText(getByTestId('payment-amount-input'), '20.00');
 
@@ -471,9 +473,32 @@ describe('ResidentPayment', () => {
       expect(getByTestId('error-container')).toBeTruthy();
     });
 
-    expect(
-      getByText('Payment intent creation failed: invalid account'),
-    ).toBeTruthy();
+    expect(getByText("Couldn't start the payment. Please try again.")).toBeTruthy();
+    expect(queryByText('Payment intent creation failed: invalid account')).toBeNull();
+  });
+
+  it.each([
+    ['the cap', 'This payment is more than the $150.00 owed. Please enter a smaller amount.'],
+    ['a card error', 'Your card was declined.'],
+  ])('shows a refusal the server marked for residents (%s)', async (_l, message) => {
+    mockCreatePaymentIntent.mockRejectedValueOnce(
+      Object.assign(new Error(message), {
+        code: 'failed-precondition',
+        details: { userFacing: true },
+      }),
+    );
+
+    const { getByTestId, getByText } = renderScreen();
+
+    fireEvent.changeText(getByTestId('payment-amount-input'), '20.00');
+
+    await act(async () => {
+      fireEvent.press(getByTestId('submit-payment-button'));
+    });
+
+    await waitFor(() => {
+      expect(getByText(message)).toBeTruthy();
+    });
   });
 
   // ── 7. Shows error when presentPaymentSheet returns error ─────────────────

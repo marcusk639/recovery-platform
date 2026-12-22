@@ -1,3 +1,4 @@
+import {logger} from '../utils/logger';
 /**
  * Activity Tracking Service
  *
@@ -87,7 +88,7 @@ export async function trackActivity(
       await updateAdminActivityInGroup(userId, groupId, now);
     }
   } catch (error) {
-    console.error('Error tracking activity:', error);
+    logger.error('Error tracking activity', error);
     // Don't throw - activity tracking should not block main functionality
   }
 }
@@ -137,7 +138,7 @@ async function updateAdminActivityInGroup(
       updatedAt: timestamp,
     });
   } catch (error) {
-    console.error('Error updating admin activity in group:', error);
+    logger.error('Error updating admin activity in group', error);
   }
 }
 
@@ -152,9 +153,7 @@ export function calculateInactivityDays(
   }
 
   const lastActivity =
-    lastActivityAt instanceof Date
-      ? lastActivityAt
-      : lastActivityAt.toDate();
+    lastActivityAt instanceof Date ? lastActivityAt : lastActivityAt.toDate();
 
   const now = new Date();
   const diffMs = now.getTime() - lastActivity.getTime();
@@ -224,7 +223,7 @@ export async function getAdminActivityStatus(
 
     return {status: 'dormant', lastActiveAt: null, inactivityDays: Infinity};
   } catch (error) {
-    console.error('Error getting admin activity status:', error);
+    logger.error('Error getting admin activity status', error);
     return {status: 'dormant', lastActiveAt: null, inactivityDays: Infinity};
   }
 }
@@ -280,7 +279,7 @@ export async function getMostActiveAdminStatus(groupId: string): Promise<{
       inactivityDays: mostActive.inactivityDays,
     };
   } catch (error) {
-    console.error('Error getting most active admin status:', error);
+    logger.error('Error getting most active admin status', error);
     return {
       mostActiveAdmin: null,
       allAdminsStatus: 'dormant',

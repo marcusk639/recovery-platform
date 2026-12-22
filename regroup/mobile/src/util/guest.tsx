@@ -461,8 +461,7 @@ export const filterActivities = (
           d?.meetingName?.includes(searchTerm) ||
             d?.jobName?.includes(searchTerm) ||
             d?.supporterName?.includes(searchTerm) ||
-            d?.choreName?.includes(searchTerm) ||
-            d?.medicationName?.includes(searchTerm)
+            d?.choreName?.includes(searchTerm)
         );
     }
 

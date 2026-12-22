@@ -25,6 +25,7 @@ import {
 } from '../../store/slices/reportsSlice';
 import {Report} from '../../models/ReportModel';
 import {ReportStatus} from '../../types/schema';
+import {logger} from '../../utils/logger';
 
 type ModerationQueueScreenRouteProp = RouteProp<
   GroupStackParamList,
@@ -119,7 +120,7 @@ const ModerationQueueScreen: React.FC = () => {
     try {
       await dispatch(fetchGroupReports(groupId)).unwrap();
     } catch (err) {
-      console.error('Error refreshing reports:', err);
+      logger.error('Error refreshing reports', err);
     } finally {
       setRefreshing(false);
     }

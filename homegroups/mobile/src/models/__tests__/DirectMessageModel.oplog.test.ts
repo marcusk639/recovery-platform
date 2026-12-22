@@ -216,7 +216,7 @@ describe('reads', () => {
     ]);
     expect(failed).not.toHaveBeenCalled();
     expect(console.error).toHaveBeenCalledWith(
-      'Error listening for messages:',
+      'Error listening for messages',
       expect.any(Error),
     );
     expect(getOpLog().map(e => e.constraints)).toEqual([

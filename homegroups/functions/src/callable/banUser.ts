@@ -9,6 +9,7 @@ import * as admin from "firebase-admin";
 import { z } from "zod";
 import { assertGroupActive } from "../utils/subscriptionGuard";
 import { requireAuth, validateData } from "../utils/callableWrapper";
+import { logFailure } from "../utils/logFailure";
 
 interface BanUserData {
   userId: string;
@@ -142,11 +143,8 @@ export const banUser = onCall(
             await memberRef.delete();
           }
 
-          // Update group member count
-          const groupRef = db.collection("groups").doc(data.groupId);
-          await groupRef.update({
-            memberCount: admin.firestore.FieldValue.increment(-1),
-          });
+          // memberCount follows from the members delete: onMemberWrite
+          // recounts the group (syncGroupMemberCount).
 
           // Remove group from user's homeGroups
           const userRef = db.collection("users").doc(data.userId);
@@ -179,7 +177,7 @@ export const banUser = onCall(
         throw error;
       }
 
-      logger.error("Error banning user:", error);
+      logFailure("Error banning user:", error);
 
       throw new HttpsError(
         "internal",
