@@ -2,13 +2,13 @@ import React, {useCallback, useRef, useState} from 'react';
 import {
   FlatList,
   KeyboardAvoidingView,
-  Platform,
   StatusBar,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {
   RouteProp,
   useFocusEffect,
@@ -16,8 +16,8 @@ import {
   useRoute,
 } from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getAuth} from '@react-native-firebase/auth';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import type {GroupStackParamList} from '../../types/navigation';
 import type {ChatMessage} from '../../models/ChatModel';
 import {useAppDispatch, useAppSelector} from '../../store';
@@ -46,11 +46,13 @@ import {MessageComposer, TypingIndicator} from './groupChat/MessageComposer';
 import {ReactionPicker} from './groupChat/ReactionPicker';
 import {ImageViewer} from './groupChat/ImageViewer';
 import {shared} from './groupChat/styles';
+import {useKeyboardAvoidance} from '../../hooks/useKeyboardAvoidance';
 
 type GroupChatScreenRouteProp = RouteProp<GroupStackParamList, 'GroupChat'>;
 type GroupChatScreenNavigationProp = StackNavigationProp<GroupStackParamList>;
 
 const GroupChatScreen: React.FC = () => {
+  const keyboardAvoidance = useKeyboardAvoidance(88);
   const route = useRoute<GroupChatScreenRouteProp>();
   const navigation = useNavigation<GroupChatScreenNavigationProp>();
   const {groupId, groupName} = route.params;
@@ -67,7 +69,7 @@ const GroupChatScreen: React.FC = () => {
   );
   const isMember = useAppSelector(state => selectIsGroupMember(state, groupId));
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   useFocusEffect(
     useCallback(() => {
@@ -102,7 +104,7 @@ const GroupChatScreen: React.FC = () => {
   const renderMessageBubble = ({item}: {item: ChatMessage}) => (
     <MessageBubble
       item={item}
-      currentUid={auth().currentUser?.uid}
+      currentUid={getAuth().currentUser?.uid}
       members={members}
       isSelected={actions.selectedMessage === item.id}
       onLongPress={actions.openPicker}
@@ -114,9 +116,10 @@ const GroupChatScreen: React.FC = () => {
   if (!isMember) {
     return (
       <SafeAreaView
+        edges={UNDER_HEADER_EDGES}
         style={styles.safeArea}
         testID={`group-chat-screen-${groupId}`}>
-        <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+        <StatusBar barStyle="dark-content" />
         <View style={shared.loadingContainer}>
           <Icon name="lock" size={48} color="#9E9E9E" />
           <Text style={shared.loadingText}>Access Restricted</Text>
@@ -130,13 +133,11 @@ const GroupChatScreen: React.FC = () => {
 
   return (
     <SafeAreaView
+      edges={UNDER_HEADER_EDGES}
       style={styles.safeArea}
       testID={`group-chat-screen-${groupId}`}>
-      <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}>
+      <StatusBar barStyle="dark-content" />
+      <KeyboardAvoidingView style={styles.container} {...keyboardAvoidance}>
         <MessageList
           listRef={flatListRef}
           messages={messages}

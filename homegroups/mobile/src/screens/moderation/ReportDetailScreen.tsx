@@ -1,4 +1,5 @@
 import React, {useState, useEffect} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -11,9 +12,10 @@ import {
   Modal,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format, formatDistanceToNow} from 'date-fns';
 import {showMessage} from 'react-native-flash-message';
 import {GroupStackParamList} from '../../types/navigation';
@@ -83,6 +85,7 @@ const getStatusColor = (status: ReportStatus): string => {
 };
 
 const ReportDetailScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<ReportDetailScreenRouteProp>();
   const navigation = useNavigation<ReportDetailScreenNavigationProp>();
   const {reportId, groupId, groupName} = route.params;
@@ -249,7 +252,7 @@ const ReportDetailScreen: React.FC = () => {
 
   if (status === 'loading' && !report) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#2196F3" />
         <Text style={styles.loadingText}>Loading report...</Text>
       </SafeAreaView>
@@ -258,7 +261,7 @@ const ReportDetailScreen: React.FC = () => {
 
   if (!report) {
     return (
-      <SafeAreaView style={styles.errorContainer}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.errorContainer}>
         <Icon name="alert-circle" size={48} color="#F44336" />
         <Text style={styles.errorText}>Report not found</Text>
         <TouchableOpacity
@@ -273,7 +276,7 @@ const ReportDetailScreen: React.FC = () => {
   const isPending = report.status === 'pending';
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       <ScrollView style={styles.scrollView}>
         {/* Status Banner */}
         <View
@@ -500,7 +503,12 @@ const ReportDetailScreen: React.FC = () => {
         transparent
         onRequestClose={() => setBanModalVisible(false)}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 40 + modalInsets.bottom,
+              },
+            ]}>
             <Text style={styles.modalTitle}>Ban User</Text>
             <Text style={styles.modalSubtitle}>
               How long should {report?.reportedUserName} be banned?
@@ -787,7 +795,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   processingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0, 0, 0, 0.7)',
     justifyContent: 'center',
     alignItems: 'center',

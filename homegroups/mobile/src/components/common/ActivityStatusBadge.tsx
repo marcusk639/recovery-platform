@@ -7,7 +7,8 @@
 
 import React from 'react';
 import {View, Text, StyleSheet, TouchableOpacity} from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import {AdminActivityStatus} from '../../types';
 import {formatInactivityDisplay} from '../../services/activityTracker';
 
@@ -162,7 +163,7 @@ export const ActivityStatusCard: React.FC<{
   return (
     <View style={[styles.card, {borderLeftColor: config.color}]}>
       <View style={styles.cardHeader}>
-        <Icon name={config.icon} size={20} color={config.color} />
+        <Icon name={config.icon as MaterialDesignIconsIconName} size={20} color={config.color} />
         <Text style={[styles.cardTitle, {color: config.color}]}>
           {adminName ? `${adminName} - ${config.label}` : config.label}
         </Text>
@@ -197,7 +198,7 @@ export const ActivityStatusText: React.FC<{
 
   return (
     <Text style={[styles.inlineText, {color: config.color}]}>
-      <Icon name={config.icon} size={14} color={config.color} /> {displayText}
+      <Icon name={config.icon as MaterialDesignIconsIconName} size={14} color={config.color} /> {displayText}
     </Text>
   );
 };

@@ -2,7 +2,10 @@ import React from 'react';
 import renderer, {act, ReactTestInstance} from 'react-test-renderer';
 import MessageBubble from '../MessageBubble';
 
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock(
+  '@react-native-vector-icons/material-design-icons/static',
+  () => 'Icon',
+);
 jest.mock('react-native-fast-image', () => {
   const FastImage = () => null;
   FastImage.resizeMode = {contain: 'contain'};

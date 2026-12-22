@@ -1,0 +1,69 @@
+# Flow: inputs stay above the keyboard (runbook step 8.3, edge-to-edge and keyboard avoidance).
+#
+# Checks, each with the keyboard up and a screenshot to review:
+#   1. Enter Invite Code modal (group list): the code input and Join button.
+#   2. Group chat composer: the input and the (disabled) send button. Only focused, never typed
+#      into: typing writes a typing indicator to group_chats/{groupId} (GroupChatScreen.tsx).
+# AuthModal is covered by auth-password-masked.yaml; the Add Meeting sheet by layout-open-items.yaml.
+# Not covered: the DM composer (needs a seeded DM thread).
+# Limitation: Maestro's visibility check doesn't know about the keyboard; a field under the
+#   keyboard still counts as visible on iOS. The screenshots are the real check.
+# Persona: EMAIL, default test-admin@homegroups-e2e.com.
+# Writes data: no. Nothing is typed: on the iOS simulator Maestro's inputText can drop the
+#   software keyboard, so each check focuses the field and screenshots it.
+# Platforms: iOS and Android. No hideKeyboard: on Android it sends Back (see upgrade-login.yaml).
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+
+# 1. Enter Invite Code (the input has autoFocus, so the keyboard is up as soon as it opens).
+- tapOn:
+    id: "group-list-invite-code-button"
+- extendedWaitUntil:
+    visible:
+      id: "invite-code-input"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: "invite-code-submit-button"
+- takeScreenshot: keyboard-01-invite-code
+# With the keyboard up, the first tap outside the input can only dismiss the keyboard.
+- repeat:
+    while:
+      visible:
+        id: "invite-code-input"
+    times: 3
+    commands:
+      - tapOn:
+          id: "invite-code-cancel-button"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 2000
+
+# 2. Group chat composer
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: chat
+- extendedWaitUntil:
+    visible:
+      id: "chat-message-input"
+    timeout: 15000
+- tapOn:
+    id: "chat-message-input"
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: "chat-send-button"
+- takeScreenshot: keyboard-02-chat-composer

@@ -31,7 +31,11 @@ jest.mock('@react-navigation/native', () => {
 
 type MockUser = {uid: string; displayName: string | null; photoURL?: string};
 export const mockAuth: {currentUser: MockUser | null} = {currentUser: null};
-jest.mock('@react-native-firebase/auth', () => () => mockAuth);
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').authPackage(
+    () => mockAuth,
+  ),
+);
 
 // group_chats/{groupId}: typing-indicator writes and the typing snapshot.
 export const mockFieldDelete = {__fieldValue: 'delete'};
@@ -60,7 +64,9 @@ jest.mock('@react-native-firebase/firestore', () => {
   });
   fn.FieldValue = {delete: () => mockFieldDelete};
   fn.Timestamp = {now: () => ({toMillis: () => Date.now()})};
-  return fn;
+  return require('../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(
+    fn,
+  );
 });
 
 export type MockState = {
@@ -149,7 +155,10 @@ jest.mock('../models/DirectMessageModel', () => ({
   },
   generateThreadId: (a: string, b: string) => `thread_${a}_${b}`,
 }));
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock(
+  '@react-native-vector-icons/material-design-icons/static',
+  () => 'Icon',
+);
 export const mockChildProps: Record<string, Record<string, any>> = {};
 jest.mock(
   '../components/moderation/ReportContentModal',

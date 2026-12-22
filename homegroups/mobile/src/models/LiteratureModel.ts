@@ -1,4 +1,14 @@
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  limit,
+  orderBy,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
 import type {
   GroupLiteratureBookmarkDocument,
   LiteratureIndexDocument,
@@ -7,7 +17,7 @@ import type {
 /** Firestore caps `in` queries at 10 values. */
 const IN_BATCH = 10;
 
-const index = () => firestore().collection('literature_index');
+const index = () => collection(getFirestore(), 'literature_index');
 
 /**
  * Literature model — Firestore data access for `literature_index`,
@@ -25,20 +35,25 @@ export class LiteratureModel {
     program?: string;
     tag?: string;
   }): Promise<LiteratureIndexDocument[]> {
-    let query: any = index()
-      .where('isApproved', '==', true)
-      .orderBy('saveCount', 'desc')
-      .limit(50);
+    let indexQuery = query(
+      index(),
+      where('isApproved', '==', true),
+      orderBy('saveCount', 'desc'),
+      limit(50),
+    );
     if (filters?.program) {
-      query = query.where('program', '==', filters.program);
+      indexQuery = query(indexQuery, where('program', '==', filters.program));
     }
     if (filters?.tag) {
-      query = query.where('tags', 'array-contains', filters.tag);
+      indexQuery = query(
+        indexQuery,
+        where('tags', 'array-contains', filters.tag),
+      );
     }
-    const snap = await query.get();
-    return snap.docs.map((doc: any) => ({
-      ...doc.data(),
-      id: doc.id,
+    const snap = await getDocs(indexQuery);
+    return snap.docs.map((itemDoc: any) => ({
+      ...itemDoc.data(),
+      id: itemDoc.id,
     })) as LiteratureIndexDocument[];
   }
 
@@ -50,9 +65,14 @@ export class LiteratureModel {
     const items: LiteratureIndexDocument[] = [];
     for (let i = 0; i < ids.length; i += IN_BATCH) {
       const batch = ids.slice(i, i + IN_BATCH);
-      const snap = await index().where('__name__', 'in', batch).get();
-      snap.docs.forEach((doc: any) => {
-        items.push({...doc.data(), id: doc.id} as LiteratureIndexDocument);
+      const snap = await getDocs(
+        query(index(), where('__name__', 'in', batch)),
+      );
+      snap.docs.forEach((itemDoc: any) => {
+        items.push({
+          ...itemDoc.data(),
+          id: itemDoc.id,
+        } as LiteratureIndexDocument);
       });
     }
     return items;
@@ -60,7 +80,7 @@ export class LiteratureModel {
 
   /** The literature ids a user saved (`users/{uid}.savedLiteratureIds`). */
   static async getSavedIds(uid: string): Promise<string[]> {
-    const userDoc = await firestore().collection('users').doc(uid).get();
+    const userDoc = await getDoc(doc(getFirestore(), 'users', uid));
     return userDoc.data()?.savedLiteratureIds || [];
   }
 
@@ -68,13 +88,11 @@ export class LiteratureModel {
   static async getGroupBookmarks(
     groupId: string,
   ): Promise<GroupLiteratureBookmarkDocument[]> {
-    const snap = await firestore()
-      .collection('groups')
-      .doc(groupId)
-      .collection('literatureBookmarks')
-      .get();
-    return snap.docs.map((doc: any) =>
-      doc.data(),
+    const snap = await getDocs(
+      collection(getFirestore(), 'groups', groupId, 'literatureBookmarks'),
+    );
+    return snap.docs.map((bookmarkDoc: any) =>
+      bookmarkDoc.data(),
     ) as GroupLiteratureBookmarkDocument[];
   }
 }

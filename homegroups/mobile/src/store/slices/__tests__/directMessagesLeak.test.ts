@@ -15,7 +15,8 @@ jest.mock('@react-native-firebase/auth', () => {
       return mockAuthState.currentUser;
     },
   });
-  return {__esModule: true, default: fn};
+  const pkg = require('../../../../__mocks__/firebase-modular/namespaced-packages').authPackage(fn);
+  return Object.assign(pkg, {__esModule: true, default: pkg});
 });
 
 jest.mock('../../../models/DirectMessageModel', () => ({

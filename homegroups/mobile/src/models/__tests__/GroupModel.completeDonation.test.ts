@@ -44,7 +44,7 @@ jest.mock('@react-native-firebase/firestore', () => {
     get: async () => {
       const data = store.get(path);
       return {
-        exists: data !== undefined,
+        exists: () => data !== undefined,
         id: path.split('/').pop(),
         data: () => (data === undefined ? undefined : clone(data)),
       };
@@ -92,7 +92,9 @@ jest.mock('@react-native-firebase/firestore', () => {
     serverTimestamp: () => ({__serverTimestamp: true}),
   };
   firestore.__store = store;
-  return firestore;
+  return require('../../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(
+    firestore,
+  );
 });
 
 const store: Map<

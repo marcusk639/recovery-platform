@@ -21,7 +21,7 @@ jest.mock('@react-native-firebase/auth', () => {
 });
 jest.mock('@react-native-firebase/firestore', () => {
   const doc: any = () => ({
-    get: jest.fn(async () => ({exists: false, data: () => undefined})),
+    get: jest.fn(async () => ({exists: () => false, data: () => undefined})),
     set: jest.fn(),
     update: jest.fn(),
     onSnapshot: jest.fn(() => jest.fn()),
@@ -50,7 +50,10 @@ jest.mock('@react-native-firebase/firestore', () => {
     delete: jest.fn(),
   };
   fn.Timestamp = {now: jest.fn(), fromDate: jest.fn()};
-  return {__esModule: true, default: fn};
+  const pkg = require(
+    '../../../../__mocks__/firebase-modular/namespaced-packages',
+  ).firestorePackage(fn);
+  return {...pkg, __esModule: true, default: pkg};
 });
 jest.mock('@react-native-firebase/storage', () => ({
   __esModule: true,

@@ -12,14 +12,21 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import functions from '@react-native-firebase/functions';
-import firestore from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {
+  collection,
+  doc,
+  getDoc,
+  getFirestore,
+  serverTimestamp,
+  writeBatch,
+} from '@react-native-firebase/firestore';
 import {GroupStackParamList} from '../../types/navigation';
 import {ElectionDocument, ElectionNominee} from '../../types/schema';
 import {useAppSelector} from '../../store';
 import {selectGroupById} from '../../store/slices/groupsSlice';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format} from 'date-fns';
 import {logger} from '../../utils/logger';
 
@@ -30,7 +37,7 @@ const ElectionDetailScreen: React.FC = () => {
   const route = useRoute<ElectionDetailRouteProp>();
   const navigation = useNavigation<ElectionDetailNavigationProp>();
   const {groupId, groupName, electionId} = route.params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   const group = useAppSelector(state => selectGroupById(state, groupId));
   const isAdmin = group?.admins?.includes(currentUser?.uid || '') ?? false;
@@ -44,15 +51,14 @@ const ElectionDetailScreen: React.FC = () => {
   const loadData = useCallback(async () => {
     setRefreshing(true);
     try {
-      const doc = await firestore()
-        .collection('group_elections')
-        .doc(electionId)
-        .get();
+      const electionDoc = await getDoc(
+        doc(collection(getFirestore(), 'group_elections'), electionId),
+      );
 
-      if (doc.exists) {
+      if (electionDoc.exists()) {
         setElection({
-          id: doc.id,
-          ...(doc.data() as Omit<ElectionDocument, 'id'>),
+          id: electionDoc.id,
+          ...(electionDoc.data() as Omit<ElectionDocument, 'id'>),
         });
       }
     } catch (error) {
@@ -100,7 +106,7 @@ const ElectionDetailScreen: React.FC = () => {
     if (!currentUser) return;
     setSubmitting(true);
     try {
-      const nominateFn = functions().httpsCallable('nominateForElection');
+      const nominateFn = httpsCallable(getFunctions(), 'nominateForElection');
       await nominateFn({
         electionId,
         nomineeUserId: currentUser.uid,
@@ -119,7 +125,7 @@ const ElectionDetailScreen: React.FC = () => {
   const handleCastVote = async (nomineeUserId: string) => {
     setSubmitting(true);
     try {
-      const voteFn = functions().httpsCallable('castElectionVote');
+      const voteFn = httpsCallable(getFunctions(), 'castElectionVote');
       await voteFn({electionId, nomineeUserId});
       await loadData();
     } catch (error: any) {
@@ -143,7 +149,7 @@ const ElectionDetailScreen: React.FC = () => {
           onPress: async () => {
             setSubmitting(true);
             try {
-              const closeFn = functions().httpsCallable('closeElection');
+              const closeFn = httpsCallable(getFunctions(), 'closeElection');
               await closeFn({electionId, assignWinner});
               await loadData();
             } catch (error: any) {
@@ -168,8 +174,10 @@ const ElectionDetailScreen: React.FC = () => {
         onPress: async () => {
           setSubmitting(true);
           try {
-            const openVotingFn =
-              functions().httpsCallable('openElectionVoting');
+            const openVotingFn = httpsCallable(
+              getFunctions(),
+              'openElectionVoting',
+            );
             await openVotingFn({electionId, groupId});
             await loadData();
           } catch (error: any) {
@@ -186,25 +194,28 @@ const ElectionDetailScreen: React.FC = () => {
     if (!election?.result?.winnerId) return;
     setSubmitting(true);
     try {
-      const batch = firestore().batch();
+      const batch = writeBatch(getFirestore());
 
-      const positionRef = firestore()
-        .collection('groups')
-        .doc(groupId)
-        .collection('servicePositions')
-        .doc(election.positionId);
+      const positionRef = doc(
+        collection(
+          doc(collection(getFirestore(), 'groups'), groupId),
+          'servicePositions',
+        ),
+        election.positionId,
+      );
       batch.update(positionRef, {
         currentHolderId: election.result.winnerId,
         currentHolderName: election.result.winnerName,
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
 
-      const electionRef = firestore()
-        .collection('group_elections')
-        .doc(electionId);
+      const electionRef = doc(
+        collection(getFirestore(), 'group_elections'),
+        electionId,
+      );
       batch.update(electionRef, {
         winnerAssigned: true,
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
 
       await batch.commit();

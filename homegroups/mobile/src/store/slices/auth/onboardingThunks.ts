@@ -1,9 +1,13 @@
 import {createAsyncThunk} from '@reduxjs/toolkit';
-import auth from '@react-native-firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  getAuth,
+} from '@react-native-firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {UserModel} from '../../../models/UserModel';
 import {GroupModel} from '../../../models/GroupModel';
 import type {OnboardingData, OnboardingIntent} from '../../../types';
+import type {AuthUser} from '../../../types/firebaseAuth';
 import {logger} from '../../../utils/logger';
 import {ONBOARDING_STORAGE_KEYS} from './onboardingStorageKeys';
 import {fetchUserData} from './sessionThunks';
@@ -150,12 +154,13 @@ export const signUpAndCompleteOnboarding = createAsyncThunk<
   ) => {
     try {
       // Step 1: Create user account
-      const userCredential = await auth().createUserWithEmailAndPassword(
+      const userCredential = await createUserWithEmailAndPassword(
+        getAuth(),
         email,
         password,
       );
 
-      await userCredential.user.updateProfile({
+      await (userCredential.user as unknown as AuthUser).updateProfile({
         displayName,
       });
 

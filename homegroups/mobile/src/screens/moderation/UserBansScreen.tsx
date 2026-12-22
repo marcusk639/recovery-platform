@@ -10,9 +10,10 @@ import {
   Alert,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format, formatDistanceToNow, isAfter} from 'date-fns';
 import {showMessage} from 'react-native-flash-message';
 import {GroupStackParamList} from '../../types/navigation';
@@ -264,7 +265,7 @@ const UserBansScreen: React.FC = () => {
 
   if (status === 'loading' && bans.length === 0) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#2196F3" />
         <Text style={styles.loadingText}>Loading bans...</Text>
       </SafeAreaView>
@@ -272,7 +273,7 @@ const UserBansScreen: React.FC = () => {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       {/* Summary Header */}
       <View style={styles.summaryContainer}>
         <Icon

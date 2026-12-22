@@ -12,8 +12,7 @@ import {
   Share,
   Platform,
 } from 'react-native';
-import functions from '@react-native-firebase/functions';
-import auth from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {logger} from '../../utils/logger';
 
@@ -53,7 +52,8 @@ const GroupInviteModal: React.FC<GroupInviteModalProps> = ({
     setGeneratingLink(true);
     setLoading(true);
     try {
-      const generateGroupInvite = functions().httpsCallable(
+      const generateGroupInvite = httpsCallable(
+        getFunctions(),
         'generateGroupInvite',
       );
       const result = await generateGroupInvite({groupId});
@@ -98,7 +98,8 @@ const GroupInviteModal: React.FC<GroupInviteModalProps> = ({
     setLoading(true);
     try {
       // Call the Cloud Function to send the email
-      const sendGroupInviteEmail = functions().httpsCallable(
+      const sendGroupInviteEmail = httpsCallable(
+        getFunctions(),
         'sendGroupInviteEmail',
       );
       await sendGroupInviteEmail({

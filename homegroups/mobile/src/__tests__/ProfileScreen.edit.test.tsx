@@ -51,9 +51,9 @@ describe('ProfileScreen — editing sections', () => {
   });
 
   it.each([
-    ['Display Name', 'b330c98f17a30952af1ef9cbe15570cddccf5d45'],
-    ['Phone Number', '9b5385296696a6768001699e84addf571c9408ed'],
-    ['Sobriety Date', '0ee59c98b30a1cd4481fa14493a00c6a0f4a3f8f'],
+    ['Display Name', '23291d35ccdc876de13c7b60afda83c77235ac56'],
+    ['Phone Number', '17ba51cae0450e953506009592af47e8e2a6bfb8'],
+    ['Sobriety Date', '5c2ecddc2971bad2f2ef145b89b063d45dae650c'],
   ])('keeps the %s edit layout', async (title, hash) => {
     resetState({userData: fullUserData()});
     const root = await render();

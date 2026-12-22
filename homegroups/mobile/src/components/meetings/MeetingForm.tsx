@@ -11,7 +11,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import {Meeting} from '../../types';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import LocationPicker from '../groups/LocationPicker';
 import DayPicker from '../groups/DayPicker';
 import TimePicker from '../groups/TimePicker';

@@ -1,7 +1,7 @@
 import {useRef, useState} from 'react';
 import {Alert} from 'react-native';
-import auth from '@react-native-firebase/auth';
-import functions from '@react-native-firebase/functions';
+import {getAuth} from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {useNavigation} from '@react-navigation/native';
 import type {StackNavigationProp} from '@react-navigation/stack';
 import {useStripe} from '@stripe/stripe-react-native';
@@ -52,7 +52,7 @@ export function useCreateGroupSubmit() {
 
   /** Runs one attempt; resolves true once the group exists. */
   const attempt = async (input: SubmitInput): Promise<boolean> => {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       Alert.alert('Error', 'You must be logged in to create a group');
       return false;
@@ -125,7 +125,10 @@ export function useCreateGroupSubmit() {
           }
           if (referralCode) {
             try {
-              await functions().httpsCallable('applyReferralCode')({
+              await httpsCallable(
+                getFunctions(),
+                'applyReferralCode',
+              )({
                 code: referralCode.toUpperCase(),
                 groupId: group.id!,
               });

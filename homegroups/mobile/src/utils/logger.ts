@@ -1,4 +1,8 @@
-import crashlytics from '@react-native-firebase/crashlytics';
+import {
+  getCrashlytics,
+  log,
+  recordError,
+} from '@react-native-firebase/crashlytics';
 
 /**
  * App-wide logger. Use it instead of console.*.
@@ -128,7 +132,7 @@ export const logger = {
         print(console.warn, context, error);
         return;
       }
-      safely(() => crashlytics().log(`WARN ${withCode(context, error)}`));
+      safely(() => log(getCrashlytics(), `WARN ${withCode(context, error)}`));
       return;
     }
     if (isDev()) {
@@ -136,8 +140,8 @@ export const logger = {
       return;
     }
     safely(() => {
-      crashlytics().log(context);
-      crashlytics().recordError(reportable(context, error));
+      log(getCrashlytics(), context);
+      recordError(getCrashlytics(), reportable(context, error));
     });
   },
 
@@ -146,7 +150,7 @@ export const logger = {
       print(console.warn, context, detail);
       return;
     }
-    safely(() => crashlytics().log(`WARN ${context}`));
+    safely(() => log(getCrashlytics(), `WARN ${context}`));
   },
 
   debug(context: string, detail?: unknown): void {

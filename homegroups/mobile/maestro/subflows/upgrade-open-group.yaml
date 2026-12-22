@@ -1,0 +1,29 @@
+# From group-list-screen, open the group named GROUP_NAME and wait for its overview.
+# Input: GROUP_NAME (runFlow env), e.g. "E2E Admin Group" (seeded id e2e-admin-group).
+#
+# Selected by name, not `group-card-.*` index 0: the list order depends on which other groups the
+# persona has joined (invite-code-join adds "ZZZ E2E Invite Target Group"). The `.*` wrap matches
+# both the iOS merged accessibility label of the card and the Android name text node.
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible:
+      id: "group-list-screen"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      text: ".*${GROUP_NAME}.*"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    text: ".*${GROUP_NAME}.*"
+# GroupOverviewScreen.tsx:133 root testID is group-overview-screen-${groupId}.
+# NEEDS LIVE VERIFICATION: regex `id` matching (same open question as the existing flows).
+- extendedWaitUntil:
+    visible:
+      id: "group-overview-screen-.*"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "group-info-section"
+    timeout: 15000

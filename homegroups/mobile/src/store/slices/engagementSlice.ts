@@ -5,7 +5,7 @@ import {
   PayloadAction,
 } from '@reduxjs/toolkit';
 import {addUserScopeReset} from '../userScope';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
 import {EngagementModel} from '../../models/EngagementModel';
 import type {GratitudeEntry, StreakData} from '../../models/EngagementModel';
@@ -106,7 +106,7 @@ export const fetchTodayGratitude = createAsyncThunk(
   'engagement/fetchTodayGratitude',
   async (_, {rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
       return await EngagementModel.getGratitudeEntry(user.uid, todayUTC());
@@ -120,7 +120,7 @@ export const fetchPastGratitudeEntries = createAsyncThunk(
   'engagement/fetchPastGratitudeEntries',
   async (limit: number = 30, {rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
       return await EngagementModel.getRecentGratitudeEntries(user.uid, limit);
@@ -136,7 +136,7 @@ export const saveGratitudeEntry = createAsyncThunk(
   'engagement/saveGratitudeEntry',
   async (entries: string[], {rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
       // Enforce max 3 entries (model-level guard)
@@ -172,7 +172,7 @@ export const fetchStreak = createAsyncThunk(
   'engagement/fetchStreak',
   async (_, {rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
       return await EngagementModel.getStreak(user.uid);
@@ -186,7 +186,7 @@ export const recordCheckIn = createAsyncThunk(
   'engagement/recordCheckIn',
   async (_, {getState, rejectWithValue}) => {
     try {
-      const user = auth().currentUser;
+      const user = getAuth().currentUser;
       if (!user) return rejectWithValue('Not authenticated');
 
       const state = getState() as RootState;

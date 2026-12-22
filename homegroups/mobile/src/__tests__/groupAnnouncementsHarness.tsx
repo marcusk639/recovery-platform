@@ -30,14 +30,26 @@ jest.mock('../hooks/useTrialStatus', () => ({
 export const mockAuth: {currentUser: {uid: string} | null} = {
   currentUser: {uid: 'user1'},
 };
-jest.mock('@react-native-firebase/auth', () => () => mockAuth);
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').authPackage(
+    () => mockAuth,
+  ),
+);
 
 export const mockCallable = jest.fn();
 export const mockHttpsCallable = jest.fn();
-jest.mock('@react-native-firebase/functions', () => () => ({
-  httpsCallable: (name: string) => mockHttpsCallable(name),
-}));
-jest.mock('@react-native-firebase/firestore', () => () => ({}));
+jest.mock('@react-native-firebase/functions', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').functionsPackage(
+    () => ({
+      httpsCallable: (name: string) => mockHttpsCallable(name),
+    }),
+  ),
+);
+jest.mock('@react-native-firebase/firestore', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(
+    () => ({}),
+  ),
+);
 
 export type MockState = {
   group: Record<string, unknown> | undefined;
@@ -79,7 +91,10 @@ jest.mock('../store/slices/announcementsSlice', () => ({
   createAnnouncement: jest.fn(() => ({type: 'announcements/create'})),
   deleteAnnouncement: jest.fn(() => ({type: 'announcements/delete'})),
 }));
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock(
+  '@react-native-vector-icons/material-design-icons/static',
+  () => 'Icon',
+);
 jest.mock('@react-native-community/datetimepicker', () => 'DateTimePicker');
 
 // Children with deep dependency trees render nothing (or their children) but

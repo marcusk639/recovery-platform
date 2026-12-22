@@ -86,7 +86,7 @@ describe('CreateGroupScreen — layout', () => {
     await next(root);
     await pickLocation({address: '7 Main Street'});
     await typeInto(root, 'e.g. JOHN2024', 'abc');
-    expect(layoutHash(root)).toBe('01d2d9c7c1b3f91b4a74c2842cf3ad093085120f');
+    expect(layoutHash(root)).toBe('f468b50181ed56de47134ea333a11898d3a5887e');
   });
 
   it('step 4, the price notice and a complete card, while loading', async () => {

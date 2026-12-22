@@ -1,4 +1,4 @@
-import firestore from '@react-native-firebase/firestore';
+import {doc, getDoc, getFirestore} from '@react-native-firebase/firestore';
 import type {BrandingDocument} from '../types/schema';
 
 /**
@@ -11,8 +11,8 @@ export class BrandingModel {
    * over the doc id), or null if missing.
    */
   static async getById(brandingId: string): Promise<BrandingDocument | null> {
-    const snap = await firestore().collection('branding').doc(brandingId).get();
-    if (!snap.exists) {
+    const snap = await getDoc(doc(getFirestore(), 'branding', brandingId));
+    if (!snap.exists()) {
       return null;
     }
     return {id: snap.id, ...snap.data()} as BrandingDocument;

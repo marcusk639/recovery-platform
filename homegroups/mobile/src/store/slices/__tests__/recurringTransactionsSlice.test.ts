@@ -58,6 +58,7 @@ afterEach(() => jest.useRealTimers());
 
 describe('fetchRecurringTransactions', () => {
   it("queries the group's items by nextDate and maps the documents", async () => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omitted on purpose
     const {createdAt, updatedAt, ...bare} = rentDoc;
     respondTo(
       'get',

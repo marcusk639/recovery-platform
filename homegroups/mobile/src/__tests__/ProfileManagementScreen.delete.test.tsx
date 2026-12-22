@@ -90,7 +90,7 @@ describe('ProfileManagementScreen — account deletion', () => {
       pressableFor(root, DELETE, MODAL_DELETE).props.style,
     );
     expect(style.backgroundColor).toBe('#FFCDD2');
-    expect(layoutHash(root)).toBe('c34c72ef12da525c01c847aa548c8ac680307d45');
+    expect(layoutHash(root)).toBe('65df121ceec23ac1fd06a9c413da877ac61bd964');
   });
 
   it('refuses an email that does not match', async () => {

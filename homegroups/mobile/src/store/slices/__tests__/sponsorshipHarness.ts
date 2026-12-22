@@ -23,7 +23,10 @@ jest.mock('@react-native-firebase/auth', () => {
   const state: {currentUser: unknown} = {currentUser: null};
   const authFn: any = () => state;
   authFn.__state = state;
-  return authFn;
+  // Modular getAuth() over the same state (RN 0.88 upgrade).
+  return require('../../../../__mocks__/firebase-modular/namespaced-packages').authPackage(
+    authFn,
+  );
 });
 
 jest.mock('@react-native-firebase/firestore', () => {
@@ -51,7 +54,7 @@ jest.mock('@react-native-firebase/firestore', () => {
     id,
     collection: (name: string) => collectionRef(`${path}/${name}`, []),
     get: () =>
-      record('get', path, {}, {id, exists: false, data: () => undefined}),
+      record('get', path, {}, {id, exists: () => false, data: () => undefined}),
     set: (data: unknown) => record('set', path, {data}, undefined),
     update: (data: unknown) => record('update', path, {data}, undefined),
   });
@@ -73,7 +76,11 @@ jest.mock('@react-native-firebase/firestore', () => {
     serverTimestamp: () => ({fieldValue: 'serverTimestamp'}),
   };
   firestoreFn.__fake = fake;
-  return firestoreFn;
+  // Modular doc/getDoc/addDoc/... route onto these namespaced-shaped refs,
+  // so the recorded calls match the namespaced chain (RN 0.88 upgrade).
+  return require('../../../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(
+    firestoreFn,
+  );
 });
 
 // ─── Fake controls ────────────────────────────────────────────────────────────
@@ -116,7 +123,7 @@ export function querySnapshot(docs: Array<{id: string; data: object}>) {
 
 /** A document snapshot; `data` undefined means the document is missing. */
 export function docSnapshot(id: string, data: object | undefined) {
-  return {id, exists: data !== undefined, data: () => data};
+  return {id, exists: () => data !== undefined, data: () => data};
 }
 
 /** A Firestore-Timestamp lookalike: it has toDate() but no Date methods. */

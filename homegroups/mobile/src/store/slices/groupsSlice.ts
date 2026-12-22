@@ -5,12 +5,19 @@ import {
   createSelector,
   createEntityAdapter,
 } from '@reduxjs/toolkit';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
 import {HomeGroup, Meeting, PaymentLinks} from '../../types';
 import {GroupModel} from '../../models/GroupModel';
-import firestore from '@react-native-firebase/firestore';
-import functions from '@react-native-firebase/functions';
+import {
+  collection,
+  getDocs,
+  getFirestore,
+  limit as queryLimit,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {trackActivity} from '../../services/activityTracker';
 import {syncUserClaims} from '../../services/firebase/auth';
 import {setUser} from './authSlice';
@@ -79,7 +86,7 @@ const initialState: GroupsState = {
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes cache TTL
 
 /** The uid Firebase currently considers signed in, or null if nobody is. */
-const signedInUid = (): string | null => auth().currentUser?.uid ?? null;
+const signedInUid = (): string | null => getAuth().currentUser?.uid ?? null;
 
 /**
  * Whether a settled request may still speak for the signed-in user's
@@ -120,7 +127,7 @@ export const fetchUserGroups = createAsyncThunk(
   'groups/fetchUserGroups',
   async (_, {getState, rejectWithValue}) => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         return rejectWithValue('User not authenticated');
       }
@@ -219,15 +226,15 @@ export const createGroup = createAsyncThunk<
     {rejectWithValue},
   ) => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         return rejectWithValue('No authenticated user', {});
       }
 
-      const createGroupWithSubscriptionCallable = functions().httpsCallable<
+      const createGroupWithSubscriptionCallable = httpsCallable<
         unknown,
         {success: boolean; group: HomeGroup; replayed?: boolean}
-      >('createGroupWithSubscription');
+      >(getFunctions(), 'createGroupWithSubscription');
       const response = await createGroupWithSubscriptionCallable({
         groupData,
         meetings,
@@ -285,7 +292,7 @@ export const updateGroup = createAsyncThunk(
       const updatedGroup = await GroupModel.update(groupId, groupData);
 
       // Track group admin action for inactivity detection
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (currentUser) {
         trackActivity(currentUser.uid, 'group_action', groupId);
       }
@@ -308,7 +315,7 @@ export const updateGroupPaymentLinks = createAsyncThunk(
       const updatedGroup = await GroupModel.update(groupId, {paymentLinks});
 
       // Track admin action
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (currentUser) {
         trackActivity(currentUser.uid, 'group_action', groupId);
       }
@@ -324,7 +331,7 @@ export const joinGroup = createAsyncThunk(
   'groups/joinGroup',
   async (groupId: string, {rejectWithValue}) => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         return rejectWithValue('User not authenticated');
       }
@@ -353,7 +360,7 @@ export const leaveGroup = createAsyncThunk(
   'groups/leaveGroup',
   async (groupId: string, {rejectWithValue}) => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         return rejectWithValue('User not authenticated');
       }
@@ -405,7 +412,8 @@ export const searchGroups = createAsyncThunk(
       // for accurate geographic proximity search instead of a naive Firestore scan.
       if (coordinates && !name) {
         const {latitude, longitude, radiusKm, programType} = coordinates;
-        const searchGroupsByLocationFn = functions().httpsCallable(
+        const searchGroupsByLocationFn = httpsCallable(
+          getFunctions(),
           'searchGroupsByLocation',
         );
         const response = await searchGroupsByLocationFn({
@@ -453,11 +461,13 @@ export const searchGroups = createAsyncThunk(
         );
 
         // Also search by city/state/zip via indexed queries rather than a full scan
-        const citySnapshot = await firestore()
-          .collection('groups')
-          .where('city', '==', location!.trim())
-          .limit(limit)
-          .get();
+        const citySnapshot = await getDocs(
+          query(
+            collection(getFirestore(), 'groups'),
+            where('city', '==', location!.trim()),
+            queryLimit(limit),
+          ),
+        );
 
         const locationResults: HomeGroup[] = [];
         citySnapshot.docs.forEach(doc => {
@@ -541,11 +551,10 @@ export const requestGroupAdminAccess = createAsyncThunk(
     {rejectWithValue},
   ) => {
     try {
-      const requestAdminAccessWithSubscriptionCallable =
-        functions().httpsCallable<
-          unknown,
-          {success: boolean; group: HomeGroup}
-        >('requestAdminAccessWithSubscription');
+      const requestAdminAccessWithSubscriptionCallable = httpsCallable<
+        unknown,
+        {success: boolean; group: HomeGroup}
+      >(getFunctions(), 'requestAdminAccessWithSubscription');
       const response = await requestAdminAccessWithSubscriptionCallable({
         groupId,
         message,

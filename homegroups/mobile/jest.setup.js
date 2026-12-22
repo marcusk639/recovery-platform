@@ -74,12 +74,16 @@ jest.mock('@react-navigation/native-stack', () => ({
   createNativeStackNavigator: mockNavigator,
 }));
 
-// Mock @react-native-firebase packages (native modules not available in Jest)
+// Mock @react-native-firebase packages (native modules not available in Jest).
+// auth, firestore and functions also carry the modular functions, delegating to
+// these namespaced mocks (__mocks__/firebase-modular/namespaced-packages.js).
 jest.mock('@react-native-firebase/app', () => ({
   default: {
     app: jest.fn(() => ({})),
     apps: [],
   },
+  // Modular default app (services/firebase/config passes it to initializeFirestore).
+  getApp: jest.fn(() => ({name: '[DEFAULT]', options: {}})),
 }));
 
 jest.mock('@react-native-firebase/auth', () => {
@@ -98,13 +102,15 @@ jest.mock('@react-native-firebase/auth', () => {
       Promise.resolve({user: {uid: 'test-uid'}}),
     ),
   };
-  return () => mockAuth;
+  return require('./__mocks__/firebase-modular/namespaced-packages').authPackage(
+    () => mockAuth,
+  );
 });
 
 jest.mock('@react-native-firebase/firestore', () => {
   const mockCollection = jest.fn(() => ({
     doc: jest.fn(() => ({
-      get: jest.fn(() => Promise.resolve({exists: false, data: () => null})),
+      get: jest.fn(() => Promise.resolve({exists: () => false, data: () => null})),
       set: jest.fn(() => Promise.resolve()),
       update: jest.fn(() => Promise.resolve()),
       delete: jest.fn(() => Promise.resolve()),
@@ -121,7 +127,7 @@ jest.mock('@react-native-firebase/firestore', () => {
   const mockFirestore = {
     collection: mockCollection,
     doc: jest.fn(() => ({
-      get: jest.fn(() => Promise.resolve({exists: false, data: () => null})),
+      get: jest.fn(() => Promise.resolve({exists: () => false, data: () => null})),
       set: jest.fn(() => Promise.resolve()),
       update: jest.fn(() => Promise.resolve()),
       delete: jest.fn(() => Promise.resolve()),
@@ -154,7 +160,9 @@ jest.mock('@react-native-firebase/firestore', () => {
   const fn = () => mockFirestore;
   fn.Timestamp = mockFirestore.Timestamp;
   fn.FieldValue = mockFirestore.FieldValue;
-  return fn;
+  return require('./__mocks__/firebase-modular/namespaced-packages').firestorePackage(
+    fn,
+  );
 });
 
 jest.mock('@react-native-firebase/functions', () => {
@@ -162,7 +170,9 @@ jest.mock('@react-native-firebase/functions', () => {
     httpsCallable: jest.fn(() => jest.fn(() => Promise.resolve({data: {}}))),
     useEmulator: jest.fn(),
   };
-  return () => mockFunctions;
+  return require('./__mocks__/firebase-modular/namespaced-packages').functionsPackage(
+    () => mockFunctions,
+  );
 });
 
 jest.mock('@react-native-firebase/messaging', () => {
@@ -183,7 +193,9 @@ jest.mock('@react-native-firebase/messaging', () => {
       DENIED: 0,
     },
   };
-  return () => mockMessaging;
+  return require('./__mocks__/firebase-modular/namespaced-services').messagingPackage(
+    () => mockMessaging,
+  );
 });
 
 jest.mock('@react-native-firebase/storage', () => {
@@ -205,9 +217,13 @@ jest.mock('@react-native-firebase/crashlytics', () => {
     recordError: jest.fn(),
     setUserId: jest.fn(() => Promise.resolve()),
     setAttribute: jest.fn(() => Promise.resolve()),
+    setAttributes: jest.fn(() => Promise.resolve()),
     setCrashlyticsCollectionEnabled: jest.fn(() => Promise.resolve()),
+    crash: jest.fn(),
   };
-  return () => mockCrashlytics;
+  return require('./__mocks__/firebase-modular/namespaced-services').crashlyticsPackage(
+    () => mockCrashlytics,
+  );
 });
 
 // Mock @react-native-async-storage/async-storage
@@ -247,12 +263,8 @@ jest.mock('react-native-fast-image', () => {
   const FastImage = React.forwardRef((props, ref) =>
     React.createElement(Image, {...props, ref}),
   );
-  FastImage.resizeMode = {
-    contain: 'contain',
-    cover: 'cover',
-    stretch: 'stretch',
-    center: 'center',
-  };
+  // FastImage 10 removed resizeMode (objectFit replaces it) and added setDefaults.
+  FastImage.setDefaults = jest.fn();
   FastImage.priority = {low: 'low', normal: 'normal', high: 'high'};
   FastImage.cacheControl = {
     immutable: 'immutable',
@@ -304,23 +316,6 @@ jest.mock('@invertase/react-native-apple-authentication', () => ({
     AppleAuthRequestOperation: {LOGIN: 0},
     AppleAuthRequestScope: {FULL_NAME: 0, EMAIL: 1},
   },
-}));
-
-jest.mock('react-native-fbsdk-next', () => ({
-  LoginManager: {
-    logInWithPermissions: jest.fn(() => Promise.resolve({isCancelled: false})),
-    logOut: jest.fn(),
-  },
-  AccessToken: {
-    getCurrentAccessToken: jest.fn(() =>
-      Promise.resolve({accessToken: 'mock-fb-token'}),
-    ),
-  },
-  GraphRequest: jest.fn(),
-  GraphRequestManager: jest.fn(() => ({
-    addRequest: jest.fn().mockReturnThis(),
-    start: jest.fn(),
-  })),
 }));
 
 // Mock react-native-webview
@@ -394,23 +389,38 @@ jest.mock('react-native-image-picker', () => ({
   CameraOptions: {},
 }));
 
-// Mock react-native-document-picker
-jest.mock('react-native-document-picker', () => ({
-  default: {
+// Mock @react-native-documents/picker (replaced react-native-document-picker in the RN 0.88
+// upgrade). errorCodes/isErrorWithCode are the library's real ones, as in regroup/mobile.
+jest.mock('@react-native-documents/picker', () => {
+  const path = require('path');
+  const errors = jest.requireActual(
+    path.join(
+      path.dirname(
+        require.resolve('@react-native-documents/picker/package.json'),
+      ),
+      'lib/module/errors.js',
+    ),
+  );
+  return {
     pick: jest.fn(() =>
       Promise.resolve([
         {uri: 'mock://file.pdf', name: 'file.pdf', type: 'application/pdf'},
       ]),
     ),
-  },
-  pick: jest.fn(() =>
-    Promise.resolve([
-      {uri: 'mock://file.pdf', name: 'file.pdf', type: 'application/pdf'},
-    ]),
-  ),
-  isCancel: jest.fn(() => false),
-  types: {pdf: 'application/pdf', images: 'image/*', allFiles: '*/*'},
-}));
+    keepLocalCopy: jest.fn(({files}) =>
+      Promise.resolve(
+        files.map(f => ({
+          status: 'success',
+          sourceUri: f.uri,
+          localUri: `file:///mock/caches/${f.fileName}`,
+        })),
+      ),
+    ),
+    types: {pdf: 'application/pdf', images: 'image/*', allFiles: '*/*'},
+    errorCodes: errors.errorCodes,
+    isErrorWithCode: errors.isErrorWithCode,
+  };
+});
 
 // Mock react-native-maps
 jest.mock('react-native-maps', () => {

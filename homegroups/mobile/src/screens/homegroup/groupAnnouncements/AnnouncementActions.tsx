@@ -1,6 +1,6 @@
 import React from 'react';
 import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import FeatureTooltip from '../../../components/subscription/FeatureTooltip';
 
 export function SubscriptionExpiredBanner({onPress}: {onPress: () => void}) {

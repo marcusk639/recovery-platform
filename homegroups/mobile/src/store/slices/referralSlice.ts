@@ -1,5 +1,5 @@
 import {createSlice, createAsyncThunk, PayloadAction} from '@reduxjs/toolkit';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {RootState} from '../types';
 
 // ==================== Types ====================
@@ -24,7 +24,7 @@ export const fetchReferralStats = createAsyncThunk(
   'referral/fetchReferralStats',
   async (_, {rejectWithValue}) => {
     try {
-      const callable = functions().httpsCallable('getReferralStats');
+      const callable = httpsCallable(getFunctions(), 'getReferralStats');
       const result = await callable({});
       return result.data as ReferralStats;
     } catch (error: any) {
@@ -39,7 +39,7 @@ export const generateCode = createAsyncThunk(
   'referral/generateCode',
   async ({groupId}: {groupId: string}, {rejectWithValue}) => {
     try {
-      const callable = functions().httpsCallable('generateReferralCode');
+      const callable = httpsCallable(getFunctions(), 'generateReferralCode');
       const result = await callable({groupId});
       const data = result.data as {code: string};
       return data.code;
@@ -58,7 +58,7 @@ export const applyCode = createAsyncThunk(
     {rejectWithValue},
   ) => {
     try {
-      const callable = functions().httpsCallable('applyReferralCode');
+      const callable = httpsCallable(getFunctions(), 'applyReferralCode');
       const result = await callable({code, groupId});
       return result.data as {success: boolean; referralId: string};
     } catch (error: any) {

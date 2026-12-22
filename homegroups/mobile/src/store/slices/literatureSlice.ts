@@ -5,8 +5,8 @@ import {
   createEntityAdapter,
   createSelector,
 } from '@reduxjs/toolkit';
-import functions from '@react-native-firebase/functions';
-import auth from '@react-native-firebase/auth';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
 import {
   LiteratureIndexDocument,
@@ -73,7 +73,7 @@ export const loadSavedLiterature = createAsyncThunk<
   {rejectValue: string}
 >('literature/loadSaved', async (_, {rejectWithValue}) => {
   try {
-    const user = auth().currentUser;
+    const user = getAuth().currentUser;
     if (!user) throw new Error('Not authenticated');
 
     const savedIds = await LiteratureModel.getSavedIds(user.uid);
@@ -91,7 +91,11 @@ export const loadSavedLiterature = createAsyncThunk<
 
 /** Load group bookmarks */
 export const loadGroupBookmarks = createAsyncThunk<
-  {groupId: string; bookmarks: GroupLiteratureBookmarkDocument[]; items: LiteratureIndexDocument[]},
+  {
+    groupId: string;
+    bookmarks: GroupLiteratureBookmarkDocument[];
+    items: LiteratureIndexDocument[];
+  },
   string,
   {rejectValue: string}
 >('literature/loadGroupBookmarks', async (groupId, {rejectWithValue}) => {
@@ -113,7 +117,7 @@ export const saveLiterature = createAsyncThunk<
   {rejectValue: string}
 >('literature/save', async ({literatureId, save}, {rejectWithValue}) => {
   try {
-    const fn = functions().httpsCallable('saveLiteratureItem');
+    const fn = httpsCallable(getFunctions(), 'saveLiteratureItem');
     const result = await fn({literatureId, save});
     const data = result.data as {saved: boolean; newCount: number};
     return {literatureId, saved: data.saved, newCount: data.newCount};
@@ -131,7 +135,7 @@ export const bookmarkForGroup = createAsyncThunk<
   'literature/bookmarkForGroup',
   async ({groupId, literatureId, note, remove}, {rejectWithValue}) => {
     try {
-      const fn = functions().httpsCallable('bookmarkLiteratureForGroup');
+      const fn = httpsCallable(getFunctions(), 'bookmarkLiteratureForGroup');
       const result = await fn({groupId, literatureId, note, remove});
       const data = result.data as {bookmarked: boolean};
       return {groupId, literatureId, bookmarked: data.bookmarked};

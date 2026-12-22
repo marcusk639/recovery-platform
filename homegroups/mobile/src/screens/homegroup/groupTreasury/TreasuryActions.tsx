@@ -1,6 +1,7 @@
 import React from 'react';
 import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import FeatureTooltip from '../../../components/subscription/FeatureTooltip';
 import type {GroupScopedRoute} from '../groupOverview/useGroupOverviewNavigation';
 
@@ -58,7 +59,7 @@ export function TreasuryActions({
 type LinkSpec = {
   screen: GroupScopedRoute;
   label: string;
-  icon: string;
+  icon: MaterialDesignIconsIconName;
   iconColor: string;
   testID: string;
   visible: boolean;
@@ -74,7 +75,7 @@ function buildLinks({canManage, showTrends}: LinksProps): LinkSpec[] {
   const link = (
     screen: GroupScopedRoute,
     label: string,
-    icon: string,
+    icon: MaterialDesignIconsIconName,
     iconColor: string,
     testID: string,
     visible = canManage,

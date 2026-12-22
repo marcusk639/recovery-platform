@@ -86,7 +86,7 @@ export const styles = StyleSheet.create({
     width: '48%',
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(255, 255, 255, 0.7)',
     justifyContent: 'center',
     alignItems: 'center',
@@ -211,10 +211,5 @@ export const styles = StyleSheet.create({
   cardForm: {
     height: 200,
     marginBottom: 16,
-  },
-  cardFormStyle: {
-    backgroundColor: '#F9F9F9',
-    borderRadius: 8,
-    textColor: '#212121',
   },
 });

@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {Alert} from 'react-native';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import type {HomeGroup} from '../../../types';
 import {useAppDispatch} from '../../../store';
 import {fetchUserData} from '../../../store/slices/authSlice';
@@ -36,7 +36,7 @@ export function useGroupJoin(viewGroup: (group: HomeGroup) => void): GroupJoin {
     try {
       setJoining(group.id);
 
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         return;
       }
@@ -64,7 +64,7 @@ export function useGroupJoin(viewGroup: (group: HomeGroup) => void): GroupJoin {
     if (!group.id) {
       return;
     }
-    if (!auth().currentUser) {
+    if (!getAuth().currentUser) {
       // Remember the group and ask the user to sign up first.
       setPendingJoinGroup(group);
       setShowAuthModal(true);

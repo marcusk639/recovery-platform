@@ -11,9 +11,16 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import functions from '@react-native-firebase/functions';
-import firestore from '@react-native-firebase/firestore';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
+import {
+  collection,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {
   VictoryChart,
   VictoryLine,
@@ -84,7 +91,7 @@ const TreasuryTrendsScreen: React.FC = () => {
   const loadData = async (gran: GranularityType, numPeriods: number) => {
     setLoading(true);
     try {
-      const callable = functions().httpsCallable('getTreasuryTrends');
+      const callable = httpsCallable(getFunctions(), 'getTreasuryTrends');
       const result = await callable({
         groupId,
         granularity: gran,
@@ -129,12 +136,14 @@ const TreasuryTrendsScreen: React.FC = () => {
       rangeStart.setDate(1);
       rangeStart.setHours(0, 0, 0, 0);
 
-      const txSnap = await firestore()
-        .collection('transactions')
-        .where('groupId', '==', groupId)
-        .where('createdAt', '>=', rangeStart)
-        .orderBy('createdAt', 'asc')
-        .get();
+      const txSnap = await getDocs(
+        query(
+          collection(getFirestore(), 'transactions'),
+          where('groupId', '==', groupId),
+          where('createdAt', '>=', rangeStart),
+          orderBy('createdAt', 'asc'),
+        ),
+      );
 
       const transactions: TransactionExportDocument[] = txSnap.docs.map(d => ({
         id: d.id,

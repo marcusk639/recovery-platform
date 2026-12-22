@@ -1,6 +1,6 @@
 import React from 'react';
 import {FlatList, StyleSheet, View} from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {FilterOption, FilterSheet, optionIconColor} from './FilterSheet';
 import {
   RADIUS_OPTIONS,

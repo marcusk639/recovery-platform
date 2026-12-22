@@ -1,5 +1,5 @@
 import {createEntityAdapter} from '@reduxjs/toolkit';
-import type {FirebaseAuthTypes} from '@react-native-firebase/auth';
+import type {AuthUser} from '../../../types/firebaseAuth';
 import type {Location, OnboardingData} from '../../../types';
 import type {Sponsorship, SponsorSettings} from '../../../types/sponsorship';
 
@@ -67,7 +67,7 @@ export interface UpdateUserPhoneNumberPayload {
 }
 
 export interface AuthState {
-  user: FirebaseAuthTypes.User | null;
+  user: AuthUser | null;
   onboardingComplete: boolean | null; // null = not checked yet
   onboardingData: OnboardingData | null;
   users: ReturnType<typeof usersAdapter.getInitialState>;

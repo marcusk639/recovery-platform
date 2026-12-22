@@ -25,10 +25,12 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 // --- Firebase auth: user1 is logged in ---
-jest.mock('@react-native-firebase/auth', () => () => ({
-  currentUser: {uid: 'user1', email: 'admin@test.com'},
-  onAuthStateChanged: jest.fn(() => jest.fn()),
-}));
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').authPackage(() => ({
+    currentUser: {uid: 'user1', email: 'admin@test.com'},
+    onAuthStateChanged: jest.fn(() => jest.fn()),
+  })),
+);
 
 // --- Firestore: mock chained collection().doc().onSnapshot()/get() calls ---
 // This screen calls firestore() directly (not through a slice/model), so
@@ -58,7 +60,7 @@ jest.mock('@react-native-firebase/firestore', () => {
     };
   });
   const fn = () => ({collection: mockCollection});
-  return fn;
+  return require('../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(fn);
 });
 
 // --- Redux store: call selector with empty state; each slice returns mock data ---
@@ -80,7 +82,7 @@ jest.mock('../store/slices/groupsSlice', () => ({
 }));
 
 // --- Native deps ---
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock('@react-native-vector-icons/material-design-icons/static', () => 'Icon');
 
 import TreasurerHandoffScreen from '../screens/homegroup/TreasurerHandoffScreen';
 

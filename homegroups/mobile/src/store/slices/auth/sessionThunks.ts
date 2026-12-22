@@ -1,8 +1,14 @@
 import {createAsyncThunk} from '@reduxjs/toolkit';
-import auth from '@react-native-firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  getAuth,
+  signInWithEmailAndPassword,
+  signOut as firebaseSignOut,
+} from '@react-native-firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {UserModel} from '../../../models/UserModel';
 import type {User} from '../../../types';
+import type {AuthUser} from '../../../types/firebaseAuth';
 import {logger} from '../../../utils/logger';
 import type {UserData} from './authState';
 import {mapUserToSliceData} from './mapUserToSliceData';
@@ -33,7 +39,8 @@ export const signIn = createAsyncThunk(
     {dispatch, rejectWithValue},
   ) => {
     try {
-      const userCredential = await auth().signInWithEmailAndPassword(
+      const userCredential = await signInWithEmailAndPassword(
+        getAuth(),
         email,
         password,
       );
@@ -56,12 +63,13 @@ export const signUp = createAsyncThunk(
     {dispatch, rejectWithValue},
   ) => {
     try {
-      const userCredential = await auth().createUserWithEmailAndPassword(
+      const userCredential = await createUserWithEmailAndPassword(
+        getAuth(),
         email,
         password,
       );
 
-      await userCredential.user.updateProfile({
+      await (userCredential.user as unknown as AuthUser).updateProfile({
         displayName,
       });
 
@@ -98,7 +106,7 @@ export const signOut = createAsyncThunk<
     }
 
     // Sign out from Firebase
-    await auth().signOut();
+    await firebaseSignOut(getAuth());
     return null;
   } catch (error: any) {
     return rejectWithValue(error.message || 'Failed to sign out');

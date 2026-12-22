@@ -11,6 +11,11 @@
  *
  * Test files import ONLY from this module, which guarantees the mocks are
  * registered before the slices under test are evaluated.
+ *
+ * The fakes keep their namespaced shape; each package mock is wrapped with
+ * the modular-API adapters in __mocks__/firebase-modular (RN 0.88 upgrade),
+ * so `getDoc(doc(collection(getFirestore(), 'c'), id))` reaches the same
+ * recording refs, and records the same calls, as the namespaced chain did.
  */
 import {configureStore} from '@reduxjs/toolkit';
 import firestore from '@react-native-firebase/firestore';
@@ -23,7 +28,9 @@ jest.mock('@react-native-firebase/auth', () => {
   const state: {currentUser: unknown} = {currentUser: null};
   const authFn: any = () => state;
   authFn.__state = state;
-  return authFn;
+  return require('../../../../__mocks__/firebase-modular/namespaced-packages').authPackage(
+    authFn,
+  );
 });
 
 jest.mock('@react-native-firebase/firestore', () => {
@@ -67,7 +74,7 @@ jest.mock('@react-native-firebase/firestore', () => {
     id,
     collection: (name: string) => collectionRef(`${path}/${name}`, []),
     get: () =>
-      record('get', path, {}, {id, exists: false, data: () => undefined}),
+      record('get', path, {}, {id, exists: () => false, data: () => undefined}),
     set: (data: unknown, options?: unknown) =>
       record('set', path, options ? {data, options} : {data}, undefined),
   });
@@ -99,7 +106,9 @@ jest.mock('@react-native-firebase/firestore', () => {
     }),
   };
   firestoreFn.__fake = fake;
-  return firestoreFn;
+  return require('../../../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(
+    firestoreFn,
+  );
 });
 
 jest.mock('@react-native-firebase/storage', () => {
@@ -116,14 +125,18 @@ jest.mock('@react-native-firebase/storage', () => {
     getDownloadURL: () =>
       fake.record('getDownloadURL', path, {}, `https://files/${path}`),
   });
-  return () => ({ref});
+  return require('../../../../__mocks__/firebase-modular/namespaced-services').storagePackage(
+    () => ({ref}),
+  );
 });
 
 jest.mock('@react-native-firebase/functions', () => {
   const {__fake: fake} = jest.requireMock('@react-native-firebase/firestore');
   const httpsCallable = (name: string) => (data: unknown) =>
     fake.record('callable', name, {data}, {data: {}});
-  return () => ({httpsCallable});
+  return require('../../../../__mocks__/firebase-modular/namespaced-packages').functionsPackage(
+    () => ({httpsCallable}),
+  );
 });
 
 // ─── Fake controls ────────────────────────────────────────────────────────────
@@ -183,7 +196,7 @@ export function querySnapshot(docs: Array<{id: string; data: object}>) {
 
 /** A document snapshot; `data` undefined means the document is missing. */
 export function docSnapshot(id: string, data: object | undefined) {
-  return {id, exists: data !== undefined, data: () => data};
+  return {id, exists: () => data !== undefined, data: () => data};
 }
 
 /** A Firestore-Timestamp lookalike: it has toDate() but no Date methods. */

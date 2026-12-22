@@ -53,26 +53,38 @@ export const mockAuth: {currentUser: MockUser | null; signOut: jest.Mock} = {
   currentUser: null,
   signOut: mockSignOut,
 };
-jest.mock('@react-native-firebase/auth', () => () => mockAuth);
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').authPackage(
+    () => mockAuth,
+  ),
+);
 
 export const mockHttpsCallable = jest.fn();
 export const mockCallable = jest.fn();
-jest.mock('@react-native-firebase/functions', () => () => ({
-  httpsCallable: (name: string) => {
-    mockHttpsCallable(name);
-    return mockCallable;
-  },
-}));
+jest.mock('@react-native-firebase/functions', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').functionsPackage(
+    () => ({
+      httpsCallable: (name: string) => {
+        mockHttpsCallable(name);
+        return mockCallable;
+      },
+    }),
+  ),
+);
 
 export const mockStorageRef = jest.fn();
 export const mockPutFile = jest.fn();
 export const mockGetDownloadURL = jest.fn();
-jest.mock('@react-native-firebase/storage', () => () => ({
-  ref: (path: string) => {
-    mockStorageRef(path);
-    return {putFile: mockPutFile, getDownloadURL: mockGetDownloadURL};
-  },
-}));
+jest.mock('@react-native-firebase/storage', () =>
+  require('../../__mocks__/firebase-modular/namespaced-services').storagePackage(
+    () => ({
+      ref: (path: string) => {
+        mockStorageRef(path);
+        return {putFile: mockPutFile, getDownloadURL: mockGetDownloadURL};
+      },
+    }),
+  ),
+);
 
 export const mockLaunchImageLibrary = jest.fn();
 jest.mock('react-native-image-picker', () => ({

@@ -1,6 +1,6 @@
 import React from 'react';
 import {Animated, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {REACTIONS} from './groupChatRules';
 
 type Props = {
@@ -72,7 +72,7 @@ export function ReactionPicker({messageId, opacity, ...actions}: Props) {
 
 const styles = StyleSheet.create({
   reactionPickerContainer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-end',
     zIndex: 1000,

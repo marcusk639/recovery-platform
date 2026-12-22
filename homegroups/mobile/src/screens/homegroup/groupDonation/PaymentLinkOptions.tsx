@@ -1,6 +1,6 @@
 import React from 'react';
 import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import type {PaymentLinks} from '../../../types';
 import type {PaymentMethod} from '../groupOverview/groupOverviewRules';
 import {enabledPaymentMethods} from '../groupOverview/groupOverviewRules';
@@ -21,7 +21,7 @@ export function PaymentLinkOptions({paymentLinks, amount, ...props}: Props) {
       <Text style={styles.sectionTitle}>Select amount</Text>
       <AmountChips selected={amount} onSelect={props.onSelectAmount} />
 
-      <Text style={[styles.sectionTitle, {marginTop: 20}]}>
+      <Text style={[styles.sectionTitle, styles.methodsTitle]}>
         Choose how to donate
       </Text>
 
@@ -62,6 +62,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     marginBottom: 16,
     textAlign: 'center',
+  },
+  methodsTitle: {
+    marginTop: 20,
   },
   paymentLinksContainer: {
     marginBottom: 24,

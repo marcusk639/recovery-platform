@@ -5,7 +5,7 @@ import {
   createEntityAdapter,
   createSelector,
 } from '@reduxjs/toolkit';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
 import {RecurringTransaction} from '../../types/domain/recurring-transaction';
 import {RecurringTransactionModel} from '../../models/RecurringTransactionModel';
@@ -47,7 +47,7 @@ export const createRecurringTransaction = createAsyncThunk(
   'recurringTransactions/create',
   async (params: NewRecurringTransaction, {rejectWithValue}) => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) throw new Error('Not authenticated');
 
       return await RecurringTransactionModel.create(params, currentUser.uid);

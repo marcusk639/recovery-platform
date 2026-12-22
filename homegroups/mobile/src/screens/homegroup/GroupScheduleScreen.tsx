@@ -8,8 +8,8 @@ import {
   View,
 } from 'react-native';
 import {useRoute, RouteProp} from '@react-navigation/native';
-import auth from '@react-native-firebase/auth';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getAuth} from '@react-native-firebase/auth';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import LoadingOverlay from '../../components/common/LoadingOverlay';
 import MeetingModal from '../../components/meetings/MeetingModal';
 import type {GroupStackParamList} from '../../types/navigation';
@@ -28,7 +28,7 @@ type GroupScheduleScreenRouteProp = RouteProp<
 
 const GroupScheduleScreen: React.FC = () => {
   const {groupId, groupName} = useRoute<GroupScheduleScreenRouteProp>().params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   const data = useScheduleData(groupId);
   const isAdmin = isGroupAdmin(data.group, currentUser?.uid);

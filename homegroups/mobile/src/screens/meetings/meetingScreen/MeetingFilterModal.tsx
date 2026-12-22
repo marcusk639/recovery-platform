@@ -9,7 +9,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import {useModalInsets} from '../../../hooks/useModalInsets';
 import {
   DAY_OPTIONS,
   MEETING_TYPE_OPTIONS,
@@ -85,6 +86,7 @@ export function MeetingFilterModal({
   onClose,
   onApply,
 }: Props) {
+  const modalInsets = useModalInsets();
   return (
     <Modal
       visible={visible}
@@ -93,7 +95,13 @@ export function MeetingFilterModal({
       onRequestClose={onClose}
       testID="meetings-filter-modal">
       <Pressable style={modalStyles.modalOverlay}>
-        <View style={styles.filterModalContainer}>
+        <View
+          style={[
+            styles.filterModalContainer,
+            modalInsets.bottom > 0 && {
+              paddingBottom: 20 + modalInsets.bottom,
+            },
+          ]}>
           <View style={styles.pullIndicator} />
           <View style={modalStyles.locationModalHeader}>
             <Text style={modalStyles.locationModalTitle}>Filters</Text>

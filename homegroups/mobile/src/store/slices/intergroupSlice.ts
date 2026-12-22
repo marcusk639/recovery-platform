@@ -6,12 +6,14 @@ import {
   PayloadAction,
 } from '@reduxjs/toolkit';
 import {RootState} from '../types';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {IntergroupDocument, GroupDocument} from '../../types/schema';
 import {IntergroupModel} from '../../models/IntergroupModel';
 
 // Entity adapter for affiliated groups
-const affiliatedGroupsAdapter = createEntityAdapter<GroupDocument & { id: string }>();
+const affiliatedGroupsAdapter = createEntityAdapter<
+  GroupDocument & {id: string}
+>();
 
 export interface IntergroupState {
   intergroup: IntergroupDocument | null;
@@ -47,49 +49,66 @@ export const loadAffiliatedGroups = createAsyncThunk<
   (GroupDocument & {id: string})[],
   string,
   {rejectValue: string}
->('intergroup/loadAffiliatedGroups', async (intergroupId, {rejectWithValue}) => {
-  try {
-    const intergroup = await IntergroupModel.getIntergroup(intergroupId);
-    if (!intergroup) return [];
+>(
+  'intergroup/loadAffiliatedGroups',
+  async (intergroupId, {rejectWithValue}) => {
+    try {
+      const intergroup = await IntergroupModel.getIntergroup(intergroupId);
+      if (!intergroup) return [];
 
-    const affiliatedGroupIds: string[] = intergroup.affiliatedGroupIds || [];
-    if (affiliatedGroupIds.length === 0) return [];
+      const affiliatedGroupIds: string[] = intergroup.affiliatedGroupIds || [];
+      if (affiliatedGroupIds.length === 0) return [];
 
-    return await IntergroupModel.getGroupsByIds(affiliatedGroupIds);
-  } catch (error: any) {
-    return rejectWithValue(error.message || 'Failed to load affiliated groups');
-  }
-});
+      return await IntergroupModel.getGroupsByIds(affiliatedGroupIds);
+    } catch (error: any) {
+      return rejectWithValue(
+        error.message || 'Failed to load affiliated groups',
+      );
+    }
+  },
+);
 
 export const affiliateGroup = createAsyncThunk<
   void,
   {intergroupId: string; groupId: string},
   {rejectValue: string}
->('intergroup/affiliateGroup', async ({intergroupId, groupId}, {rejectWithValue}) => {
-  try {
-    await functions().httpsCallable('affiliateGroupToIntergroup')({
-      intergroupId,
-      groupId,
-    });
-  } catch (error: any) {
-    return rejectWithValue(error.message || 'Failed to affiliate group');
-  }
-});
+>(
+  'intergroup/affiliateGroup',
+  async ({intergroupId, groupId}, {rejectWithValue}) => {
+    try {
+      await httpsCallable(
+        getFunctions(),
+        'affiliateGroupToIntergroup',
+      )({
+        intergroupId,
+        groupId,
+      });
+    } catch (error: any) {
+      return rejectWithValue(error.message || 'Failed to affiliate group');
+    }
+  },
+);
 
 export const deaffiliateGroup = createAsyncThunk<
   void,
   {intergroupId: string; groupId: string},
   {rejectValue: string}
->('intergroup/deaffiliateGroup', async ({intergroupId, groupId}, {rejectWithValue}) => {
-  try {
-    await functions().httpsCallable('deaffiliateGroupFromIntergroup')({
-      intergroupId,
-      groupId,
-    });
-  } catch (error: any) {
-    return rejectWithValue(error.message || 'Failed to deaffiliate group');
-  }
-});
+>(
+  'intergroup/deaffiliateGroup',
+  async ({intergroupId, groupId}, {rejectWithValue}) => {
+    try {
+      await httpsCallable(
+        getFunctions(),
+        'deaffiliateGroupFromIntergroup',
+      )({
+        intergroupId,
+        groupId,
+      });
+    } catch (error: any) {
+      return rejectWithValue(error.message || 'Failed to deaffiliate group');
+    }
+  },
+);
 
 const intergroupSlice = createSlice({
   name: 'intergroup',
@@ -137,9 +156,12 @@ const intergroupSlice = createSlice({
 });
 
 // Selectors
-const affiliatedGroupsSelectors = affiliatedGroupsAdapter.getSelectors<RootState>(
-  state => (state as any).intergroup?.affiliatedGroups ?? affiliatedGroupsAdapter.getInitialState(),
-);
+const affiliatedGroupsSelectors =
+  affiliatedGroupsAdapter.getSelectors<RootState>(
+    state =>
+      (state as any).intergroup?.affiliatedGroups ??
+      affiliatedGroupsAdapter.getInitialState(),
+  );
 
 export const selectIntergroup = (state: RootState) =>
   (state as any).intergroup?.intergroup as IntergroupDocument | null;

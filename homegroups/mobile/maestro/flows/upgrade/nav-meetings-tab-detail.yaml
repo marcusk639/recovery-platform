@@ -1,0 +1,64 @@
+# Flow: React Navigation 7 walk, Meetings tab -> meeting detail (Task 12 / decision record §9.2:
+# "Meetings tab -> meeting detail").
+#
+# Why this walk: MeetingFinderScreen is a bare tab screen; handleMeetingPress
+# (MeetingFinderScreen.tsx:233-241) calls navigation.navigate('MeetingDetail'), a route that only
+# exists in the Home tab's GroupStackNavigator (GroupStackNavigator.tsx:527). React Navigation 7
+# resolves that only with navigationInChildEnabled (src/navigation/containerProps.ts); without it the
+# tap did nothing (decision record §6, "React Navigation 7 routing").
+#
+# Persona: EMAIL, default test-admin@homegroups-e2e.com.
+# Prerequisites: at least one meeting card in the finder for the device location. The seeded meeting
+#   has no lat/lng, so the seed alone may give "No Meetings Found". Point the device at an area with
+#   meetings: -e MEETING_LAT=... -e MEETING_LNG=... (default Springfield, IL), or seed a meeting
+#   with lat/lng near it. The flow fails with a clear label when the list is empty.
+# Writes data: no.
+# Platforms: iOS and Android.
+# Detail screen marker: MeetingDetailScreen has no root testID; "favorite-toggle"
+#   (MeetingDetailScreen.tsx:194) and the "When" label (:218) render only once the meeting loads,
+#   plus the header title "Meeting Details" (GroupStackNavigator.tsx:530).
+#   Needs testID: "meeting-detail-screen" on the SafeAreaView at MeetingDetailScreen.tsx:183.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+---
+- setLocation:
+    latitude: ${MEETING_LAT || 39.7817}
+    longitude: ${MEETING_LNG || -89.6501}
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow: ../../subflows/upgrade-meetings-tab.yaml
+- extendedWaitUntil:
+    notVisible:
+      id: "meeting-finder-loader"
+    timeout: 30000
+- assertNotVisible:
+    text: "No Meetings Found"
+    label: "No meeting near the device location: set MEETING_LAT/MEETING_LNG (see header)"
+- extendedWaitUntil:
+    visible:
+      id: "meeting-card-.*"
+    timeout: 20000
+- takeScreenshot: nav-meetings-01-finder
+- tapOn:
+    id: "meeting-card-.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      text: ".*Get Directions.*"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "favorite-toggle"
+    timeout: 20000
+- assertVisible: "When"
+- assertNotVisible:
+    text: ".*Invalid [Dd]ate.*"
+- takeScreenshot: nav-meetings-02-detail
+# The detail screen was pushed onto the Home tab's stack; header back must leave it.
+- runFlow: ../../subflows/upgrade-back.yaml
+- assertNotVisible: ".*Get Directions.*"
+- takeScreenshot: nav-meetings-03-after-back

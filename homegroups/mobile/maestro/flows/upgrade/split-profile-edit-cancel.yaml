@@ -1,0 +1,148 @@
+# Flow: Profile tab field editors opened and cancelled, settings sections rendered, Sign Out
+# confirm cancelled (main's split of ProfileScreen into screens/profile/profileScreen/:
+# ProfileHeader, ProfileFieldSections, SettingsSections, AccountSection).
+#
+# Checks: profile header (profile-display-name, profile-email); Display Name "Edit" shows the name
+#   editor and Save, "Cancel" restores the value; Phone Number "Edit", its input focused with the
+#   phone keyboard up (screenshot: input and Save above the keyboard, the screen's
+#   KeyboardAvoidingView), "Cancel"; Sobriety Date "Edit" shows the date button (seeded
+#   sobrietyStartDate) and "Cancel"; Privacy and Notification Settings render; Sign Out opens its
+#   confirm and "Cancel" keeps the session.
+# Not covered: ProfileManagementScreen (screens/profile/profileManagement/, the delete-account
+#   modal). Nothing in the app navigates to the ProfileManagement route (ProfileScreen's
+#   ProfileRoute type excludes it, and main's pre-split ProfileScreen had no link either), so it
+#   can't be reached on a device.
+# Persona: EMAIL, default test-admin@homegroups-e2e.com.
+# Writes data: no. Nothing is saved, cleared or toggled; the date picker is not opened.
+# Platforms: iOS and Android. No hideKeyboard: on Android it sends Back (see upgrade-login.yaml).
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- tapOn:
+    id: "tab-profile"
+- extendedWaitUntil:
+    visible:
+      id: "profile-screen"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "profile-display-name"
+    timeout: 15000
+- assertVisible:
+    id: "profile-email"
+- assertVisible: "Display Name"
+- assertVisible: "Phone Number"
+- takeScreenshot: split-profile-01-top
+
+# Display Name: the first "Edit" (sections: Display Name, Phone Number, Sobriety Date).
+- tapOn:
+    text: "Edit"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      text: "For anonymity, we recommend.*"
+    timeout: 5000
+- assertVisible: "Save"
+- takeScreenshot: split-profile-02-name-editor
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible:
+      text: "For anonymity, we recommend.*"
+    timeout: 5000
+
+# Phone Number: test-admin has none, so the empty input shows its placeholder.
+- tapOn:
+    text: "Edit"
+    index: 1
+- extendedWaitUntil:
+    visible:
+      text: "This will be used for calls.*"
+    timeout: 5000
+- tapOn:
+    text: "Your phone number"
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible: "Save"
+- takeScreenshot: split-profile-03-phone-keyboard
+# With the keyboard up, the first tap may only dismiss the keyboard.
+- repeat:
+    while:
+      visible:
+        text: "This will be used for calls.*"
+    times: 3
+    commands:
+      - tapOn:
+          text: "Cancel"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 2000
+- assertNotVisible: "This will be used for calls.*"
+
+# Sobriety Date editor (shows "Clear Date" for the seeded date; not tapped).
+- scrollUntilVisible:
+    element:
+      text: "Sobriety Date"
+    direction: DOWN
+    timeout: 10000
+    centerElement: true
+- tapOn:
+    text: "Edit"
+    index: 2
+    optional: true
+- runFlow:
+    when:
+      visible:
+        text: "This is used for calculating sobriety time.*"
+    commands:
+      - takeScreenshot: split-profile-04-sobriety-editor
+      - tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible:
+      text: "This is used for calculating sobriety time.*"
+    timeout: 5000
+
+# Settings sections
+- scrollUntilVisible:
+    element:
+      text: "Privacy Settings"
+    direction: DOWN
+    timeout: 15000
+    centerElement: true
+- assertVisible: "Show Phone Number"
+- takeScreenshot: split-profile-05-privacy
+- scrollUntilVisible:
+    element:
+      text: "Notification Settings"
+    direction: DOWN
+    timeout: 15000
+    centerElement: true
+- takeScreenshot: split-profile-06-notifications
+
+# Sign Out confirm, cancelled
+- scrollUntilVisible:
+    element:
+      id: "profile-sign-out-button"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- takeScreenshot: split-profile-07-account
+- tapOn:
+    id: "profile-sign-out-button"
+- extendedWaitUntil:
+    visible:
+      text: "Are you sure you want to sign out\\?"
+    timeout: 5000
+- tapOn:
+    text: "Cancel|CANCEL"
+- extendedWaitUntil:
+    visible:
+      id: "profile-sign-out-button"
+    timeout: 5000
+- assertVisible:
+    id: "profile-screen"

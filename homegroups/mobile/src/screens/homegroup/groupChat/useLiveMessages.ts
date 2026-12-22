@@ -1,5 +1,5 @@
 import {useCallback, useEffect} from 'react';
-import type {FirebaseAuthTypes} from '@react-native-firebase/auth';
+import type {User} from '@react-native-firebase/auth';
 import {ChatModel, type ChatMessage} from '../../../models/ChatModel';
 import {useAppDispatch} from '../../../store';
 import {markMessageAsRead, setMessages} from '../../../store/slices/chatSlice';
@@ -13,7 +13,7 @@ import {unreadFromOthers} from './groupChatRules';
 export function useLiveMessages(
   groupId: string,
   status: string,
-  currentUser: FirebaseAuthTypes.User | null,
+  currentUser: User | null,
 ) {
   const dispatch = useAppDispatch();
 

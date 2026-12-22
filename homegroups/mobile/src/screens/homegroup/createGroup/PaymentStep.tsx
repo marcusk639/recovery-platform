@@ -14,10 +14,17 @@ const PaymentStep: React.FC<Props> = ({onCardChange}) => (
     <CardForm
       onFormComplete={onCardChange}
       style={styles.cardForm}
-      cardStyle={styles.cardFormStyle}
+      cardStyle={cardFormStyle}
       testID="create-group-card-form"
     />
   </View>
 );
 
 export default PaymentStep;
+
+// Stripe CardForm styling (CardFormView.Styles), not a React Native style.
+const cardFormStyle: CardFormView.Styles = {
+  backgroundColor: '#F9F9F9',
+  borderRadius: 8,
+  textColor: '#212121',
+};

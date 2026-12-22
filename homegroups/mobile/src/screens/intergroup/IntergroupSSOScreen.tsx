@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {IntergroupStackParamList} from '../../types/navigation';
 import {useAppSelector} from '../../store';
 import {
@@ -69,7 +69,10 @@ const IntergroupSSOScreen: React.FC = () => {
     }
     setSaving(true);
     try {
-      await functions().httpsCallable('configureSSO')({
+      await httpsCallable(
+        getFunctions(),
+        'configureSSO',
+      )({
         intergroupId,
         emailDomains: domains,
         autoJoinGroupId,

@@ -1,7 +1,7 @@
 import React from 'react';
 import {Linking, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import FastImage from 'react-native-fast-image';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import type {ChatAttachment} from '../../../models/ChatModel';
 import {formatDuration, formatFileSize} from './groupChatRules';
 
@@ -19,7 +19,7 @@ function ImageAttachment({url, onPress}: {url: string; onPress: () => void}) {
       <FastImage
         source={{uri: url}}
         style={styles.imageAttachment}
-        resizeMode={FastImage.resizeMode.contain}
+        objectFit="contain"
       />
       <View style={styles.imageOverlay}>
         <Icon name="magnify-plus-outline" size={16} color="#FFFFFF" />

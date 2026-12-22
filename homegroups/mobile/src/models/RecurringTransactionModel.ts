@@ -1,10 +1,22 @@
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+} from '@react-native-firebase/firestore';
 import type {
   RecurringTransaction,
   RecurrenceFrequency,
 } from '../types/domain/recurring-transaction';
 
-const recurring = () => firestore().collection('recurring_transactions');
+const recurring = () => collection(getFirestore(), 'recurring_transactions');
 
 /** What the app supplies for a new recurring transaction. */
 export interface NewRecurringTransaction {
@@ -47,11 +59,14 @@ function toRecurring(d: any, id: string): RecurringTransaction {
 export class RecurringTransactionModel {
   /** A group's recurring transactions, soonest nextDate first. */
   static async getByGroup(groupId: string): Promise<RecurringTransaction[]> {
-    const snap = await recurring()
-      .where('groupId', '==', groupId)
-      .orderBy('nextDate', 'asc')
-      .get();
-    return snap.docs.map(doc => toRecurring(doc.data(), doc.id));
+    const snap = await getDocs(
+      query(
+        recurring(),
+        where('groupId', '==', groupId),
+        orderBy('nextDate', 'asc'),
+      ),
+    );
+    return snap.docs.map(item => toRecurring(item.data(), item.id));
   }
 
   /**
@@ -64,9 +79,9 @@ export class RecurringTransactionModel {
     input: NewRecurringTransaction,
     createdBy: string,
   ): Promise<RecurringTransaction> {
-    const ref = recurring().doc();
-    const now = firestore.Timestamp.now();
-    await ref.set({
+    const ref = doc(recurring());
+    const now = Timestamp.now();
+    await setDoc(ref, {
       id: ref.id,
       groupId: input.groupId,
       type: input.type,
@@ -74,7 +89,7 @@ export class RecurringTransactionModel {
       description: input.description,
       category: input.category,
       frequency: input.frequency,
-      nextDate: firestore.Timestamp.fromDate(input.startDate),
+      nextDate: Timestamp.fromDate(input.startDate),
       isActive: true,
       createdBy,
       createdAt: now,
@@ -95,12 +110,13 @@ export class RecurringTransactionModel {
 
   /** Sets isActive and refreshes updatedAt. */
   static async setActive(id: string, isActive: boolean): Promise<void> {
-    await recurring()
-      .doc(id)
-      .update({isActive, updatedAt: firestore.Timestamp.now()});
+    await updateDoc(doc(recurring(), id), {
+      isActive,
+      updatedAt: Timestamp.now(),
+    });
   }
 
   static async delete(id: string): Promise<void> {
-    await recurring().doc(id).delete();
+    await deleteDoc(doc(recurring(), id));
   }
 }

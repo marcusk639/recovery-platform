@@ -1,7 +1,7 @@
 import React from 'react';
 import {Modal, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import LocationPicker from '../../../components/groups/LocationPicker';
 import {modalStyles} from './modalStyles';
 import type {PickedPlace} from './useMeetingLocation';

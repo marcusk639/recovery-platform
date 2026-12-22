@@ -1,7 +1,25 @@
-import firestore from '@react-native-firebase/firestore';
+import {
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  increment,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
+} from '@react-native-firebase/firestore';
 import {GroupMember, User} from '../types';
 import {GroupMemberDocument} from '../types/schema';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {getRequiredDoc, scheduleTokenRefresh} from './modelHelpers';
 import {logger} from '../utils/logger';
 
@@ -60,7 +78,7 @@ export class MemberModel {
     if (member.roles !== undefined) firestoreData.roles = member.roles;
     if (member.position) firestoreData.position = member.position;
     if (member.sobrietyDate)
-      firestoreData.sobrietyDate = firestore.Timestamp.fromDate(
+      firestoreData.sobrietyDate = Timestamp.fromDate(
         new Date(member.sobrietyDate),
       );
     if (member.phoneNumber !== undefined)
@@ -70,7 +88,7 @@ export class MemberModel {
     if (member.showPhoneNumber !== undefined)
       firestoreData.showPhoneNumber = member.showPhoneNumber;
     if (member.joinedAt)
-      firestoreData.joinedAt = firestore.Timestamp.fromDate(member.joinedAt);
+      firestoreData.joinedAt = Timestamp.fromDate(member.joinedAt);
     if (member.sponsorSettings !== undefined)
       firestoreData.sponsorSettings = member.sponsorSettings;
 
@@ -82,10 +100,12 @@ export class MemberModel {
    */
   static async getGroupMembers(groupId: string): Promise<GroupMember[]> {
     try {
-      const membersSnapshot = await firestore()
-        .collection('members')
-        .where('groupId', '==', groupId)
-        .get();
+      const membersSnapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'members'),
+          where('groupId', '==', groupId),
+        ),
+      );
 
       return membersSnapshot.docs.map(doc => this.fromFirestore(doc));
     } catch (error) {
@@ -99,11 +119,13 @@ export class MemberModel {
    */
   static async getMemberByUserId(userId: string): Promise<GroupMember | null> {
     try {
-      const memberDoc = await firestore()
-        .collection('members')
-        .where('userId', '==', userId)
-        .limit(1)
-        .get();
+      const memberDoc = await getDocs(
+        query(
+          collection(getFirestore(), 'members'),
+          where('userId', '==', userId),
+          limit(1),
+        ),
+      );
 
       return memberDoc.docs.map(doc => this.fromFirestore(doc))[0] || null;
     } catch (error) {
@@ -123,18 +145,20 @@ export class MemberModel {
   ): Promise<void> {
     try {
       // Check if the membership already exists
-      const membershipQuery = await firestore()
-        .collection('members')
-        .where('groupId', '==', groupId)
-        .where('userId', '==', userId)
-        .get();
+      const membershipQuery = await getDocs(
+        query(
+          collection(getFirestore(), 'members'),
+          where('groupId', '==', groupId),
+          where('userId', '==', userId),
+        ),
+      );
 
       if (!membershipQuery.empty) {
         logger.debug('User is already a member of this group');
         return;
       }
 
-      const authUser = auth().currentUser;
+      const authUser = getAuth().currentUser;
       const phoneNumber = authUser?.phoneNumber;
 
       // Get the photoURL from userData or from the auth user as fallback
@@ -161,33 +185,27 @@ export class MemberModel {
         photoUrl: photoUrl || undefined,
       };
 
-      await firestore()
-        .collection('members')
-        .doc(`${groupId}_${userId}`)
-        .set(MemberModel.toFirestore(memberDoc));
+      await setDoc(
+        doc(collection(getFirestore(), 'members'), `${groupId}_${userId}`),
+        MemberModel.toFirestore(memberDoc),
+      );
 
       // Update group memberCount
-      await firestore()
-        .collection('groups')
-        .doc(groupId)
-        .update({
-          memberCount: firestore.FieldValue.increment(1),
-          updatedAt: firestore.FieldValue.serverTimestamp(),
-        });
+      await updateDoc(doc(collection(getFirestore(), 'groups'), groupId), {
+        memberCount: increment(1),
+        updatedAt: serverTimestamp(),
+      });
 
       // Add group to user's homeGroups
-      await firestore()
-        .collection('users')
-        .doc(userId)
-        .update({
-          homeGroups: firestore.FieldValue.arrayUnion(groupId),
-          updatedAt: firestore.FieldValue.serverTimestamp(),
-        });
+      await updateDoc(doc(collection(getFirestore(), 'users'), userId), {
+        homeGroups: arrayUnion(groupId),
+        updatedAt: serverTimestamp(),
+      });
 
       // If the current user joined the group, refresh their token to get new claims
       scheduleTokenRefresh(
         userId,
-        auth().currentUser?.uid,
+        getAuth().currentUser?.uid,
         'Token refresh after joining group',
       );
     } catch (error) {
@@ -202,9 +220,10 @@ export class MemberModel {
   static async removeMember(groupId: string, userId: string): Promise<void> {
     try {
       // Check if membership exists
-      const memberDocRef = firestore()
-        .collection('members')
-        .doc(`${groupId}_${userId}`);
+      const memberDocRef = doc(
+        collection(getFirestore(), 'members'),
+        `${groupId}_${userId}`,
+      );
 
       const memberDoc = await getRequiredDoc(
         'members',
@@ -216,10 +235,9 @@ export class MemberModel {
 
       // If member is admin, check if they're the last admin
       if (memberData.isAdmin) {
-        const groupDoc = await firestore()
-          .collection('groups')
-          .doc(groupId)
-          .get();
+        const groupDoc = await getDoc(
+          doc(collection(getFirestore(), 'groups'), groupId),
+        );
 
         const groupData = groupDoc.data();
 
@@ -232,40 +250,31 @@ export class MemberModel {
         }
 
         // Remove user from admins array in group document
-        await firestore()
-          .collection('groups')
-          .doc(groupId)
-          .update({
-            admins: firestore.FieldValue.arrayRemove(userId),
-            updatedAt: firestore.FieldValue.serverTimestamp(),
-          });
+        await updateDoc(doc(collection(getFirestore(), 'groups'), groupId), {
+          admins: arrayRemove(userId),
+          updatedAt: serverTimestamp(),
+        });
       }
 
       // Remove member document
-      await memberDocRef.delete();
+      await deleteDoc(memberDocRef);
 
       // Update group memberCount
-      await firestore()
-        .collection('groups')
-        .doc(groupId)
-        .update({
-          memberCount: firestore.FieldValue.increment(-1),
-          updatedAt: firestore.FieldValue.serverTimestamp(),
-        });
+      await updateDoc(doc(collection(getFirestore(), 'groups'), groupId), {
+        memberCount: increment(-1),
+        updatedAt: serverTimestamp(),
+      });
 
       // Remove group from user's homeGroups
-      await firestore()
-        .collection('users')
-        .doc(userId)
-        .update({
-          homeGroups: firestore.FieldValue.arrayRemove(groupId),
-          updatedAt: firestore.FieldValue.serverTimestamp(),
-        });
+      await updateDoc(doc(collection(getFirestore(), 'users'), userId), {
+        homeGroups: arrayRemove(groupId),
+        updatedAt: serverTimestamp(),
+      });
 
       // If the current user left the group, refresh their token to remove claims
       scheduleTokenRefresh(
         userId,
-        auth().currentUser?.uid,
+        getAuth().currentUser?.uid,
         'Token refresh after leaving group',
       );
     } catch (error) {
@@ -279,9 +288,10 @@ export class MemberModel {
    */
   static async makeAdmin(groupId: string, userId: string): Promise<void> {
     try {
-      const memberDocRef = firestore()
-        .collection('members')
-        .doc(`${groupId}_${userId}`);
+      const memberDocRef = doc(
+        collection(getFirestore(), 'members'),
+        `${groupId}_${userId}`,
+      );
 
       await getRequiredDoc(
         'members',
@@ -289,10 +299,10 @@ export class MemberModel {
         'Member not found in this group',
       );
 
-      const groupRef = firestore().collection('groups').doc(groupId);
-      const groupDoc = await groupRef.get();
+      const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
+      const groupDoc = await getDoc(groupRef);
 
-      if (!groupDoc.exists) {
+      if (!groupDoc.exists()) {
         throw new Error('Group not found');
       }
 
@@ -306,21 +316,21 @@ export class MemberModel {
       }
 
       // Add user to admins array in group document
-      await groupRef.update({
-        admins: firestore.FieldValue.arrayUnion(userId),
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+      await updateDoc(groupRef, {
+        admins: arrayUnion(userId),
+        updatedAt: serverTimestamp(),
       });
 
       // Update member document with admin status and roles
-      await memberDocRef.update({
+      await updateDoc(memberDocRef, {
         isAdmin: true,
-        roles: firestore.FieldValue.arrayUnion('admin'),
+        roles: arrayUnion('admin'),
       });
 
       // If the current user was made admin, refresh their token to get new claims
       scheduleTokenRefresh(
         userId,
-        auth().currentUser?.uid,
+        getAuth().currentUser?.uid,
         'Token refresh after admin change',
       );
     } catch (error) {
@@ -334,9 +344,10 @@ export class MemberModel {
    */
   static async removeAdmin(groupId: string, userId: string): Promise<void> {
     try {
-      const memberDocRef = firestore()
-        .collection('members')
-        .doc(`${groupId}_${userId}`);
+      const memberDocRef = doc(
+        collection(getFirestore(), 'members'),
+        `${groupId}_${userId}`,
+      );
 
       await getRequiredDoc(
         'members',
@@ -344,10 +355,10 @@ export class MemberModel {
         'Member not found in this group',
       );
 
-      const groupRef = firestore().collection('groups').doc(groupId);
-      const groupDoc = await groupRef.get();
+      const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
+      const groupDoc = await getDoc(groupRef);
 
-      if (!groupDoc.exists) {
+      if (!groupDoc.exists()) {
         throw new Error('Group not found');
       }
 
@@ -366,21 +377,21 @@ export class MemberModel {
       }
 
       // Remove user from admins array in group document
-      await groupRef.update({
-        admins: firestore.FieldValue.arrayRemove(userId),
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+      await updateDoc(groupRef, {
+        admins: arrayRemove(userId),
+        updatedAt: serverTimestamp(),
       });
 
       // Update member document with admin status and roles
-      await memberDocRef.update({
+      await updateDoc(memberDocRef, {
         isAdmin: false,
-        roles: firestore.FieldValue.arrayRemove('admin'),
+        roles: arrayRemove('admin'),
       });
 
       // If the current user lost admin, refresh their token to get new claims
       scheduleTokenRefresh(
         userId,
-        auth().currentUser?.uid,
+        getAuth().currentUser?.uid,
         'Token refresh after admin removal',
       );
     } catch (error) {
@@ -398,9 +409,10 @@ export class MemberModel {
     isTreasurer: boolean,
   ): Promise<void> {
     try {
-      const memberDocRef = firestore()
-        .collection('members')
-        .doc(`${groupId}_${userId}`);
+      const memberDocRef = doc(
+        collection(getFirestore(), 'members'),
+        `${groupId}_${userId}`,
+      );
 
       await getRequiredDoc(
         'members',
@@ -410,21 +422,21 @@ export class MemberModel {
 
       // Update treasurer status and roles
       if (isTreasurer) {
-        await memberDocRef.update({
+        await updateDoc(memberDocRef, {
           isTreasurer: true,
-          roles: firestore.FieldValue.arrayUnion('treasurer'),
+          roles: arrayUnion('treasurer'),
         });
       } else {
-        await memberDocRef.update({
+        await updateDoc(memberDocRef, {
           isTreasurer: false,
-          roles: firestore.FieldValue.arrayRemove('treasurer'),
+          roles: arrayRemove('treasurer'),
         });
       }
 
       // If the current user's treasurer status changed, refresh their token
       scheduleTokenRefresh(
         userId,
-        auth().currentUser?.uid,
+        getAuth().currentUser?.uid,
         'Token refresh after treasurer change',
       );
     } catch (error) {
@@ -443,12 +455,14 @@ export class MemberModel {
     try {
       // Check using both methods for compatibility during migration
       // First try the modern way with userId field
-      const memberQuery = await firestore()
-        .collection('members')
-        .where('groupId', '==', groupId)
-        .where('userId', '==', userId)
-        .limit(1)
-        .get();
+      const memberQuery = await getDocs(
+        query(
+          collection(getFirestore(), 'members'),
+          where('groupId', '==', groupId),
+          where('userId', '==', userId),
+          limit(1),
+        ),
+      );
 
       return !memberQuery.empty;
     } catch (error) {
@@ -463,10 +477,12 @@ export class MemberModel {
   static async getUserGroups(userId: string): Promise<string[]> {
     try {
       // Modern approach using userId field
-      const membersSnapshot = await firestore()
-        .collection('members')
-        .where('userId', '==', userId)
-        .get();
+      const membersSnapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'members'),
+          where('userId', '==', userId),
+        ),
+      );
 
       return membersSnapshot.docs.map(doc => doc.data().groupId);
     } catch (error) {
@@ -484,9 +500,10 @@ export class MemberModel {
     position: string,
   ): Promise<void> {
     try {
-      const memberDocRef = firestore()
-        .collection('members')
-        .doc(`${groupId}_${userId}`);
+      const memberDocRef = doc(
+        collection(getFirestore(), 'members'),
+        `${groupId}_${userId}`,
+      );
 
       await getRequiredDoc(
         'members',
@@ -495,7 +512,7 @@ export class MemberModel {
       );
 
       // Update member position
-      await memberDocRef.update({
+      await updateDoc(memberDocRef, {
         position: position,
       });
     } catch (error) {
@@ -513,9 +530,10 @@ export class MemberModel {
     showSobrietyDate: boolean,
   ): Promise<void> {
     try {
-      const memberDocRef = firestore()
-        .collection('members')
-        .doc(`${groupId}_${userId}`);
+      const memberDocRef = doc(
+        collection(getFirestore(), 'members'),
+        `${groupId}_${userId}`,
+      );
 
       await getRequiredDoc(
         'members',
@@ -524,7 +542,7 @@ export class MemberModel {
       );
 
       // Update sobriety date visibility
-      await memberDocRef.update({
+      await updateDoc(memberDocRef, {
         showSobrietyDate: showSobrietyDate,
       });
     } catch (error) {
@@ -539,10 +557,12 @@ export class MemberModel {
   static async getUserMemberships(userId: string): Promise<GroupMember[]> {
     try {
       // Use the userId field for direct querying
-      const membersSnapshot = await firestore()
-        .collection('members')
-        .where('userId', '==', userId)
-        .get();
+      const membersSnapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'members'),
+          where('userId', '==', userId),
+        ),
+      );
 
       if (__DEV__)
         logger.debug('Found memberships for user', {
@@ -579,10 +599,12 @@ export class MemberModel {
       if (__DEV__) logger.debug('Updating membership documents for user');
 
       // Use the userId field for direct querying
-      const membersSnapshot = await firestore()
-        .collection('members')
-        .where('userId', '==', userId)
-        .get();
+      const membersSnapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'members'),
+          where('userId', '==', userId),
+        ),
+      );
 
       if (__DEV__)
         logger.debug('Found member documents to update', {
@@ -604,7 +626,7 @@ export class MemberModel {
 
       if (userData.sobrietyDate !== undefined) {
         updates.sobrietyDate = userData.sobrietyDate
-          ? firestore.Timestamp.fromDate(new Date(userData.sobrietyDate))
+          ? Timestamp.fromDate(new Date(userData.sobrietyDate))
           : null;
       }
 
@@ -639,7 +661,7 @@ export class MemberModel {
       }
 
       // Add timestamp for all updates
-      updates.updatedAt = firestore.FieldValue.serverTimestamp();
+      updates.updatedAt = serverTimestamp();
 
       // Use a single batch update when possible (Firestore limit is 500 operations per batch)
       const batchSize = 500;
@@ -647,7 +669,7 @@ export class MemberModel {
 
       if (totalDocs <= batchSize) {
         // If we have fewer than 500 documents, use a single batch
-        const batch = firestore().batch();
+        const batch = writeBatch(getFirestore());
 
         membersSnapshot.docs.forEach(doc => {
           batch.update(doc.ref, updates);
@@ -664,7 +686,7 @@ export class MemberModel {
         let batchCount = 0;
 
         while (processed < totalDocs) {
-          const batch = firestore().batch();
+          const batch = writeBatch(getFirestore());
           const end = Math.min(processed + batchSize, totalDocs);
 
           for (let i = processed; i < end; i++) {
@@ -706,10 +728,12 @@ export class MemberModel {
     try {
       if (__DEV__) logger.debug('Fetching all member documents for user');
 
-      const membersSnapshot = await firestore()
-        .collection('members')
-        .where('userId', '==', userId)
-        .get();
+      const membersSnapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'members'),
+          where('userId', '==', userId),
+        ),
+      );
 
       return membersSnapshot.docs.map(doc => this.fromFirestore(doc));
     } catch (error) {
@@ -731,10 +755,12 @@ export class MemberModel {
     try {
       if (__DEV__) logger.debug('Updating photo URL across member documents');
 
-      const membersSnapshot = await firestore()
-        .collection('members')
-        .where('userId', '==', userId)
-        .get();
+      const membersSnapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'members'),
+          where('userId', '==', userId),
+        ),
+      );
 
       if (membersSnapshot.empty) {
         if (__DEV__) logger.debug('No member documents found for user');
@@ -747,12 +773,12 @@ export class MemberModel {
         });
 
       // Batch update all documents
-      const batch = firestore().batch();
+      const batch = writeBatch(getFirestore());
 
       membersSnapshot.docs.forEach(doc => {
         batch.update(doc.ref, {
           photoUrl: photoURL,
-          updatedAt: firestore.FieldValue.serverTimestamp(),
+          updatedAt: serverTimestamp(),
         });
       });
 
@@ -779,9 +805,10 @@ export class MemberModel {
     showPhoneNumber: boolean,
   ): Promise<void> {
     try {
-      const memberDocRef = firestore()
-        .collection('members')
-        .doc(`${groupId}_${userId}`);
+      const memberDocRef = doc(
+        collection(getFirestore(), 'members'),
+        `${groupId}_${userId}`,
+      );
 
       await getRequiredDoc(
         'members',
@@ -790,7 +817,7 @@ export class MemberModel {
       );
 
       // Update phone number visibility
-      await memberDocRef.update({
+      await updateDoc(memberDocRef, {
         showPhoneNumber: showPhoneNumber,
       });
     } catch (error) {

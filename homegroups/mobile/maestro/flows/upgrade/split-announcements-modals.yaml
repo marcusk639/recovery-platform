@@ -1,0 +1,140 @@
+# Flow: Announcements -> Create Announcement modal and Post to Multiple Groups modal, keyboard up
+# on a field, closed by ✕ without posting (main's split of GroupAnnouncementsScreen into
+# screens/homegroup/groupAnnouncements/; both modals use ModalShell.tsx, which the upgrade gave a
+# KeyboardAvoidingView and the Android navigation-bar bottom inset).
+#
+# Checks:
+#   1. test-admin, "E2E Admin Group": Create Announcement opens; with the Title and then the
+#      Content field focused, the fields and the submit button stay above the keyboard
+#      (screenshots); ✕ closes it; no announcement card was added.
+#   2. FILLER_EMAIL (default test-filler, admin of "E2E Treasurer Group" and "ZZZ E2E Invite
+#      Target Group", so "Post to multiple groups" shows): the multi-group modal opens with the
+#      group picker ("Current group"); Title focused (screenshot); ✕ closes it.
+# Limitation: Maestro's visibility check doesn't know about the keyboard; the screenshots are the
+#   real keyboard-avoidance check.
+# Persona: EMAIL (part 1), FILLER_EMAIL (part 2).
+# Writes data: no. Fields are focused, never typed into; nothing is submitted.
+# Platforms: iOS and Android. No hideKeyboard: on Android it sends Back (see upgrade-login.yaml).
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+---
+# 1. Create Announcement (test-admin)
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: announcements
+- extendedWaitUntil:
+    visible:
+      id: "group-announcements-create-button"
+    timeout: 15000
+# The Create button sits inside a FeatureTooltip that can also show a one-time modal.
+- tapOn:
+    id: "feature-tooltip-.*"
+    optional: true
+- tapOn:
+    id: "group-announcements-create-button"
+- extendedWaitUntil:
+    visible:
+      id: "announcement-title-input"
+    timeout: 10000
+- assertVisible: "Create Announcement"
+- assertVisible:
+    id: "announcement-submit-button"
+- takeScreenshot: split-announce-01-create-modal
+- tapOn:
+    id: "announcement-title-input"
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: "announcement-content-input"
+- takeScreenshot: split-announce-02-create-keyboard-title
+- tapOn:
+    id: "announcement-content-input"
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: "announcement-submit-button"
+- takeScreenshot: split-announce-03-create-keyboard-content
+# With the keyboard up, the first tap outside the input may only dismiss the keyboard.
+- repeat:
+    while:
+      visible:
+        id: "announcement-title-input"
+    times: 3
+    commands:
+      - tapOn:
+          text: "✕"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 2000
+- assertNotVisible:
+    id: "announcement-title-input"
+- assertVisible:
+    id: "group-announcements-create-button"
+
+# 2. Post to Multiple Groups (an admin of two groups)
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${FILLER_EMAIL || "test-filler@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${MULTI_GROUP_NAME || "E2E Treasurer Group"}
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: announcements
+- extendedWaitUntil:
+    visible:
+      id: "group-announcements-multi-group-button"
+    timeout: 15000
+    label: "Post to multiple groups needs an admin of 2+ groups (seed: test-filler)"
+- tapOn:
+    id: "feature-tooltip-.*"
+    optional: true
+- tapOn:
+    id: "group-announcements-multi-group-button"
+# Maestro text matching ignores case, so the title "Post to Multiple Groups" also matches the
+# "Post to multiple groups" button behind the modal; "Current group" is unique to the modal. It
+# sits in a touchable group row, whose iOS label also holds the group name, hence the .* wrap.
+- extendedWaitUntil:
+    visible:
+      text: ".*Current group.*"
+    timeout: 10000
+- assertVisible: "Post To"
+- takeScreenshot: split-announce-04-multi-modal
+- tapOn:
+    text: "Enter announcement title"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: split-announce-05-multi-keyboard-title
+- tapOn:
+    text: "Enter announcement details..."
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: split-announce-06-multi-keyboard-content
+- repeat:
+    while:
+      visible:
+        text: ".*Current group.*"
+    times: 3
+    commands:
+      - tapOn:
+          text: "✕"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 2000
+- assertNotVisible: ".*Current group.*"
+- assertVisible:
+    id: "group-announcements-multi-group-button"

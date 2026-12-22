@@ -9,6 +9,7 @@ import {
   Text,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {TAB_ROOT_EDGES} from '../../navigation/safeAreaEdges';
 import {StackNavigationProp} from '@react-navigation/stack';
 import DatePicker from '../../components/common/DatePicker';
 import {
@@ -69,7 +70,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
 
   if (loading || !userData) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
+      <SafeAreaView edges={TAB_ROOT_EDGES} style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#2196F3" />
         <Text style={styles.loadingText}>Loading profile...</Text>
       </SafeAreaView>
@@ -78,7 +79,7 @@ const ProfileManagementScreen: React.FC<ProfileManagementScreenProps> = ({
 
   const {recoveryDate} = personal;
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={TAB_ROOT_EDGES} style={styles.container}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardContainer}>
