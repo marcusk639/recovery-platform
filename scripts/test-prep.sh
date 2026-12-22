@@ -43,7 +43,7 @@ export RECOVERY_PLATFORM_API_KEY="local-emulator-directory-key"
 # select a 21+ runtime for this process if needed (prefer the Homebrew keg).
 ensure_jdk21() {
   local cur
-  cur="$(java -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1)"
+  cur="$( (java -version 2>&1 || true) | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1 || true)"
   if [[ -n "${cur}" && "${cur}" -ge 21 ]]; then
     return 0
   fi
