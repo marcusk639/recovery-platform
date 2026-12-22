@@ -5,7 +5,14 @@
  * Use these functions throughout the app to ensure consistent error tracking.
  */
 
-import crashlytics from '@react-native-firebase/crashlytics';
+import {
+  crash,
+  getCrashlytics,
+  log,
+  recordError,
+  setAttribute as setCrashlyticsAttribute,
+  setAttributes as setCrashlyticsAttributes,
+} from '@react-native-firebase/crashlytics';
 
 /**
  * Log a non-fatal error to Crashlytics
@@ -17,9 +24,9 @@ import crashlytics from '@react-native-firebase/crashlytics';
 export const logError = (error: Error, context?: string): void => {
   try {
     if (context) {
-      crashlytics().log(`Error context: ${context}`);
+      log(getCrashlytics(), `Error context: ${context}`);
     }
-    crashlytics().recordError(error);
+    recordError(getCrashlytics(), error);
   } catch (e) {
     console.error('Failed to log error to Crashlytics:', e);
   }
@@ -33,7 +40,7 @@ export const logError = (error: Error, context?: string): void => {
  */
 export const logMessage = (message: string): void => {
   try {
-    crashlytics().log(message);
+    log(getCrashlytics(), message);
   } catch (e) {
     console.error('Failed to log message to Crashlytics:', e);
   }
@@ -51,7 +58,7 @@ export const setAttribute = async (
   value: string,
 ): Promise<void> => {
   try {
-    await crashlytics().setAttribute(key, value);
+    await setCrashlyticsAttribute(getCrashlytics(), key, value);
   } catch (e) {
     console.error('Failed to set Crashlytics attribute:', e);
   }
@@ -66,7 +73,7 @@ export const setAttributes = async (
   attributes: Record<string, string>,
 ): Promise<void> => {
   try {
-    await crashlytics().setAttributes(attributes);
+    await setCrashlyticsAttributes(getCrashlytics(), attributes);
   } catch (e) {
     console.error('Failed to set Crashlytics attributes:', e);
   }
@@ -79,7 +86,7 @@ export const setAttributes = async (
  */
 export const logScreenView = (screenName: string): void => {
   try {
-    crashlytics().log(`Screen: ${screenName}`);
+    log(getCrashlytics(), `Screen: ${screenName}`);
   } catch (e) {
     console.error('Failed to log screen view to Crashlytics:', e);
   }
@@ -92,7 +99,7 @@ export const logScreenView = (screenName: string): void => {
  */
 export const logUserAction = (action: string): void => {
   try {
-    crashlytics().log(`User action: ${action}`);
+    log(getCrashlytics(), `User action: ${action}`);
   } catch (e) {
     console.error('Failed to log user action to Crashlytics:', e);
   }
@@ -106,7 +113,7 @@ export const logUserAction = (action: string): void => {
  */
 export const logApiCall = (endpoint: string, method: string = 'GET'): void => {
   try {
-    crashlytics().log(`API call: ${method} ${endpoint}`);
+    log(getCrashlytics(), `API call: ${method} ${endpoint}`);
   } catch (e) {
     console.error('Failed to log API call to Crashlytics:', e);
   }
@@ -117,7 +124,7 @@ export const logApiCall = (endpoint: string, method: string = 'GET'): void => {
  * This will immediately crash the app to test crash reporting
  */
 export const testCrash = (): void => {
-  crashlytics().crash();
+  crash(getCrashlytics());
 };
 
 export default {

@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {Alert} from 'react-native';
-import type {FirebaseAuthTypes} from '@react-native-firebase/auth';
+import type {User} from '@react-native-firebase/auth';
 import {GroupModel} from '../../../models/GroupModel';
 import {useAppDispatch} from '../../../store';
 import {
@@ -26,7 +26,7 @@ function alertAccessRestricted(goBack: () => void) {
 async function initializeChat(
   dispatch: Dispatch,
   groupId: string,
-  currentUser: FirebaseAuthTypes.User | null,
+  currentUser: User | null,
   setIsAdmin: (isAdmin: boolean) => void,
 ) {
   try {
@@ -55,7 +55,7 @@ async function initializeChat(
 export function useGroupChatAccess(
   groupId: string,
   isMember: boolean,
-  currentUser: FirebaseAuthTypes.User | null,
+  currentUser: User | null,
   goBack: () => void,
 ) {
   const dispatch = useAppDispatch();

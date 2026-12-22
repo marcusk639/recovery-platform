@@ -1,12 +1,22 @@
-import firestore from '@react-native-firebase/firestore';
+import {
+  addDoc,
+  collection,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+  serverTimestamp,
+} from '@react-native-firebase/firestore';
 import type {SponsorChatMessage} from '../types/sponsorship';
 
 /** The chat between a sponsor and sponsee is keyed by their sorted ids. */
 const chatMessages = (sponsorId: string, sponseeId: string) =>
-  firestore()
-    .collection('sponsorChats')
-    .doc([sponsorId, sponseeId].sort().join('_'))
-    .collection('messages');
+  collection(
+    getFirestore(),
+    'sponsorChats',
+    [sponsorId, sponseeId].sort().join('_'),
+    'messages',
+  );
 
 /**
  * Sponsor chat model — Firestore data access for
@@ -19,13 +29,13 @@ export class SponsorChatModel {
     sponsorId: string,
     sponseeId: string,
   ): Promise<SponsorChatMessage[]> {
-    const snapshot = await chatMessages(sponsorId, sponseeId)
-      .orderBy('timestamp', 'asc')
-      .get();
-    return snapshot.docs.map(doc => {
-      const data = doc.data();
+    const snapshot = await getDocs(
+      query(chatMessages(sponsorId, sponseeId), orderBy('timestamp', 'asc')),
+    );
+    return snapshot.docs.map(messageDoc => {
+      const data = messageDoc.data();
       return {
-        id: doc.id,
+        id: messageDoc.id,
         text: data.text,
         senderId: data.senderId,
         timestamp: data.timestamp.toDate(),
@@ -41,10 +51,10 @@ export class SponsorChatModel {
     text: string,
     senderId: string,
   ): Promise<void> {
-    await chatMessages(sponsorId, sponseeId).add({
+    await addDoc(chatMessages(sponsorId, sponseeId), {
       text,
       senderId,
-      timestamp: firestore.FieldValue.serverTimestamp(),
+      timestamp: serverTimestamp(),
       isRead: false,
     });
   }

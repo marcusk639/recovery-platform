@@ -1,8 +1,8 @@
 // mobile/src/store/slices/stepWorkSlice.ts
 import {createSlice, createAsyncThunk, createSelector} from '@reduxjs/toolkit';
 import {addUserScopeReset} from '../userScope';
-import type {FirebaseFirestoreTypes} from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import type {Timestamp} from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
 import {RootState} from '../types';
 import {
   StepProgressDocument,
@@ -37,7 +37,7 @@ const initialState: StepWorkState = {
 // ---------------------------------------------------------------------------
 
 function currentUserId(): string {
-  const user = auth().currentUser;
+  const user = getAuth().currentUser;
   if (!user) {
     throw new Error('Not authenticated');
   }
@@ -79,10 +79,7 @@ export const updateCurrentStep = createAsyncThunk(
 export const completeStep = createAsyncThunk(
   'stepWork/completeStep',
   async (
-    {
-      step,
-      startedAt,
-    }: {step: number; startedAt: FirebaseFirestoreTypes.Timestamp | null},
+    {step, startedAt}: {step: number; startedAt: Timestamp | null},
     {rejectWithValue},
   ) => {
     try {

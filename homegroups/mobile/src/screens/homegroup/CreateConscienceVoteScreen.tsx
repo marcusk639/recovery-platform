@@ -13,9 +13,9 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {GroupStackParamList} from '../../types/navigation';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {logger} from '../../utils/logger';
 
 type CreateConscienceVoteRouteProp = RouteProp<
@@ -68,7 +68,10 @@ const CreateConscienceVoteScreen: React.FC = () => {
 
     setSubmitting(true);
     try {
-      const createVoteFn = functions().httpsCallable('createConscienceVote');
+      const createVoteFn = httpsCallable(
+        getFunctions(),
+        'createConscienceVote',
+      );
       const payload: Record<string, any> = {
         groupId,
         title: trimmedTitle,

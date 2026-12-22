@@ -1,6 +1,7 @@
 import React from 'react';
 import {KeyboardAvoidingView, Platform, ScrollView} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {TAB_ROOT_EDGES} from '../../navigation/safeAreaEdges';
 import {useNavigation} from '@react-navigation/native';
 import DateTimePickerModal from 'react-native-modal-datetime-picker';
 import {FEATURE_FLAGS} from '../../config/featureFlags';
@@ -57,7 +58,10 @@ const ProfileScreen: React.FC = () => {
   const sobrietyStartDate = userData?.sobrietyStartDate;
 
   return (
-    <SafeAreaView style={styles.container} testID="profile-screen">
+    <SafeAreaView
+      edges={TAB_ROOT_EDGES}
+      style={styles.container}
+      testID="profile-screen">
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardContainer}>

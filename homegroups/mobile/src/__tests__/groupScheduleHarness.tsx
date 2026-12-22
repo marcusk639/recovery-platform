@@ -32,12 +32,20 @@ export const mockDispatch = jest.fn();
 export const mockCallable = jest.fn();
 export const mockHttpsCallable = jest.fn((_name: string) => mockCallable);
 
-jest.mock('@react-native-firebase/auth', () => () => ({
-  currentUser: mockState.currentUser,
-}));
-jest.mock('@react-native-firebase/functions', () => () => ({
-  httpsCallable: mockHttpsCallable,
-}));
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').authPackage(
+    () => ({
+      currentUser: mockState.currentUser,
+    }),
+  ),
+);
+jest.mock('@react-native-firebase/functions', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').functionsPackage(
+    () => ({
+      httpsCallable: mockHttpsCallable,
+    }),
+  ),
+);
 jest.mock('../store', () => ({
   useAppSelector: (selector: (s: object) => unknown) => selector({}),
   useAppDispatch: () => mockDispatch,
@@ -72,7 +80,10 @@ jest.mock('../store/slices/meetingsSlice', () => ({
   createMeeting: mockThunk('meetings/createMeeting', 'arg'),
   updateMeeting: mockThunk('meetings/updateMeeting', 'arg'),
 }));
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock(
+  '@react-native-vector-icons/material-design-icons/static',
+  () => 'Icon',
+);
 
 // The form modal renders nothing but records its latest props, so suites can
 // assert what the screen hands it and drive its callbacks.

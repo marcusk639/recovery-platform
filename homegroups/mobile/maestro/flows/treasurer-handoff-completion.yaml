@@ -19,14 +19,16 @@ appId: org.recoveryconnect
 # than) the treasurer-role gate above. The test-treasurer persona must NOT also be a group
 # admin on a non-subscribed/non-trial group, or this flow will be redirected to
 # SubscriptionUpgrade instead of reaching treasury-summary-section.
+# upgrade-login.yaml, not login.yaml: it signs out first (login.yaml can reuse another persona's
+# session) and skips the onboarding carousel the seeded treasurer gets after sign-in.
 - runFlow:
-    file: ../subflows/login.yaml
+    file: ../subflows/upgrade-login.yaml
     env:
+      APP_ID: org.recoveryconnect
       EMAIL: test-treasurer@homegroups-e2e.com
-      PASSWORD: ${E2E_TEST_PASSWORD}
 # bottom-tab label not matchable on iOS; login already lands on Home/group-list.
 - tapOn:
-    text: "Home"
+    id: "tab-home"
     optional: true
 - extendedWaitUntil:
     visible:
@@ -52,14 +54,30 @@ appId: org.recoveryconnect
       id: "group-overview-treasury-tile"
     direction: DOWN
     timeout: 10000
+    # The overview scrolls under the tab bar; uncentred, this tile's centre sat on "Meetings".
+    centerElement: true
 - tapOn:
     id: "group-overview-treasury-tile"
+# One-time premium tooltip (Modal) over Treasury on a fresh install; it hides the screen from iOS.
+- extendedWaitUntil:
+    visible:
+      id: "feature-tooltip-.*"
+    timeout: 5000
+    optional: true
+- tapOn:
+    id: "feature-tooltip-.*"
+    optional: true
 - extendedWaitUntil:
     visible:
       id: "treasury-summary-section"
     timeout: 15000
-- assertVisible:
-    id: "treasury-initiate-handoff-button"
+# The treasurer actions sit below Recent Transactions, off screen on a 6.3" phone.
+- scrollUntilVisible:
+    element:
+      id: "treasury-initiate-handoff-button"
+    direction: DOWN
+    timeout: 10000
+    centerElement: true
 - tapOn:
     id: "treasury-initiate-handoff-button"
 - extendedWaitUntil:
@@ -77,13 +95,21 @@ appId: org.recoveryconnect
 # InitiateHandoffScreen.tsx for intentional selection. NEEDS LIVE VERIFICATION: confirm the
 # group has at least one other member eligible for handoff (i.e. the container isn't
 # showing only the empty state).
+# The list sits under the fixed "Initiate Handoff" footer until the ScrollView is scrolled.
+- scrollUntilVisible:
+    element:
+      id: "handoff-member-list"
+    direction: DOWN
+    timeout: 10000
+    centerElement: true
 - tapOn:
     id: "handoff-member-list"
     index: 0
 # Bottom action button (text "Initiate Handoff") triggers
 # Alert.alert('Confirm Handoff', ..., [Cancel, {text:'Initiate Handoff'}]). The two taps
 # below hit the screen button then the alert's confirm button, which share the same text.
-- tapOn: "Initiate Handoff"
+# ".*": on iOS the button's label starts with its icon glyph.
+- tapOn: ".*Initiate Handoff"
 - tapOn:
     text: "Initiate Handoff"
     optional: true

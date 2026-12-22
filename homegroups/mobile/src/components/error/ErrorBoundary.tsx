@@ -1,6 +1,10 @@
 import React from 'react';
 import {View, Text, TouchableOpacity, StyleSheet} from 'react-native';
-import crashlytics from '@react-native-firebase/crashlytics';
+import {
+  getCrashlytics,
+  log,
+  recordError,
+} from '@react-native-firebase/crashlytics';
 import {logger} from '../../utils/logger';
 
 interface ErrorBoundaryProps {
@@ -30,10 +34,11 @@ class ErrorBoundary extends React.Component<
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     // Log the error to Crashlytics
     try {
-      crashlytics().log(
+      log(
+        getCrashlytics(),
         `ErrorBoundary caught error: ${error.message}\nComponent stack: ${errorInfo.componentStack}`,
       );
-      crashlytics().recordError(error);
+      recordError(getCrashlytics(), error);
     } catch (e) {
       logger.error('Failed to log error to Crashlytics', e);
     }

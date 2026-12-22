@@ -13,9 +13,11 @@ jest.mock('@react-navigation/native', () => ({
   }),
 }));
 
-jest.mock('@react-native-firebase/auth', () => () => ({
-  currentUser: {uid: 'user1'},
-}));
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').authPackage(
+    () => ({currentUser: {uid: 'user1'}}),
+  ),
+);
 
 const mockDispatch = jest.fn(() => ({unwrap: () => Promise.resolve()}));
 jest.mock('../store', () => ({
@@ -36,7 +38,7 @@ jest.mock('../store/slices/groupsSlice', () => ({
   selectGroupById: () => ({id: 'g1', admins: ['user1']}),
 }));
 
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock('@react-native-vector-icons/material-design-icons/static', () => 'Icon');
 
 import ReferralDashboardScreen from '../screens/homegroup/ReferralDashboardScreen';
 

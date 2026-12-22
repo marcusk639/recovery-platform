@@ -53,41 +53,57 @@ jest.mock('../store/slices/authSlice', () => {
 export const mockAuth: {currentUser: {uid: string} | null} = {
   currentUser: null,
 };
-jest.mock('@react-native-firebase/auth', () => () => mockAuth);
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').authPackage(
+    () => mockAuth,
+  ),
+);
 
 export const mockCollection = jest.fn();
 export const mockDoc = jest.fn();
 export const mockDocGet = jest.fn();
-jest.mock('@react-native-firebase/firestore', () => () => ({
-  collection: (name: string) => {
-    mockCollection(name);
-    return {
-      doc: (id: string) => {
-        mockDoc(id);
-        return {get: () => mockDocGet()};
+jest.mock('@react-native-firebase/firestore', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').firestorePackage(
+    () => ({
+      collection: (name: string) => {
+        mockCollection(name);
+        return {
+          doc: (id: string) => {
+            mockDoc(id);
+            return {get: () => mockDocGet()};
+          },
+        };
       },
-    };
-  },
-}));
+    }),
+  ),
+);
 
 export const mockHttpsCallable = jest.fn();
 export const mockCallable = jest.fn();
-jest.mock('@react-native-firebase/functions', () => () => ({
-  httpsCallable: (name: string) => {
-    mockHttpsCallable(name);
-    return mockCallable;
-  },
-}));
+jest.mock('@react-native-firebase/functions', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').functionsPackage(
+    () => ({
+      httpsCallable: (name: string) => {
+        mockHttpsCallable(name);
+        return mockCallable;
+      },
+    }),
+  ),
+);
 
 export const mockStorageRef = jest.fn();
 export const mockPutFile = jest.fn();
 export const mockGetDownloadURL = jest.fn();
-jest.mock('@react-native-firebase/storage', () => () => ({
-  ref: (path: string) => {
-    mockStorageRef(path);
-    return {putFile: mockPutFile, getDownloadURL: mockGetDownloadURL};
-  },
-}));
+jest.mock('@react-native-firebase/storage', () =>
+  require('../../__mocks__/firebase-modular/namespaced-services').storagePackage(
+    () => ({
+      ref: (path: string) => {
+        mockStorageRef(path);
+        return {putFile: mockPutFile, getDownloadURL: mockGetDownloadURL};
+      },
+    }),
+  ),
+);
 
 export const mockLaunchImageLibrary = jest.fn();
 jest.mock('react-native-image-picker', () => ({
@@ -104,7 +120,7 @@ jest.mock(
     return null;
   },
 );
-jest.mock('react-native-vector-icons/Ionicons', () => 'Icon');
+jest.mock('@react-native-vector-icons/ionicons/static', () => 'Icon');
 
 // The shipped values, mutable so suites can flip the gated rows on.
 export const SHIPPED_FLAGS = {

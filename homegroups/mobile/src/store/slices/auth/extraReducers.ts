@@ -132,7 +132,7 @@ export const addAuthExtraReducers = (
     .addCase(signIn.pending, state => {
       state.status = 'loading';
     })
-    .addCase(signIn.fulfilled, (state, action) => {
+    .addCase(signIn.fulfilled, state => {
       state.status = 'succeeded';
       state.isAuthenticated = true;
       state.error = null;
@@ -145,7 +145,7 @@ export const addAuthExtraReducers = (
     .addCase(signUp.pending, state => {
       state.status = 'loading';
     })
-    .addCase(signUp.fulfilled, (state, action) => {
+    .addCase(signUp.fulfilled, state => {
       state.status = 'succeeded';
       state.isAuthenticated = true;
       state.error = null;

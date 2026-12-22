@@ -1,4 +1,5 @@
 import React, {useState, useEffect} from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   Text,
@@ -15,7 +16,7 @@ import {
 } from 'react-native';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import DateTimePicker from '@react-native-community/datetimepicker';
 
 import {GroupStackParamList} from '../../types/navigation';
@@ -39,6 +40,7 @@ type CreateEditBusinessMeetingScreenNavigationProp =
   StackNavigationProp<GroupStackParamList>;
 
 const CreateEditBusinessMeetingScreen: React.FC = () => {
+  const modalInsets = useModalInsets();
   const route = useRoute<CreateEditBusinessMeetingScreenRouteProp>();
   const navigation =
     useNavigation<CreateEditBusinessMeetingScreenNavigationProp>();
@@ -417,7 +419,12 @@ const CreateEditBusinessMeetingScreen: React.FC = () => {
         transparent={true}
         onRequestClose={() => setShowMemberPicker(null)}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[
+              styles.modalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 0 + modalInsets.bottom,
+              },
+            ]}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>
                 Select {showMemberPicker === 'chair' ? 'Chair' : 'Secretary'}

@@ -5,7 +5,7 @@ Flat monorepo of independent products, each its own Firebase project; never cros
 ## Source map
 
 - `recovery-api/` — cross-app API (Functions). Emulator ports offset (5002/8082/9100).
-- `homegroups/` — 12-step groups: `mobile/` (RN 0.72), `web/`, `functions/`.
+- `homegroups/` — 12-step groups: `mobile/` (RN 0.88.2, New Arch + Hermes; RNFirebase 26.4.1, modular API only in app code; Stripe RN pinned 0.83.0; rules in `homegroups/mobile/AGENTS.md`), `web/`, `functions/`.
 - `regroup/` — sober living: `mobile/` (RN app, codename `rats`), `web/` (Angular 9), `functions/`. Mobile layout, native pins, payments/notification surfaces and test baseline: `mem:regroup/mobile/core`.
 - `detox-recovery/` — Next.js product.
 - `e2e-maestro/` — dead (one placeholder flow; CI runs `homegroups/mobile/maestro/flows/`); `scripts/git-hooks/` source of installed hooks; `.claude/agent-gates/verify-diff.sh` test-tamper gate.

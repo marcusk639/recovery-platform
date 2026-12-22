@@ -4,7 +4,7 @@ import {
   createEntityAdapter,
   createSelector,
 } from '@reduxjs/toolkit';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {RootState} from '../types';
 import {
   AdminRemovalRequest,
@@ -71,8 +71,10 @@ export const initiateAdminRemoval = createAsyncThunk(
     {rejectWithValue},
   ) => {
     try {
-      const result = await functions()
-        .httpsCallable('initiateAdminRemoval')(params);
+      const result = await httpsCallable(
+        getFunctions(),
+        'initiateAdminRemoval',
+      )(params);
       return result.data as {requestId: string};
     } catch (error: any) {
       return rejectWithValue(error.message || 'Failed to initiate removal');
@@ -87,8 +89,10 @@ export const castVote = createAsyncThunk(
     {rejectWithValue},
   ) => {
     try {
-      const result = await functions()
-        .httpsCallable('voteOnAdminRemoval')(params);
+      const result = await httpsCallable(
+        getFunctions(),
+        'voteOnAdminRemoval',
+      )(params);
       return result.data as {success: boolean};
     } catch (error: any) {
       return rejectWithValue(error.message || 'Failed to cast vote');
@@ -98,13 +102,12 @@ export const castVote = createAsyncThunk(
 
 export const submitAdminResponse = createAsyncThunk(
   'adminRemoval/submitResponse',
-  async (
-    params: {requestId: string; response: string},
-    {rejectWithValue},
-  ) => {
+  async (params: {requestId: string; response: string}, {rejectWithValue}) => {
     try {
-      const result = await functions()
-        .httpsCallable('submitAdminRemovalResponse')(params);
+      const result = await httpsCallable(
+        getFunctions(),
+        'submitAdminRemovalResponse',
+      )(params);
       return result.data as {success: boolean};
     } catch (error: any) {
       return rejectWithValue(error.message || 'Failed to submit response');

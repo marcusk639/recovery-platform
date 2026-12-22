@@ -3,9 +3,13 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 const mockCallable = jest.fn();
 const mockHttpsCallable = jest.fn((_name: string) => mockCallable);
-jest.mock('@react-native-firebase/functions', () => () => ({
-  httpsCallable: (name: string) => mockHttpsCallable(name),
-}));
+jest.mock('@react-native-firebase/functions', () =>
+  require('../../../__mocks__/firebase-modular/namespaced-packages').functionsPackage(
+    () => ({
+      httpsCallable: (name: string) => mockHttpsCallable(name),
+    }),
+  ),
+);
 const mockWarn = jest.fn();
 jest.mock('../../utils/logger', () => ({
   logger: {warn: (...a: unknown[]) => mockWarn(...a)},

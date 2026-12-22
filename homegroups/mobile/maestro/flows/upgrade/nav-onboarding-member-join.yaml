@@ -1,0 +1,73 @@
+# Flow: React Navigation 7 walk, onboarding with intent "member" ("Find My Group"): pick a group,
+# join, sign in -> lands on that group's overview. This is the "group link" walk of decision record
+# §9.2 (joining a known group during onboarding); the deep-link variant is nav-group-link.yaml.
+#
+# Route under test: completeOnboarding({intent: 'member', groupId}) -> AppNavigator mounts Main ->
+#   MainTabNavigator.tsx:279-288 navigate('Home', {screen: 'GroupOverview', params: {groupId}}),
+#   which needs navigationInChildEnabled under React Navigation 7 (decision record §6).
+# Persona: ONBOARDING_EMAIL, default test-filler@homegroups-e2e.com (seeded).
+# Prerequisites (controller, BEFORE EVERY RUN): delete users/{uid}.onboardingComplete and
+#   users/{uid}.onboardingData for the persona on homegroups-e2e. See
+#   subflows/upgrade-onboarding-auth.yaml for why a stale value makes the walk meaningless.
+# Target: ONBOARDING_GROUP_NAME / ONBOARDING_GROUP_ID, default "E2E Unclaimed Group" /
+#   e2e-unclaimed-group (seeded; testID group-search-item-${id}, GroupSearchOnboarding.tsx:164).
+# Writes data: YES. members/{groupId}_{uid} for the persona if not already a member
+#   (MemberModel.addMember is a no-op for an existing member), and users/{uid}.onboardingComplete +
+#   onboardingData {intent: 'member', groupId}. From then on every signed-in launch of this persona
+#   opens that group's overview first.
+# Platforms: iOS and Android.
+# Location: denied by the start subflow, so the typed name search is used (see that file). Android
+#   re-prompts for a revoked permission; the flow taps "Don't allow".
+# NEEDS LIVE VERIFICATION: the text search (useGroupSearch with enableTextSearch) returns the
+#   seeded group for its full name.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - navigation
+  - writes-data
+---
+- runFlow:
+    file: ../../subflows/upgrade-onboarding-start.yaml
+    env:
+      INTENT: member
+- tapOn:
+    id: "com.android.permissioncontroller:id/permission_deny_button"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      text: "Find Your Homegroup"
+    timeout: 15000
+- tapOn:
+    id: "group-search-name-input"
+- inputText: ${ONBOARDING_GROUP_NAME || "E2E Unclaimed Group"}
+- extendedWaitUntil:
+    visible:
+      id: ${'group-search-item-' + (ONBOARDING_GROUP_ID || 'e2e-unclaimed-group')}
+    timeout: 20000
+- takeScreenshot: onboarding-member-01-search
+- tapOn:
+    id: ${'group-search-item-' + (ONBOARDING_GROUP_ID || 'e2e-unclaimed-group')}
+- extendedWaitUntil:
+    visible:
+      id: "group-preview-join-button"
+    timeout: 10000
+- assertVisible: ".*Join This Group.*"
+- tapOn:
+    id: "group-preview-join-button"
+- runFlow:
+    file: ../../subflows/upgrade-onboarding-auth.yaml
+    env:
+      EMAIL: ${ONBOARDING_EMAIL || "test-filler@homegroups-e2e.com"}
+# Lands on the chosen group's overview, inside the Home tab's stack.
+- extendedWaitUntil:
+    visible:
+      id: ${'group-overview-screen-' + (ONBOARDING_GROUP_ID || 'e2e-unclaimed-group')}
+    timeout: 30000
+- takeScreenshot: onboarding-member-02-overview
+# Back from the routed overview reaches the group list (one GroupOverview, not two).
+- runFlow: ../../subflows/upgrade-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "group-list-screen"
+    timeout: 10000
+- takeScreenshot: onboarding-member-03-back-to-list

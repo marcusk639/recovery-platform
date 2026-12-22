@@ -9,7 +9,7 @@ import {Announcement} from '../../types';
 import {AnnouncementModel} from '../../models/AnnouncementModel';
 import {RootState} from '../types';
 import {trackActivity} from '../../services/activityTracker';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {logger} from '../../utils/logger';
 
 // Define proper entity type
@@ -130,7 +130,8 @@ export const createAnnouncement = createAsyncThunk<
 
     // Send push notifications to group members
     try {
-      const sendNotification = functions().httpsCallable(
+      const sendNotification = httpsCallable(
+        getFunctions(),
         'sendAnnouncementNotification',
       );
       await sendNotification({

@@ -1,4 +1,17 @@
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  doc,
+  documentId,
+  getDoc,
+  getDocs,
+  getFirestore,
+  limit as queryLimit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+} from '@react-native-firebase/firestore';
 
 export interface GratitudeEntry {
   date: string; // YYYY-MM-DD (UTC)
@@ -13,10 +26,10 @@ export interface StreakData {
   checkInDates: string[]; // last 30 days YYYY-MM-DD (UTC)
 }
 
-const user = (uid: string) => firestore().collection('users').doc(uid);
+const user = (uid: string) => doc(getFirestore(), 'users', uid);
 
 const gratitudeEntries = (uid: string) =>
-  user(uid).collection('gratitudeEntries');
+  collection(getFirestore(), 'users', uid, 'gratitudeEntries');
 
 /** createdAt in ms when it is a Timestamp, else `fallback`. */
 const toEntry = (
@@ -47,11 +60,11 @@ export class EngagementModel {
     uid: string,
     date: string,
   ): Promise<GratitudeEntry | null> {
-    const doc = await gratitudeEntries(uid).doc(date).get();
-    if (!doc.exists) {
+    const entryDoc = await getDoc(doc(gratitudeEntries(uid), date));
+    if (!entryDoc.exists()) {
       return null;
     }
-    return toEntry(doc.id, doc.data()!, Date.now());
+    return toEntry(entryDoc.id, entryDoc.data()!, Date.now());
   }
 
   /**
@@ -62,11 +75,16 @@ export class EngagementModel {
     uid: string,
     limit: number,
   ): Promise<GratitudeEntry[]> {
-    const snapshot = await gratitudeEntries(uid)
-      .orderBy(firestore.FieldPath.documentId(), 'desc')
-      .limit(limit)
-      .get();
-    return snapshot.docs.map(doc => toEntry(doc.id, doc.data(), 0));
+    const snapshot = await getDocs(
+      query(
+        gratitudeEntries(uid),
+        orderBy(documentId(), 'desc'),
+        queryLimit(limit),
+      ),
+    );
+    return snapshot.docs.map(entryDoc =>
+      toEntry(entryDoc.id, entryDoc.data(), 0),
+    );
   }
 
   /** Overwrites the entry for `date`, stamped with the server time. */
@@ -75,19 +93,19 @@ export class EngagementModel {
     date: string,
     entries: string[],
   ): Promise<void> {
-    await gratitudeEntries(uid).doc(date).set({
+    await setDoc(doc(gratitudeEntries(uid), date), {
       entries,
-      createdAt: firestore.FieldValue.serverTimestamp(),
+      createdAt: serverTimestamp(),
     });
   }
 
   /** The stored streak as is, or null for a missing user or streak. */
   static async getStreak(uid: string): Promise<StreakData | null> {
-    const doc = await user(uid).get();
-    if (!doc.exists) {
+    const userDoc = await getDoc(user(uid));
+    if (!userDoc.exists()) {
       return null;
     }
-    const data = doc.data()!;
+    const data = userDoc.data()!;
     if (!data.streakData) {
       return null;
     }
@@ -96,6 +114,6 @@ export class EngagementModel {
 
   /** Replaces the streak; fails if the user document does not exist. */
   static async setStreak(uid: string, streakData: StreakData): Promise<void> {
-    await user(uid).update({streakData});
+    await updateDoc(user(uid), {streakData});
   }
 }

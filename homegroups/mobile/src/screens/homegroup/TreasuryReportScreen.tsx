@@ -9,10 +9,11 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {useRoute, RouteProp, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
-import auth from '@react-native-firebase/auth';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getAuth} from '@react-native-firebase/auth';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {format, startOfMonth, endOfMonth, subMonths, addMonths} from 'date-fns';
 
 import {GroupStackParamList} from '../../types/navigation';
@@ -74,7 +75,7 @@ const TreasuryReportScreen: React.FC = () => {
   const route = useRoute<TreasuryReportScreenRouteProp>();
   const navigation = useNavigation<TreasuryReportScreenNavigationProp>();
   const {groupId, groupName, savedReportId} = route.params;
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   // State
   const [selectedDate, setSelectedDate] = useState(new Date());
@@ -326,7 +327,7 @@ const TreasuryReportScreen: React.FC = () => {
 
   if (!canAccessTreasury) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <View style={styles.errorContainer}>
           <Icon name="lock" size={48} color="#9E9E9E" />
           <Text style={styles.errorTitle}>Access Denied</Text>
@@ -339,7 +340,7 @@ const TreasuryReportScreen: React.FC = () => {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       {/* Header with Month Selector and Saved Reports Button */}
       <View style={styles.headerContainer}>
         <View style={styles.monthSelector}>

@@ -1,12 +1,13 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {UNDER_HEADER_EDGES} from '../../../navigation/safeAreaEdges';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {screenStyles} from './styles';
 
 export function SuccessView({amount}: {amount: string}) {
   return (
-    <SafeAreaView style={screenStyles.safeArea}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={screenStyles.safeArea}>
       <View style={styles.successContainer}>
         <Icon name="check-circle" size={80} color="#4CAF50" />
         <Text style={styles.successTitle}>Thank You!</Text>

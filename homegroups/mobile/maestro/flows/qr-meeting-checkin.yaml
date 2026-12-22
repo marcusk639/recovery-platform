@@ -17,7 +17,7 @@ appId: org.recoveryconnect
       PASSWORD: ${E2E_TEST_PASSWORD}
 # bottom-tab label not matchable on iOS; login already lands on Home/group-list.
 - tapOn:
-    text: "Home"
+    id: "tab-home"
     optional: true
 - extendedWaitUntil:
     visible:

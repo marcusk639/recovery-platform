@@ -11,7 +11,8 @@ import {
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {UNDER_HEADER_EDGES} from '../../../navigation/safeAreaEdges';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import {screenStyles} from './styles';
 
 type Props = {
@@ -29,7 +30,7 @@ type Props = {
 export function CardPaymentForm(props: Props) {
   const {groupName, amount, error, loading} = props;
   return (
-    <SafeAreaView style={screenStyles.safeArea}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={screenStyles.safeArea}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={screenStyles.container}>

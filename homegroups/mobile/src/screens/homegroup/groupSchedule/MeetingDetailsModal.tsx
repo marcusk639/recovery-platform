@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import {useModalInsets} from '../../../hooks/useModalInsets';
 import type {Meeting} from '../../../types';
 import {hasCoordinates} from '../../../utils/locationUtils';
 import {
@@ -26,6 +27,7 @@ type Props = {
 
 /** Bottom sheet with a template's time, place, join link and directions. */
 export function MeetingDetailsModal({meeting, visible, onClose}: Props) {
+  const modalInsets = useModalInsets();
   return (
     <Modal
       visible={visible}
@@ -36,7 +38,12 @@ export function MeetingDetailsModal({meeting, visible, onClose}: Props) {
       {meeting && (
         <View style={styles.modalOverlay}>
           <View
-            style={styles.detailsModalContent}
+            style={[
+              styles.detailsModalContent,
+              modalInsets.bottom > 0 && {
+                paddingBottom: 24 + modalInsets.bottom,
+              },
+            ]}
             testID={`meeting-details-modal-${meeting.id}`}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Meeting Details</Text>

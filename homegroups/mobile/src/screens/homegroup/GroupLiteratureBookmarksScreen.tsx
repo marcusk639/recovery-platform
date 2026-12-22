@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {RouteProp, useRoute, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList, ProfileStackParamList} from '../../types/navigation';
@@ -20,7 +21,7 @@ import {
   selectLiteratureStatus,
 } from '../../store/slices/literatureSlice';
 import {GroupLiteratureBookmarkDocument, LiteratureIndexDocument} from '../../types/schema';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Icon from '@react-native-vector-icons/ionicons/static';
 import {RootState} from '../../store/types';
 import {useAppSelector as useSelector} from '../../store';
 
@@ -79,7 +80,7 @@ const GroupLiteratureBookmarksScreen: React.FC = () => {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>{groupName}</Text>
         <Text style={styles.headerSubtitle}>Group Literature Library</Text>

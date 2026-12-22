@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useState} from 'react';
 import {Alert} from 'react-native';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {useAppDispatch, useAppSelector} from '../../../store';
 import {
   deleteAnnouncement,
@@ -23,7 +23,7 @@ function useAdminStatus(groupId: string) {
 
   useEffect(() => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) {
         return;
       }

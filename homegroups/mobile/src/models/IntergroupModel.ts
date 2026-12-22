@@ -1,4 +1,13 @@
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  doc,
+  documentId,
+  getDoc,
+  getDocs,
+  getFirestore,
+  query,
+  where,
+} from '@react-native-firebase/firestore';
 import {GroupDocument, IntergroupDocument} from '../types/schema';
 
 /**
@@ -10,7 +19,7 @@ export type Intergroup = IntergroupDocument;
 /** A group document with its id; a stored `id` field wins over the doc id. */
 export type AffiliatedGroup = GroupDocument & {id: string};
 
-const intergroups = () => firestore().collection('intergroups');
+const intergroups = () => collection(getFirestore(), 'intergroups');
 
 /**
  * Intergroup model — Firestore data access for the `intergroups` collection
@@ -28,8 +37,8 @@ export class IntergroupModel {
    * null if not found.
    */
   static async getIntergroup(intergroupId: string): Promise<Intergroup | null> {
-    const snap = await intergroups().doc(intergroupId).get();
-    if (!snap.exists) {
+    const snap = await getDoc(doc(intergroups(), intergroupId));
+    if (!snap.exists()) {
       return null;
     }
     return {id: snap.id, ...snap.data()} as Intergroup;
@@ -43,12 +52,14 @@ export class IntergroupModel {
     const groups: AffiliatedGroup[] = [];
     for (let i = 0; i < groupIds.length; i += 10) {
       const batch = groupIds.slice(i, i + 10);
-      const snap = await firestore()
-        .collection('groups')
-        .where(firestore.FieldPath.documentId(), 'in', batch)
-        .get();
-      snap.docs.forEach(doc => {
-        groups.push({id: doc.id, ...doc.data()} as AffiliatedGroup);
+      const snap = await getDocs(
+        query(
+          collection(getFirestore(), 'groups'),
+          where(documentId(), 'in', batch),
+        ),
+      );
+      snap.docs.forEach(groupSnap => {
+        groups.push({id: groupSnap.id, ...groupSnap.data()} as AffiliatedGroup);
       });
     }
     return groups;
@@ -56,8 +67,8 @@ export class IntergroupModel {
 
   /** The intergroup a group belongs to (`groups/{id}.orgId`), if any. */
   static async getGroupOrgId(groupId: string): Promise<string | undefined> {
-    const snap = await firestore().collection('groups').doc(groupId).get();
-    if (!snap.exists) {
+    const snap = await getDoc(doc(getFirestore(), 'groups', groupId));
+    if (!snap.exists()) {
       return undefined;
     }
     return snap.data()?.orgId as string | undefined;
@@ -67,8 +78,8 @@ export class IntergroupModel {
   static async getBrandingId(
     intergroupId: string,
   ): Promise<string | undefined> {
-    const snap = await intergroups().doc(intergroupId).get();
-    if (!snap.exists) {
+    const snap = await getDoc(doc(intergroups(), intergroupId));
+    if (!snap.exists()) {
       return undefined;
     }
     return snap.data()?.brandingId as string | undefined;

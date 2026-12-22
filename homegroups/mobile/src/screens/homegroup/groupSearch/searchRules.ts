@@ -4,6 +4,7 @@ import {
   truncateAddress,
 } from '../../../components/groups/search';
 import type {CustomLocation} from '../../../components/groups/search';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 
 export type TypeFilter = MeetingType | 'All';
 export type Coordinates = {latitude: number; longitude: number};
@@ -18,7 +19,7 @@ export const TYPE_FILTERS: TypeFilter[] = [
   'Custom',
 ];
 
-const TYPE_ICONS: Partial<Record<TypeFilter, string>> = {
+const TYPE_ICONS: Partial<Record<TypeFilter, MaterialDesignIconsIconName>> = {
   All: 'filter-variant-remove',
   AA: 'alpha-a',
   NA: 'alpha-n',
@@ -34,8 +35,9 @@ export const LOCATION_MESSAGES = {
 };
 
 /** Types outside the filter list (e.g. IOP) have no icon. */
-export const typeIconName = (type: TypeFilter): string | undefined =>
-  TYPE_ICONS[type];
+export const typeIconName = (
+  type: TypeFilter,
+): MaterialDesignIconsIconName | undefined => TYPE_ICONS[type];
 
 export const typeFilterLabel = (type: TypeFilter) =>
   type === 'All' ? 'All Types' : type;

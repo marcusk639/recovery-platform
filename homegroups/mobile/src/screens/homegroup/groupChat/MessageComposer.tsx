@@ -7,12 +7,13 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {TextInputInstance} from 'react-native';
 import type {ChatMessage} from '../../../models/ChatModel';
 import {typingLabel} from './groupChatRules';
 
 type Props = {
-  inputRef: React.RefObject<TextInput>;
+  inputRef: React.RefObject<TextInputInstance | null>;
   inputHeight: Animated.Value;
   messageText: string;
   replyingTo: ChatMessage | null;

@@ -1,4 +1,5 @@
 import React from 'react';
+import {useModalInsets} from '../../hooks/useModalInsets';
 import {
   View,
   TouchableOpacity,
@@ -7,7 +8,7 @@ import {
   Dimensions,
 } from 'react-native';
 import FastImage from 'react-native-fast-image';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 export interface ImageViewerProps {
   visible: boolean;
@@ -22,16 +23,14 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
   onClose,
   onDownload,
 }) => {
+  const modalInsets = useModalInsets();
   if (!visible || !imageUri) return null;
 
   return (
-    <Modal
-      transparent={true}
-      visible={visible}
-      onRequestClose={onClose}>
+    <Modal transparent={true} visible={visible} onRequestClose={onClose}>
       <View style={styles.imageViewerContainer}>
         <TouchableOpacity
-          style={styles.imageViewerCloseButton}
+          style={[styles.imageViewerCloseButton, {top: 40 + modalInsets.top}]}
           onPress={onClose}>
           <Icon name="close" size={24} color="#FFFFFF" />
         </TouchableOpacity>
@@ -43,13 +42,16 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
           <FastImage
             source={{uri: imageUri}}
             style={styles.imageViewerImage}
-            resizeMode={FastImage.resizeMode.contain}
+            objectFit="contain"
           />
         </TouchableOpacity>
 
         {onDownload && (
           <TouchableOpacity
-            style={styles.imageViewerDownloadButton}
+            style={[
+              styles.imageViewerDownloadButton,
+              {bottom: 40 + modalInsets.bottom},
+            ]}
             onPress={onDownload}>
             <Icon name="download" size={24} color="#FFFFFF" />
           </TouchableOpacity>
@@ -97,4 +99,3 @@ const styles = StyleSheet.create({
 });
 
 export default ImageViewer;
-

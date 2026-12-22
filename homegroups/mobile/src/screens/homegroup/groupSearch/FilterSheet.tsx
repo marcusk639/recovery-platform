@@ -1,6 +1,7 @@
 import React from 'react';
 import {Modal, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import {useModalInsets} from '../../../hooks/useModalInsets';
 
 type SheetProps = {
   visible: boolean;
@@ -11,6 +12,7 @@ type SheetProps = {
 
 /** A bottom sheet over a dimmed overlay; tapping the overlay closes it. */
 export function FilterSheet({visible, title, onClose, children}: SheetProps) {
+  const modalInsets = useModalInsets();
   return (
     <Modal
       visible={visible}
@@ -21,7 +23,13 @@ export function FilterSheet({visible, title, onClose, children}: SheetProps) {
         style={styles.modalOverlay}
         activeOpacity={1}
         onPress={onClose}>
-        <View style={styles.filterModalContainer}>
+        <View
+          style={[
+            styles.filterModalContainer,
+            modalInsets.bottom > 0 && {
+              paddingBottom: 34 + modalInsets.bottom,
+            },
+          ]}>
           <View style={styles.pullIndicator} />
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>{title}</Text>

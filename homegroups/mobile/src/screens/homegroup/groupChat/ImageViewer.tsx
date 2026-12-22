@@ -8,7 +8,8 @@ import {
   View,
 } from 'react-native';
 import FastImage from 'react-native-fast-image';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import {useModalInsets} from '../../../hooks/useModalInsets';
 
 type Props = {
   imageUrl: string | null;
@@ -17,6 +18,7 @@ type Props = {
 
 /** Full-screen viewer for an image attachment, with close and download. */
 export function ImageViewer({imageUrl, onClose}: Props) {
+  const insets = useModalInsets();
   if (!imageUrl) {
     return null;
   }
@@ -24,7 +26,7 @@ export function ImageViewer({imageUrl, onClose}: Props) {
     <Modal transparent={true} visible={!!imageUrl} onRequestClose={onClose}>
       <View style={styles.imageViewerContainer}>
         <TouchableOpacity
-          style={styles.imageViewerCloseButton}
+          style={[styles.imageViewerCloseButton, {top: 40 + insets.top}]}
           onPress={onClose}>
           <Icon name="close" size={24} color="#FFFFFF" />
         </TouchableOpacity>
@@ -36,12 +38,15 @@ export function ImageViewer({imageUrl, onClose}: Props) {
           <FastImage
             source={{uri: imageUrl}}
             style={styles.imageViewerImage}
-            resizeMode={FastImage.resizeMode.contain}
+            objectFit="contain"
           />
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.imageViewerDownloadButton}
+          style={[
+            styles.imageViewerDownloadButton,
+            {bottom: 40 + insets.bottom},
+          ]}
           onPress={() => Linking.openURL(imageUrl)}>
           <Icon name="download" size={24} color="#FFFFFF" />
         </TouchableOpacity>

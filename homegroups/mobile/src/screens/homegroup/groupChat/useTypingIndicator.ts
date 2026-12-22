@@ -1,6 +1,14 @@
 import {useEffect, useRef, useState} from 'react';
-import firestore from '@react-native-firebase/firestore';
-import type {FirebaseAuthTypes} from '@react-native-firebase/auth';
+import {
+  deleteField,
+  doc,
+  getFirestore,
+  onSnapshot,
+  setDoc,
+  Timestamp,
+  updateDoc,
+} from '@react-native-firebase/firestore';
+import type {User} from '@react-native-firebase/auth';
 import {othersTyping, type TypingMap} from './groupChatRules';
 
 // At most one write per 1.5s: a write on every keystroke was fanning out into
@@ -9,39 +17,35 @@ const WRITE_THROTTLE_MS = 1500;
 const IDLE_CLEAR_MS = 5000;
 
 const chatDoc = (groupId: string) =>
-  firestore().collection('group_chats').doc(groupId);
+  doc(getFirestore(), 'group_chats', groupId);
 
 /** Removes the user's typing entry. Non-critical, so failures are ignored. */
 function deleteTypingEntry(groupId: string, uid: string) {
-  chatDoc(groupId)
-    .update({[`typing.${uid}`]: firestore.FieldValue.delete()})
-    .catch(() => {});
+  updateDoc(chatDoc(groupId), {[`typing.${uid}`]: deleteField()}).catch(
+    () => {},
+  );
 }
 
-function writeTypingEntry(groupId: string, user: FirebaseAuthTypes.User) {
-  chatDoc(groupId)
-    .set(
-      {
-        typing: {
-          [user.uid]: {
-            name: user.displayName || 'Someone',
-            at: firestore.Timestamp.now(),
-          },
+function writeTypingEntry(groupId: string, user: User) {
+  setDoc(
+    chatDoc(groupId),
+    {
+      typing: {
+        [user.uid]: {
+          name: user.displayName || 'Someone',
+          at: Timestamp.now(),
         },
       },
-      {merge: true},
-    )
-    .catch(() => {});
+    },
+    {merge: true},
+  ).catch(() => {});
 }
 
 /**
  * The typing indicator on group_chats/{groupId}: who else is typing, and the
  * current user's own entry (throttled writes, cleared when idle or unmounted).
  */
-export function useTypingIndicator(
-  groupId: string,
-  currentUser: FirebaseAuthTypes.User | null,
-) {
+export function useTypingIndicator(groupId: string, currentUser: User | null) {
   const [otherTypers, setOtherTypers] = useState<string[]>([]);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingWriteRef = useRef(0);
@@ -50,9 +54,10 @@ export function useTypingIndicator(
     if (!groupId || !currentUser) {
       return;
     }
-    const unsubscribe = chatDoc(groupId).onSnapshot(
+    const unsubscribe = onSnapshot(
+      chatDoc(groupId),
       snap => {
-        if (!snap.exists) {
+        if (!snap.exists()) {
           return;
         }
         const typing: TypingMap = snap.data()?.typing || {};

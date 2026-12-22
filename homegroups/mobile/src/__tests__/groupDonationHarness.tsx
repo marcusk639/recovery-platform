@@ -49,18 +49,26 @@ jest.mock('../store/slices/treasurySlice', () => ({
     payload: args,
   })),
 }));
-jest.mock('@react-native-firebase/auth', () => () => ({
-  get currentUser() {
-    return mockState.currentUser;
-  },
-}));
+jest.mock('@react-native-firebase/auth', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').authPackage(
+    () => ({
+      get currentUser() {
+        return mockState.currentUser;
+      },
+    }),
+  ),
+);
 
 // createStripePaymentIntent and the payment sheet.
 export const mockCallable = jest.fn();
 export const mockHttpsCallable = jest.fn((_name: string) => mockCallable);
-jest.mock('@react-native-firebase/functions', () => () => ({
-  httpsCallable: (name: string) => mockHttpsCallable(name),
-}));
+jest.mock('@react-native-firebase/functions', () =>
+  require('../../__mocks__/firebase-modular/namespaced-packages').functionsPackage(
+    () => ({
+      httpsCallable: (name: string) => mockHttpsCallable(name),
+    }),
+  ),
+);
 export const mockInitPaymentSheet = jest.fn();
 export const mockPresentPaymentSheet = jest.fn();
 jest.mock('@stripe/stripe-react-native', () => ({
@@ -70,7 +78,10 @@ jest.mock('@stripe/stripe-react-native', () => ({
       mockPresentPaymentSheet(...args),
   }),
 }));
-jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock(
+  '@react-native-vector-icons/material-design-icons/static',
+  () => 'Icon',
+);
 
 import GroupDonationScreen from '../screens/homegroup/GroupDonationScreen';
 import Clipboard from '@react-native-clipboard/clipboard';

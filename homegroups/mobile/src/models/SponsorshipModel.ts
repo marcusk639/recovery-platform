@@ -1,4 +1,16 @@
-import firestore from '@react-native-firebase/firestore';
+import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from '@react-native-firebase/firestore';
 import type {
   Sponsorship,
   SponsorshipAnalytics,
@@ -14,7 +26,7 @@ export interface AcceptedSponsorshipFields {
   sponseeName: string;
 }
 
-const sponsorships = () => firestore().collection('sponsorships');
+const sponsorships = () => collection(getFirestore(), 'sponsorships');
 
 /**
  * Sponsorship model — Firestore data access for `sponsorships`, the group
@@ -65,12 +77,10 @@ export class SponsorshipModel {
         ? durations.reduce((a, b) => a + b, 0) / durations.length
         : 0;
 
-    const challengesSnapshot = await firestore()
-      .collection('groups')
-      .doc(groupId)
-      .collection('challenges')
-      .get();
-    const challenges = challengesSnapshot.docs.map(doc => doc.data());
+    const challengesSnapshot = await getDocs(
+      collection(getFirestore(), 'groups', groupId, 'challenges'),
+    );
+    const challenges = challengesSnapshot.docs.map(snap => snap.data());
     const challengeCounts = challenges.reduce((acc, challenge) => {
       acc[challenge.type] = (acc[challenge.type] || 0) + 1;
       return acc;
@@ -80,12 +90,10 @@ export class SponsorshipModel {
       .sort((a, b) => b.count - a.count)
       .slice(0, 5);
 
-    const solutionsSnapshot = await firestore()
-      .collection('groups')
-      .doc(groupId)
-      .collection('solutions')
-      .get();
-    const solutions = solutionsSnapshot.docs.map(doc => doc.data());
+    const solutionsSnapshot = await getDocs(
+      collection(getFirestore(), 'groups', groupId, 'solutions'),
+    );
+    const solutions = solutionsSnapshot.docs.map(snap => snap.data());
     const solutionSuccessRates = solutions.map(solution => ({
       solution: solution.description,
       successRate: solution.successRate,
@@ -105,14 +113,14 @@ export class SponsorshipModel {
     sponsorId: string,
     sponseeId: string,
   ): Promise<string> {
-    const docRef = await sponsorships().add({
+    const docRef = await addDoc(sponsorships(), {
       groupId,
       sponsorId,
       sponseeId,
       status: 'active',
-      startDate: firestore.FieldValue.serverTimestamp(),
-      createdAt: firestore.FieldValue.serverTimestamp(),
-      updatedAt: firestore.FieldValue.serverTimestamp(),
+      startDate: serverTimestamp(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
     });
     return docRef.id;
   }
@@ -122,19 +130,16 @@ export class SponsorshipModel {
     sponsorshipId: string,
     status: 'active' | 'completed' | 'terminated',
   ): Promise<void> {
-    await sponsorships()
-      .doc(sponsorshipId)
-      .update({
-        status,
-        endDate:
-          status !== 'active' ? firestore.FieldValue.serverTimestamp() : null,
-        updatedAt: firestore.FieldValue.serverTimestamp(),
-      });
+    await updateDoc(doc(sponsorships(), sponsorshipId), {
+      status,
+      endDate: status !== 'active' ? serverTimestamp() : null,
+      updatedAt: serverTimestamp(),
+    });
   }
 
   /** The display name on a user's document, if any. */
   static async getUserDisplayName(userId: string): Promise<string | undefined> {
-    const userDoc = await firestore().collection('users').doc(userId).get();
+    const userDoc = await getDoc(doc(getFirestore(), 'users', userId));
     return userDoc.data()?.displayName;
   }
 
@@ -143,7 +148,7 @@ export class SponsorshipModel {
    * what it wrote, server-timestamp sentinels included.
    */
   static async createAcceptedSponsorship(fields: AcceptedSponsorshipFields) {
-    const sponsorshipRef = sponsorships().doc();
+    const sponsorshipRef = doc(sponsorships());
     const sponsorship = {
       id: sponsorshipRef.id,
       groupId: fields.groupId,
@@ -152,11 +157,11 @@ export class SponsorshipModel {
       sponseeId: fields.sponseeId,
       sponseeName: fields.sponseeName,
       status: 'active',
-      startDate: firestore.FieldValue.serverTimestamp(),
-      createdAt: firestore.FieldValue.serverTimestamp(),
-      updatedAt: firestore.FieldValue.serverTimestamp(),
+      startDate: serverTimestamp(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
     };
-    await sponsorshipRef.set(sponsorship);
+    await setDoc(sponsorshipRef, sponsorship);
     return sponsorship;
   }
 
@@ -169,8 +174,8 @@ export class SponsorshipModel {
     userId: string,
     isAvailable: boolean,
   ): Promise<boolean> {
-    const userRef = firestore().collection('users').doc(userId);
-    const userData = (await userRef.get()).data();
+    const userRef = doc(getFirestore(), 'users', userId);
+    const userData = (await getDoc(userRef)).data();
     if (!userData) {
       return false;
     }
@@ -181,17 +186,19 @@ export class SponsorshipModel {
       requirements: [],
       bio: '',
     };
-    await userRef.update({
+    await updateDoc(userRef, {
       sponsorSettings: {...currentSettings, isAvailable},
     });
     return true;
   }
 
   private static async querySponsorships(groupId: string) {
-    const snapshot = await sponsorships().where('groupId', '==', groupId).get();
-    return snapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data(),
+    const snapshot = await getDocs(
+      query(sponsorships(), where('groupId', '==', groupId)),
+    );
+    return snapshot.docs.map(sponsorship => ({
+      id: sponsorship.id,
+      ...sponsorship.data(),
     })) as Sponsorship[];
   }
 }

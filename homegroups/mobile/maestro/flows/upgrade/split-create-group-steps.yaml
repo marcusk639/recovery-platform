@@ -1,0 +1,125 @@
+# Flow: Create Group wizard steps 1 and 2 with the keyboard up, then back out without creating
+# (main's split of CreateGroupScreen into screens/homegroup/createGroup/: GroupBasicsStep,
+# MeetingScheduleStep, MeetingForm, WizardFooter, useCreateGroupWizard).
+#
+# Checks: step 1 "Group Information" with the name and description inputs focused in turn
+#   (screenshots: the inputs and Next above the keyboard); a typed name and description let Next
+#   through; step 2 opens with a meeting form, whose name and location inputs are focused in
+#   turn (screenshots); Back (create-group-back-button) returns to step 1 with the typed name kept;
+#   the header Back leaves the wizard to the group list. stripe-create-group-test-card.yaml
+#   covers the full wizard with a payment, and is excluded without Stripe test keys.
+# Persona: EMAIL, default test-admin@homegroups-e2e.com.
+# Writes data: no. The wizard keeps its state locally (useCreateGroupWizard) and writes only from
+#   the last step's "Create Group", which this flow never reaches.
+# Platforms: iOS and Android. No hideKeyboard: on Android it sends Back (see upgrade-login.yaml).
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- tapOn:
+    id: "group-list-create-button"
+- extendedWaitUntil:
+    visible:
+      text: "Group Information"
+    timeout: 15000
+- assertVisible:
+    id: "create-group-next-button"
+- takeScreenshot: split-create-01-step1
+
+# Step 1
+- tapOn:
+    id: "create-group-name-input"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: split-create-02-step1-name-keyboard
+- inputText: "E2E Split Check"
+- tapOn:
+    id: "create-group-description-input"
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: "create-group-next-button"
+- takeScreenshot: split-create-03-step1-description-keyboard
+# Next requires both a name and a description ("Group description is required").
+- inputText: "Upgrade split check, never submitted."
+# The wizard footer stays under the keyboard (seen on iOS), so drop the keyboard first: a tap on the
+# step's title, inside the ScrollView, dismisses it (keyboardShouldPersistTaps defaults to never).
+- tapOn: "Group Information"
+- waitForAnimationToEnd:
+    timeout: 2000
+- repeat:
+    while:
+      notVisible:
+        id: "create-group-back-button"
+    times: 3
+    commands:
+      - tapOn:
+          id: "create-group-next-button"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 2000
+
+# Step 2: meeting form
+- assertVisible:
+    id: "create-group-back-button"
+- takeScreenshot: split-create-04-step2
+# Since main's split, step 2 opens with one meeting form already (MeetingScheduleStep.tsx:17,
+# "step 2 always opens with a meeting"); "Add First Meeting" shows only on an empty list.
+- tapOn:
+    text: ".*Add First Meeting.*"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "create-group-meeting-name-input"
+    timeout: 5000
+- tapOn:
+    id: "create-group-meeting-name-input"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: split-create-05-step2-meeting-name-keyboard
+- scrollUntilVisible:
+    element:
+      id: "create-group-location-input"
+    direction: DOWN
+    timeout: 10000
+    centerElement: true
+- tapOn:
+    id: "create-group-location-input"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: split-create-06-step2-location-keyboard
+
+# Back to step 1, then out of the wizard.
+- repeat:
+    while:
+      notVisible:
+        text: "Group Information"
+    times: 4
+    commands:
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - hideKeyboard
+      - scrollUntilVisible:
+          element:
+            id: "create-group-back-button"
+          direction: DOWN
+          timeout: 5000
+          optional: true
+      - tapOn:
+          id: "create-group-back-button"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 2000
+- assertVisible: "E2E Split Check"
+- runFlow: ../../subflows/upgrade-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "group-list-screen"
+    timeout: 10000

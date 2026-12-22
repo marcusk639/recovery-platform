@@ -12,7 +12,7 @@ appId: org.recoveryconnect
 # login subflow already lands on the Home tab / group-list-screen; the bottom-tab label is
 # not a matchable "Home" text node on iOS, so this tab tap is optional (belt-and-suspenders).
 - tapOn:
-    text: "Home"
+    id: "tab-home"
     optional: true
 - extendedWaitUntil:
     visible:

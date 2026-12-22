@@ -1,4 +1,9 @@
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getFirestore,
+} from '@react-native-firebase/firestore';
 import type {
   DailyReflectionDocument,
   GroupDailyThoughtDocument,
@@ -19,11 +24,8 @@ export class ReflectionsModel {
     dayOfYear: number,
   ): Promise<DailyReflectionDocument | null> {
     const docId = dayOfYear.toString().padStart(3, '0');
-    const snap = await firestore()
-      .collection('daily_reflections')
-      .doc(docId)
-      .get();
-    if (!snap.exists) {
+    const snap = await getDoc(doc(getFirestore(), 'daily_reflections', docId));
+    if (!snap.exists()) {
       return null;
     }
     const data = snap.data()!;
@@ -44,13 +46,10 @@ export class ReflectionsModel {
     groupId: string,
     date: string,
   ): Promise<GroupDailyThoughtDocument | null> {
-    const snap = await firestore()
-      .collection('groups')
-      .doc(groupId)
-      .collection('dailyThoughts')
-      .doc(date)
-      .get();
-    if (!snap.exists) {
+    const snap = await getDoc(
+      doc(collection(getFirestore(), 'groups', groupId, 'dailyThoughts'), date),
+    );
+    if (!snap.exists()) {
       return null;
     }
     const data = snap.data()!;

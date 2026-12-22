@@ -1,10 +1,11 @@
 import React from 'react';
 import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 
 export type NavTileIcon =
   | {emoji: string}
-  | {name: string; color: string; background: string};
+  | {name: MaterialDesignIconsIconName; color: string; background: string};
 
 export type NavTileProps = {
   label: string;

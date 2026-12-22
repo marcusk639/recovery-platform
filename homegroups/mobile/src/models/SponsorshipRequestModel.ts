@@ -1,4 +1,15 @@
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from '@react-native-firebase/firestore';
 import type {Timestamp} from '../types/schema';
 
 /** Fields a sponsee supplies when asking a sponsor for sponsorship. */
@@ -21,10 +32,7 @@ export interface StoredSponsorshipRequest {
 }
 
 const sponsorshipRequests = (groupId: string) =>
-  firestore()
-    .collection('groups')
-    .doc(groupId)
-    .collection('sponsorshipRequests');
+  collection(getFirestore(), 'groups', groupId, 'sponsorshipRequests');
 
 /**
  * Sponsorship-request model — Firestore data access for
@@ -41,16 +49,21 @@ export class SponsorshipRequestModel {
     sponseeId: string,
   ): Promise<{hasActiveSponsorship: boolean; hasPendingRequest: boolean}> {
     const [activeSponsorship, pendingRequest] = await Promise.all([
-      firestore()
-        .collection('sponsorships')
-        .where('groupId', '==', groupId)
-        .where('sponseeId', '==', sponseeId)
-        .where('status', '==', 'active')
-        .get(),
-      sponsorshipRequests(groupId)
-        .where('sponseeId', '==', sponseeId)
-        .where('status', '==', 'pending')
-        .get(),
+      getDocs(
+        query(
+          collection(getFirestore(), 'sponsorships'),
+          where('groupId', '==', groupId),
+          where('sponseeId', '==', sponseeId),
+          where('status', '==', 'active'),
+        ),
+      ),
+      getDocs(
+        query(
+          sponsorshipRequests(groupId),
+          where('sponseeId', '==', sponseeId),
+          where('status', '==', 'pending'),
+        ),
+      ),
     ]);
     return {
       hasActiveSponsorship: !activeSponsorship.empty,
@@ -67,18 +80,18 @@ export class SponsorshipRequestModel {
     groupId: string,
     fields: NewSponsorshipRequest,
   ): Promise<StoredSponsorshipRequest | null> {
-    const requestRef = sponsorshipRequests(groupId).doc();
-    await requestRef.set({
+    const requestRef = doc(sponsorshipRequests(groupId));
+    await setDoc(requestRef, {
       id: requestRef.id,
       sponsorId: fields.sponsorId,
       sponseeId: fields.sponseeId,
       sponseeName: fields.sponseeName,
       message: fields.message,
       status: 'pending',
-      createdAt: firestore.FieldValue.serverTimestamp(),
+      createdAt: serverTimestamp(),
     });
 
-    const createdDoc = await requestRef.get();
+    const createdDoc = await getDoc(requestRef);
     const data = createdDoc.data();
     if (!data) {
       return null;
@@ -96,7 +109,9 @@ export class SponsorshipRequestModel {
 
   /** A sponsorship request's data, or undefined when it does not exist. */
   static async getSponsorshipRequest(groupId: string, requestId: string) {
-    const requestDoc = await sponsorshipRequests(groupId).doc(requestId).get();
+    const requestDoc = await getDoc(
+      doc(sponsorshipRequests(groupId), requestId),
+    );
     return requestDoc.data();
   }
 
@@ -105,6 +120,6 @@ export class SponsorshipRequestModel {
     requestId: string,
     status: 'accepted' | 'rejected',
   ): Promise<void> {
-    await sponsorshipRequests(groupId).doc(requestId).update({status});
+    await updateDoc(doc(sponsorshipRequests(groupId), requestId), {status});
   }
 }

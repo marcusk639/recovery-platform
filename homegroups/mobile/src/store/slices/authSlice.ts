@@ -5,7 +5,8 @@
  * importer keeps using '../store/slices/authSlice'.
  */
 import {createSlice, createAsyncThunk, PayloadAction} from '@reduxjs/toolkit';
-import auth, {FirebaseAuthTypes} from '@react-native-firebase/auth';
+import {getAuth, onAuthStateChanged} from '@react-native-firebase/auth';
+import type {AuthUser} from '../../types/firebaseAuth';
 import {Location, OnboardingData, OnboardingIntent} from '../../types';
 import {initialState} from './auth/authState';
 import {addAuthExtraReducers} from './auth/extraReducers';
@@ -48,7 +49,7 @@ const authSlice = createSlice({
     clearError: state => {
       state.error = null;
     },
-    setUser: (state, action: PayloadAction<FirebaseAuthTypes.User | null>) => {
+    setUser: (state, action: PayloadAction<AuthUser | null>) => {
       state.user = action.payload;
       state.isAuthenticated = !!action.payload;
     },
@@ -108,8 +109,10 @@ export const {
 export const checkAuthState = createAsyncThunk(
   'auth/checkAuthState',
   async (_, {dispatch}) => {
-    return new Promise<FirebaseAuthTypes.User | null>(resolve => {
-      const subscriber = auth().onAuthStateChanged(user => {
+    return new Promise<AuthUser | null>(resolve => {
+      const subscriber = onAuthStateChanged(getAuth(), authUser => {
+        // Type-only cast: the same native User object as before.
+        const user = authUser as AuthUser | null;
         dispatch(setUser(user));
         if (user) {
           dispatch(fetchUserData(user.uid));

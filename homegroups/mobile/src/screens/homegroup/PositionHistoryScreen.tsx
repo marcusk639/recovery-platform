@@ -14,7 +14,7 @@ import {
   fetchServicePositionsForGroup,
   selectServicePositionById,
 } from '../../store/slices/servicePositionsSlice';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 type ScreenRouteProp = RouteProp<GroupStackParamList, 'PositionHistory'>;
 type ScreenNavigationProp = StackNavigationProp<

@@ -117,6 +117,7 @@ describe('fetchAdminRemovalRequests', () => {
   });
 
   it('rejects a document without createdAt with the TypeError message', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omitted on purpose
     const {createdAt, ...broken} = requestDoc;
     respondTo('get', REQUESTS, querySnapshot([{id: 'req-1', data: broken}]));
     const result: any = await make().dispatch(fetchAdminRemovalRequests('g1'));

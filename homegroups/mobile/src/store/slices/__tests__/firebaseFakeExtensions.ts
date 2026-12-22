@@ -3,12 +3,12 @@
  * transactions, intergroup, branding, reflections and admin-removal
  * characterization specs.
  *
- * firebaseFakeHarness.ts is a byte-identical copy shared with another
- * branch, so it is extended here rather than edited. This module adds what
- * those slices need on top of it: document update() and delete(),
- * FieldValue.serverTimestamp(), FieldPath.documentId() and
- * Timestamp.fromDate(). Calls keep landing in the harness's one ordered
- * call log.
+ * firebaseFakeHarness.ts was written as a byte-identical copy shared with
+ * another branch, so it is extended here rather than edited. This module
+ * adds what those slices need on top of it: document update() and delete(),
+ * FieldValue.serverTimestamp(), FieldPath.documentId() (also as the modular
+ * documentId()) and Timestamp.fromDate(). Calls keep landing in the
+ * harness's one ordered call log.
  *
  * Specs import this module FIRST, before any slice: importing it imports the
  * harness, which registers the Firebase module mocks.
@@ -38,6 +38,9 @@ firestoreFn.FieldValue.serverTimestamp = () => ({
   fieldValue: 'serverTimestamp',
 });
 firestoreFn.FieldPath = {documentId: () => ({fieldPath: 'documentId'})};
+// The modular documentId() the models call; the harness's package adapter
+// has no FieldPath routing of its own.
+firestoreFn.documentId = () => firestoreFn.FieldPath.documentId();
 firestoreFn.Timestamp.fromDate = (date: Date) =>
   new fake.FakeTimestamp(date.toISOString());
 

@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {AccountDeletion} from './useAccountDeletion';
 
 /** Asks for the account email before deleting the account. */
@@ -41,7 +41,9 @@ export function DeleteAccountModal({deletion}: {deletion: AccountDeletion}) {
           <Text style={styles.modalDescription}>
             To confirm, please enter your email address:
           </Text>
-          <Text style={styles.modalEmailHint}>{auth().currentUser?.email}</Text>
+          <Text style={styles.modalEmailHint}>
+            {getAuth().currentUser?.email}
+          </Text>
           <TextInput
             style={styles.modalInput}
             placeholder="Enter your email to confirm"

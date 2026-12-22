@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {Alert} from 'react-native';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {logger} from '../../../utils/logger';
 import {plural, toggleGroupSelection} from './announcementRules';
 
@@ -46,7 +46,8 @@ export function useMultiGroupAnnouncement(
     }
     setSubmitting(true);
     try {
-      const callable = functions().httpsCallable(
+      const callable = httpsCallable(
+        getFunctions(),
         'createMultiGroupAnnouncement',
       );
       const result = await callable({

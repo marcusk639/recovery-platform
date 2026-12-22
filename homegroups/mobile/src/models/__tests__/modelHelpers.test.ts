@@ -30,7 +30,7 @@ import {
 describe('getRequiredDoc', () => {
   it('returns the snapshot when the document exists', async () => {
     const fakeSnap = {
-      exists: true,
+      exists: () => true,
       id: 'doc-1',
       data: () => ({foo: 'bar'}),
     };
@@ -49,7 +49,7 @@ describe('getRequiredDoc', () => {
   });
 
   it('throws with the given message when the document does not exist', async () => {
-    const fakeSnap = {exists: false};
+    const fakeSnap = {exists: () => false};
     const doc = jest
       .fn()
       .mockReturnValue({get: jest.fn().mockResolvedValue(fakeSnap)});

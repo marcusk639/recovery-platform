@@ -2,6 +2,10 @@
 
 Maestro flows for the Homegroups mobile app (`appId: org.recoveryconnect`).
 
+## Before any flow
+
+Run `npm run e2e:guard -- ios` (or `android`) from `homegroups/mobile`. It exits non-zero unless the Debug Firebase config is `homegroups-e2e` and Release is still `recovery-connect-cad4b`, so a flow never signs in against production.
+
 ## Run a single flow
 
 ```bash

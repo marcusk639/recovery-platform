@@ -1,5 +1,22 @@
-import firestore, {
-  FirebaseFirestoreTypes,
+import {
+  addDoc,
+  collection,
+  collectionGroup,
+  doc,
+  documentId,
+  getDoc,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from '@react-native-firebase/firestore';
+import type {
+  DocumentSnapshot,
+  QueryDocumentSnapshot,
 } from '@react-native-firebase/firestore';
 import {
   Sponsorship,
@@ -78,13 +95,13 @@ class SponsorModel {
   }
 
   static sponsorshipFromFirestore(
-    doc: FirebaseFirestoreTypes.DocumentSnapshot<SponsorshipDocument>,
+    snapshot: DocumentSnapshot<SponsorshipDocument>,
   ): Sponsorship {
-    const data = doc.data();
+    const data = snapshot.data();
     if (!data) throw new Error('Sponsorship document not found');
 
     return {
-      id: doc.id,
+      id: snapshot.id,
       sponsorId: data.sponsorId,
       sponseeId: data.sponseeId,
       status: data.status,
@@ -99,13 +116,13 @@ class SponsorModel {
   }
 
   static sponsorFromFirestore(
-    doc: FirebaseFirestoreTypes.DocumentSnapshot<SponsorDocument>,
+    snapshot: DocumentSnapshot<SponsorDocument>,
   ): Sponsor {
-    const data = doc.data();
+    const data = snapshot.data();
     if (!data) throw new Error('Sponsor document not found');
 
     return {
-      id: doc.id,
+      id: snapshot.id,
       displayName: data.displayName,
       sobrietyDate: data.sobrietyStartDate,
       requirements: data.sponsorSettings?.requirements || [],
@@ -116,13 +133,13 @@ class SponsorModel {
   }
 
   static requestFromFirestore(
-    doc: FirebaseFirestoreTypes.DocumentSnapshot<SponsorshipRequestDocument>,
+    snapshot: DocumentSnapshot<SponsorshipRequestDocument>,
   ): SponsorshipRequest {
-    const data = doc.data();
+    const data = snapshot.data();
     if (!data) throw new Error('Request document not found');
 
     return {
-      id: doc.id,
+      id: snapshot.id,
       sponseeId: data.sponseeId,
       sponseeName: data.sponseeName,
       message: data.message,
@@ -133,14 +150,16 @@ class SponsorModel {
 
   async getGroupSponsorships(groupId: string): Promise<Sponsorship[]> {
     try {
-      const snapshot = await firestore()
-        .collection('sponsorships')
-        .where('groupId', '==', groupId)
-        .get();
+      const snapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'sponsorships'),
+          where('groupId', '==', groupId),
+        ),
+      );
 
-      return snapshot.docs.map(doc =>
+      return snapshot.docs.map(snap =>
         SponsorModel.sponsorshipFromFirestore(
-          doc as FirebaseFirestoreTypes.DocumentSnapshot<SponsorshipDocument>,
+          snap as DocumentSnapshot<SponsorshipDocument>,
         ),
       );
     } catch (error) {
@@ -153,15 +172,16 @@ class SponsorModel {
     groupId: string,
   ): Promise<SponsorshipAnalytics> {
     try {
-      const sponsorshipsRef = firestore()
-        .collection('sponsorships')
-        .where('groupId', '==', groupId);
+      const sponsorshipsRef = query(
+        collection(getFirestore(), 'sponsorships'),
+        where('groupId', '==', groupId),
+      );
 
       // Get all sponsorships
-      const sponsorshipsSnapshot = await sponsorshipsRef.get();
-      const sponsorships = sponsorshipsSnapshot.docs.map(doc =>
+      const sponsorshipsSnapshot = await getDocs(sponsorshipsRef);
+      const sponsorships = sponsorshipsSnapshot.docs.map(snap =>
         SponsorModel.sponsorshipFromFirestore(
-          doc as FirebaseFirestoreTypes.DocumentSnapshot<SponsorshipDocument>,
+          snap as DocumentSnapshot<SponsorshipDocument>,
         ),
       );
 
@@ -189,12 +209,14 @@ class SponsorModel {
           : 0;
 
       // Get common challenges
-      const challengesRef = firestore()
-        .collection('groups')
-        .doc(groupId)
-        .collection('challenges');
-      const challengesSnapshot = await challengesRef.get();
-      const challenges = challengesSnapshot.docs.map(doc => doc.data());
+      const challengesRef = collection(
+        getFirestore(),
+        'groups',
+        groupId,
+        'challenges',
+      );
+      const challengesSnapshot = await getDocs(challengesRef);
+      const challenges = challengesSnapshot.docs.map(snap => snap.data());
       const challengeCounts = challenges.reduce((acc, challenge) => {
         acc[challenge.type] = (acc[challenge.type] || 0) + 1;
         return acc;
@@ -205,12 +227,14 @@ class SponsorModel {
         .slice(0, 5);
 
       // Get solutions
-      const solutionsRef = firestore()
-        .collection('groups')
-        .doc(groupId)
-        .collection('solutions');
-      const solutionsSnapshot = await solutionsRef.get();
-      const solutions = solutionsSnapshot.docs.map(doc => doc.data());
+      const solutionsRef = collection(
+        getFirestore(),
+        'groups',
+        groupId,
+        'solutions',
+      );
+      const solutionsSnapshot = await getDocs(solutionsRef);
+      const solutions = solutionsSnapshot.docs.map(snap => snap.data());
       const solutionSuccessRates = solutions.map(solution => ({
         solution: solution.description,
         successRate: solution.successRate,
@@ -234,14 +258,14 @@ class SponsorModel {
     sponseeId: string,
   ): Promise<string> {
     try {
-      const docRef = await firestore().collection('sponsorships').add({
+      const docRef = await addDoc(collection(getFirestore(), 'sponsorships'), {
         groupId,
         sponsorId,
         sponseeId,
         status: 'active',
-        startDate: firestore.FieldValue.serverTimestamp(),
-        createdAt: firestore.FieldValue.serverTimestamp(),
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+        startDate: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
 
       return docRef.id;
@@ -257,15 +281,11 @@ class SponsorModel {
     status: 'active' | 'completed' | 'terminated',
   ): Promise<void> {
     try {
-      await firestore()
-        .collection('sponsorships')
-        .doc(sponsorshipId)
-        .update({
-          status,
-          endDate:
-            status !== 'active' ? firestore.FieldValue.serverTimestamp() : null,
-          updatedAt: firestore.FieldValue.serverTimestamp(),
-        });
+      await updateDoc(doc(getFirestore(), 'sponsorships', sponsorshipId), {
+        status,
+        endDate: status !== 'active' ? serverTimestamp() : null,
+        updatedAt: serverTimestamp(),
+      });
     } catch (error) {
       logger.error('Error updating sponsorship status', error);
       throw error;
@@ -279,17 +299,17 @@ class SponsorModel {
   ): Promise<any[]> {
     try {
       const chatId = [sponsorId, sponseeId].sort().join('_');
-      const snapshot = await firestore()
-        .collection('sponsorChats')
-        .doc(chatId)
-        .collection('messages')
-        .orderBy('timestamp', 'asc')
-        .get();
+      const snapshot = await getDocs(
+        query(
+          collection(getFirestore(), 'sponsorChats', chatId, 'messages'),
+          orderBy('timestamp', 'asc'),
+        ),
+      );
 
-      return snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-        timestamp: doc.data().timestamp.toDate(),
+      return snapshot.docs.map(message => ({
+        id: message.id,
+        ...message.data(),
+        timestamp: message.data().timestamp.toDate(),
       }));
     } catch (error) {
       logger.error('Error fetching sponsor chat messages', error);
@@ -306,16 +326,15 @@ class SponsorModel {
   ): Promise<void> {
     try {
       const chatId = [sponsorId, sponseeId].sort().join('_');
-      await firestore()
-        .collection('sponsorChats')
-        .doc(chatId)
-        .collection('messages')
-        .add({
+      await addDoc(
+        collection(getFirestore(), 'sponsorChats', chatId, 'messages'),
+        {
           text: message,
           senderId,
-          timestamp: firestore.FieldValue.serverTimestamp(),
+          timestamp: serverTimestamp(),
           isRead: false,
-        });
+        },
+      );
     } catch (error) {
       logger.error('Error sending sponsor chat message', error);
       throw error;
@@ -336,21 +355,23 @@ class SponsorModel {
         batches.push(userIds.slice(i, i + 30));
       }
 
-      const sponsorsDocs: FirebaseFirestoreTypes.QueryDocumentSnapshot[] = [];
+      const sponsorsDocs: QueryDocumentSnapshot[] = [];
       for (const batch of batches) {
-        const snapshot = await firestore()
-          .collection('users')
-          .where('sponsorSettings.isAvailable', '==', true)
-          .where(firestore.FieldPath.documentId(), 'in', batch)
-          .get();
+        const snapshot = await getDocs(
+          query(
+            collection(getFirestore(), 'users'),
+            where('sponsorSettings.isAvailable', '==', true),
+            where(documentId(), 'in', batch),
+          ),
+        );
         sponsorsDocs.push(...snapshot.docs);
       }
 
       const sponsorsSnapshot = {docs: sponsorsDocs};
 
-      const sponsorUsers = sponsorsSnapshot.docs.map(doc =>
+      const sponsorUsers = sponsorsSnapshot.docs.map(snap =>
         UserModel.fromFirestore(
-          doc as unknown as FirestoreDocument<UserDocument>,
+          snap as unknown as FirestoreDocument<UserDocument>,
         ),
       );
 
@@ -384,19 +405,26 @@ class SponsorModel {
 
       // Check if user already has an active sponsor or pending request
       const [activeSponsorship, pendingRequest] = await Promise.all([
-        firestore()
-          .collection('sponsorships')
-          .where('groupId', '==', groupId)
-          .where('sponseeId', '==', currentUser.uid)
-          .where('status', '==', 'active')
-          .get(),
-        firestore()
-          .collection('groups')
-          .doc(groupId)
-          .collection('sponsorshipRequests')
-          .where('sponseeId', '==', currentUser.uid)
-          .where('status', '==', 'pending')
-          .get(),
+        getDocs(
+          query(
+            collection(getFirestore(), 'sponsorships'),
+            where('groupId', '==', groupId),
+            where('sponseeId', '==', currentUser.uid),
+            where('status', '==', 'active'),
+          ),
+        ),
+        getDocs(
+          query(
+            collection(
+              getFirestore(),
+              'groups',
+              groupId,
+              'sponsorshipRequests',
+            ),
+            where('sponseeId', '==', currentUser.uid),
+            where('status', '==', 'pending'),
+          ),
+        ),
       ]);
 
       if (!activeSponsorship.empty) {
@@ -408,21 +436,16 @@ class SponsorModel {
       }
 
       // Check if the requested sponsor is available
-      const sponsorDoc = await firestore()
-        .collection('users')
-        .doc(sponsorId)
-        .get();
+      const sponsorDoc = await getDoc(doc(getFirestore(), 'users', sponsorId));
 
       const sponsorData = sponsorDoc.data();
       if (!sponsorData?.sponsorSettings?.isAvailable) {
         throw new Error('This sponsor is not currently available');
       }
 
-      const requestRef = firestore()
-        .collection('groups')
-        .doc(groupId)
-        .collection('sponsorshipRequests')
-        .doc();
+      const requestRef = doc(
+        collection(getFirestore(), 'groups', groupId, 'sponsorshipRequests'),
+      );
 
       const request = {
         id: requestRef.id,
@@ -430,17 +453,17 @@ class SponsorModel {
         sponseeName: currentUser.displayName,
         message,
         status: 'pending',
-        createdAt: firestore.FieldValue.serverTimestamp(),
+        createdAt: serverTimestamp(),
       };
 
-      await requestRef.set(request);
+      await setDoc(requestRef, request);
 
       // Get the created document to get the actual Timestamp
-      const createdDoc = await requestRef.get();
+      const createdDoc = await getDoc(requestRef);
       return {
         groupId,
         request: SponsorModel.requestFromFirestore(
-          createdDoc as FirebaseFirestoreTypes.DocumentSnapshot<SponsorshipRequestDocument>,
+          createdDoc as DocumentSnapshot<SponsorshipRequestDocument>,
         ),
       };
     } catch (error) {
@@ -454,13 +477,15 @@ class SponsorModel {
       const currentUser = await UserModel.getCurrentUser();
       if (!currentUser) throw new Error('User not authenticated');
 
-      const requestRef = firestore()
-        .collection('groups')
-        .doc(groupId)
-        .collection('sponsorshipRequests')
-        .doc(requestId);
+      const requestRef = doc(
+        getFirestore(),
+        'groups',
+        groupId,
+        'sponsorshipRequests',
+        requestId,
+      );
 
-      const requestDoc = await requestRef.get();
+      const requestDoc = await getDoc(requestRef);
       const request = requestDoc.data();
 
       if (!request) throw new Error('Request not found');
@@ -468,10 +493,10 @@ class SponsorModel {
         throw new Error('Request already processed');
 
       // Update request status
-      await requestRef.update({status: 'accepted'});
+      await updateDoc(requestRef, {status: 'accepted'});
 
       // Create sponsorship
-      const sponsorshipRef = firestore().collection('sponsorships').doc();
+      const sponsorshipRef = doc(collection(getFirestore(), 'sponsorships'));
 
       const sponsorship = {
         id: sponsorshipRef.id,
@@ -479,12 +504,12 @@ class SponsorModel {
         sponsorId: currentUser.uid,
         sponseeId: request.sponseeId,
         status: 'active',
-        startDate: firestore.FieldValue.serverTimestamp(),
-        createdAt: firestore.FieldValue.serverTimestamp(),
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+        startDate: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       };
 
-      await sponsorshipRef.set(sponsorship);
+      await setDoc(sponsorshipRef, sponsorship);
       return {groupId, requestId};
     } catch (error) {
       logger.error('Error accepting sponsorship request', error);
@@ -494,20 +519,22 @@ class SponsorModel {
 
   async rejectSponsorshipRequest(groupId: string, requestId: string) {
     try {
-      const requestRef = firestore()
-        .collection('groups')
-        .doc(groupId)
-        .collection('sponsorshipRequests')
-        .doc(requestId);
+      const requestRef = doc(
+        getFirestore(),
+        'groups',
+        groupId,
+        'sponsorshipRequests',
+        requestId,
+      );
 
-      const requestDoc = await requestRef.get();
+      const requestDoc = await getDoc(requestRef);
       const request = requestDoc.data();
 
       if (!request) throw new Error('Request not found');
       if (request.status !== 'pending')
         throw new Error('Request already processed');
 
-      await requestRef.update({status: 'rejected'});
+      await updateDoc(requestRef, {status: 'rejected'});
       return {groupId, requestId};
     } catch (error) {
       logger.error('Error rejecting sponsorship request', error);
@@ -520,8 +547,8 @@ class SponsorModel {
       const currentUser = await UserModel.getCurrentUser();
       if (!currentUser) throw new Error('User not authenticated');
 
-      const userRef = firestore().collection('users').doc(currentUser.uid);
-      const userDoc = await userRef.get();
+      const userRef = doc(getFirestore(), 'users', currentUser.uid);
+      const userDoc = await getDoc(userRef);
       const userData = userDoc.data();
 
       if (!userData) throw new Error('User data not found');
@@ -538,7 +565,7 @@ class SponsorModel {
         isAvailable,
       };
 
-      await userRef.update({sponsorSettings: updatedSettings});
+      await updateDoc(userRef, {sponsorSettings: updatedSettings});
       return {groupId, isAvailable};
     } catch (error) {
       logger.error('Error updating sponsor availability', error);
@@ -548,15 +575,17 @@ class SponsorModel {
 
   private async getActiveSponsorships(sponsorId: string) {
     try {
-      const snapshot = await firestore()
-        .collectionGroup('sponsorships')
-        .where('sponsorId', '==', sponsorId)
-        .where('status', '==', 'active')
-        .get();
+      const snapshot = await getDocs(
+        query(
+          collectionGroup(getFirestore(), 'sponsorships'),
+          where('sponsorId', '==', sponsorId),
+          where('status', '==', 'active'),
+        ),
+      );
 
-      return snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
+      return snapshot.docs.map(sponsorship => ({
+        id: sponsorship.id,
+        ...sponsorship.data(),
       })) as Sponsorship[];
     } catch (error) {
       logger.error('Error fetching active sponsorships', error);

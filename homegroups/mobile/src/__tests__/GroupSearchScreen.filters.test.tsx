@@ -22,6 +22,8 @@ import {
 setUp();
 
 const AT_PICKED = {latitude: PICKED.latitude, longitude: PICKED.longitude};
+// Host Modals. React Native 0.88 renders none while a Modal is hidden, so
+// closed sheets leave this empty.
 const modals = (root: ReactTestInstance) =>
   root.findAll(n => n.type === 'Modal');
 const openSheet = (root: ReactTestInstance) => {
@@ -55,7 +57,7 @@ describe('GroupSearchScreen — type filter', () => {
 
   it('lists the five options with their icons, All selected', async () => {
     const root = (await render()).root;
-    expect(modals(root).map(m => m.props.visible)).toEqual([false, false]);
+    expect(modals(root)).toEqual([]);
     await pressText(root, 'All Types');
     const sheet = openSheet(root);
     expect(sheet.props.animationType).toBe('slide');
@@ -76,7 +78,7 @@ describe('GroupSearchScreen — type filter', () => {
     expect(groupNames(root)).toHaveLength(4);
     await pressText(root, 'All Types');
     await pressText(openSheet(root), 'NA');
-    expect(modals(root).map(m => m.props.visible)).toEqual([false, false]);
+    expect(modals(root)).toEqual([]);
     expect(groupNames(root)).toEqual(['Group NA']);
     expect(texts(root)).toContain('NA');
     expect(texts(root)).not.toContain('All Types');
@@ -142,7 +144,7 @@ describe('GroupSearchScreen — type filter', () => {
         sheet.props.onRequestClose();
       }
     });
-    expect(modals(root).map(m => m.props.visible)).toEqual([false, false]);
+    expect(modals(root)).toEqual([]);
     expect(texts(root)).toEqual(
       expect.arrayContaining(['All Types', '25 miles']),
     );
@@ -187,7 +189,7 @@ describe('GroupSearchScreen — radius filter', () => {
       {...HERE, radius: 50},
       {...HERE, radius: 50},
     ]);
-    expect(modals(root).map(m => m.props.visible)).toEqual([false, false]);
+    expect(modals(root)).toEqual([]);
     expect(texts(root)).toEqual(
       expect.arrayContaining([
         '50 miles',

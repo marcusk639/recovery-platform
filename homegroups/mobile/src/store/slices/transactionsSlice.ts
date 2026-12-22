@@ -6,7 +6,7 @@ import {
   createSelector,
 } from '@reduxjs/toolkit';
 import {RootState} from '../types';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import {TreasuryModel} from '../../models/TreasuryModel';
 import {Transaction, TransactionType} from '../../types/domain/treasury';
 import {trackActivity} from '../../services/activityTracker';
@@ -98,7 +98,7 @@ export const addTransaction = createAsyncThunk<
     const newTransaction = await TreasuryModel.createTransaction(
       transactionData,
     );
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (currentUser) {
       void trackActivity(currentUser.uid, 'group_action', newTransaction.groupId);
     }
@@ -146,7 +146,7 @@ export const deleteTransaction = createAsyncThunk(
   ) => {
     try {
       await TreasuryModel.deleteTransaction(transactionId);
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (currentUser) {
         void trackActivity(currentUser.uid, 'group_action', groupId);
       }

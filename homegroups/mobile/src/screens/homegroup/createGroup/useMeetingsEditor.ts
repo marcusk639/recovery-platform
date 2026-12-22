@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {Alert} from 'react-native';
-import auth from '@react-native-firebase/auth';
+import {getAuth} from '@react-native-firebase/auth';
 import type {Meeting, MeetingType} from '../../../types';
 import {logger} from '../../../utils/logger';
 import {
@@ -46,7 +46,7 @@ export function useMeetingsEditor(initialMeeting?: Meeting) {
     const added = addedMeeting(
       meetings[0],
       groupName,
-      auth().currentUser?.uid || '',
+      getAuth().currentUser?.uid || '',
       new Date(),
     );
     setMeetings([...meetings, added]);

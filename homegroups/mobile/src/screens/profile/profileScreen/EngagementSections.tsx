@@ -1,7 +1,8 @@
 import React from 'react';
 import {Text, TouchableOpacity, View} from 'react-native';
 import type {StyleProp, ViewStyle} from 'react-native';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Icon from '@react-native-vector-icons/ionicons/static';
+import type {IoniconsIconName} from '@react-native-vector-icons/ionicons/static';
 import {SettingSwitchRow} from './SettingSwitchRow';
 import type {ProfileSettingsSource} from './profileRules';
 import {styles} from './styles';
@@ -10,7 +11,7 @@ import type {GoTo, ProfileRoute} from './types';
 type LinkProps = {
   route: ProfileRoute;
   testID: string;
-  icon: string;
+  icon: IoniconsIconName;
   iconColor: string;
   title: string;
   description: string;

@@ -1,6 +1,7 @@
 import React from 'react';
 import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Icon from '@react-native-vector-icons/ionicons/static';
+import type {IoniconsIconName} from '@react-native-vector-icons/ionicons/static';
 import {FEATURE_FLAGS} from '../../../config/featureFlags';
 import type {GoTo, ProfileRoute} from './types';
 import {styles as shared} from './styles';
@@ -8,23 +9,21 @@ import {styles as shared} from './styles';
 type Row = {
   route: ProfileRoute;
   testID: string;
-  icon: string;
+  icon: IoniconsIconName;
   iconColor: string;
   title: string;
   subtitle: string;
-  chevron: string;
+  chevron: IoniconsIconName;
 };
 
-// "book-heart-outline" and "chevron-right" are not Ionicons glyph names, so
-// the journal row has shipped with missing icons. Kept as is.
 const GRATITUDE: Row = {
   route: 'GratitudeJournal',
   testID: 'profile-gratitude-journal-button',
-  icon: 'book-heart-outline',
+  icon: 'book-outline',
   iconColor: '#2196F3',
   title: 'Gratitude Journal',
   subtitle: 'Record daily gratitudes',
-  chevron: 'chevron-right',
+  chevron: 'chevron-forward',
 };
 
 // Each flag-gated row with its flag, read at render time.

@@ -1,6 +1,7 @@
 import React from 'react';
 import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
+import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import type {HomeGroup} from '../../../types';
 import {FEATURE_FLAGS} from '../../../config/featureFlags';
 import {DonationsSetup} from './DonationsSetup';
@@ -17,7 +18,7 @@ type Props = {
 
 type ColoredButtonProps = {
   label: string;
-  icon: string;
+  icon: MaterialDesignIconsIconName;
   color: string;
   testID: string;
   onPress: () => void;

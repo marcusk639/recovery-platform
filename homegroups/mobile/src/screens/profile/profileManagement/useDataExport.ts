@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {Alert} from 'react-native';
-import functions from '@react-native-firebase/functions';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {logger} from '../../../utils/logger';
 import {ExportedUserData, exportSummary} from './profileManagementRules';
 
@@ -17,7 +17,7 @@ export function useDataExport() {
   const runExport = async () => {
     setExportingData(true);
     try {
-      const exportUserData = functions().httpsCallable('exportUserData');
+      const exportUserData = httpsCallable(getFunctions(), 'exportUserData');
       const result = await exportUserData({});
       const {success, data} = result.data as ExportResult;
 

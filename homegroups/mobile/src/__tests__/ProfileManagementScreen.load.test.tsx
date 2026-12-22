@@ -179,7 +179,7 @@ describe('ProfileManagementScreen — display', () => {
     fakeClock('2024-06-01T12:00:00.000Z');
     resetState({userData: fullUserData()});
     const root = await render();
-    expect(layoutHash(root)).toBe('41c9f46c0ce690c5b7284c39be7c367a2c83f70b');
+    expect(layoutHash(root)).toBe('735f24a18b7c9197a4368dcfeccaa82279f5f467');
   });
 
   it('copies the stored switches into the form', async () => {

@@ -1,5 +1,12 @@
-import firestore, {
-  FirebaseFirestoreTypes,
+import {
+  arrayUnion,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  setDoc,
+  Timestamp,
 } from '@react-native-firebase/firestore';
 import type {
   CompletedStep,
@@ -10,14 +17,10 @@ import type {
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
 const progressDoc = (uid: string) =>
-  firestore()
-    .collection('users')
-    .doc(uid)
-    .collection('stepProgress')
-    .doc('current');
+  doc(collection(getFirestore(), 'users', uid, 'stepProgress'), 'current');
 
 const notes = (uid: string) =>
-  firestore().collection('users').doc(uid).collection('stepNotes');
+  collection(getFirestore(), 'users', uid, 'stepNotes');
 
 /**
  * Step work model — Firestore data access for
@@ -28,8 +31,8 @@ const notes = (uid: string) =>
 export class StepWorkModel {
   /** The progress singleton with defaults applied, or null if missing. */
   static async getProgress(uid: string): Promise<StepProgressDocument | null> {
-    const snap = await progressDoc(uid).get();
-    if (!snap.exists) {
+    const snap = await getDoc(progressDoc(uid));
+    if (!snap.exists()) {
       return null;
     }
     const data = snap.data()!;
@@ -49,16 +52,16 @@ export class StepWorkModel {
    */
   static async setCurrentStep(uid: string, step: number): Promise<void> {
     const ref = progressDoc(uid);
-    const snap = await ref.get();
-    if (!snap.exists) {
-      await ref.set({
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
         currentStep: step,
-        startedAt: firestore.Timestamp.now(),
+        startedAt: Timestamp.now(),
         completedSteps: [],
         allowSponsorAccess: false,
       });
     } else {
-      await ref.set({currentStep: step}, {merge: true});
+      await setDoc(ref, {currentStep: step}, {merge: true});
     }
   }
 
@@ -69,9 +72,9 @@ export class StepWorkModel {
   static async completeStep(
     uid: string,
     step: number,
-    startedAt: FirebaseFirestoreTypes.Timestamp | null,
+    startedAt: Timestamp | null,
   ): Promise<{completedStep: CompletedStep; nextStep: number}> {
-    const now = firestore.Timestamp.now();
+    const now = Timestamp.now();
     const nowDate = now.toDate();
     const startDate = startedAt ? startedAt.toDate() : nowDate;
     const durationDays = Math.max(
@@ -81,10 +84,11 @@ export class StepWorkModel {
     const completedStep: CompletedStep = {step, completedAt: now, durationDays};
     const nextStep = Math.min(step + 1, 12);
 
-    await progressDoc(uid).set(
+    await setDoc(
+      progressDoc(uid),
       {
         currentStep: nextStep,
-        completedSteps: firestore.FieldValue.arrayUnion(completedStep),
+        completedSteps: arrayUnion(completedStep),
         startedAt: now, // reset startedAt for the new step
       },
       {merge: true},
@@ -103,9 +107,9 @@ export class StepWorkModel {
       step,
       content,
       isPrivate,
-      updatedAt: firestore.Timestamp.now(),
+      updatedAt: Timestamp.now(),
     };
-    await notes(uid).doc(String(step)).set(note, {merge: true});
+    await setDoc(doc(notes(uid), String(step)), note, {merge: true});
     return note;
   }
 
@@ -113,10 +117,10 @@ export class StepWorkModel {
   static async getNotes(
     uid: string,
   ): Promise<Record<number, StepNoteDocument>> {
-    const snap = await notes(uid).get();
+    const snap = await getDocs(notes(uid));
     const result: Record<number, StepNoteDocument> = {};
-    snap.docs.forEach(doc => {
-      const data = doc.data();
+    snap.docs.forEach(noteDoc => {
+      const data = noteDoc.data();
       result[data.step] = {
         step: data.step,
         content: data.content ?? '',

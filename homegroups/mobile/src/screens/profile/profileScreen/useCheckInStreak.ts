@@ -1,8 +1,8 @@
 import {useEffect, useState} from 'react';
 import {Alert} from 'react-native';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
-import functions from '@react-native-firebase/functions';
+import {getAuth} from '@react-native-firebase/auth';
+import {doc, getDoc, getFirestore} from '@react-native-firebase/firestore';
+import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {checkInAlert, errorMessage} from './profileRules';
 
 export type StreakData = {
@@ -22,17 +22,14 @@ export function useCheckInStreak() {
   const [checkingIn, setCheckingIn] = useState(false);
 
   useEffect(() => {
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (!currentUser) {
       return;
     }
-    firestore()
-      .collection('users')
-      .doc(currentUser.uid)
-      .get()
-      .then(doc => {
-        if (doc.data()?.checkInStreak) {
-          setStreakData(doc.data()!.checkInStreak);
+    getDoc(doc(getFirestore(), 'users', currentUser.uid))
+      .then(userSnap => {
+        if (userSnap.data()?.checkInStreak) {
+          setStreakData(userSnap.data()!.checkInStreak);
         }
       })
       .catch(() => {});
@@ -41,7 +38,7 @@ export function useCheckInStreak() {
   const checkIn = async () => {
     setCheckingIn(true);
     try {
-      const fn = functions().httpsCallable('recordCheckIn');
+      const fn = httpsCallable(getFunctions(), 'recordCheckIn');
       const result = await fn({});
       const data = result.data as CheckInResult;
       setStreakData({

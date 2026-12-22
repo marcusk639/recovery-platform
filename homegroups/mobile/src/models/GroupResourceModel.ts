@@ -1,8 +1,19 @@
-import firestore from '@react-native-firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+  setDoc,
+  Timestamp,
+  where,
+} from '@react-native-firebase/firestore';
 import type {GroupResourceDocument} from '../types/schema';
 
 const resources = (groupId: string) =>
-  firestore().collection('groups').doc(groupId).collection('resources');
+  collection(getFirestore(), 'groups', groupId, 'resources');
 
 /** A resource document before its createdAt/updatedAt stamps. */
 export type NewGroupResource = Omit<
@@ -19,13 +30,16 @@ export type NewGroupResource = Omit<
 export class GroupResourceModel {
   /** Active resources of a group, newest first; the doc id wins over data. */
   static async getActive(groupId: string): Promise<GroupResourceDocument[]> {
-    const snap = await resources(groupId)
-      .where('isActive', '==', true)
-      .orderBy('createdAt', 'desc')
-      .get();
-    return snap.docs.map(doc => ({
-      ...doc.data(),
-      id: doc.id,
+    const snap = await getDocs(
+      query(
+        resources(groupId),
+        where('isActive', '==', true),
+        orderBy('createdAt', 'desc'),
+      ),
+    );
+    return snap.docs.map(resourceDoc => ({
+      ...resourceDoc.data(),
+      id: resourceDoc.id,
     })) as GroupResourceDocument[];
   }
 
@@ -34,19 +48,19 @@ export class GroupResourceModel {
    * (never written) rather than from the resources collection.
    */
   static newUploadId(): string {
-    return firestore().collection('_temp').doc().id;
+    return doc(collection(getFirestore(), '_temp')).id;
   }
 
   /** A fresh resource id in the group's resources collection. */
   static newId(groupId: string): string {
-    return resources(groupId).doc().id;
+    return doc(resources(groupId)).id;
   }
 
   /** The stored displayName of a user, if any (the uploader's). */
   static async getUploaderDisplayName(
     uid: string,
   ): Promise<string | undefined> {
-    const userDoc = await firestore().collection('users').doc(uid).get();
+    const userDoc = await getDoc(doc(getFirestore(), 'users', uid));
     return userDoc.data()?.displayName;
   }
 
@@ -58,9 +72,9 @@ export class GroupResourceModel {
   static async create(
     resource: NewGroupResource,
   ): Promise<GroupResourceDocument> {
-    const now = firestore.Timestamp.now();
+    const now = Timestamp.now();
     const document = {...resource, createdAt: now, updatedAt: now};
-    await resources(resource.groupId).doc(resource.id).set(document);
+    await setDoc(doc(resources(resource.groupId), resource.id), document);
     return document;
   }
 }

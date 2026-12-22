@@ -13,8 +13,8 @@ import {
   Button,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
+import {TAB_ROOT_EDGES} from '../../navigation/safeAreaEdges';
+import {getAuth} from '@react-native-firebase/auth';
 import {useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {CompositeNavigationProp} from '@react-navigation/native';
@@ -34,7 +34,7 @@ import {GroupDocument, UserDocument} from '../../types/schema';
 import {GroupModel} from '../../models/GroupModel';
 import {HomeGroup} from '../../types';
 import {UserModel} from '../../models/UserModel';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import EnterInviteCodeModal from '../../components/groups/EnterInviteCodeModal';
 
 type GroupsListScreenNavigationProp = CompositeNavigationProp<
@@ -62,7 +62,7 @@ const GroupsListScreen: React.FC = () => {
 
   useEffect(() => {
     // Get current user's display name
-    const currentUser = auth().currentUser;
+    const currentUser = getAuth().currentUser;
     if (currentUser?.displayName) {
       setUserName(currentUser.displayName);
     }
@@ -134,7 +134,7 @@ const GroupsListScreen: React.FC = () => {
         testID={`group-card-${item.id}`}>
         <View style={styles.homeGroupHeader}>
           <Text style={styles.homeGroupName}>{item.name}</Text>
-          {item.admins.includes(auth().currentUser?.uid || '') && (
+          {item.admins.includes(getAuth().currentUser?.uid || '') && (
             <View style={styles.adminBadge}>
               <Icon name="crown" size={14} color="#FFA000" />
               <Text style={styles.adminBadgeText}>Admin</Text>
@@ -241,7 +241,10 @@ const GroupsListScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.container} testID="group-list-screen">
+    <SafeAreaView
+      edges={TAB_ROOT_EDGES}
+      style={styles.container}
+      testID="group-list-screen">
       <ScrollView
         style={styles.scrollView}
         refreshControl={

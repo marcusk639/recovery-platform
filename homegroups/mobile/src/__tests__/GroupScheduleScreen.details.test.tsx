@@ -72,18 +72,15 @@ describe('GroupScheduleScreen — details modal', () => {
   it('closes on the ✕ button', async () => {
     const root = await openDetails();
     await pressID(root, 'meeting-details-close-button');
-    expect(byTestID(root, 'meeting-details-modal-m1')[0].props.visible).toBe(
-      false,
-    );
+    // React Native 0.88 renders no host Modal while it is hidden.
+    expect(byTestID(root, 'meeting-details-modal-m1')).toEqual([]);
   });
 
   it('closes on the hardware back request', async () => {
     const root = await openDetails();
     const [modal] = byTestID(root, 'meeting-details-modal-m1');
     await act(async () => modal.props.onRequestClose());
-    expect(byTestID(root, 'meeting-details-modal-m1')[0].props.visible).toBe(
-      false,
-    );
+    expect(byTestID(root, 'meeting-details-modal-m1')).toEqual([]);
   });
 
   it('keeps the testID of the last meeting after closing', async () => {

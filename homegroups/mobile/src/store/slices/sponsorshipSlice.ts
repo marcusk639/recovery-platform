@@ -16,8 +16,8 @@ import {
 } from '../../types/sponsorship';
 import {RootState} from '../types';
 import {Timestamp} from '../../types/schema';
-import type {FirebaseFirestoreTypes} from '@react-native-firebase/firestore';
-import auth from '@react-native-firebase/auth';
+import type {FieldValue} from '@react-native-firebase/firestore';
+import {getAuth} from '@react-native-firebase/auth';
 import {extractError} from '../thunkHelpers';
 
 // Define proper entity types
@@ -262,7 +262,7 @@ export const requestSponsorship = createAsyncThunk<
   'sponsorship/request',
   async ({groupId, sponsorId, message}, {rejectWithValue}) => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) return rejectWithValue('User not authenticated');
 
       const {hasActiveSponsorship, hasPendingRequest} =
@@ -313,9 +313,9 @@ export const acceptSponsorshipRequest = createAsyncThunk<
       sponseeId: string;
       sponseeName: string;
       status: string;
-      startDate: FirebaseFirestoreTypes.FieldValue;
-      createdAt: FirebaseFirestoreTypes.FieldValue;
-      updatedAt: FirebaseFirestoreTypes.FieldValue;
+      startDate: FieldValue;
+      createdAt: FieldValue;
+      updatedAt: FieldValue;
     };
   },
   {groupId: string; requestId: string},
@@ -324,7 +324,7 @@ export const acceptSponsorshipRequest = createAsyncThunk<
   'sponsorship/acceptRequest',
   async ({groupId, requestId}, {rejectWithValue}) => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) return rejectWithValue('User not authenticated');
 
       const request = await SponsorshipRequestModel.getSponsorshipRequest(
@@ -403,7 +403,7 @@ export const updateSponsorAvailability = createAsyncThunk<
   'sponsorship/updateAvailability',
   async ({groupId, isAvailable}, {rejectWithValue}) => {
     try {
-      const currentUser = auth().currentUser;
+      const currentUser = getAuth().currentUser;
       if (!currentUser) return rejectWithValue('User not authenticated');
 
       const updated = await SponsorshipModel.setSponsorAvailability(

@@ -10,6 +10,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import {useRoute, RouteProp, useNavigation} from '@react-navigation/native';
 import {StackNavigationProp} from '@react-navigation/stack';
 import {GroupStackParamList} from '../../types/navigation';
@@ -24,8 +25,8 @@ import {
 } from '../../store/slices/servicePositionsSlice';
 import {selectGroupById} from '../../store/slices/groupsSlice'; // To check admin status
 import {ServicePosition} from '../../types';
-import auth from '@react-native-firebase/auth';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {getAuth} from '@react-native-firebase/auth';
+import Icon from '@react-native-vector-icons/material-design-icons/static';
 import AssignMemberModal from '../../components/service-positions/AssignMemberModal';
 import {FEATURE_FLAGS} from '../../config/featureFlags';
 
@@ -47,7 +48,7 @@ const GroupServicePositionsScreen: React.FC = () => {
   const status = useAppSelector(selectServicePositionsStatus);
   const error = useAppSelector(selectServicePositionsError);
   const group = useAppSelector(state => selectGroupById(state, groupId));
-  const currentUser = auth().currentUser;
+  const currentUser = getAuth().currentUser;
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [assignModalVisible, setAssignModalVisible] = useState(false);
@@ -254,6 +255,7 @@ const GroupServicePositionsScreen: React.FC = () => {
 
   return (
     <SafeAreaView
+      edges={UNDER_HEADER_EDGES}
       style={styles.container}
       testID={`group-service-positions-screen-${groupId}`}>
       {/* V4.1: Expiring terms banner — admin only */}

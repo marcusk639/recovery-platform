@@ -161,13 +161,13 @@ describe('ProfileManagementScreen — editing layout', () => {
     await toggleEdit(root, 'Phone Number');
     await toggleEdit(root, 'Recovery Date');
     await flipSwitch(root, 'Allow direct messages', true);
-    expect(layoutHash(root)).toBe('718e975b7aec1083755cef59280ee914a06efa21');
+    expect(layoutHash(root)).toBe('8455ddf12716621359fbfeb7e05c8a74cdedc044');
   });
 
   it('keeps the layout of an empty profile while editing', async () => {
     resetState({userData: {id: 'user1'}});
     const root = await render();
     await toggleEdit(root, 'Recovery Date');
-    expect(layoutHash(root)).toBe('380692d33df3ce851937e9f185a6227031145483');
+    expect(layoutHash(root)).toBe('08bf1cb9fceeda758e30d8a059db29e4807e6d1c');
   });
 });
