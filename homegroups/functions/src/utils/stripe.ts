@@ -49,6 +49,11 @@ export const productIdIntergroupB = isTestMode
 const stripeSecretKey = isTestMode
   ? process.env[STRIPE_TEST_SECRET_KEY_ENV]
   : process.env[STRIPE_SECRET_KEY_ENV];
+// Whether the key in use is a live key (sk_live_/rk_live_). Webhook events
+// from the other Stripe mode are ignored; undefined when no key is set.
+const stripeLivemode = stripeSecretKey
+  ? /^(sk|rk)_live_/.test(stripeSecretKey)
+  : undefined;
 const webhookSecret = isTestMode
   ? process.env[STRIPE_TEST_WEBHOOK_SECRET_ENV]
   : process.env[STRIPE_WEBHOOK_SECRET_ENV];
@@ -244,6 +249,7 @@ export {
   priceIdMember,
   productIdGroup,
   isTestMode,
+  stripeLivemode,
   TRIAL_PERIOD_DAYS,
   PLATFORM_FEE_PERCENT,
   // Exporting the env var names can be useful for setting them

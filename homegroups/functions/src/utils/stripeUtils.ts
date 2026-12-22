@@ -11,6 +11,11 @@ import {
 } from "./stripe";
 import { db, messaging } from "./firebase";
 import { APP_BASE_URL } from "./appConfig";
+import {
+  isCreditableDonation,
+  markDonationFailed,
+  recordDonationIncome,
+} from "./donationIncome";
 
 // --- Typed Stripe helpers ---
 
@@ -587,9 +592,21 @@ export async function handlePaymentIntentSucceeded(
       .where("transactionId", "==", paymentIntent.id)
       .limit(1)
       .get();
+    const donationDoc = donationQuery.empty ? undefined : donationQuery.docs[0];
 
-    if (!donationQuery.empty) {
-      const donationDoc = donationQuery.docs[0];
+    // The treasury credit, once per PaymentIntent (see donationIncome.ts).
+    if (
+      isCreditableDonation(
+        paymentIntent,
+        groupId,
+        donationDoc,
+        connectedAccountId,
+      )
+    ) {
+      await recordDonationIncome(paymentIntent, groupId, donationDoc.id);
+    }
+
+    if (donationDoc) {
       await donationDoc.ref.update({
         status: "completed",
         completedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -602,12 +619,17 @@ export async function handlePaymentIntentSucceeded(
         status: "completed",
       });
 
-      // Optionally add to group's transaction history
+      // Legacy per-group income record. getGroupDashboardMetrics queries
+      // this subcollection, but filters on `date`, which this record lacks,
+      // so nothing reads it today; the treasury credit is the top-level
+      // transaction above. Keyed by the PaymentIntent so a retried event
+      // rewrites it instead of adding another.
       await db
         .collection("groups")
         .doc(groupId)
         .collection("transactions")
-        .add({
+        .doc(paymentIntent.id)
+        .set({
           type: "income",
           category: "donation",
           amount: paymentIntent.amount / 100, // Convert from cents to dollars
@@ -654,18 +676,18 @@ export async function handlePaymentIntentFailed(
 
     if (!donationQuery.empty) {
       const donationDoc = donationQuery.docs[0];
-      await donationDoc.ref.update({
-        status: "failed",
-        failedAt: admin.firestore.FieldValue.serverTimestamp(),
-        failureReason: errorMessage,
-      });
+      const marked = await markDonationFailed(donationDoc.ref, errorMessage);
 
-      logger.info(`Donation marked as failed`, {
-        donationId: donationDoc.id,
-        groupId,
-        status: "failed",
-        error: errorMessage,
-      });
+      logger.info(
+        marked
+          ? `Donation marked as failed`
+          : `Late payment failure ignored: donation already completed`,
+        {
+          donationId: donationDoc.id,
+          groupId,
+          error: errorMessage,
+        },
+      );
     }
   }
 }
@@ -735,6 +757,17 @@ async function processReferralConversion(
   const referralData = referralDoc.data();
   const referrerId = referralData.referrerId as string;
 
+  // Claim it before calling Stripe, so an event processed twice (redelivered,
+  // or re-run after a crash) cannot add the 30 days twice: only the update
+  // that still sees this snapshot wins. A crash after the claim leaves it
+  // "converting", never rewarded twice.
+  if (!(await claimReferral(referralDoc))) {
+    logger.info(`Referral already being converted`, {
+      referralId: referralDoc.id,
+    });
+    return;
+  }
+
   // Find the referrer's active group subscription to extend
   const referrerGroupsQuery = await db
     .collection("groups")
@@ -780,7 +813,9 @@ async function processReferralConversion(
               ? stripeError.message
               : "unknown error",
         });
-        // Continue — we still want to mark conversion even if extension fails
+        // Release the claim so a later event can try the reward again.
+        await referralDoc.ref.update({ status: "pending" });
+        throw stripeError;
       }
     }
   }
@@ -799,6 +834,28 @@ async function processReferralConversion(
 
   // Send FCM notification to referrer
   await notifyReferrerOfConversion(referrerId, rewardApplied);
+}
+
+/**
+ * Moves a pending referral to "converting" if nobody has since it was read.
+ * Resolves whether this call took it.
+ */
+async function claimReferral(
+  referralDoc: admin.firestore.QueryDocumentSnapshot,
+): Promise<boolean> {
+  try {
+    await referralDoc.ref.update(
+      { status: "converting" },
+      { lastUpdateTime: referralDoc.updateTime },
+    );
+    return true;
+  } catch (error: unknown) {
+    // FAILED_PRECONDITION: another attempt claimed it first.
+    if ((error as { code?: unknown })?.code === 9) {
+      return false;
+    }
+    throw error;
+  }
 }
 
 /**

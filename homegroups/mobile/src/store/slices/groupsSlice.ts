@@ -249,22 +249,17 @@ export const createGroup = createAsyncThunk(
   },
 );
 
+// A card donation the app saw succeed. The Stripe webhook credits the
+// treasury; this only refreshes the group. amount and donationId identify the
+// payment in the action for logs and tests; nothing is written from them.
 export const completeDonation = createAsyncThunk(
   'groups/completeDonation',
   async (
-    {
-      groupId,
-      amount,
-      donationId,
-    }: {groupId: string; amount: number; donationId: string},
+    {groupId}: {groupId: string; amount: number; donationId: string},
     {rejectWithValue},
   ) => {
     try {
-      const updatedGroup = await GroupModel.completeDonation(
-        groupId,
-        amount,
-        donationId,
-      );
+      const updatedGroup = await GroupModel.completeDonation(groupId);
       return updatedGroup;
     } catch (error: any) {
       return rejectWithValue(error.message || 'Failed to complete donation');

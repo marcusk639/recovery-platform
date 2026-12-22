@@ -405,38 +405,15 @@ export class GroupModel {
     }
   }
 
-  static async completeDonation(
-    groupId: string,
-    amount: number,
-    donationId: string,
-  ): Promise<HomeGroup | null> {
+  /**
+   * Refreshes the group after the app sees a card donation succeed. It writes
+   * nothing: the Stripe webhook records the donation (one income transaction
+   * per PaymentIntent, folded into treasury_overviews), so the credit lands
+   * once whoever donated, even if the app is closed before this runs.
+   */
+  static async completeDonation(groupId: string): Promise<HomeGroup | null> {
     try {
-      const groupRef = firestore().collection('groups').doc(groupId);
-      const donationRef = groupRef.collection('donations').doc(donationId);
-
-      // First check if the donation document exists
-      const donationDoc = await donationRef.get();
-      if (!donationDoc.exists) {
-        logger.error('Donation document not found', donationId);
-        throw new Error('Donation record not found');
-      }
-
-      // Update the group's treasury balance
-      await groupRef.update({
-        'treasury.balance': firestore.FieldValue.increment(amount),
-        'treasury.monthlyIncome': firestore.FieldValue.increment(amount),
-        'treasury.summary.monthlyIncome':
-          firestore.FieldValue.increment(amount),
-        'treasury.summary.lastUpdated': firestore.FieldValue.serverTimestamp(),
-      });
-
-      // Update the donation document
-      await donationRef.update({
-        status: 'completed',
-        completedAt: firestore.FieldValue.serverTimestamp(),
-      });
-
-      return GroupModel.getById(groupId);
+      return await GroupModel.getById(groupId);
     } catch (error) {
       logger.error('Error completing donation', error);
       throw error;
