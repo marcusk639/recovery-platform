@@ -272,10 +272,12 @@ service cloud.firestore {
         // transactionId still match the charge, so no client may change them
         // (or anything else Stripe-related). The one client write in use is
         // the pre-2026-12 app marking its donation completed, which only
-        // admins could ever do; donors cannot update at all.
+        // admins could ever do; donors cannot update at all. A refunded or
+        // failed donation stays that way: only the webhook changes it.
         allow update: if isSignedIn() && isGroupAdminOrTreasurer(groupId) &&
           request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['status', 'completedAt']) &&
+          resource.data.status in ['pending', 'completed'] &&
           request.resource.data.status == 'completed';
 
         allow delete: if false;
