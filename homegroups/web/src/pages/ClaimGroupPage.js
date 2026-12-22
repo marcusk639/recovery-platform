@@ -14,7 +14,11 @@ import {
   reload,
   signOut,
 } from "firebase/auth";
-import { loadStripe } from "@stripe/stripe-js";
+import {
+  getStripe,
+  STRIPE_UNAVAILABLE_MESSAGE,
+  useStripeUnavailable,
+} from "../lib/stripeClient";
 import {
   Elements,
   CardElement,
@@ -25,17 +29,6 @@ import { auth, functions } from "../lib/firebase";
 import { logger } from "../lib/logger";
 import { SUPPORT_EMAIL } from "../lib/support";
 
-const STRIPE_PUBLISHABLE_KEY = process.env.REACT_APP_STRIPE_PUBLISHABLE_KEY;
-if (!STRIPE_PUBLISHABLE_KEY) {
-  // Fail loudly at load time instead of producing a confusing "Invalid API
-  // Key" error during checkout.
-  logger.error(
-    "REACT_APP_STRIPE_PUBLISHABLE_KEY is not set — payments will fail.",
-  );
-}
-const stripePromise = STRIPE_PUBLISHABLE_KEY
-  ? loadStripe(STRIPE_PUBLISHABLE_KEY)
-  : null;
 
 // Map Firebase Auth error codes to user-friendly messages. Anything not in
 // this table falls through to a generic message so raw Firebase error strings
@@ -439,6 +432,7 @@ function AuthForm() {
 // ---------- Checkout form (signed-in state) ----------
 function CheckoutForm({ user, group, onSuccess }) {
   const stripe = useStripe();
+  const stripeUnavailable = useStripeUnavailable();
   const elements = useElements();
   const [name, setName] = useState(user.displayName || "");
   const [busy, setBusy] = useState(false);
@@ -502,6 +496,9 @@ function CheckoutForm({ user, group, onSuccess }) {
         </ErrorBanner>
       )}
       {error && <ErrorBanner>{error}</ErrorBanner>}
+      {stripeUnavailable && (
+        <ErrorBanner>{STRIPE_UNAVAILABLE_MESSAGE}</ErrorBanner>
+      )}
 
       <Label htmlFor="name">Full name (on card)</Label>
       <Input
@@ -725,7 +722,7 @@ const ClaimGroupPage = () => {
                     Sign out
                   </LinkButton>
                 </SignedInRow>
-                <Elements stripe={stripePromise}>
+                <Elements stripe={getStripe()}>
                   <CheckoutForm
                     user={user}
                     group={group}

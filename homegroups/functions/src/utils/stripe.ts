@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 import { logFailure } from "./logFailure";
+import { assertNotLiveInEmulator, matchingPublishableKey } from "./stripeKeyMode";
 import * as logger from "firebase-functions/logger";
 
 // --- Environment Variable Names (Use uppercase by convention) ---
@@ -145,6 +146,7 @@ function ensureStripe(): Stripe {
       : STRIPE_SECRET_KEY_ENV;
     throw new Error(`Stripe secret key (${envName}) is not configured.`);
   }
+  assertNotLiveInEmulator(key);
   _stripeInstance = new Stripe(key, {
     apiVersion: "2025-12-15.clover",
     typescript: true,
@@ -157,6 +159,20 @@ const stripe = new Proxy({} as Stripe, {
     return Reflect.get(ensureStripe(), prop, receiver);
   },
 });
+
+/**
+ * The publishable key for clients, from STRIPE_PUBLISHABLE_KEY (or the test
+ * one in test mode). Throws unless it is the same mode as the secret key.
+ */
+export function getPublishableKey(): string {
+  const secretKey = isTestMode
+    ? process.env[STRIPE_TEST_SECRET_KEY_ENV]
+    : process.env[STRIPE_SECRET_KEY_ENV];
+  const publishableKey = isTestMode
+    ? process.env.STRIPE_TEST_PUBLISHABLE_KEY
+    : process.env.STRIPE_PUBLISHABLE_KEY;
+  return matchingPublishableKey(secretKey, publishableKey);
+}
 
 // Custom error class for non-retriable errors
 export class NonRetriableError extends Error {
