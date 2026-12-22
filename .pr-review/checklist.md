@@ -50,7 +50,7 @@ from, not open issues. Finding `class` numbers in `findings.json` use the number
 - **Look for:** a `region` added to a callable or to `setGlobalOptions` without updating every client call site,
   and a v1 `functions.https.onCall(config, handler)` whose `region` is silently ignored at deploy.
 - **Trigger paths:** `*/functions/src/index.ts`, `regroup/functions/src/init.ts`, `recovery-api/src/config.ts`, `*/functions/src/callable/**`, client Firebase setup (`regroup/mobile/firebase-setup.ts`, `regroup/web/src/app/app.module.ts`), `regroup/web/firebase.json`.
-- **Evidence:** the 2026-08-01 invite-join outage written up in `homegroups/functions/CLAUDE.md`, with regression tests in `homegroups/functions/src/__tests__/joinGroupByInviteCode.test.ts`.
+- **Evidence:** the 2026-08-01 invite-join outage written up in `homegroups/functions/AGENTS.md` ("Callable regions"), with regression tests in `homegroups/functions/src/__tests__/joinGroupByInviteCode.test.ts`.
 
 ## 7. Overly permissive rules, and PII exposed through data
 

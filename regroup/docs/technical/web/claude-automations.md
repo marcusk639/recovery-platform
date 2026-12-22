@@ -76,7 +76,7 @@ The server runs via `npx` on demand — no separate install step needed. Because
 **File**: `.claude/skills/regroup-web-deploy/SKILL.md` (repo root; formerly documented here as `firebase-deploy`)
 **Invocation**: user-only (`disable-model-invocation: true`; Claude cannot invoke this on its own)
 
-The authoritative build and deploy commands are in the **Build & Deploy** section of `regroup/web/CLAUDE.md`. This section only summarizes them.
+The authoritative build and deploy commands are in the **Commands** section of `regroup/web/AGENTS.md` (details in `regroup/web/docs/deploy-and-staging.md`). This section only summarizes them.
 
 ### What it does
 

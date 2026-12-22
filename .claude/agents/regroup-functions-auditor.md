@@ -33,7 +33,7 @@ Every callable that changes state or costs money must call
 `refuseDemoAccount(request.auth)` (`util/demoAccount.ts`) right after the auth guard.
 The shared App Review login signs in with a published password, and the server
 identifies it only by the custom claim `demo: true` (never by email). Read-only
-callables are exempt. See "Demo account (S5)" in `regroup/functions/CLAUDE.md`.
+callables are exempt. See `regroup/functions/docs/demo-account.md`.
 
 - A state-changing or paid callable without it: HIGH. Note the side effect it allows.
 

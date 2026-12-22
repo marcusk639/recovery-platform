@@ -1,6 +1,6 @@
 # Live reads against phoenix-cleanhouse
 
-Extracted verbatim from `regroup/functions/CLAUDE.md`, which keeps a summary.
+Extracted verbatim from `regroup/functions/CLAUDE.md` (now `AGENTS.md`, which keeps a pointer).
 
 ### Live reads (phoenix-cleanhouse)
 

@@ -334,7 +334,7 @@ export const redeemInvitation = onCall(async (request) => {
   // A completed retry grants nothing (util/admission ConsumeState).
   const willGrant = !retry || (!meta.grantCompletedAt && meta.grantPending === true);
 
-  // Not checked: email_verified (see "Future consideration" in regroup/functions/CLAUDE.md).
+  // Not checked: email_verified (see "Future consideration" in .claude/rules/regroup-house-roles-invitations.md).
   if (inv.invitedEmail.toLowerCase() !== callerEmail) {
     logger.warn('redeemInvitation: email mismatch', { callerUid });
     throw new HttpsError('permission-denied', 'Invitation was issued to a different email address');

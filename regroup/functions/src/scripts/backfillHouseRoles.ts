@@ -1,6 +1,6 @@
 /**
  * Backfill of server-only role records (util/houseRoles). Dry run is the
- * DEFAULT; writing requires --apply. Deploy order: functions/CLAUDE.md.
+ * DEFAULT; writing requires --apply. Deploy order: .claude/rules/regroup-house-roles-invitations.md.
  *
  *   # rehearse on the emulators (both hosts, or the script refuses)
  *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \

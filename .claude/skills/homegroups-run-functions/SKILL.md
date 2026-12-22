@@ -119,7 +119,7 @@ Both confirmed clean on Node 22.
   auth calls will hit **production**. Add `,auth` before testing anything that touches Firebase
   Auth.
 - **No `emulators` block in `firebase.json`,** so defaults apply (4000 UI, 5001 functions,
-  8080 Firestore, 9099 Auth). Per the root CLAUDE.md, never run homegroups and regroup
+  8080 Firestore, 9099 Auth). Per the root AGENTS.md, never run homegroups and regroup
   emulators at once — they collide on all four.
 - **`timeout` does not exist on macOS.** Scripts using it fail with `command not found` and a
   misleading exit 127. Use a bounded polling loop (the driver does).

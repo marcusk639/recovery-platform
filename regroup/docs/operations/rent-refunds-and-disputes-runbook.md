@@ -2,7 +2,7 @@
 
 The code answers disputes, reverses the house's share and pays it back on its own (design:
 [rent-refunds-and-disputes-design-2026-11-29.md](../launch-readiness/rent-refunds-and-disputes-design-2026-11-29.md),
-§3; the mechanics are in `regroup/functions/CLAUDE.md`, "Rent refunds and disputes"). This runbook covers what it
+§3; the mechanics are in `regroup/functions/docs/billing-and-rent.md`, "Rent refunds and disputes"). This runbook covers what it
 leaves to a person: the design's §4 items and the cases the merged code hands to support. It replaces the manual
 runbook proposed in #341 ("S6, OPS half").
 

@@ -17,8 +17,9 @@ money moves wrongly (who is charged, credited or reversed, by how much) and when
 Read these before judging. If the code contradicts them, that is a finding (say
 which side looks wrong); don't silently pick one.
 
-- `regroup/functions/CLAUDE.md`: "Stripe amounts", "Rent refunds and disputes",
-  "Webhook security", "Secrets", "Demo account (S5)".
+- `regroup/functions/AGENTS.md`: "Conventions and invariants" (money in cents, webhooks, secrets).
+- `regroup/functions/docs/billing-and-rent.md`: "Rent refunds and disputes", "Stripe webhooks",
+  "Config and secrets". `regroup/functions/docs/demo-account.md`: the demo account (S5).
 - `regroup/docs/operations/stripe-testing.md`: the webhook response table and the
   layer 2 / layer 3 test procedures.
 

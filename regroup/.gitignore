@@ -8,7 +8,8 @@
 # they were force-added. The `!scripts/*.js` negation that used to live here was
 # a patch for the same over-broad rule and is no longer needed.
 #
-# Artifact list matches the one in the root CLAUDE.md "Gotchas" section.
+# Build output only: compiled lib/, dist/, build/ and public/ bundles, minified files and
+# Angular's -es5/-es2015 bundles, and their source maps.
 **/lib/**/*.js
 **/dist/**/*.js
 **/build/**/*.js

@@ -25,7 +25,8 @@
       ".env.*",
       "!.env.example",
       "README.md",
-      "CLAUDE.md"
+      "CLAUDE.md",
+      "AGENTS.md"
     ]
   }
 }

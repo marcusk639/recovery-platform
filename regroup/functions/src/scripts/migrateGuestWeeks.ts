@@ -232,7 +232,7 @@ async function migrate(): Promise<void> {
 
       if (DRY_RUN) {
         // Log the Firestore doc ID, never the guest's name — PII must not
-        // reach script/console output (see root CLAUDE.md "Never log PII").
+        // reach script/console output (see root AGENTS.md "Privacy").
         console.log(`  [DRY RUN] ${guest.id}`);
         console.log(`            currentWeekId = ${weekId}`);
         if (hasStats) {

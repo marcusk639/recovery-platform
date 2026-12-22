@@ -7,7 +7,7 @@ description: Ordered pre-deploy gate for any recovery-platform Firebase product 
 
 Two real production outages in this monorepo came from mechanically-checkable causes:
 
-1. **Region mismatch** — `joinGroupByInviteCode` deployed to `us-west1`, `sendGroupInviteEmail` to `us-east1`, while the mobile client called the default `us-central1`. Invite-join was 100% broken. (Fixed 2026-08-01 by removing both region pins — see `homegroups/functions/CLAUDE.md`.)
+1. **Region mismatch** — `joinGroupByInviteCode` deployed to `us-west1`, `sendGroupInviteEmail` to `us-east1`, while the mobile client called the default `us-central1`. Invite-join was 100% broken. (Fixed 2026-08-01 by removing both region pins — see `homegroups/functions/AGENTS.md`.)
 2. **Rules/index drift** — a `group_conscience_votes` composite index existed only via manual Console creation and was never committed; a fresh deploy (e.g. provisioning a new environment) threw `failed-precondition`. Separately, a `members` Firestore rule broke `getUserGroups` for every user because the rule couldn't be satisfied by the `list` query's own constraints.
 
 This skill is a checklist, not a script. Run every numbered step in order for the product you're about to deploy. Any step marked **BLOCKER** must be resolved before deploying; do not talk yourself past one.
@@ -161,7 +161,7 @@ Do not run `npm ci`/`npm install` as part of this skill — `node_modules` may l
 
 For the actual deploy, compose with the product's own scripts rather than hand-rolling `firebase deploy`:
 
-- homegroups: `npm run deploy:changed` (preferred) or the `/homegroups-deploy-functions` skill
+- homegroups: `npm run deploy:batch:dry` then `npm run deploy:batch` in `homegroups/functions` (`deploy:changed` only lists changed functions), or the `/homegroups-deploy-functions` skill
 - regroup: `/regroup-deploy-fn <name>` for targeted function deploys; `regroup/web` has its own `/regroup-web-deploy` skill for hosting+functions. Note `regroup/functions/package.json`'s `deploy` script and `regroup/firebase.json`'s `functions.predeploy` already run `scripts/preflight-billing.js` automatically — don't re-run it manually as a separate step, it's wired in.
 
 ## Step 4 — secret hygiene

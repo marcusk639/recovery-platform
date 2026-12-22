@@ -20,7 +20,7 @@ paths:
 
 # Regroup functions: callable contracts
 
-Extracted verbatim from `regroup/functions/CLAUDE.md`, which keeps a summary. Where the text below says "above" or "below", the section may now be in that file or in one of the other `regroup-*.md` rules here: "Rent refunds and disputes" is `regroup-refunds-disputes.md`; "Operator welcome email" is in `regroup-house-roles-invitations.md`.
+Extracted verbatim from `regroup/functions/AGENTS.md`, which keeps a summary. Where the text below says "above" or "below", the section may now be in that file or in one of the other `regroup-*.md` rules here: "Rent refunds and disputes" is `regroup-refunds-disputes.md`; "Operator welcome email" is in `regroup-house-roles-invitations.md`.
 
 ### Callable contracts
 

@@ -182,7 +182,7 @@ rollback (Cloud Run revision for a function, rules history, Hosting release hist
     state, not just the CLI's exit.
   - Where: `npm --prefix functions ci && npm --prefix functions run env:write -- --project phoenix-cleanhouse && npm
 --prefix functions run stripe:verify-live -- --project phoenix-cleanhouse && npm --prefix functions run build &&
-firebase deploy --only functions` (the command in `regroup/functions/CLAUDE.md`, "Deploy").
+firebase deploy --only functions` (the command in `regroup/functions/docs/deploy.md`).
   - Steps: go-live [C1](manual-tasks/2026-11-22-launch-go-live.md#c1-generate-and-check-the-production-config),
     [C2](manual-tasks/2026-11-22-launch-go-live.md#c2-prove-the-config-against-live-stripe-before-deploying),
     [C3](manual-tasks/2026-11-22-launch-go-live.md#c3-functions).
@@ -204,7 +204,7 @@ describe createOperatorSubscription` shows `STRIPE_SECRET_KEY` at version 7, and
       deployed; `/`, `/pricing`, `/signup`, `/login`, `/invite` and `/checkout-return` answer 200, server-rendered; the
       AASA is served; `assetlinks.json` is `[]` until the Play SHA-256 is in (Phase 7).
   - Where: `cd web && npm run build`, then the global CLI: `firebase deploy --only hosting,functions:web:ssr`
-    (`regroup/web/CLAUDE.md`; the local firebase-tools 8.2.0 behind `npm run deploy` is unverified for this package).
+    (`regroup/web/AGENTS.md`; the local firebase-tools 8.2.0 behind `npm run deploy` is unverified for this package).
   - Steps: go-live [C6](manual-tasks/2026-11-22-launch-go-live.md#c6-web-hosting-the-connect-rewrites); billing runbook
     RG-P0-1 step 5b.
   - Done when: `https://regroup-app.com/connect/stripe-refresh` reaches the function, not the Angular page, and
@@ -441,7 +441,7 @@ Start now; it has no deploy dependency and blocks the store submission.
   - Where: Play Console → Setup → App signing (`com.regroup.app`); replace the placeholder in `regroup/app-links.json`;
     then rebuild and redeploy the web (`cd web && npm run build`, `firebase deploy --only hosting,functions:web:ssr`).
   - Steps: go-live [B1](manual-tasks/2026-11-22-launch-go-live.md#b1-app-links-the-play-fingerprint-b5);
-    `regroup/web/CLAUDE.md` (app links).
+    `regroup/web/docs/deploy-and-staging.md` (universal-link files).
   - Done when: the web build no longer prints the placeholder warning, and `node scripts/check-app-links.mjs
 https://regroup-app.com --project phoenix-cleanhouse` passes with assetlinks naming `com.regroup.app` and the
     SHA-256. Until then Android invite links open the web page.
@@ -545,8 +545,9 @@ Launch is ready when:
 ## Notes & Gotchas
 
 - **Never `read -p` a secret in zsh.** It stores an empty value. Use `read -rs "var?prompt"` (go-live Notes).
-- **Use `functions/CLAUDE.md`'s deploy command**, not the "Deploy order step 2" text in `regroup/CLAUDE.md`, which
-  omits `env:write` and `stripe:verify-live` (plan B1).
+- **Use the deploy command in `functions/docs/deploy.md`** (plan B1). The old "Deploy order step 2" text in
+  `regroup/CLAUDE.md` omitted `env:write` and `stripe:verify-live`; that order, now in
+  `docs/technical/activity-disputes.md`, points to the same command.
 - **The #145 `migrate:house-roles` and #141 `backfill:dispute-identity` steps are skipped on purpose** (plan B1:
   existing houses are test data, owner 2026-11-27).
 - **Plan B1 step 3 (indexes) is step 0b here,** as the plan itself says ("done in step 0b").
@@ -570,9 +571,9 @@ where it speaks; the rest are open for the owner.
 5. **Event lists.** Go-live A3 expects `stripeEvents` to end with 14 events; billing runbook 5a now lists 16 (15 without `payout.failed`), including
    `charge.dispute.funds_withdrawn` and `refund.failed`, which A3 doesn't add.
 6. **Web deploy command.** Plan B1 step 4: `firebase deploy --only hosting,functions:ssr`. Billing runbook 5b and
-   `web/CLAUDE.md`: `functions:web:ssr` (the web functions are codebase `web`). Go-live C6 and environment-and-secrets
-   S11 step 4: `npm run deploy`, which runs the local firebase-tools 8.2.0 that `web/CLAUDE.md` says not to use.
-   Followed: `web/CLAUDE.md`.
+   `web/AGENTS.md`: `functions:web:ssr` (the web functions are codebase `web`). Go-live C6 and environment-and-secrets
+   S11 step 4: `npm run deploy`, which runs the local firebase-tools 8.2.0 that `web/AGENTS.md` says not to use.
+   Followed: `web/AGENTS.md`.
 7. **The webhook secret check (B2 b).** The plan's read-only check (events show `pending_webhooks: 0`). Go-live A4 step
    2, which C8 runs, uses the Dashboard's "Send test webhook". Followed: the plan, with A4's log query as the backup.
 8. **Open sales vs store builds.** Go-live Part D (open sales) comes before Part E (store builds). Plan B7 opens sales
@@ -591,7 +592,8 @@ where it speaks; the rest are open for the owner.
 13. **Go-live runbook framing.** Its header still points at the 2026-11-21 plan, and it lists C7 (document-link IAM) as
     a step although plan §3 records the grant as present.
 14. **`--force` on a non-interactive functions deploy** (found 2026-12-04). The plan's B1 step 1 and
-    `functions/CLAUDE.md` give `firebase deploy --only functions` without it, and `regroup/CLAUDE.md` "Deploy order" step 2
+    the functions deploy docs gave `firebase deploy --only functions` without it, and the #141 + #145 "Deploy order" step 2
+    (`docs/technical/activity-disputes.md`)
     says not to pass `--force` blindly. A non-interactive deploy needed it for the retried triggers. With Cloud Build/Run 429
     quotas, check each function's state afterwards.
 15. **The Storage grant prompt (runbook 5d)** (found 2026-12-04). The billing runbook and #366 say `npm run

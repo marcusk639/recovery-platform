@@ -6,7 +6,7 @@ description: Scaffold a cross-product referral through recovery-api. Use when on
 ## Cross-Product Referral Pattern
 
 All cross-product user flows MUST go through `POST /api/referrals` on recovery-api.
-Direct Firestore cross-queries are forbidden — see CLAUDE.md §Cross-Cutting Rules.
+Direct Firestore cross-queries are forbidden — see the root `AGENTS.md`, "Cross-product rules".
 
 ## Valid toApp Values
 

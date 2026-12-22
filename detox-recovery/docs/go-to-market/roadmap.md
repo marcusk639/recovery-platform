@@ -8,7 +8,7 @@ sources:
   - detox-recovery/docs/superpowers/plans/2026-06-07-detox-completion.md
   - detox-recovery/lib/services-data.ts
   - detox-recovery/lib/products-data.ts
-  - detox-recovery/CLAUDE.md
+  - detox-recovery/AGENTS.md
 supersedes:
   - detox-recovery/docs/product/roadmap.md
 ---
