@@ -11,6 +11,7 @@ module.exports = {
     // It sits under __tests__ so tsconfig's existing exclude keeps covering it;
     // without this line Jest collects it and fails it for having no tests.
     '<rootDir>/src/store/slices/__tests__/membershipHarness\\.ts$',
+    '<rootDir>/src/store/slices/__tests__/authHarness\\.ts$',
     '<rootDir>/src/__tests__/groupOverviewHarness\\.tsx$',
     '<rootDir>/src/__tests__/createGroupHarness\\.tsx$',
     '<rootDir>/src/__tests__/createGroupQueries\\.ts$',
