@@ -1,14 +1,15 @@
-import React from 'react';
+import React, {useContext} from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
   View,
 } from 'react-native';
+import {HeaderHeightContext} from '@react-navigation/elements';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {UNDER_HEADER_EDGES} from '../../navigation/safeAreaEdges';
 import ErrorBoundary from '../../components/error/ErrorBoundary';
+import {useKeyboardAvoidance} from '../../hooks/useKeyboardAvoidance';
 import GroupBasicsStep from './createGroup/GroupBasicsStep';
 import GroupLocationStep from './createGroup/GroupLocationStep';
 import MeetingScheduleStep from './createGroup/MeetingScheduleStep';
@@ -27,6 +28,10 @@ import {
  */
 const CreateGroupScreen: React.FC = () => {
   const wizard = useCreateGroupWizard();
+  // Under the stack header the avoider's frame starts below it, so the
+  // offset is the header height on iOS too, or the footer stays covered.
+  const headerHeight = useContext(HeaderHeightContext) ?? 0;
+  const keyboardAvoidance = useKeyboardAvoidance(headerHeight);
   const {currentStep, errors, editor} = wizard;
 
   // Unreachable guard kept from the original: show the first meeting when
@@ -65,13 +70,17 @@ const CreateGroupScreen: React.FC = () => {
     <ErrorBoundary>
       <SafeAreaView edges={UNDER_HEADER_EDGES} style={styles.container}>
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          {...keyboardAvoidance}
           style={styles.keyboardAvoidingView}>
           <ProgressIndicator currentStep={currentStep} />
 
+          {/* The multiline description has no return-to-dismiss, so dragging
+              the form closes the keyboard. */}
           <ScrollView
             style={styles.content}
-            contentContainerStyle={styles.contentContainer}>
+            contentContainerStyle={styles.contentContainer}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled">
             {renderStepContent()}
           </ScrollView>
 
