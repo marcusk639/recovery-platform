@@ -84,8 +84,9 @@ export const createStripePaymentIntent = onCall(
         amount: amount, // Amount in cents
         currency: "usd",
         customer: customerId,
-        // Cards only (Apple Pay and Google Pay are card wallets): automatic
-        // payment methods also offered Klarna, Cash App Pay and Amazon Pay.
+        // Cards only: automatic payment methods also offered Link, Klarna,
+        // Cash App Pay and Amazon Pay. Wallets would count as cards, but the
+        // app doesn't enable Apple Pay or Google Pay.
         payment_method_types: ["card"],
         metadata: {
           groupId: groupId,

@@ -203,8 +203,8 @@ describe("createStripePaymentIntent", () => {
     expect(piArgs.application_fee_amount).toBe(50); // 5% of 1000
   });
 
-  // Donations take cards only (Apple Pay and Google Pay are card wallets).
-  // automatic_payment_methods also offered Klarna, Cash App Pay and Amazon Pay.
+  // Donations take cards only: automatic_payment_methods also offered Link,
+  // Klarna, Cash App Pay and Amazon Pay.
   it("limits donations to cards instead of the Dashboard's automatic payment methods", async () => {
     setDoc("groups", groupId, {
       name: "Donation Group",

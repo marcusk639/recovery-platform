@@ -156,7 +156,7 @@ describe("createStripeAccountLink", () => {
 
   // A platform that collects its own losses can't create v1 accounts with the
   // legacy `type` field; Stripe refuses `type: "express"`. The controller
-  // properties below are Express with Stripe as the losses collector.
+  // properties below give an Express dashboard with Stripe collecting losses.
   it("creates a new Connect account with Express controller properties and a deterministic idempotency key when none exists", async () => {
     jest.resetModules();
     const { createStripeAccountLink } =
