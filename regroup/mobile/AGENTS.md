@@ -77,8 +77,8 @@ cd firebase && firebase emulators:exec --only firestore,auth --project demo-test
 - **E2E builds:** e2e runs on Maestro only (Detox is retired), against the `e2eEmulator` / `e2eStaging` Android build
   types and `E2EEmulator` / `E2EStaging` iOS configurations. Never put `E2E_VARIANT` in `.env` (`babel.config.js`
   refuses it); the e2e bundle tasks set it. Every flow starts with `maestro/subflows/guard-e2e-app.yaml`
-  (`maestro/scripts/__tests__/flows-guarded.test.js` enforces it); never run flows with `APP_ID=com.rats.dev` or
-  `com.regroup.app`.
+  (`maestro/scripts/__tests__/flows-guarded.test.js` enforces it); never run flows with `APP_ID` set to a production id
+  (`com.rats.dev`, `com.regroup.app`).
 - **Release guard** (`scripts/release-guard.js`): Android `release` builds and every iOS configuration other than
   Debug and `E2E*` fail unless the Firebase config is `phoenix-cleanhouse`, `STRIPE_PUBLISHABLE_KEY` is `pk_live_…`
   and `E2E_VARIANT` is unset. E2e builds refuse a `pk_live_` key, so export the live key for the store build rather
