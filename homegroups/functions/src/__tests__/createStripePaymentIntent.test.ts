@@ -203,6 +203,25 @@ describe("createStripePaymentIntent", () => {
     expect(piArgs.application_fee_amount).toBe(50); // 5% of 1000
   });
 
+  // Donations take cards only (Apple Pay and Google Pay are card wallets).
+  // automatic_payment_methods also offered Klarna, Cash App Pay and Amazon Pay.
+  it("limits donations to cards instead of the Dashboard's automatic payment methods", async () => {
+    setDoc("groups", groupId, {
+      name: "Donation Group",
+      stripeConnectAccountId: "acct_connected_1",
+    });
+    jest.resetModules();
+    const { createStripePaymentIntent } =
+      await import("../callable/createStripePaymentIntent");
+    await (createStripePaymentIntent as any)(
+      makeRequest(userId, userEmail, { groupId, amount: 1000 }),
+    );
+
+    const piArgs = mockPaymentIntentsCreate.mock.calls[0][0];
+    expect(piArgs.payment_method_types).toEqual(["card"]);
+    expect(piArgs).not.toHaveProperty("automatic_payment_methods");
+  });
+
   // Changed on purpose: it used to charge on the platform account, which
   // kept the whole donation while the treasury now counts it as the group's.
   it("refuses a group with no Connect account before charging anything", async () => {
