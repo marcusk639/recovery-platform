@@ -20,9 +20,11 @@ const mockSetClaims = jest.fn();
 jest.mock('firebase-functions', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
-jest.mock('firebase-functions/v1', () => ({
-  firestore: { document: () => ({ onWrite: (handler: unknown) => handler }) },
-}));
+// onMemberWrite is built on utils/v1Functions, which calls runWith({ secrets }).
+jest.mock('firebase-functions/v1', () => {
+  const v1 = { firestore: { document: () => ({ onWrite: (handler: unknown) => handler }) } };
+  return { ...v1, runWith: () => v1 };
+});
 jest.mock('../../utils/firebase', () => ({
   db: {
     collection: () => ({
@@ -38,7 +40,9 @@ jest.mock('../../utils/firebase', () => ({
     setCustomUserClaims: (...args: unknown[]) => mockSetClaims(...args),
   },
 }));
-jest.mock('../../triggers/firestore/syncGroupMemberCount', () => ({ syncGroupMemberCount: jest.fn() }));
+jest.mock('../../triggers/firestore/syncGroupMemberCount', () => ({
+  syncGroupMemberCount: jest.fn(),
+}));
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { rebuildUserClaims } = require('../../triggers/firestore/onMemberWrite');
 
@@ -104,7 +108,12 @@ describe('buildSeed', () => {
       const expected = await triggerClaims(uid(id));
       if (id === 'newuser') {
         // No membership: the trigger never runs for this user, so the seed sets none.
-        expect(expected).toEqual({ memberGroups: [], adminGroups: [], treasurerGroups: [], superAdmin: false });
+        expect(expected).toEqual({
+          memberGroups: [],
+          adminGroups: [],
+          treasurerGroups: [],
+          superAdmin: false,
+        });
         expect(seed.claims[uid(id)]).toBeUndefined();
       } else {
         expect(seed.claims[uid(id)]).toEqual(expected);

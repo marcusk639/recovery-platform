@@ -17,13 +17,14 @@ function fakeBin(dir: string, name: string, script: string) {
 }
 
 /**
- * Runs ensure_jdk21 in a strict shell whose PATH holds only `bin`, sed and head
- * (so the machine's own /usr/bin/java can't leak in) and /bin.
+ * Runs ensure_jdk21 in a strict shell whose PATH holds only `bin` and links to
+ * sed and head. No system directory goes on PATH: on Linux /bin is /usr/bin,
+ * where the CI runner's real java lives.
  */
 function run(bin: string, prefixes: string) {
   const tools = path.join(path.dirname(bin), `tools-${path.basename(bin)}`);
   fs.mkdirSync(tools, { recursive: true });
-  for (const tool of ["sed", "head"]) {
+  for (const tool of ['sed', 'head']) {
     const link = path.join(tools, tool);
     if (!fs.existsSync(link)) fs.symlinkSync(`/usr/bin/${tool}`, link);
   }
@@ -35,7 +36,7 @@ function run(bin: string, prefixes: string) {
     ],
     {
       encoding: 'utf8',
-      env: { PATH: `${bin}:${tools}:/bin`, HG_E2E_JDK_PREFIXES: prefixes, HOME: os.tmpdir() },
+      env: { PATH: `${bin}:${tools}`, HG_E2E_JDK_PREFIXES: prefixes, HOME: os.tmpdir() },
     },
   );
 }
