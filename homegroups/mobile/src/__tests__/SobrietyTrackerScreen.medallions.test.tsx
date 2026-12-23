@@ -59,7 +59,9 @@ const COLORS = [
   '#50C878',
 ];
 
-const medallion = (root: Awaited<ReturnType<typeof render>>, key: string) =>
+type Root = Awaited<ReturnType<typeof render>>;
+
+const medallion = (root: Root, key: string) =>
   one(root, `sobriety-medallion-${key}`);
 
 describe('SobrietyTrackerScreen medallions', () => {
@@ -121,6 +123,73 @@ describe('SobrietyTrackerScreen medallions', () => {
     );
     expect(flat(medallionChip(root, '1day')).borderColor).toBe('#FFFFFF');
   });
+});
+
+// A medallion is earned ON its milestone day (days >= milestone), not after.
+describe('SobrietyTrackerScreen milestone-day boundary', () => {
+  const expectEarned = (root: Root, key: string) => {
+    const m = medallion(root, key);
+    expect(iconNames(m)).toEqual(['check-circle']);
+    expect(m.props.accessibilityState?.disabled).toBe(false);
+    expect(flat(medallionChip(root, key)).opacity).toBeUndefined();
+  };
+  const expectLocked = (root: Root, key: string) => {
+    const m = medallion(root, key);
+    expect(iconNames(m)).toEqual(['lock']);
+    expect(m.props.accessibilityState?.disabled).toBe(true);
+    expect(flat(medallionChip(root, key)).opacity).toBe(0.6);
+  };
+
+  it.each([
+    [1, 0],
+    [30, 1],
+    [90, 3],
+    [365, 5],
+  ])(
+    'on day %s its medallion is earned and current, the next is locked',
+    async (days, index) => {
+      withStartDate(startedAgo(days, 2));
+      const root = await render();
+
+      expectEarned(root, KEYS[index]);
+      expectLocked(root, KEYS[index + 1]);
+      expect(flat(medallionChip(root, KEYS[index])).borderColor).toBe(
+        '#FFFFFF',
+      );
+      expect(texts(one(root, 'sobriety-progress-section'))[1]).toBe(
+        LABELS[index][0],
+      );
+    },
+  );
+
+  it.each([
+    [29, 1],
+    [89, 3],
+    [364, 5],
+  ])(
+    'on day %s the next medallion is still locked and is the one to go',
+    async (days, index) => {
+      const [label] = LABELS[index];
+      withStartDate(startedAgo(days, 2));
+      const root = await render();
+
+      expectLocked(root, KEYS[index]);
+      expectEarned(root, KEYS[index - 1]);
+      expect(flat(medallionChip(root, KEYS[index - 1])).borderColor).toBe(
+        '#FFFFFF',
+      );
+      expect(flat(medallionChip(root, KEYS[index])).borderColor).toBe(
+        '#BDBDBD',
+      );
+      expect(texts(one(root, 'sobriety-progress-section'))).toEqual([
+        'Progress to Next Milestone',
+        LABELS[index - 1][0],
+        label,
+        '1 days to go!',
+      ]);
+      expect(texts(root)).toContain(`${label} - ${days + 1} days`);
+    },
+  );
 });
 
 describe('SobrietyTrackerScreen medallion scrolling', () => {

@@ -71,6 +71,16 @@ describe('SobrietyTrackerScreen progress bar', () => {
     expect(progressWidth(root)).toBe('50%');
   });
 
+  it('finishes filling at 1500ms, not before', async () => {
+    withStartDate(startedAgo(45, 1));
+    const root = await render();
+
+    await advance(1450);
+    expect(parseFloat(progressWidth(root))).toBeLessThan(50);
+    await advance(50);
+    expect(progressWidth(root)).toBe('50%');
+  });
+
   it.each([
     [100, (100 - 90) / (180 - 90)],
     [1500, (1500 - 1460) / (1825 - 1460)],
