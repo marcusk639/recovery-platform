@@ -57,7 +57,7 @@ const REVIEWED_DYNAMIC = new Set<string>([
   'components/onboarding/IntentSelectionSlide.tsx|option.icon as MaterialDesignIconsIconName',
   'components/payments/AdminValuePropModal.tsx|icon as MaterialDesignIconsIconName',
   'components/sobriety/SobrietyMedallion.tsx|medallionConfig.icon as MaterialDesignIconsIconName',
-  'screens/homegroup/BusinessMeetingDetailScreen.tsx|getAgendaStatusIcon(item.status)',
+  'screens/homegroup/businessMeetingDetail/AgendaList.tsx|agendaStatusIcon(item.status)',
   'screens/homegroup/GroupResourceLibraryScreen.tsx|iconName as IoniconsIconName',
   'screens/homegroup/groupOverview/AdminActionsSection.tsx|icon',
   'screens/homegroup/groupOverview/NavTile.tsx|icon.name',
