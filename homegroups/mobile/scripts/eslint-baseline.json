@@ -1,5 +1,5 @@
 {
-  "total": 516,
+  "total": 503,
   "counts": {
     "src/components/announcement/AnnouncementDetail.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/components/announcement/AnnouncementDetail.tsx :: react-native/no-inline-styles": 1,
@@ -210,9 +210,6 @@
     "src/screens/profile/MyRecoveryJourneyScreen.tsx :: react-native/no-inline-styles": 1,
     "src/screens/profile/SobrietyCalculatorScreen.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/screens/profile/SobrietyCalculatorScreen.tsx :: react-native/no-inline-styles": 1,
-    "src/screens/profile/SobrietyTrackerScreen.tsx :: @typescript-eslint/no-unused-vars": 8,
-    "src/screens/profile/SobrietyTrackerScreen.tsx :: react-hooks/exhaustive-deps": 1,
-    "src/screens/profile/SobrietyTrackerScreen.tsx :: react-native/no-inline-styles": 4,
     "src/screens/sponsorship/MySponsorshipsScreen.tsx :: @typescript-eslint/no-unused-vars": 3,
     "src/services/firebase/auth.ts :: @typescript-eslint/no-unused-vars": 1,
     "src/store/slices/__tests__/groupsListMembership.test.ts :: @typescript-eslint/no-unused-vars": 3,
