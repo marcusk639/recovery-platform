@@ -24,7 +24,7 @@ cd android && ./gradlew assembleE2eEmulator assembleE2eStaging assembleRelease
   fails without it. So does `./gradlew assemble`, or any other task that covers all variants.
 - **Maestro refuses non-e2e builds.** Every flow starts with `maestro/subflows/guard-e2e-app.yaml`, and the runners
   call `maestro/scripts/e2e-build-guard.js` (app id, bundle marker, and no production build installed on the
-  device). Never pass `APP_ID=com.rats.dev` or `com.regroup.app`.
+  device). Never pass a production app id (`com.rats.dev`, `com.regroup.app`) as `APP_ID`.
 - **iOS.** The configurations `E2EEmulator` (`com.rats.dev.e2e.emu`) and `E2EStaging` (`com.rats.dev.e2e.stg`),
   schemes `rats-e2e-emulator` / `rats-e2e-staging`; check builds with `scripts/verify-ios-variants.sh`. On iOS the
   emulator variant means the `E2EEmulator` configuration: `react-native-launch-arguments` is linked only into the
