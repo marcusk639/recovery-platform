@@ -163,6 +163,7 @@ export const addAuthExtraReducers = (
       // Reset onboarding state so new users see onboarding flow
       state.onboardingComplete = null;
       state.onboardingData = null;
+      state.onboardingRoute = null;
       state.user = null;
       state.isAuthenticated = false;
     })
@@ -246,6 +247,7 @@ export const addAuthExtraReducers = (
     .addCase(completeOnboarding.fulfilled, (state, action) => {
       state.onboardingComplete = true;
       state.onboardingData = action.payload;
+      state.onboardingRoute = action.payload;
       state.status = 'succeeded';
       state.error = null;
     })
@@ -261,6 +263,7 @@ export const addAuthExtraReducers = (
     .addCase(signUpAndCompleteOnboarding.fulfilled, (state, action) => {
       state.onboardingComplete = true;
       state.onboardingData = action.payload.onboardingData;
+      state.onboardingRoute = action.payload.onboardingData;
       state.isAuthenticated = true;
       state.status = 'succeeded';
       state.error = null;

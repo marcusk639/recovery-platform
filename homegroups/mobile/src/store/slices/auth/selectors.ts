@@ -24,3 +24,5 @@ export const selectPendingNavigation = (state: RootState) =>
   state.auth.pendingNavigation;
 export const selectOnboardingData = (state: RootState) =>
   state.auth.onboardingData;
+export const selectOnboardingRoute = (state: RootState) =>
+  state.auth.onboardingRoute;

@@ -113,8 +113,8 @@ const convertToSponsorshipEntity = (
     sponsorship.status === 'completed'
       ? 'ended'
       : sponsorship.status === 'terminated'
-      ? 'ended'
-      : sponsorship.status,
+        ? 'ended'
+        : sponsorship.status,
   createdAt: sponsorship.createdAt.toISOString(),
   updatedAt: sponsorship.updatedAt.toISOString(),
 });
@@ -125,6 +125,9 @@ export const fetchGroupSponsorships = createAsyncThunk<
   {rejectValue: string}
 >('sponsorship/fetchGroupSponsorships', async (groupId, {rejectWithValue}) => {
   try {
+    // Only the signed-in user's own sponsorships: the rules deny the rest.
+    // The model also converts Timestamps to Dates, which the fulfilled
+    // reducer's toISOString() calls need.
     return await SponsorshipModel.getGroupSponsorships(groupId);
   } catch (error: unknown) {
     return rejectWithValue(extractError(error, 'Failed to fetch sponsorships'));
@@ -137,6 +140,8 @@ export const fetchSponsorshipAnalytics = createAsyncThunk<
   {rejectValue: string}
 >('sponsorship/fetchAnalytics', async (groupId, {rejectWithValue}) => {
   try {
+    // From the getGroupSponsorshipAnalytics callable: the rules deny the
+    // client the group-wide sponsorship reads these aggregates need.
     return await SponsorshipModel.getSponsorshipAnalytics(groupId);
   } catch (error: unknown) {
     return rejectWithValue(extractError(error, 'Failed to fetch analytics'));
@@ -485,8 +490,8 @@ const sponsorshipSlice = createSlice({
             status === 'completed'
               ? 'ended'
               : status === 'terminated'
-              ? 'ended'
-              : status;
+                ? 'ended'
+                : status;
           if (status !== 'active') {
             sponsorship.endDate = new Date().toISOString();
           }

@@ -29,7 +29,8 @@ const GroupPreviewCard: React.FC<GroupPreviewCardProps> = ({
   const [isJoining, setIsJoining] = useState(false);
 
   const locationText = [group.city, group.state].filter(Boolean).join(', ');
-  const isClaimed = group.admins && group.admins.length > 0;
+  // Signed-out search results carry isClaimed but no admins list.
+  const isClaimed = group.isClaimed || (group.admins?.length ?? 0) > 0;
 
   const handleJoin = async () => {
     setIsJoining(true);
@@ -94,13 +95,15 @@ const GroupPreviewCard: React.FC<GroupPreviewCardProps> = ({
             </View>
           ) : null}
 
-          {/* Member count */}
-          <View style={styles.infoRow}>
-            <Icon name="account-multiple" size={18} color="#757575" />
-            <Text style={styles.infoText}>
-              {group.memberCount || 0} members
-            </Text>
-          </View>
+          {/* Member count: signed-out search results have none */}
+          {group.memberCount !== undefined && (
+            <View style={styles.infoRow}>
+              <Icon name="account-multiple" size={18} color="#757575" />
+              <Text style={styles.infoText}>
+                {group.memberCount || 0} members
+              </Text>
+            </View>
+          )}
 
           {/* Type */}
           {group.type && (

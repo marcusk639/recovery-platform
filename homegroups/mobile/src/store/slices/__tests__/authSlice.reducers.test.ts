@@ -55,6 +55,7 @@ describe('initial state', () => {
       user: null,
       onboardingComplete: null,
       onboardingData: null,
+      onboardingRoute: null,
       users: {ids: [], entities: {}},
       status: 'idle',
       error: null,

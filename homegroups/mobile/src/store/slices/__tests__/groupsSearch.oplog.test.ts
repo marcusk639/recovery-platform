@@ -89,3 +89,62 @@ it('a location-only search queries groups by exact city, up to the limit', async
   expect(getOpLog().filter(e => e.op !== 'getDocs')).toEqual([]);
   expect(action.payload.map((g: any) => g.id)).toContain('g2');
 });
+
+// Onboarding searches before sign-in. A signed-out client can't query `groups`
+// (the read rule needs auth unless a group opted into the public directory), so
+// the slice asks the searchGroupsByName callable, which returns public fields.
+describe('signed out', () => {
+  beforeEach(() => {
+    setCurrentUser(null);
+  });
+
+  it('a name search calls searchGroupsByName and reads no Firestore', async () => {
+    seedCall('searchGroupsByName', [{id: 'g1', name: 'Hope', isClaimed: true}]);
+
+    const action = await run(searchGroups({name: ' Hope ', limit: 20}));
+
+    expect(getOpLog()).toEqual([
+      {op: 'call', path: 'searchGroupsByName', data: {name: 'Hope', limit: 20}},
+    ]);
+    expect(action.payload).toEqual([{id: 'g1', name: 'Hope', isClaimed: true}]);
+  });
+
+  it('a location-only search passes the location text', async () => {
+    seedCall('searchGroupsByName', []);
+
+    await run(searchGroups({name: '', location: 'Austin', limit: 7}));
+
+    expect(getOpLog()).toEqual([
+      {
+        op: 'call',
+        path: 'searchGroupsByName',
+        data: {location: 'Austin', limit: 7},
+      },
+    ]);
+  });
+
+  it('a name and location search passes both', async () => {
+    seedCall('searchGroupsByName', []);
+
+    await run(searchGroups({name: 'Hope', location: 'Austin', limit: 20}));
+
+    expect(getOpLog()).toEqual([
+      {
+        op: 'call',
+        path: 'searchGroupsByName',
+        data: {name: 'Hope', location: 'Austin', limit: 20},
+      },
+    ]);
+  });
+});
+
+it('a signed-in name search still queries groups directly', async () => {
+  seedQuery('groups', [{id: 'g3', name: 'Hope'}]);
+
+  await run(searchGroups({name: 'Hope', limit: 20}));
+
+  expect(getOpLog().filter(e => e.op === 'call')).toEqual([]);
+  expect(getOpLog().some(e => e.op === 'getDocs' && e.path === 'groups')).toBe(
+    true,
+  );
+});
