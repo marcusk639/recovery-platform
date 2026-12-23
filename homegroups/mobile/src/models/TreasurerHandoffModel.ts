@@ -269,11 +269,14 @@ export class TreasurerHandoffModel {
       handoff.positionId,
     );
 
+    // The servicePositions rule reads lastHandoffId to let an outgoing treasurer
+    // who isn't a group admin move the position, only in this batch.
     batch.update(positionRef, {
       currentHolderId: handoff.newTreasurerId,
       currentHolderName: handoff.newTreasurerName,
       termStartDate: Timestamp.now(),
       updatedAt: Timestamp.now(),
+      lastHandoffId: handoffId,
     });
 
     await batch.commit();

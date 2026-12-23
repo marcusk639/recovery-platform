@@ -1,0 +1,36 @@
+{
+  "_note": "Emulator-only accounts for project demo-homegroups-e2e, seeded by homegroups/functions/scripts/e2e/seed.js (npm run e2e:seed). They exist in no real Firebase project; the password is not a secret.",
+  "projectId": "demo-homegroups-e2e",
+  "password": "Homegroups-E2E-1",
+  "group": {
+    "id": "e2e-group-1",
+    "name": "E2E Sunrise Group",
+    "meetingId": "e2e-meeting-1"
+  },
+  "accounts": [
+    {
+      "id": "admin",
+      "uid": "e2e-admin",
+      "email": "e2e-admin@homegroups.test",
+      "displayName": "E2E Admin",
+      "role": "admin",
+      "groupId": "e2e-group-1"
+    },
+    {
+      "id": "member",
+      "uid": "e2e-member",
+      "email": "e2e-member@homegroups.test",
+      "displayName": "E2E Member",
+      "role": "member",
+      "groupId": "e2e-group-1"
+    },
+    {
+      "id": "newuser",
+      "uid": "e2e-newuser",
+      "email": "e2e-newuser@homegroups.test",
+      "displayName": "E2E New User",
+      "role": "none",
+      "groupId": null
+    }
+  ]
+}

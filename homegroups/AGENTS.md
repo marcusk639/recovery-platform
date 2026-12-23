@@ -7,13 +7,15 @@ Homegroups is the 12-step homegroup product: a React Native app (`mobile/`), Clo
 Run from `homegroups/`. The default project is production, so pass `--project` explicitly.
 
 ```bash
-firebase emulators:start --project recovery-connect-cad4b   # Firestore 8080, Functions 5001, Storage 9199, Hosting 5000, UI 4000
+cd functions && npm run e2e:emulators                                      # emulator-only project; starts and seeds the suite
 firebase deploy --only firestore:rules --project recovery-connect-cad4b     # PRODUCTION: confirm with the owner
 firebase deploy --only firestore:indexes --project recovery-connect-cad4b   # PRODUCTION: indexes deploy separately from rules
 firebase deploy --only storage --project recovery-connect-cad4b             # PRODUCTION
 ```
 
-- `firebase.json` has no `emulators` block, so the Auth emulator never starts here and the ports are the CLI defaults. Neither client connects to emulators; they exist for functions dev and the rules tests.
+- The e2e suite uses `firebase.e2e.json` and project `demo-homegroups-e2e`; do not start it with the production project. It binds Auth :9099, Functions :5001, Firestore :8080, Storage :9199 and UI :4000. The config refuses deploys.
+- Any Firebase command run manually with `--config firebase.e2e.json` must also pass `--project demo-homegroups-e2e`; `.firebaserc` defaults to production.
+- `firebase.json` has no `emulators` block. The standard config targets production by default; never start emulators against `recovery-connect-cad4b`.
 - Package commands (tests, builds, function and hosting deploys) live in each package's `AGENTS.md`.
 
 ## Layout

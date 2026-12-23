@@ -70,6 +70,7 @@ export interface AuthState {
   user: AuthUser | null;
   onboardingComplete: boolean | null; // null = not checked yet
   onboardingData: OnboardingData | null;
+  onboardingRoute: OnboardingData | null;
   users: ReturnType<typeof usersAdapter.getInitialState>;
   status: 'idle' | 'loading' | 'succeeded' | 'failed';
   error: string | null;
@@ -84,6 +85,7 @@ export const initialState: AuthState = {
   user: null,
   onboardingComplete: null,
   onboardingData: null,
+  onboardingRoute: null,
   users: usersAdapter.getInitialState(),
   status: 'idle',
   error: null,

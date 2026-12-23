@@ -40,6 +40,7 @@ npm run android
 - **Callables:** `httpsCallable(getFunctions(), name)` calls `us-central1`. If a callable is deployed elsewhere, the call site must name that region; see "Callable regions" in [`../functions/AGENTS.md`](../functions/AGENTS.md).
 - **Clipboard:** import only from `@react-native-clipboard/clipboard`.
 - **`DirectMessage.sentAt`** is a Unix timestamp (`number`) in `src/types/index.ts`; the Firestore shape `DirectMessageDocument` in `src/types/schema.ts` uses `Timestamp`.
+- **Other members' profiles:** `users/{uid}` is readable only by its owner. Another member's name, photo and DM consent come from the `getMessagingProfiles` callable (`src/models/messagingProfiles.ts`), which returns them only for people who share a group with the caller; `checkCanMessage` and the inbox use it. Never read another user's `users` doc from the app.
 - **Stripe publishable key** comes from `src/hooks/useStripePublishableKey.ts` (the `getStripePublishableKey` callable). Never add a build-time key.
 
 ### Platform (RN 0.88, upgraded from 0.72 in December 2026)

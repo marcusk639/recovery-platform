@@ -40,6 +40,7 @@ export {
   selectUserLocation,
   selectPendingNavigation,
   selectOnboardingData,
+  selectOnboardingRoute,
 } from './auth/selectors';
 
 const authSlice = createSlice({
@@ -64,6 +65,9 @@ const authSlice = createSlice({
       action: PayloadAction<OnboardingData | null>,
     ) => {
       state.onboardingData = action.payload;
+    },
+    clearOnboardingRoute: state => {
+      state.onboardingRoute = null;
     },
     setPendingNavigation: (
       state,
@@ -104,6 +108,7 @@ export const {
   setError,
   setOnboardingComplete,
   setOnboardingData,
+  clearOnboardingRoute,
 } = authSlice.actions;
 
 export const checkAuthState = createAsyncThunk(

@@ -3,14 +3,12 @@ import {
   collection,
   doc,
   getDoc,
-  getDocs,
   getFirestore,
-  query,
   serverTimestamp,
   setDoc,
   updateDoc,
-  where,
 } from '@react-native-firebase/firestore';
+import SponsorModel from './SponsorModel';
 import type {
   Sponsorship,
   SponsorshipAnalytics,
@@ -29,82 +27,28 @@ export interface AcceptedSponsorshipFields {
 const sponsorships = () => collection(getFirestore(), 'sponsorships');
 
 /**
- * Sponsorship model — Firestore data access for `sponsorships`, the group
- * analytics subcollections (`challenges`, `solutions`) and the sponsor
+ * Sponsorship model — data access for `sponsorships` and the sponsor
  * fields on `users`. Requests live in `SponsorshipRequestModel`, chats in
  * `SponsorChatModel`. Slices must not call Firestore directly.
  *
- * Errors propagate unchanged and are not logged here, as before the slice's
- * Firestore calls moved into this model.
- *
- * The older instance-based `SponsorModel` is unused and has drifted from
- * the slice's behavior; nothing here delegates to it.
+ * Read methods delegate to SponsorModel for rules-compatible queries and
+ * group analytics.
  */
 export class SponsorshipModel {
   /**
-   * Every sponsorship in a group, as raw `{id, ...data}`. Date fields are
-   * NOT converted: they hold whatever Firestore returned.
+   * The signed-in user's sponsorships in a group, with dates converted.
    */
   static getGroupSponsorships(groupId: string): Promise<Sponsorship[]> {
-    return SponsorshipModel.querySponsorships(groupId);
+    return SponsorModel.getInstance().getGroupSponsorships(groupId);
   }
 
   /**
-   * Success rate, mean completed duration in days, the five most common
-   * challenges and the solutions recorded for a group.
+   * Group analytics from the admin-only callable.
    */
   static async getSponsorshipAnalytics(
     groupId: string,
   ): Promise<SponsorshipAnalytics> {
-    const all = await SponsorshipModel.querySponsorships(groupId);
-
-    const successfulSponsorships = all.filter(
-      s => s.status === 'completed',
-    ).length;
-    const successRate =
-      all.length > 0 ? (successfulSponsorships / all.length) * 100 : 0;
-
-    const completedSponsorships = all.filter(
-      s => s.status === 'completed' && s.endDate,
-    );
-    const durations = completedSponsorships.map(s => {
-      const start = s.startDate.getTime();
-      const end = s.endDate!.getTime();
-      return (end - start) / (1000 * 60 * 60 * 24);
-    });
-    const averageDuration =
-      durations.length > 0
-        ? durations.reduce((a, b) => a + b, 0) / durations.length
-        : 0;
-
-    const challengesSnapshot = await getDocs(
-      collection(getFirestore(), 'groups', groupId, 'challenges'),
-    );
-    const challenges = challengesSnapshot.docs.map(snap => snap.data());
-    const challengeCounts = challenges.reduce((acc, challenge) => {
-      acc[challenge.type] = (acc[challenge.type] || 0) + 1;
-      return acc;
-    }, {});
-    const commonChallenges = Object.entries(challengeCounts)
-      .map(([challenge, count]) => ({challenge, count}))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 5);
-
-    const solutionsSnapshot = await getDocs(
-      collection(getFirestore(), 'groups', groupId, 'solutions'),
-    );
-    const solutions = solutionsSnapshot.docs.map(snap => snap.data());
-    const solutionSuccessRates = solutions.map(solution => ({
-      solution: solution.description,
-      successRate: solution.successRate,
-    }));
-
-    return {
-      successRate,
-      averageDuration,
-      commonChallenges,
-      solutions: solutionSuccessRates,
-    };
+    return SponsorModel.getInstance().getSponsorshipAnalytics(groupId);
   }
 
   /** Creates an active sponsorship; returns its new id. */
@@ -190,15 +134,5 @@ export class SponsorshipModel {
       sponsorSettings: {...currentSettings, isAvailable},
     });
     return true;
-  }
-
-  private static async querySponsorships(groupId: string) {
-    const snapshot = await getDocs(
-      query(sponsorships(), where('groupId', '==', groupId)),
-    );
-    return snapshot.docs.map(sponsorship => ({
-      id: sponsorship.id,
-      ...sponsorship.data(),
-    })) as Sponsorship[];
   }
 }

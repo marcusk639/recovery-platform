@@ -51,6 +51,22 @@ npm run deploy               # PRODUCTION: build, test, firebase deploy --only f
 
 A non-default `region` on a v2 callable is honored at deploy, but the client must call that same region or it gets `NOT_FOUND`. Mobile calls the default `us-central1` everywhere except where it explicitly uses `firestore().app.functions('<region>')`; web uses `getFunctions()` (also `us-central1`). `joinGroupByInviteCode` and `sendGroupInviteEmail` were pinned to `us-west1` / `us-east1` while the client called `us-central1`, so invite-join was 100% broken in production until both pins were removed. Regression tests: `src/__tests__/joinGroupByInviteCode.test.ts`. **Only set a non-default `region` if you also change every client call site to match.**
 
+## E2E emulators
+
+Run from `homegroups/functions/`:
+
+```bash
+npm run e2e:emulators      # port guard, build, secrets, start and seed; Ctrl-C stops
+npm run e2e:seed           # reset and reseed a running suite
+npm run emulator:secrets   # write .secret.local only
+npm run stripe:listen      # forward sandbox webhooks to both Stripe webhook emulators
+```
+
+- The suite uses project `demo-homegroups-e2e` and `../firebase.e2e.json` (Auth :9099, Functions :5001, Firestore :8080, Storage :9199, UI :4000). The port guard fails if another product's emulator owns a port; Homegroups, Regroup and detox-recovery share these ports.
+- `seed.js` only writes to loopback emulators for a `demo-` project. It resets Auth and Firestore, then creates the accounts from `../e2e/testAccounts.json`, their group and meeting, and the claims normally set by `onMemberWrite`.
+- `.secret.local` is gitignored and contains emulator-only values. The writer accepts sandbox Stripe keys from `HOMEGROUPS_E2E_STRIPE_SECRET_KEY` / `HOMEGROUPS_E2E_STRIPE_PUBLISHABLE_KEY`, an existing test key, or `homegroups-e2e` Secret Manager; live keys and `STRIPE_TEST_*` values are refused. It resolves product IDs by sandbox price lookup keys. The Stripe CLI profile `homegroups` is used for webhook forwarding.
+- `findMeetings` uses a local recovery-api emulator on :5002 when available; without it, the call fails closed and returns only Homegroups meetings. The emulator-only `emulator-admin-shim.js` restores `admin.firestore.FieldValue` and `Timestamp` through `NODE_OPTIONS`; production does not load it.
+
 ## Gotchas
 
 - `npm test` without emulators silently skips `security-rules.test.ts`, `security-rules-storage.test.ts` and `security-rules-storage-media.test.ts` (see `jest.config.js`). A rules change is untested until you run `test:rules` / `test:rules:storage`.

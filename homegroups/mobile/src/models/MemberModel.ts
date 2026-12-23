@@ -7,7 +7,6 @@ import {
   getDoc,
   getDocs,
   getFirestore,
-  increment,
   limit,
   query,
   serverTimestamp,
@@ -190,11 +189,8 @@ export class MemberModel {
         MemberModel.toFirestore(memberDoc),
       );
 
-      // Update group memberCount
-      await updateDoc(doc(collection(getFirestore(), 'groups'), groupId), {
-        memberCount: increment(1),
-        updatedAt: serverTimestamp(),
-      });
+      // groups/{id}.memberCount is kept by the server: onMemberWrite recounts
+      // the group's members docs. The groups rule lets only admins update it.
 
       // Add group to user's homeGroups
       await updateDoc(doc(collection(getFirestore(), 'users'), userId), {
@@ -259,11 +255,7 @@ export class MemberModel {
       // Remove member document
       await deleteDoc(memberDocRef);
 
-      // Update group memberCount
-      await updateDoc(doc(collection(getFirestore(), 'groups'), groupId), {
-        memberCount: increment(-1),
-        updatedAt: serverTimestamp(),
-      });
+      // memberCount follows on the server (onMemberWrite).
 
       // Remove group from user's homeGroups
       await updateDoc(doc(collection(getFirestore(), 'users'), userId), {

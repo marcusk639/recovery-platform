@@ -26,7 +26,7 @@ import {
   DirectMessageDocument,
   FirestoreDocument,
 } from '../types/schema';
-import {UserModel} from './UserModel';
+import {MessagingProfile, getMessagingProfiles} from './messagingProfiles';
 import {GroupModel} from './GroupModel';
 import {ChatAttachment, DirectMessage, DirectConversation} from '../types';
 import {logger} from '../utils/logger';
@@ -109,40 +109,26 @@ export class DirectMessageModel {
    * Check if a user can message another user
    */
   static async checkCanMessage(
-    senderId: string,
+    _senderId: string,
     recipientId: string,
   ): Promise<{canMessage: boolean; reason?: string}> {
     try {
-      // Check if recipient allows direct messages
-      const recipientUser = await UserModel.getById(recipientId);
-      if (!recipientUser) {
-        return {canMessage: false, reason: 'User not found'};
-      }
-
-      if (recipientUser.privacySettings?.allowDirectMessages === false) {
-        return {
-          canMessage: false,
-          reason: 'This user does not allow direct messages',
-        };
-      }
-
-      // Check if users share at least one group
-      const senderUser = await UserModel.getById(senderId);
-      if (!senderUser) {
-        return {canMessage: false, reason: 'User not found'};
-      }
-
-      const senderGroups = senderUser.homeGroups || [];
-      const recipientGroups = recipientUser.homeGroups || [];
-
-      const sharedGroups = senderGroups.filter(groupId =>
-        recipientGroups.includes(groupId),
+      // The callable checks the shared group on the server (members docs) and
+      // leaves out anyone who shares none; the sender is the signed-in user.
+      const recipient = (await getMessagingProfiles([recipientId])).get(
+        recipientId,
       );
-
-      if (sharedGroups.length === 0) {
+      if (!recipient) {
         return {
           canMessage: false,
           reason: 'You must be members of the same group to message each other',
+        };
+      }
+
+      if (!recipient.acceptsDirectMessages) {
+        return {
+          canMessage: false,
+          reason: 'This user does not allow direct messages',
         };
       }
 
@@ -179,16 +165,6 @@ export class DirectMessageModel {
       const canMessage = await this.checkCanMessage(userId1, userId2);
       if (!canMessage.canMessage) {
         throw new Error(canMessage.reason || 'Cannot message this user');
-      }
-
-      // Get user info for both participants
-      const [user1, user2] = await Promise.all([
-        UserModel.getById(userId1),
-        UserModel.getById(userId2),
-      ]);
-
-      if (!user1 || !user2) {
-        throw new Error('User not found');
       }
 
       // Create new thread using a transaction to handle race conditions
@@ -751,6 +727,21 @@ export class DirectMessageModel {
 
       const conversations: DirectConversation[] = [];
 
+      // Names and photos come from getMessagingProfiles (users docs are
+      // owner-only). Someone who shares no group with the user any more, or a
+      // failed call, leaves the thread listed as Unknown.
+      const otherUserIds = threadsSnapshot.docs
+        .map(threadDoc =>
+          (threadDoc.data() as DirectMessageThreadDocument).participants.find(
+            (id: string) => id !== userId,
+          ),
+        )
+        .filter((id): id is string => id !== undefined);
+      const profiles = await getMessagingProfiles(otherUserIds).catch(error => {
+        console.error('Error loading conversation participants:', error);
+        return new Map<string, MessagingProfile>();
+      });
+
       for (const threadDoc of threadsSnapshot.docs) {
         const threadData = threadDoc.data() as DirectMessageThreadDocument;
         const otherUserId = threadData.participants.find(
@@ -759,8 +750,7 @@ export class DirectMessageModel {
 
         if (!otherUserId) continue;
 
-        // Get other user's info
-        const otherUser = await UserModel.getById(otherUserId);
+        const otherUser = profiles.get(otherUserId);
 
         // Get unread count from thread document (optimized)
         // Fallback to 0 if unreadCounts doesn't exist (backward compatibility)

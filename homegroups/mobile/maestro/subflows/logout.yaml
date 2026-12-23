@@ -27,7 +27,8 @@ appId: org.recoveryconnect
       id: "profile-sign-out-button"
     direction: DOWN
     visibilityPercentage: 30
-    timeout: 12000
+    # 12 s didn't reach the button on Android's longer Profile page (API 36 emulator).
+    timeout: 30000
 - tapOn:
     id: "profile-sign-out-button"
 # Native Alert.alert('Sign Out', 'Are you sure...', [Cancel, {text:'Sign Out', destructive}])

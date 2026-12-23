@@ -13,12 +13,17 @@ jest.mock('@react-native-firebase/firestore', () =>
 jest.mock('@react-native-firebase/auth', () =>
   require('../../../__mocks__/firebase-modular/auth'),
 );
+jest.mock('@react-native-firebase/functions', () =>
+  require('../../../__mocks__/firebase-modular/functions'),
+);
 
 import {setCurrentUser} from '../../../__mocks__/firebase-modular/auth';
 import {
   Timestamp,
+  failNext,
   getOpLog,
   resetOpLog,
+  seedCall,
   seedDoc,
 } from '../../../__mocks__/firebase-modular/log';
 import {ReportModel} from '../ReportModel';
@@ -59,31 +64,6 @@ describe('bans', () => {
       expiresAt: TS,
       isActive: true,
     });
-  });
-
-  it('isUserBanned checks platform bans, then group bans', async () => {
-    seedDoc('user_bans/b1', {
-      userId: 'u1',
-      groupId: 'g1',
-      isActive: true,
-      bannedAt: Timestamp.now(),
-    });
-
-    expect((await ReportModel.isUserBanned('u1', 'g1')).isBanned).toBe(true);
-    expect(getOpLog().map(e => e.constraints)).toEqual([
-      [
-        ['where', 'userId', '==', 'u1'],
-        ['where', 'isActive', '==', true],
-        ['where', 'groupId', '==', null],
-        ['limit', 1],
-      ],
-      [
-        ['where', 'userId', '==', 'u1'],
-        ['where', 'groupId', '==', 'g1'],
-        ['where', 'isActive', '==', true],
-        ['limit', 1],
-      ],
-    ]);
   });
 
   it('ban queries filter and order by bannedAt', async () => {
@@ -148,6 +128,88 @@ describe('bans', () => {
       'User not authenticated',
     );
     await expect(ReportModel.createUserBan({} as any)).rejects.toThrow(
+      'User not authenticated',
+    );
+    expect(getOpLog()).toEqual([]);
+  });
+});
+
+/**
+ * The rules deny user_bans reads to everyone but super admins and group
+ * admins, so the ban check goes through the getMyBanStatus callable, which
+ * answers only for the caller: {isBanned, expiresAt: ISO string | null}.
+ */
+describe('isUserBanned (getMyBanStatus callable)', () => {
+  const callOnly = [
+    {op: 'call', path: 'getMyBanStatus', data: {groupId: 'g1'}},
+  ];
+
+  beforeEach(() => {
+    setCurrentUser({uid: 'u1', displayName: 'Pat'});
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('calls the callable with the group and never reads user_bans', async () => {
+    seedDoc('user_bans/b1', {userId: 'u1', groupId: 'g1', isActive: true});
+    seedCall('getMyBanStatus', {isBanned: false, expiresAt: null});
+
+    await ReportModel.isUserBanned('u1', 'g1');
+
+    expect(getOpLog()).toEqual(callOnly);
+  });
+
+  it('maps a ban with an expiry to ban.expiresAt as a Date', async () => {
+    seedCall('getMyBanStatus', {
+      isBanned: true,
+      expiresAt: '2026-12-20T00:00:00.000Z',
+    });
+
+    const status = await ReportModel.isUserBanned('u1', 'g1');
+
+    expect(status.isBanned).toBe(true);
+    expect(status.ban?.expiresAt).toEqual(new Date('2026-12-20T00:00:00.000Z'));
+  });
+
+  it('maps a ban without an expiry (a platform or permanent ban) to banned, no expiry', async () => {
+    seedCall('getMyBanStatus', {isBanned: true, expiresAt: null});
+
+    const status = await ReportModel.isUserBanned('u1', 'g1');
+
+    expect(status.isBanned).toBe(true);
+    expect(status.ban?.expiresAt).toBeUndefined();
+  });
+
+  it('maps not banned, whatever user_bans holds (the callable is the authority)', async () => {
+    seedDoc('user_bans/b1', {userId: 'u1', groupId: 'g1', isActive: true});
+    seedCall('getMyBanStatus', {isBanned: false, expiresAt: null});
+
+    expect(await ReportModel.isUserBanned('u1', 'g1')).toEqual({
+      isBanned: false,
+    });
+  });
+
+  it('treats a callable failure as not banned, without falling back to user_bans', async () => {
+    const error = Object.assign(new Error('NOT_FOUND'), {
+      code: 'functions/not-found',
+    });
+    failNext('call', error, 'getMyBanStatus');
+
+    expect(await ReportModel.isUserBanned('u1', 'g1')).toEqual({
+      isBanned: false,
+    });
+    expect(getOpLog()).toEqual(callOnly);
+  });
+
+  it('refuses to check anyone but the signed-in user, or when signed out', async () => {
+    await expect(ReportModel.isUserBanned('u2', 'g1')).rejects.toThrow(
+      'isUserBanned can only check the signed-in user',
+    );
+    setCurrentUser(null);
+    await expect(ReportModel.isUserBanned('u1', 'g1')).rejects.toThrow(
       'User not authenticated',
     );
     expect(getOpLog()).toEqual([]);

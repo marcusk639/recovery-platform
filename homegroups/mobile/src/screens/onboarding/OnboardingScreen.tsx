@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {getAuth} from '@react-native-firebase/auth';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 
 // Local storage key for anonymous/seeker onboarding completion
@@ -319,8 +320,12 @@ const OnboardingScreen: React.FC = () => {
     groupId: string | null,
     action?: 'create' | 'claim',
   ) => {
+    // AuthModal resumes a pending join through the onAuthSuccess it rendered
+    // with, from before sign-in, so this render's Redux user can be stale.
+    // Firebase Auth knows who is signed in now.
+    const userId = getAuth().currentUser?.uid ?? user?.uid;
     try {
-      if (!user?.uid) {
+      if (!userId) {
         // For seekers who skip auth, save to local AsyncStorage
         // They can browse meetings without an account
         logger.debug(
@@ -334,7 +339,7 @@ const OnboardingScreen: React.FC = () => {
       // Use the thunk to save to Firestore + cache
       await dispatch(
         completeOnboarding({
-          userId: user.uid,
+          userId,
           intent,
           groupId,
           action,
