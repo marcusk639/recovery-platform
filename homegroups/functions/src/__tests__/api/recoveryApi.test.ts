@@ -91,6 +91,60 @@ describe("fetchDirectoryMeetings", () => {
     expect(result).toEqual([]);
   });
 
+  describe("base URL when the deploy sets no RECOVERY_API_BASE_URL", () => {
+    const savedEnv = { ...process.env };
+    const keyOnly = { apiKey: "secret-key" };
+
+    beforeEach(() => {
+      delete process.env.RECOVERY_API_BASE_URL;
+      delete process.env.FUNCTIONS_EMULATOR;
+    });
+
+    afterEach(() => {
+      process.env = { ...savedEnv };
+    });
+
+    it("still calls the deployed recovery-api, so a deploy without .env keeps the directory on", async () => {
+      const fetchFn = jest
+        .fn()
+        .mockResolvedValue(okResponse({ result: { meetings: [] } }));
+      await fetchDirectoryMeetings(input, caller, {
+        ...keyOnly,
+        fetchFn: fetchFn as unknown as typeof fetch,
+      });
+      expect(fetchFn).toHaveBeenCalledWith(
+        "https://us-central1-recovery-platform-e6cb3.cloudfunctions.net/findMeetings",
+        expect.anything(),
+      );
+    });
+
+    it("uses the env var when it is set", async () => {
+      process.env.RECOVERY_API_BASE_URL = "https://other.recovery-api.test/";
+      const fetchFn = jest
+        .fn()
+        .mockResolvedValue(okResponse({ result: { meetings: [] } }));
+      await fetchDirectoryMeetings(input, caller, {
+        ...keyOnly,
+        fetchFn: fetchFn as unknown as typeof fetch,
+      });
+      expect(fetchFn).toHaveBeenCalledWith(
+        "https://other.recovery-api.test/findMeetings",
+        expect.anything(),
+      );
+    });
+
+    it("fails closed in the emulator instead of reaching production", async () => {
+      process.env.FUNCTIONS_EMULATOR = "true";
+      const fetchFn = jest.fn();
+      const result = await fetchDirectoryMeetings(input, caller, {
+        ...keyOnly,
+        fetchFn: fetchFn as unknown as typeof fetch,
+      });
+      expect(result).toEqual([]);
+      expect(fetchFn).not.toHaveBeenCalled();
+    });
+  });
+
   it("defaults missing meetings in the envelope to []", async () => {
     const fetchFn = jest.fn().mockResolvedValue(okResponse({ result: {} }));
     const result = await fetchDirectoryMeetings(input, caller, {
