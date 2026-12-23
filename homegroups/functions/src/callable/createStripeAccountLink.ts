@@ -47,9 +47,18 @@ export const createStripeAccountLink = onCall(
       let accountId = groupData.stripeConnectAccountId;
       if (!accountId) {
         logger.info(`Creating new Stripe Connect account for group ${groupId}`);
+        // Express, described by controller properties: Stripe refuses the
+        // legacy `type: "express"` while the platform collects losses, so
+        // Stripe collects them. Bumping the idempotency key keeps a retry
+        // from reusing a key sent with the old parameters.
         const account = await stripe.accounts.create(
           {
-            type: "express",
+            controller: {
+              stripe_dashboard: { type: "express" },
+              requirement_collection: "stripe",
+              losses: { payments: "stripe" },
+              fees: { payer: "application" },
+            },
             metadata: { groupId },
             capabilities: {
               transfers: {
@@ -57,7 +66,7 @@ export const createStripeAccountLink = onCall(
               },
             },
           },
-          { idempotencyKey: `connect-acct-${groupId}` },
+          { idempotencyKey: `connect-acct-v2-${groupId}` },
         );
         accountId = account.id;
         await groupRef.update({ stripeConnectAccountId: accountId });

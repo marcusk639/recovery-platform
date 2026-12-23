@@ -154,7 +154,10 @@ describe("createStripeAccountLink", () => {
     ).resolves.toMatchObject({ url: expect.any(String) });
   });
 
-  it("creates a new Connect Express account with a deterministic idempotency key when none exists", async () => {
+  // A platform that collects its own losses can't create v1 accounts with the
+  // legacy `type` field; Stripe refuses `type: "express"`. The controller
+  // properties below are Express with Stripe as the losses collector.
+  it("creates a new Connect account with Express controller properties and a deterministic idempotency key when none exists", async () => {
     jest.resetModules();
     const { createStripeAccountLink } =
       await import("../callable/createStripeAccountLink");
@@ -162,12 +165,21 @@ describe("createStripeAccountLink", () => {
 
     expect(mockAccountsCreate).toHaveBeenCalledTimes(1);
     const [params, opts] = mockAccountsCreate.mock.calls[0];
+    expect(params).not.toHaveProperty("type");
     expect(params).toMatchObject({
-      type: "express",
+      controller: {
+        stripe_dashboard: { type: "express" },
+        requirement_collection: "stripe",
+        losses: { payments: "stripe" },
+        fees: { payer: "application" },
+      },
       metadata: { groupId },
       capabilities: { transfers: { requested: true } },
     });
-    expect(opts).toMatchObject({ idempotencyKey: `connect-acct-${groupId}` });
+    // New key: Stripe rejects a reused key whose parameters changed.
+    expect(opts).toMatchObject({
+      idempotencyKey: `connect-acct-v2-${groupId}`,
+    });
   });
 
   it("saves the new stripeConnectAccountId onto the group doc", async () => {
