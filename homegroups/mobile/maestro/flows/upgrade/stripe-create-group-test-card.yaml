@@ -21,8 +21,8 @@
 #   Each field advances focus when complete, so the expiry, CVC and postal code are typed in turn.
 #   Android also shows a "Country or region" spinner, defaulting to the device locale (US on the
 #   emulator image); a non-US default hides the ZIP field.
-#   NEEDS LIVE VERIFICATION: the card-number selector, auto-advance on both platforms, and whether
-#   the postal-code field is present.
+#   Passed on iOS (iPhone 17 Pro, iOS 27, 2026-12-23): card-number id, auto-advance and postal
+#   code all work. NEEDS LIVE VERIFICATION on Android.
 # Success: createPaymentMethod -> callable -> navigation.navigate('GroupOverview') of the new group.
 appId: ${APP_ID}
 tags:
@@ -51,24 +51,71 @@ tags:
 - tapOn:
     id: "create-group-description-input"
 - inputText: "Created by the RN 0.88 upgrade Stripe test-card flow."
+# iOS: the software keyboard covers the wizard footer (known keyboard-overlap bug, see
+# split-create-group-steps), so a tap on Next types a letter instead, and hideKeyboard cannot
+# dismiss it (multiline input, no dismiss action). Tapping the step title (plain Text in the
+# ScrollView) dismisses it.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Group Information|Meetings:|Group Location|Payment Information"
+          direction: UP
+          timeout: 5000
+          optional: true
+      - tapOn:
+          text: "Group Information|Meetings:|Group Location|Payment Information"
+          optional: true
 - tapOn:
     id: "create-group-next-button"
 # Step 2: one meeting (see group-creation.yaml for why "Add First Meeting" is needed)
+# From the Home "Create" button (verified 2026-12-23, iOS) step 2 opens with "Meeting 1" already
+# added and its name prefilled with the group name, so "Add First Meeting" is optional.
 - extendedWaitUntil:
     visible:
-      text: "Add First Meeting"
+      text: "Meetings:"
     timeout: 15000
-- tapOn: "Add First Meeting"
+- tapOn:
+    text: "Add First Meeting"
+    optional: true
 - tapOn: "Wed"
+- scrollUntilVisible:
+    element:
+      text: "7:00 PM"
+    direction: DOWN
+    timeout: 10000
+    centerElement: true
 - tapOn: "7:00 PM"
+# Day and time first (no keyboard up), then back up to the name field, which the time scroll
+# moved off screen.
+- scrollUntilVisible:
+    element:
+      id: "create-group-meeting-name-input"
+    direction: UP
+    timeout: 10000
+    centerElement: true
 - tapOn:
     id: "create-group-meeting-name-input"
+- eraseText: 60
 - inputText: "Weekly Meeting"
+- scrollUntilVisible:
+    element:
+      id: "create-group-location-input"
+    direction: DOWN
+    timeout: 10000
+    centerElement: true
 - tapOn:
     id: "create-group-location-input"
 - inputText: "Community Center"
 # Address: live Google Places autocomplete (no testID; network-dependent).
-# NEEDS LIVE VERIFICATION, same as group-creation.yaml.
+- scrollUntilVisible:
+    element:
+      text: "Search for a location"
+    direction: DOWN
+    timeout: 10000
+    centerElement: true
 - tapOn:
     text: "Search for a location"
 - inputText: "123 Main St, Springfield"
@@ -80,6 +127,23 @@ tags:
 - tapOn:
     text: ".*Springfield.*"
     index: 1
+# iOS: the software keyboard covers the wizard footer (known keyboard-overlap bug, see
+# split-create-group-steps), so a tap on Next types a letter instead, and hideKeyboard cannot
+# dismiss it (multiline input, no dismiss action). Tapping the step title (plain Text in the
+# ScrollView) dismisses it.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Group Information|Meetings:|Group Location|Payment Information"
+          direction: UP
+          timeout: 5000
+          optional: true
+      - tapOn:
+          text: "Group Information|Meetings:|Group Location|Payment Information"
+          optional: true
 - tapOn:
     id: "create-group-next-button"
 # Step 3: reuse the meeting location
@@ -87,6 +151,23 @@ tags:
     visible:
       text: "Group Location"
     timeout: 10000
+# iOS: the software keyboard covers the wizard footer (known keyboard-overlap bug, see
+# split-create-group-steps), so a tap on Next types a letter instead, and hideKeyboard cannot
+# dismiss it (multiline input, no dismiss action). Tapping the step title (plain Text in the
+# ScrollView) dismisses it.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Group Information|Meetings:|Group Location|Payment Information"
+          direction: UP
+          timeout: 5000
+          optional: true
+      - tapOn:
+          text: "Group Information|Meetings:|Group Location|Payment Information"
+          optional: true
 - tapOn:
     id: "create-group-next-button"
 # Step 4: card form
@@ -94,8 +175,13 @@ tags:
     visible:
       id: "create-group-card-form"
     timeout: 10000
+# iOS: the field's id is its placeholder "Card number"; Android: hint "1234 1234 1234 1234".
 - tapOn:
-    text: "Card number|1234 1234 1234 1234"
+    id: "Card number"
+    optional: true
+- tapOn:
+    text: "1234 1234 1234 1234"
+    optional: true
 - inputText: "4242424242424242"
 - inputText: "1234"
 - inputText: "123"
@@ -106,6 +192,23 @@ tags:
       id: "create-group-next-button"
     direction: DOWN
     timeout: 10000
+# iOS: the software keyboard covers the wizard footer (known keyboard-overlap bug, see
+# split-create-group-steps), so a tap on Next types a letter instead, and hideKeyboard cannot
+# dismiss it (multiline input, no dismiss action). Tapping the step title (plain Text in the
+# ScrollView) dismisses it.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Group Information|Meetings:|Group Location|Payment Information"
+          direction: UP
+          timeout: 5000
+          optional: true
+      - tapOn:
+          text: "Group Information|Meetings:|Group Location|Payment Information"
+          optional: true
 - tapOn:
     id: "create-group-next-button"
 # createPaymentMethod + group creation callable. Failure paths: Alert 'Payment Error' or 'Error'.

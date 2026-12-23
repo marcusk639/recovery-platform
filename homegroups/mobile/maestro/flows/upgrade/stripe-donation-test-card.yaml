@@ -20,8 +20,9 @@
 # PaymentSheet: native Stripe UI, outside the app's view tree. Field labels in stripe-ios/android
 #   PaymentSheet: "Card number", "MM / YY", "CVC", and "ZIP"/"ZIP Code"/"Postal code" (US); the
 #   confirm button reads "Pay $10.00". Link may add an email field above the card form; it is left
-#   empty. NEEDS LIVE VERIFICATION: every PaymentSheet selector below, and whether the sheet opens
-#   on a saved-card list when the test customer already has a card (then tap "+ Add").
+#   empty. Passed on iOS (iPhone 17 Pro, iOS 27, 2026-12-23): the sheet opens on a method list, and
+#   the card fields are matched by id. NEEDS LIVE VERIFICATION on Android, and whether the sheet
+#   opens on a saved-card list when the test customer already has a card (then tap "+ Add").
 appId: ${APP_ID}
 tags:
   - upgrade
@@ -65,26 +66,38 @@ tags:
 - tapOn:
     id: "stripe-payment-button"
 
-# --- Stripe PaymentSheet (NEEDS LIVE VERIFICATION)
+# --- Stripe PaymentSheet (iOS verified; Android NEEDS LIVE VERIFICATION)
+# iOS (verified 2026-12-23) opens on a method list: Link button, then Card, Cash App Pay, Klarna,
+# Amazon Pay. Tapping "Card" expands the card form.
 - extendedWaitUntil:
     visible:
-      text: "Card number"
+      text: "Card|Card number"
     timeout: 30000
+- tapOn:
+    text: "Card"
+    optional: true
+# iOS card fields expose their placeholder as the id; the card-number label is longer
+# ("Card number. Supported cards include ..."), so match by id.
+- extendedWaitUntil:
+    visible:
+      id: "Card number"
+    timeout: 15000
 - tapOn:
     text: "\\+ Add|Add new card|New card"
     optional: true
-- tapOn: "Card number"
+- tapOn:
+    id: "Card number"
 - inputText: "4242424242424242"
 - tapOn:
-    text: "MM / YY|MM/YY|Expiration.*"
+    id: "MM / YY"
     optional: true
 - inputText: "1234"
 - tapOn:
-    text: "CVC"
+    id: "CVC"
     optional: true
 - inputText: "123"
 - tapOn:
-    text: "ZIP|ZIP [Cc]ode|Postal code"
+    id: "ZIP|Postal code"
     optional: true
 - inputText: "12345"
 - takeScreenshot: stripe-donation-02-paymentsheet-filled
