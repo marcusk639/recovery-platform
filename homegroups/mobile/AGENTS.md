@@ -36,7 +36,7 @@ npm run android
 
 ## Conventions and invariants
 
-- **Firestore goes through models.** New code reads and writes Firestore only in `src/models/`, and slices reach it only through model calls. Some slices (e.g. `groupsSlice`) and many screens still import Firestore directly; don't add more.
+- **Firestore goes through models.** New code reads and writes Firestore only in `src/models/`, and slices reach it only through model calls. No slice imports Firestore at runtime any more (only `import type`); many screens still do. Don't add more.
 - **Callables:** `httpsCallable(getFunctions(), name)` calls `us-central1`. If a callable is deployed elsewhere, the call site must name that region; see "Callable regions" in [`../functions/AGENTS.md`](../functions/AGENTS.md).
 - **Clipboard:** import only from `@react-native-clipboard/clipboard`.
 - **`DirectMessage.sentAt`** is a Unix timestamp (`number`) in `src/types/index.ts`; the Firestore shape `DirectMessageDocument` in `src/types/schema.ts` uses `Timestamp`.
