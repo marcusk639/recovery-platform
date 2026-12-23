@@ -3,7 +3,7 @@
  *
  * Regroup is a sober-living product: residents' names, contact details,
  * addresses, recovery status and payment details must never reach Sentry
- * (repo CLAUDE.md, "Privacy"). This is an ALLOWLIST: the event is rebuilt from
+ * (repo AGENTS.md, "Privacy"). This is an ALLOWLIST: the event is rebuilt from
  * the few fields needed to triage an error, so anything an SDK version, an
  * integration or a caller adds later is dropped unless it is listed here.
  *
@@ -66,7 +66,7 @@ const REDACTIONS: Array<[RegExp, string]> = [
 /**
  * Redacts emails, phone numbers, long digit runs, tokens, secrets and URL
  * queries. It cannot recognise a name or a street address: code must never put
- * one in an error message (repo CLAUDE.md, "Privacy").
+ * one in an error message (repo AGENTS.md, "Privacy").
  */
 export function redactText(value: string): string {
   let out = value;

@@ -9,12 +9,12 @@ Each product is self-contained, with its own Firebase project, Auth and Firestor
 
 ## Products
 
-| Directory         | Product                           | Packages                                                                                              | Firebase project         |
-| ----------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------ |
-| `homegroups/`     | **Homegroups**: 12-step groups    | `functions/` (Cloud Functions, TS) · `mobile/` (React Native 0.72) · `web/` (React 18, CRA)           | `recovery-connect-cad4b` |
-| `regroup/`        | **Regroup**: sober living         | `functions/` (Cloud Functions, TS, Stripe) · `mobile/` (React Native 0.72) · `web/` (Angular 9 + SSR) | `phoenix-cleanhouse`     |
-| `detox-recovery/` | **NextStep Recovery**: detox site | Next.js 15 / React 19 app                                                                             | `nextsteprecovery-1d5c2` |
-| `recovery-api/`   | **Cross-app API**                 | Cloud Functions (TS, strict)                                                                          | `recovery-platform`      |
+| Directory         | Product                           | Packages                                                                                              | Firebase project          |
+| ----------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------- |
+| `homegroups/`     | **Homegroups**: 12-step groups    | `functions/` (Cloud Functions, TS) · `mobile/` (React Native 0.72) · `web/` (React 18, CRA)           | `recovery-connect-cad4b`  |
+| `regroup/`        | **Regroup**: sober living         | `functions/` (Cloud Functions, TS, Stripe) · `mobile/` (React Native 0.72) · `web/` (Angular 9 + SSR) | `phoenix-cleanhouse`      |
+| `detox-recovery/` | **NextStep Recovery**: detox site | Next.js 15 / React 19 app                                                                             | `nextsteprecovery-1d5c2`  |
+| `recovery-api/`   | **Cross-app API**                 | Cloud Functions (TS, strict)                                                                          | `recovery-platform-e6cb3` |
 
 Also here:
 
@@ -58,7 +58,7 @@ Secrets are never committed. Deployed functions read them from Firebase Secret M
 | Homegroups        | [homegroups/README.md](homegroups/README.md) · [development](homegroups/docs/technical/development.md)              |
 | Regroup           | [regroup/docs/technical/development.md](regroup/docs/technical/development.md) · [mobile](regroup/mobile/README.md) |
 | NextStep Recovery | [detox-recovery/README.md](detox-recovery/README.md) · [development](detox-recovery/docs/technical/development.md)  |
-| recovery-api      | [recovery-api/CLAUDE.md](recovery-api/CLAUDE.md)                                                                    |
+| recovery-api      | [recovery-api/AGENTS.md](recovery-api/AGENTS.md)                                                                    |
 
 ### Common commands
 
@@ -67,7 +67,7 @@ Secrets are never committed. Deployed functions read them from Firebase Secret M
 | `*/functions`, `recovery-api` | `npm run serve` (Firebase emulators)        | `npm test`                                                                                                     |
 | `*/mobile`                    | `npm start`, then `npm run ios` / `android` | `npm test`                                                                                                     |
 | `homegroups/web`              | `npm start`                                 | `npm test`                                                                                                     |
-| `regroup/web`                 | `npm start` (`ng serve`)                    | `npx tsc --noEmit -p tsconfig.spec.json` (Karma can't run; see [regroup/web/CLAUDE.md](regroup/web/CLAUDE.md)) |
+| `regroup/web`                 | `npm start` (`ng serve`)                    | `npx tsc --noEmit -p tsconfig.spec.json` (Karma can't run; see [regroup/web/AGENTS.md](regroup/web/AGENTS.md)) |
 | `detox-recovery`              | `npm run dev`                               | `npm test`                                                                                                     |
 
 Emulator ports differ per package, so read that package's `firebase.json`. `recovery-api` is offset (functions 5002, Firestore 8082, Auth 9100) so it can run beside one product. Don't run two products' emulators at the same time.
@@ -81,7 +81,7 @@ Emulator ports differ per package, so read that package's `firebase.json`. `reco
   - blocks new source files over 300 lines;
   - blocks test tampering: deleted, skipped, hollowed or renamed-away tests, and test-count drops.
 - **commit-msg:** the scope must name the product, e.g. `fix(regroup-mobile): …`.
-- **pre-push:** runs unit tests for changed packages among `recovery-api`, `detox-recovery`, `homegroups/functions` and `regroup/functions`.
+- **pre-push:** runs unit tests for changed packages among `recovery-api`, `detox-recovery`, `homegroups/functions`, `regroup/functions` and `regroup/portal`.
 
 **CI** (`.github/workflows/`):
 
@@ -99,7 +99,7 @@ Coverage floors in the `recovery-api`, `homegroups/functions` and `detox-recover
 - **Never query one product's Firestore from another.** Cross-product calls go through `recovery-api`.
 - **Never log PII:** names, contact info, health or recovery status.
 
-Contributor and agent conventions live in [CLAUDE.md](CLAUDE.md) and each product's `CLAUDE.md`. The full documentation map is [docs/INDEX.md](docs/INDEX.md).
+Contributor and agent conventions live in [AGENTS.md](AGENTS.md) and each package's `AGENTS.md`. The full documentation map is [docs/INDEX.md](docs/INDEX.md).
 
 ## License
 

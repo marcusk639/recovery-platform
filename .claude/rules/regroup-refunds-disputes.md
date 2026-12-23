@@ -17,7 +17,7 @@ paths:
 
 # Regroup functions: rent refunds and disputes
 
-Extracted verbatim from `regroup/functions/CLAUDE.md`, which keeps a summary. Where the text below says "above" or "below", the section may now be in that file or in one of the other `regroup-*.md` rules here: callable contracts are in `regroup-callable-contracts.md`.
+Extracted verbatim from `regroup/functions/AGENTS.md`, which keeps a summary. Where the text below says "above" or "below", the section may now be in that file or in one of the other `regroup-*.md` rules here: callable contracts are in `regroup-callable-contracts.md`.
 
 ### Rent refunds and disputes
 

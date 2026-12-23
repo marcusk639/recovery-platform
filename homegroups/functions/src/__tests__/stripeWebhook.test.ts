@@ -48,9 +48,18 @@ jest.mock("../utils/stripeUtils", () => ({
   handleTrialWillEnd: mockHandleTrialWillEnd,
   handlePaymentIntentSucceeded: mockHandlePaymentIntentSucceeded,
   handlePaymentIntentFailed: mockHandlePaymentIntentFailed,
-  handleDisputeCreated: mockHandleDisputeCreated,
   isEventProcessed: mockIsEventProcessed,
   markEventProcessed: mockMarkEventProcessed,
+}));
+
+jest.mock("../utils/donationReversals", () => ({
+  handleChargeRefunded: jest.fn().mockResolvedValue(undefined),
+  syncChargeReversals: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock("../utils/donationDisputes", () => ({
+  handleDisputeCreated: mockHandleDisputeCreated,
+  handleDisputeClosed: jest.fn().mockResolvedValue(undefined),
 }));
 
 const mockConstructEvent = jest.fn();

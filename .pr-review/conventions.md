@@ -1,15 +1,15 @@
 # Practised conventions per package
 
 These are what the code actually does, so a PR that departs from them needs a reason. The package
-`CLAUDE.md` files are the source of truth and hold the detail. Read the relevant one rather than relying on this summary. In a review, their base-branch copies are under `<OUT>/reference/` (with a `.ref` suffix; `.claude/` paths appear as `dot-claude/`).
+`AGENTS.md` files are the source of truth and hold the detail (each `CLAUDE.md` beside one only imports it). Read the relevant one rather than relying on this summary. In a review, their base-branch copies are under `<OUT>/reference/` (with a `.ref` suffix; `.claude/` paths appear as `dot-claude/`).
 
-| Package        | Instructions                                                                                                                                                                                                            |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Repo root      | `CLAUDE.md`                                                                                                                                                                                                             |
-| homegroups     | `homegroups/CLAUDE.md`, `homegroups/functions/CLAUDE.md`, `homegroups/mobile/CLAUDE.md`, `homegroups/web/CLAUDE.md`                                                                                                     |
-| regroup        | `regroup/CLAUDE.md`, `regroup/functions/CLAUDE.md`, `regroup/mobile/CLAUDE.md`, `regroup/web/CLAUDE.md`; mobile rules in `regroup/mobile/.claude/rules/conventions.md`; functions rules in `.claude/rules/regroup-*.md` |
-| recovery-api   | `recovery-api/CLAUDE.md`                                                                                                                                                                                                |
-| detox-recovery | `detox-recovery/CLAUDE.md`                                                                                                                                                                                              |
+| Package        | Instructions                                                                                                                                                                                                                                                                                                                                         |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repo root      | `AGENTS.md`; tooling: `scripts/AGENTS.md`, `.github/AGENTS.md`, `docs/AGENTS.md`                                                                                                                                                                                                                                                                     |
+| homegroups     | `homegroups/AGENTS.md`, `homegroups/functions/AGENTS.md`, `homegroups/mobile/AGENTS.md`, `homegroups/web/AGENTS.md`, `homegroups/scripts/AGENTS.md`                                                                                                                                                                                                  |
+| regroup        | `regroup/AGENTS.md`, `regroup/functions/AGENTS.md`, `regroup/mobile/AGENTS.md`, `regroup/mobile/firebase/AGENTS.md`, `regroup/web/AGENTS.md`, `regroup/web/functions/AGENTS.md`, `regroup/portal/AGENTS.md`, `regroup/e2e/AGENTS.md`; mobile rules in `regroup/mobile/.claude/rules/conventions.md`; functions rules in `.claude/rules/regroup-*.md` |
+| recovery-api   | `recovery-api/AGENTS.md`                                                                                                                                                                                                                                                                                                                             |
+| detox-recovery | `detox-recovery/AGENTS.md`                                                                                                                                                                                                                                                                                                                           |
 
 ## Callable auth and input validation
 
@@ -31,10 +31,10 @@ the list in `false-positives.md` or be a finding.
 ## Money
 
 - Integer cents end to end, with branded types in regroup (`regroup/functions/src/util/money.ts`).
-- Stored payment amounts are cents. If a package `CLAUDE.md` says otherwise, check the code, since docs here have lagged the code.
+- Stored payment amounts are cents. If a package `AGENTS.md` says otherwise, check the code, since docs here have lagged the code.
 - Webhooks claim an event before doing the work and mark it done after (`regroup/functions/src/webhooks/stripeWebhook.ts`).
-- Signature verification uses the raw body and a per-endpoint secret (`regroup/functions/CLAUDE.md`).
-- regroup entitlement gating and its deliberate exceptions are in `regroup/functions/CLAUDE.md`.
+- Signature verification uses the raw body and a per-endpoint secret (`regroup/functions/AGENTS.md`).
+- regroup entitlement gating and its deliberate exceptions are in `.claude/rules/regroup-paywall.md`.
 
 ## Functions runtime
 
@@ -62,7 +62,7 @@ the list in `false-positives.md` or be a finding.
 | detox-recovery       | on                                                                        |
 | homegroups/functions | off. Implicit `any` and unchecked nulls compile, so read types carefully. |
 | homegroups/web       | plain JS, no types                                                        |
-| regroup/web          | old TypeScript (Angular); check `regroup/web/CLAUDE.md`                   |
+| regroup/web          | old TypeScript (Angular); check `regroup/web/AGENTS.md`                   |
 
 ## Repo-wide
 

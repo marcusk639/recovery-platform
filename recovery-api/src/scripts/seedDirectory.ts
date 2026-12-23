@@ -8,7 +8,7 @@
  * `functions/scripts/populateMeetings.ts` (saveProgress/loadProgress, L362-391):
  * a single `script_progress/seedDirectory` doc holding `lastProcessedIndex`.
  *
- * Secrets policy (CLAUDE.md): the GOOGLE_MAPS_API_KEY is read from the
+ * Secrets policy (AGENTS.md): the GOOGLE_MAPS_API_KEY is read from the
  * environment HERE, at the script entry point only, and passed down. The pure
  * lib functions in ingest.ts never touch process.env.
  *

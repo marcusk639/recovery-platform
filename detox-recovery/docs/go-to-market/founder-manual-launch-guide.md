@@ -94,7 +94,7 @@ I confirmed via `git blame`/direct file inspection that `NEXT_PUBLIC_STRIPE_SUPP
 firebase deploy
 ```
 
-(Run this yourself — the Firebase CLI isn't in my shell's PATH per your CLAUDE.md.) Then smoke-test: contact form → email arrives, each lead magnet → PDF arrives within 5 min, flagship PDF purchase → checkout + delivery.
+(Run this yourself: production deploys are the owner's call; see `detox-recovery/AGENTS.md`.) Then smoke-test: contact form → email arrives, each lead magnet → PDF arrives within 5 min, flagship PDF purchase → checkout + delivery.
 
 ### 1.7 Custom domain + Resend domain — can run in parallel with 1.1–1.6
 

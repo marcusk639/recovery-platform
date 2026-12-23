@@ -1,14 +1,14 @@
 # recovery-platform core
 
-Flat monorepo of independent products, each its own Firebase project; never cross-query Firestore between products (cross-product flows go through `recovery-api`). Authoritative per-area rules live in each package's CLAUDE.md and `.claude/rules/*.md` (path-scoped via `paths:` frontmatter).
+Flat monorepo of independent products, each its own Firebase project; never cross-query Firestore between products (cross-product flows go through `recovery-api`). Authoritative per-area rules live in each package's AGENTS.md (CLAUDE.md files import it) and `.claude/rules/*.md` (path-scoped via `paths:` frontmatter).
 
 ## Source map
 
 - `recovery-api/` — cross-app API (Functions). Emulator ports offset (5002/8082/9100).
-- `homegroups/` — 12-step groups: `mobile/` (RN 0.88.2, New Arch + Hermes; RNFirebase 26.4.1, modular API only in app code; Stripe RN pinned 0.83.0; rules in `homegroups/mobile/CLAUDE.md`), `web/`, `functions/`.
+- `homegroups/` — 12-step groups: `mobile/` (RN 0.88.2, New Arch + Hermes; RNFirebase 26.4.1, modular API only in app code; Stripe RN pinned 0.83.0; rules in `homegroups/mobile/AGENTS.md`), `web/`, `functions/`.
 - `regroup/` — sober living: `mobile/` (RN app, codename `rats`), `web/` (Angular 9), `functions/`. Mobile layout, native pins, payments/notification surfaces and test baseline: `mem:regroup/mobile/core`.
 - `detox-recovery/` — Next.js product.
-- `e2e-maestro/` — Maestro Cloud flows run by CI; `scripts/git-hooks/` source of installed hooks; `.claude/agent-gates/verify-diff.sh` test-tamper gate.
+- `e2e-maestro/` — dead (one placeholder flow; CI runs `homegroups/mobile/maestro/flows/`); `scripts/git-hooks/` source of installed hooks; `.claude/agent-gates/verify-diff.sh` test-tamper gate.
 - `docs/superpowers/{specs,plans}/` — Superpowers design docs and plans (repo-level); product-level ones under `<product>/mobile/docs/superpowers/`.
 
 ## Invariants

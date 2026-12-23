@@ -7,7 +7,7 @@ description: Run Firestore and Storage security rules tests for homegroups via t
 > `cd "${CLAUDE_PROJECT_DIR:-$(pwd)}/homegroups"` first.
 # Test Security Rules (homegroups)
 
-Security rules changes affect every user, so root `CLAUDE.md` classes this as Tier A.
+Security rules changes affect every user: confirm with the owner before deploying them (`homegroups/AGENTS.md`, Safety).
 
 All paths are relative to `homegroups/` (the directory containing `firebase.json`).
 If your shell is elsewhere: `cd "${CLAUDE_PROJECT_DIR}/homegroups"`.

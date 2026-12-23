@@ -31,7 +31,7 @@ npm run test:coverage                 # with coverage report
 
 ## Integration Tests
 
-Match `**/*.integration.test.ts`. They need the Firestore (8080) and Auth (9099) emulators. Run them through `emulators:exec` so the emulators are guaranteed, as in the "Emulator-backed suites" section of `regroup/mobile/CLAUDE.md`:
+Match `**/*.integration.test.ts`. They need the Firestore (8080) and Auth (9099) emulators. Run them through `emulators:exec` so the emulators are guaranteed, as in the "Emulator-backed suites" section of `regroup/mobile/AGENTS.md`:
 
 ```bash
 cd firebase && firebase emulators:exec --only firestore,auth --project demo-test \
@@ -44,7 +44,7 @@ The emulators must be on `127.0.0.1`, not `localhost`: `src/integration/emulator
 
 ## E2E Tests — Maestro
 
-Maestro is the only e2e runner; Detox has been retired. The plan of record is `docs/superpowers/specs/2026-11-06-regroup-launch-reboot-design.md` at the repo root; how to build and run is in `maestro/README.md`. Build the e2e app variants as described in the "Android e2e build types" section of `regroup/mobile/CLAUDE.md` — never run e2e against production Firebase.
+Maestro is the only e2e runner; Detox has been retired. The plan of record is `docs/superpowers/specs/2026-11-06-regroup-launch-reboot-design.md` at the repo root; how to build and run is in `maestro/README.md`. Build the e2e app variants as described in `regroup/mobile/docs/build/release-and-e2e-builds.md` ("E2E build types") — never run e2e against production Firebase.
 
 ```bash
 # Install CLI. Use Java 21: firebase-tools >= 15 needs it for the emulators.

@@ -247,7 +247,7 @@ lines. No motivational framing and no invented percentages.
   Firestore between products.
 - **Do work in a worktree off `origin/main`.** PRs land as squash merges, and a PR whose base is
   another PR's branch can show as merged on GitHub without ever reaching `main`. Confirm on
-  `origin/main` with the two-dot check in the root `CLAUDE.md`, not with the PR state.
+  `origin/main` with the two-dot check in the root `AGENTS.md`, not with the PR state.
 - **Deploy state isn't committed state.** Firestore rules and indexes are deployed by hand
   (regroup: `npm run deploy:rules` in `regroup/mobile`; indexes via
   `firebase deploy --only firestore:indexes`). Nothing in CI deploys them. Data migrations are
@@ -257,7 +257,7 @@ lines. No motivational framing and no invented percentages.
   house records `stripeAccountApi`. A test-mode key for regroup's platform is in GCP Secret
   Manager as `STRIPE_TEST_SECRET_KEY` (project `phoenix-cleanhouse`). Read it into memory only,
   never print it, and use it only for test-mode checks the user has approved.
-- **Documents go stale.** Treat every document, including CLAUDE.md files and earlier plans, as a
+- **Documents go stale.** Treat every document, including AGENTS.md/CLAUDE.md files and earlier plans, as a
   hypothesis about the past. Past examples of claims stated as open while already resolved in
   code: the Google Maps key hardcode, the regroup functions build break, "Stripe test values
   only" for regroup, and a Dec-2025 regroup production-readiness gap analysis that was stale

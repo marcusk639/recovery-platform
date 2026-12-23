@@ -3,7 +3,7 @@
  * store serves both firebase-admin (the callable's own reads) and
  * api/firestore (rent/inFlightCap.ts), so a write landing between two reads
  * is seen by the later one, as a webhook commit would be. jest.mock factories
- * `require` this lazily (functions/CLAUDE.md, "Test mocking").
+ * `require` this lazily (functions/AGENTS.md, "Test mocking").
  */
 type Doc = Record<string, unknown>;
 

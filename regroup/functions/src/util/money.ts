@@ -2,7 +2,7 @@
  * Money units.
  *
  * Duplicated from regroup/mobile/src/util/money.ts. The two codebases share no
- * package -- the `shared/` directory named in the root CLAUDE.md products table
+ * package -- the `shared/` directory named in the root AGENTS.md products table
  * has never existed -- and this is the same duplication the review register
  * tracks as M9. Keep the two copies in step; the brands are structural, so a
  * divergence here is a silent loss of protection rather than a build failure.

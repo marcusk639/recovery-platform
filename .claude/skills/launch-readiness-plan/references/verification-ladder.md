@@ -68,7 +68,7 @@ it.
 Read-only unless marked. Paths assume the regroup product; adapt per target.
 
 **Is it on `main`?** Use `git show origin/main:<path>` or the two-dot check from the root
-`CLAUDE.md`. GitHub's "merged" label isn't enough, because a stacked PR can merge into a dead
+`AGENTS.md`. GitHub's "merged" label isn't enough, because a stacked PR can merge into a dead
 branch.
 
 **Deployed functions vs committed exports (L5):**
@@ -91,5 +91,5 @@ dependency at the pinned API version. Refuse to run unless the key starts with `
 `rk_test_`. Never print it. Clean up anything the check created (delete test accounts) and say so
 in the plan.
 
-**Gen2 function logs (L5):** see `regroup/functions/CLAUDE.md`, "Live reads". Use
+**Gen2 function logs (L5):** see `regroup/functions/docs/live-reads.md`. Use
 `resource.type="cloud_run_revision"` with a lowercased `service_name`. Retention is about 30 days.

@@ -9,7 +9,7 @@ sources:
   - detox-recovery/docs/operations/manual-tasks/2026-05-23-lemon-squeezy-migration.md
   - detox-recovery/lib/services-data.ts
   - detox-recovery/lib/products-data.ts
-  - detox-recovery/CLAUDE.md
+  - detox-recovery/AGENTS.md
 supersedes:
   - detox-recovery/docs/monetization/projections.md
   - detox-recovery/docs/monetization/model.md
@@ -45,7 +45,7 @@ checkout code or env config.
 | **Stripe**        | Support call (Tier 2), Tier 3/4 calls, donations, B2B invoices | Stripe Payment Links for service bookings; Stripe Invoices for B2B. Stripe is fine for services — no file to deliver.                                                   |
 | **Lemon Squeezy** | The 5 paid digital PDFs                                        | Lemon Squeezy is **merchant of record** — it handles checkout, EU VAT / US sales tax, **and file delivery + confirmation email** in one step. Stripe delivers no files. |
 
-**Hard rule (from [`detox-recovery/CLAUDE.md`](../../CLAUDE.md)
+**Hard rule (from [`detox-recovery/AGENTS.md`](../../AGENTS.md)
 and the Lemon Squeezy runbook):** _do not create new Stripe payment links for PDF
 products._ The 5 paid PDFs migrate to Lemon Squeezy; the support-call and
 donation links stay on Stripe and are untouched

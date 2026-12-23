@@ -253,7 +253,7 @@ Cloud Functions live in `regroup/functions/` in this monorepo (the old standalon
 
 ### 3.1 Callable Functions (httpsCallable)
 
-These are invoked from the mobile client (and the web operator portal) via `httpsCallable('functionName')(payload)`. Every callable rejects an unauthenticated caller except `getTierCatalog` (public pricing), `getAppConfig` (the minimum app version, read before sign-in) and `peekInvitation` (the invitation token is the credential). Contracts for the billing and payment callables are in `regroup/functions/CLAUDE.md` ("Callable contracts").
+These are invoked from the mobile client (and the web operator portal) via `httpsCallable('functionName')(payload)`. Every callable rejects an unauthenticated caller except `getTierCatalog` (public pricing), `getAppConfig` (the minimum app version, read before sign-in) and `peekInvitation` (the invitation token is the credential). Contracts for the billing and payment callables are in `.claude/rules/regroup-callable-contracts.md` at the repo root.
 
 #### Auth Functions (`src/callable/auth.ts`)
 
@@ -405,7 +405,7 @@ Stripe:              mapStripeError(err) -> HttpsError with appropriate code
 
 ### 3.7 Web App Runtime (`regroup/web/`)
 
-The Angular app is served by Firebase Hosting from `web/firebase.json`, a separate deploy from the backend. Its server-side rendering runs in the function **`ssr`** (`web/functions/src/index.ts`, Node 22), deployed from its own functions codebase **`web`** (`"codebase": "web"`), not from `regroup/functions/`. Hosting rewrites `/connect/stripe-return` to `stripeConnectReturn` and `/connect/stripe-refresh` to `stripeConnectReauth` (both in `regroup/functions/`, us-central1), and every other path (`**`) to `ssr`. Details: `regroup/web/CLAUDE.md`.
+The Angular app is served by Firebase Hosting from `web/firebase.json`, a separate deploy from the backend. Its server-side rendering runs in the function **`ssr`** (`web/functions/src/index.ts`, Node 22), deployed from its own functions codebase **`web`** (`"codebase": "web"`), not from `regroup/functions/`. Hosting rewrites `/connect/stripe-return` to `stripeConnectReturn` and `/connect/stripe-refresh` to `stripeConnectReauth` (both in `regroup/functions/`, us-central1), and every other path (`**`) to `ssr`. Details: `regroup/web/AGENTS.md` and `regroup/web/functions/AGENTS.md`.
 
 ---
 
@@ -593,7 +593,7 @@ interface UserClaims {
 
 Each role claim is a map keyed by house id (`functions/src/util/claims.ts`; older array-shaped claims are read and rewritten as maps).
 
-**Authority comes from house tiers, not from the claim alone:** owner > manager > peer leader > resident, recorded server-side in `house-roles/{houseId}_{uid}` (the owner is the record with `primary: true`). A superAdmin claim marks the primary owner or a co-owner; managers and peer leaders hold the same `admin` claim and differ only by their record. The tier model (grants, ranks, revokes) is in `regroup/functions/CLAUDE.md` ("Invitations, admission tickets and house tiers").
+**Authority comes from house tiers, not from the claim alone:** owner > manager > peer leader > resident, recorded server-side in `house-roles/{houseId}_{uid}` (the owner is the record with `primary: true`). A superAdmin claim marks the primary owner or a co-owner; managers and peer leaders hold the same `admin` claim and differ only by their record. The tier model (grants, ranks, revokes) is in `.claude/rules/regroup-house-roles-invitations.md` at the repo root ("Invitations, admission tickets and house tiers").
 
 The `isAdmin()` helper in security rules returns true for both `admin` and `superAdmin` — always use it instead of checking individual roles.
 

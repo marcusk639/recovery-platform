@@ -115,7 +115,7 @@ Files: `homegroups/firestore.indexes.json`, `regroup/mobile/firebase/firestore.i
 | A new query with two or more `where` fields, or `where` + `orderBy` | A matching composite index (field order and direction) in the same PR                   | Without it the query fails at runtime with `FAILED_PRECONDITION`. Tests against mocks don't notice. |
 | An index removed or a field renamed                                 | grep the collection and field in `*/mobile/src`, `*/web/src`, `*/functions/src`         | A rename leaves the old index and breaks the query. regroup had a prior break from a field rename.  |
 | An index whose collection no code queries any more                  | Note it as dead, low severity                                                           | Writers that stopped writing a field leave unused indexes behind.                                   |
-| regroup indexes                                                     | Deploy path: `regroup/functions/CLAUDE.md` (indexes deploy separately from rules)       | A rules-only deploy does not ship the index.                                                        |
+| regroup indexes                                                     | Deploy path: `regroup/functions/AGENTS.md` (indexes deploy separately from rules)       | A rules-only deploy does not ship the index.                                                        |
 | Index edits made in the console                                     | The JSON file is the source of truth. A query relying on a console-only index is drift. | Evidence for class 5.                                                                               |
 
 ## firestore-trigger
@@ -196,7 +196,7 @@ Client paths: `regroup/mobile/src/services/storage.tsx`, `regroup/mobile/src/ser
 | Refresh | `homegroups/mobile/src/services/firebase/auth.ts` calls `syncUserClaims`. The client must force-refresh its ID token after a change.                              |
 
 - The `CustomClaims` type is defined in more than one functions file. Change them together.
-- Custom claims are capped at 1000 bytes (`homegroups/functions/CLAUDE.md`). A per-group map grows with membership.
+- Custom claims are capped at 1000 bytes (`homegroups/functions/AGENTS.md`). A per-group map grows with membership.
 - A new role or flag must reach rules, storage rules and the mobile reader in the same PR.
 
 ### regroup

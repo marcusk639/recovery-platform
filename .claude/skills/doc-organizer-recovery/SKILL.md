@@ -30,7 +30,7 @@ monorepo. Primary consumer of the organized output is AI agents.
 - **In scope:** `docs/`, `homegroups/docs/`, `regroup/mobile/docs/`,
   `regroup/functions/docs/`, `regroup/web/docs/`, `detox-recovery/docs/`,
   `recovery-api/docs/`
-- **Out of scope:** CLAUDE.md files (path corrections only), source code, non-docs dirs
+- **Out of scope:** AGENTS.md/CLAUDE.md files (path corrections only), source code, non-docs dirs
 - **regroup unification:** All three regroup `/docs` dirs merge into `regroup/docs/`
 
 ## Target Structure
@@ -114,7 +114,7 @@ Runs only after explicit approval.
 3. Create `{product}/docs/_archive/README.md` with archival date and reason summary
 4. Write `docs/INDEX.md` from `INDEX-TEMPLATE.md` (resolve all `{product}`, `{DATE}` placeholders)
 5. Write per-product `docs/README.md` (product overview + navigation links)
-6. Grep CLAUDE.md files for links to moved paths; update with `sed` (path corrections only)
+6. Grep AGENTS.md files for links to moved paths; update with `sed` (path corrections only)
 7. Commit: `docs: reorganize per doc-organizer-recovery proposal YYYY-MM-DD`
 
 ---
@@ -132,7 +132,7 @@ Runs only after explicit approval.
 
 ## Constraints
 
-- CLAUDE.md: path corrections only (find/replace broken links)
+- AGENTS.md (and CLAUDE.md stubs): path corrections only (find/replace broken links)
 - `plans/` and `superpowers/` subdirs: kept as-is, not recategorized
 - Already-archived docs: skipped unless `--force` flag passed
 - No deletions: every doc has a destination (active or archive)

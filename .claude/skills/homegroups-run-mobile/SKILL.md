@@ -53,7 +53,7 @@ xcrun simctl install "$SIM" "$(ls -td ~/Library/Developer/Xcode/DerivedData/Reco
 xcrun simctl launch "$SIM" "$BUNDLE_ID"
 ```
 
-(`RecoveryConnect` in the DerivedData glob and `org.recoveryconnect` bundle id are the legacy Xcode target name/bundle identifier the Homegroups app still ships under — see `homegroups/CLAUDE.md`. This is unrelated to the retired `RecoveryConnect` repo path and does not need to change.)
+(`RecoveryConnect` in the DerivedData glob and `org.recoveryconnect` bundle id are the legacy Xcode target name/bundle identifier the Homegroups app still ships under — see `homegroups/AGENTS.md`. This is unrelated to the retired `RecoveryConnect` repo path and does not need to change.)
 
 **Step 3 — Screenshot:**
 
