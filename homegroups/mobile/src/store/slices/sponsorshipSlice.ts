@@ -6,29 +6,16 @@ import {
 } from '@reduxjs/toolkit';
 import {addUserScopeReset} from '../userScope';
 import {MemberModel} from '../../models/MemberModel';
-import SponsorModel from '../../models/SponsorModel';
+import {SponsorshipModel} from '../../models/SponsorshipModel';
+import {SponsorshipRequestModel} from '../../models/SponsorshipRequestModel';
+import {SponsorChatModel} from '../../models/SponsorChatModel';
 import {
   Sponsorship,
   SponsorshipAnalytics,
   SponsorChatMessage,
-  SponsorSettings,
 } from '../../types/sponsorship';
 import {RootState} from '../types';
 import {Timestamp} from '../../types/schema';
-import {
-  addDoc,
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  getFirestore,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from '@react-native-firebase/firestore';
 import type {FieldValue} from '@react-native-firebase/firestore';
 import {getAuth} from '@react-native-firebase/auth';
 import {extractError} from '../thunkHelpers';
@@ -141,7 +128,7 @@ export const fetchGroupSponsorships = createAsyncThunk<
     // Only the signed-in user's own sponsorships: the rules deny the rest.
     // The model also converts Timestamps to Dates, which the fulfilled
     // reducer's toISOString() calls need.
-    return await SponsorModel.getInstance().getGroupSponsorships(groupId);
+    return await SponsorshipModel.getGroupSponsorships(groupId);
   } catch (error: unknown) {
     return rejectWithValue(extractError(error, 'Failed to fetch sponsorships'));
   }
@@ -155,7 +142,7 @@ export const fetchSponsorshipAnalytics = createAsyncThunk<
   try {
     // From the getGroupSponsorshipAnalytics callable: the rules deny the
     // client the group-wide sponsorship reads these aggregates need.
-    return await SponsorModel.getInstance().getSponsorshipAnalytics(groupId);
+    return await SponsorshipModel.getSponsorshipAnalytics(groupId);
   } catch (error: unknown) {
     return rejectWithValue(extractError(error, 'Failed to fetch analytics'));
   }
@@ -173,17 +160,11 @@ export const createNewSponsorship = createAsyncThunk<
   'sponsorship/create',
   async ({groupId, sponsorId, sponseeId}, {rejectWithValue}) => {
     try {
-      const docRef = await addDoc(collection(getFirestore(), 'sponsorships'), {
+      return await SponsorshipModel.createSponsorship(
         groupId,
         sponsorId,
         sponseeId,
-        status: 'active',
-        startDate: serverTimestamp(),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      return docRef.id;
+      );
     } catch (error: unknown) {
       return rejectWithValue(
         extractError(error, 'Failed to create sponsorship'),
@@ -195,7 +176,6 @@ export const createNewSponsorship = createAsyncThunk<
 export const updateSponsorshipStatus = createAsyncThunk(
   'sponsorship/updateStatus',
   async ({
-    groupId,
     sponsorshipId,
     status,
   }: {
@@ -203,11 +183,7 @@ export const updateSponsorshipStatus = createAsyncThunk(
     sponsorshipId: string;
     status: 'active' | 'completed' | 'terminated';
   }) => {
-    await updateDoc(doc(getFirestore(), 'sponsorships', sponsorshipId), {
-      status,
-      endDate: status !== 'active' ? serverTimestamp() : null,
-      updatedAt: serverTimestamp(),
-    });
+    await SponsorshipModel.updateSponsorshipStatus(sponsorshipId, status);
     return {sponsorshipId, status};
   },
 );
@@ -215,7 +191,6 @@ export const updateSponsorshipStatus = createAsyncThunk(
 export const fetchSponsorChatMessages = createAsyncThunk(
   'sponsorship/fetchChatMessages',
   async ({
-    groupId,
     sponsorId,
     sponseeId,
   }: {
@@ -223,24 +198,7 @@ export const fetchSponsorChatMessages = createAsyncThunk(
     sponsorId: string;
     sponseeId: string;
   }) => {
-    const chatId = [sponsorId, sponseeId].sort().join('_');
-    const snapshot = await getDocs(
-      query(
-        collection(getFirestore(), 'sponsorChats', chatId, 'messages'),
-        orderBy('timestamp', 'asc'),
-      ),
-    );
-
-    const messages = snapshot.docs.map(messageDoc => {
-      const data = messageDoc.data();
-      return {
-        id: messageDoc.id,
-        text: data.text,
-        senderId: data.senderId,
-        timestamp: data.timestamp.toDate(),
-        isRead: data.isRead,
-      } as SponsorChatMessage;
-    });
+    const messages = await SponsorChatModel.getMessages(sponsorId, sponseeId);
     return {sponsorId, sponseeId, messages};
   },
 );
@@ -248,7 +206,6 @@ export const fetchSponsorChatMessages = createAsyncThunk(
 export const sendSponsorChatMessage = createAsyncThunk(
   'sponsorship/sendChatMessage',
   async ({
-    groupId,
     sponsorId,
     sponseeId,
     message,
@@ -260,16 +217,7 @@ export const sendSponsorChatMessage = createAsyncThunk(
     message: string;
     senderId: string;
   }) => {
-    const chatId = [sponsorId, sponseeId].sort().join('_');
-    await addDoc(
-      collection(getFirestore(), 'sponsorChats', chatId, 'messages'),
-      {
-        text: message,
-        senderId,
-        timestamp: serverTimestamp(),
-        isRead: false,
-      },
-    );
+    await SponsorChatModel.sendMessage(sponsorId, sponseeId, message, senderId);
     return {sponsorId, sponseeId, message, senderId};
   },
 );
@@ -322,72 +270,34 @@ export const requestSponsorship = createAsyncThunk<
       const currentUser = getAuth().currentUser;
       if (!currentUser) return rejectWithValue('User not authenticated');
 
-      const [activeSponsorship, pendingRequest] = await Promise.all([
-        getDocs(
-          query(
-            collection(getFirestore(), 'sponsorships'),
-            where('groupId', '==', groupId),
-            where('sponseeId', '==', currentUser.uid),
-            where('status', '==', 'active'),
-          ),
-        ),
-        getDocs(
-          query(
-            collection(
-              getFirestore(),
-              'groups',
-              groupId,
-              'sponsorshipRequests',
-            ),
-            where('sponseeId', '==', currentUser.uid),
-            where('status', '==', 'pending'),
-          ),
-        ),
-      ]);
+      const {hasActiveSponsorship, hasPendingRequest} =
+        await SponsorshipRequestModel.getSponseeStanding(
+          groupId,
+          currentUser.uid,
+        );
 
-      if (!activeSponsorship.empty) {
+      if (hasActiveSponsorship) {
         return rejectWithValue('You already have an active sponsor');
       }
 
-      if (!pendingRequest.empty) {
+      if (hasPendingRequest) {
         return rejectWithValue(
           'You already have a pending sponsorship request',
         );
       }
 
-      const requestRef = doc(
-        collection(getFirestore(), 'groups', groupId, 'sponsorshipRequests'),
-      );
-
-      const request = {
-        id: requestRef.id,
-        sponsorId, // Include the target sponsor's ID
-        sponseeId: currentUser.uid,
-        sponseeName: currentUser.displayName || 'Anonymous',
-        message,
-        status: 'pending',
-        createdAt: serverTimestamp(),
-      };
-
-      await setDoc(requestRef, request);
-
-      const createdDoc = await getDoc(requestRef);
-      const requestData = createdDoc.data();
-      if (!requestData) return rejectWithValue('Failed to create request');
-
-      return {
+      const request = await SponsorshipRequestModel.createSponsorshipRequest(
         groupId,
-        sponsorId,
-        request: {
-          id: createdDoc.id,
-          sponsorId: requestData.sponsorId,
-          sponseeId: requestData.sponseeId,
-          sponseeName: requestData.sponseeName,
-          message: requestData.message,
-          status: requestData.status,
-          createdAt: requestData.createdAt,
+        {
+          sponsorId, // Include the target sponsor's ID
+          sponseeId: currentUser.uid,
+          sponseeName: currentUser.displayName || 'Anonymous',
+          message,
         },
-      };
+      );
+      if (!request) return rejectWithValue('Failed to create request');
+
+      return {groupId, sponsorId, request};
     } catch (error: unknown) {
       return rejectWithValue(
         extractError(error, 'Failed to request sponsorship'),
@@ -422,47 +332,34 @@ export const acceptSponsorshipRequest = createAsyncThunk<
       const currentUser = getAuth().currentUser;
       if (!currentUser) return rejectWithValue('User not authenticated');
 
-      const requestRef = doc(
-        getFirestore(),
-        'groups',
+      const request = await SponsorshipRequestModel.getSponsorshipRequest(
         groupId,
-        'sponsorshipRequests',
         requestId,
       );
-
-      const requestDoc = await getDoc(requestRef);
-      const request = requestDoc.data();
 
       if (!request) return rejectWithValue('Request not found');
       if (request.status !== 'pending')
         return rejectWithValue('Request already processed');
 
       // Get sponsor (current user) name
-      const sponsorDoc = await getDoc(
-        doc(getFirestore(), 'users', currentUser.uid),
-      );
-      const sponsorData = sponsorDoc.data();
       const sponsorName =
-        sponsorData?.displayName || currentUser.displayName || 'Unknown';
+        (await SponsorshipModel.getUserDisplayName(currentUser.uid)) ||
+        currentUser.displayName ||
+        'Unknown';
 
-      await updateDoc(requestRef, {status: 'accepted'});
+      await SponsorshipRequestModel.setSponsorshipRequestStatus(
+        groupId,
+        requestId,
+        'accepted',
+      );
 
-      const sponsorshipRef = doc(collection(getFirestore(), 'sponsorships'));
-
-      const sponsorship = {
-        id: sponsorshipRef.id,
+      const sponsorship = await SponsorshipModel.createAcceptedSponsorship({
         groupId,
         sponsorId: currentUser.uid, // The person accepting is the sponsor
         sponsorName,
         sponseeId: request.sponseeId, // The person who made the request is the sponsee
         sponseeName: request.sponseeName,
-        status: 'active',
-        startDate: serverTimestamp(),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-
-      await setDoc(sponsorshipRef, sponsorship);
+      });
       return {groupId, requestId, sponsorship};
     } catch (error: unknown) {
       return rejectWithValue(
@@ -480,22 +377,20 @@ export const rejectSponsorshipRequest = createAsyncThunk<
   'sponsorship/rejectRequest',
   async ({groupId, requestId}, {rejectWithValue}) => {
     try {
-      const requestRef = doc(
-        getFirestore(),
-        'groups',
+      const request = await SponsorshipRequestModel.getSponsorshipRequest(
         groupId,
-        'sponsorshipRequests',
         requestId,
       );
-
-      const requestDoc = await getDoc(requestRef);
-      const request = requestDoc.data();
 
       if (!request) return rejectWithValue('Request not found');
       if (request.status !== 'pending')
         return rejectWithValue('Request already processed');
 
-      await updateDoc(requestRef, {status: 'rejected'});
+      await SponsorshipRequestModel.setSponsorshipRequestStatus(
+        groupId,
+        requestId,
+        'rejected',
+      );
       return {groupId, requestId};
     } catch (error: unknown) {
       return rejectWithValue(
@@ -516,25 +411,12 @@ export const updateSponsorAvailability = createAsyncThunk<
       const currentUser = getAuth().currentUser;
       if (!currentUser) return rejectWithValue('User not authenticated');
 
-      const userRef = doc(getFirestore(), 'users', currentUser.uid);
-      const userDoc = await getDoc(userRef);
-      const userData = userDoc.data();
-
-      if (!userData) return rejectWithValue('User data not found');
-
-      const currentSettings: SponsorSettings = userData.sponsorSettings || {
-        isAvailable: false,
-        maxSponsees: 3,
-        requirements: [],
-        bio: '',
-      };
-
-      const updatedSettings: SponsorSettings = {
-        ...currentSettings,
+      const updated = await SponsorshipModel.setSponsorAvailability(
+        currentUser.uid,
         isAvailable,
-      };
+      );
+      if (!updated) return rejectWithValue('User data not found');
 
-      await updateDoc(userRef, {sponsorSettings: updatedSettings});
       return {groupId, isAvailable};
     } catch (error: unknown) {
       return rejectWithValue(

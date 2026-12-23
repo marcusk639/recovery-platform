@@ -1,0 +1,84 @@
+# Flow: group chat -> attach -> Take Photo -> the system camera (emulator virtual scene) -> shutter
+# -> confirm -> preview -> Send; the image message is listed (runbook: "chat camera").
+#
+# ChatMediaPickerScreen.takePhoto calls react-native-image-picker's launchCamera, which opens the
+# system camera app (com.android.camera2 on the emulator) and returns the photo for the preview.
+# Persona: EMAIL, default test-admin@homegroups-e2e.com, a member of "E2E Admin Group".
+# Prerequisites: an emulator with a virtual camera (AVD default "VirtualScene"/"Emulated").
+#   launchApp grants the CAMERA permission.
+# Writes data: YES, one Storage object (chat_media/<groupId>/...) and one chat message.
+# Platforms: Android only. The iOS simulator has no camera (launchCamera returns
+#   errorCode camera_unavailable).
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - writes-data
+  - android-only
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: chat
+- extendedWaitUntil:
+    visible:
+      id: "chat-attach-button"
+    timeout: 15000
+- tapOn:
+    id: "chat-attach-button"
+- extendedWaitUntil:
+    visible:
+      text: ".*Take Photo"
+    timeout: 10000
+- tapOn: ".*Take Photo"
+# First camera launch: permission and onboarding prompts of the camera app.
+- tapOn:
+    text: "While using the app|Allow|ALLOW|Only this time|Next|NEXT|Got it|GOT IT"
+    optional: true
+- tapOn:
+    text: "While using the app|Allow|ALLOW|Only this time|Next|NEXT|Got it|GOT IT"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "com.android.camera2:id/shutter_button"
+    timeout: 20000
+    label: "The system camera opened"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-camera-01-viewfinder
+- tapOn:
+    id: "com.android.camera2:id/shutter_button"
+# The capture intent shows a review screen; confirm the photo.
+- extendedWaitUntil:
+    visible:
+      id: "com.android.camera2:id/done_button"
+    timeout: 15000
+- takeScreenshot: chat-camera-02-review
+- tapOn:
+    id: "com.android.camera2:id/done_button"
+- extendedWaitUntil:
+    visible:
+      text: ".*Send"
+    timeout: 20000
+- takeScreenshot: chat-camera-03-preview
+- tapOn: ".*Send"
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: chat-camera-04-after-send
+- assertNotVisible: "Failed to upload image.*"
+- extendedWaitUntil:
+    visible:
+      id: "chat-message-input"
+    timeout: 45000
+- extendedWaitUntil:
+    visible:
+      text: ".*📷 Image.*"
+    timeout: 20000
+- takeScreenshot: chat-camera-05-sent

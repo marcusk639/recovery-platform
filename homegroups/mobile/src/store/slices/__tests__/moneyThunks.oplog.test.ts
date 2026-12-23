@@ -6,8 +6,9 @@
  *
  * Characterization for the React Native 0.88 upgrade (plan Task 1). This file
  * stays byte-identical until the modular Firebase migration is done (Task 7).
- * Behaviour is pinned as it is today, including completeDonation's client-side
- * treasury increment (readiness plan D-MP-15), which is not fixed here.
+ * completeDonation's client-side treasury increment (readiness plan D-MP-15)
+ * was pinned here until main's #425 moved the credit to the Stripe webhook;
+ * its cases now pin that the thunk writes nothing.
  */
 jest.mock('@react-native-firebase/firestore', () =>
   require('../../../../__mocks__/firebase-modular/firestore'),
@@ -124,42 +125,28 @@ describe('requestGroupAdminAccess', () => {
 });
 
 describe('completeDonation', () => {
-  it('increments the treasury on the group, then marks the donation completed', async () => {
+  it('writes nothing and resolves to the group read back (the webhook credits it)', async () => {
     seedDoc('groups/g1', {name: 'Tuesday Night', treasury: {balance: 10}});
     seedDoc('groups/g1/donations/d1', {status: 'pending', amount: 500});
 
-    await run(completeDonation({groupId: 'g1', amount: 5, donationId: 'd1'}));
+    const action = await run(
+      completeDonation({groupId: 'g1', amount: 5, donationId: 'd1'}),
+    );
 
-    const writes = getOpLog().filter(e => e.op === 'update');
-    expect(writes).toEqual([
-      {
-        op: 'update',
-        path: 'groups/g1',
-        data: {
-          'treasury.balance': {__fv: 'increment', n: 5},
-          'treasury.monthlyIncome': {__fv: 'increment', n: 5},
-          'treasury.summary.monthlyIncome': {__fv: 'increment', n: 5},
-          'treasury.summary.lastUpdated': SERVER_TS,
-        },
-      },
-      {
-        op: 'update',
-        path: 'groups/g1/donations/d1',
-        data: {status: 'completed', completedAt: SERVER_TS},
-      },
-    ]);
-    expect(getOpLog()[0]).toEqual({op: 'get', path: 'groups/g1/donations/d1'});
+    expect(getOpLog()).toEqual([{op: 'get', path: 'groups/g1'}]);
+    expect(action.type).toBe('groups/completeDonation/fulfilled');
+    expect(action.payload).toMatchObject({id: 'g1', name: 'Tuesday Night'});
   });
 
-  it('rejects and writes nothing when the donation record is missing', async () => {
+  it('needs no donation record and still writes nothing', async () => {
     seedDoc('groups/g1', {name: 'Tuesday Night'});
 
     const action = await run(
       completeDonation({groupId: 'g1', amount: 5, donationId: 'nope'}),
     );
 
-    expect(action.payload).toBe('Donation record not found');
-    expect(getOpLog().filter(e => e.op === 'update')).toEqual([]);
+    expect(action.type).toBe('groups/completeDonation/fulfilled');
+    expect(getOpLog()).toEqual([{op: 'get', path: 'groups/g1'}]);
   });
 });
 

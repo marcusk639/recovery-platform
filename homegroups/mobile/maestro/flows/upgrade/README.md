@@ -8,30 +8,41 @@ They sit in a subfolder, so `maestro test maestro/flows/` and `maestro/config.ya
 
 Personas are seeded by `homegroups/scripts/seed-e2e.js` (`seed-e2e-data.js`): `test-admin`, `test-unclaimed-member`, `test-treasurer` and `test-filler`, all `@homegroups-e2e.com`, with the shared `E2E_TEST_PASSWORD`. The seed ids used here: groups `e2e-admin-group` ("E2E Admin Group", admin: test-admin, subscription active), `e2e-unclaimed-group`, `e2e-treasurer-group` (treasurer: test-treasurer, admin: test-filler), `e2e-invite-target-group` ("ZZZ E2E Invite Target Group", invite code `ABC123`); meeting `e2e-admin-meeting-1` ("E2E Weekly Meeting", Wednesday 19:00, no lat/lng).
 
-| Flow                                 | Checks                                                                                                             | Persona (default)                | Prerequisites beyond the seed                                                                        | Writes to homegroups-e2e?                                                     | Platforms    |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | -------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------ |
-| `smoke-signed-in-tour.yaml`          | Email sign-in, group list, overview, members, announcements, treasury, meetings, chat, sponsors, service positions | test-admin                       | none                                                                                                 | no                                                                            | both         |
-| `chat-send-photo.yaml`               | Chat attach -> Photo Library -> system picker -> preview -> Send; image message listed                             | test-admin                       | a photo in the device gallery; Storage rules allow the upload                                        | yes: one chat message + one Storage object                                    | both         |
-| `treasury-add-entry.yaml`            | Add a $12.34 income transaction with a unique description; listed                                                  | test-admin                       | none                                                                                                 | yes: one transaction (changes the balance)                                    | both         |
-| `stripe-create-group-test-card.yaml` | Create-group wizard, CardForm with 4242 4242 4242 4242, new group overview                                         | test-admin                       | `-e STRIPE_E2E=1` and Stripe **test** keys on the e2e callables; Google Places reachable             | yes: a new group + Stripe test customer, PaymentMethod, subscription          | both         |
-| `stripe-donation-test-card.yaml`     | Donate tile -> card -> PaymentSheet with 4242...; "Thank You!"                                                     | test-admin                       | `-e STRIPE_E2E=1`; `groups/e2e-admin-group.stripeConnectAccountId` = a test connected account        | yes: a donation doc + a $10 test PaymentIntent                                | both         |
-| `meeting-finder-map.yaml`            | Meetings tab chips (type, day), list, map toggle                                                                   | test-admin                       | none (optional `MEETING_LAT`/`MEETING_LNG`)                                                          | no                                                                            | both         |
-| `qr-screen-renders.yaml`             | QR check-in screen: header, well-formed check-in URL, date line                                                    | test-admin                       | none                                                                                                 | no                                                                            | both         |
-| `android-notification-prompt.yaml`   | Android 13+ "Allow RecoveryConnect to send you notifications?" after sign-in; taps Allow                           | test-admin                       | none (adb reset commands in the header if the prompt does not show)                                  | FCM token in `users/{uid}.fcmTokens` (the Task 12 "push token written" check) | Android only |
-| `nav-meetings-tab-detail.yaml`       | Meetings tab -> meeting card -> Meeting Details -> Back                                                            | test-admin                       | a meeting card near the device location (seeded meeting has no lat/lng): `MEETING_LAT`/`MEETING_LNG` | no                                                                            | both         |
-| `nav-onboarding-seeker.yaml`         | Onboarding "Find Meetings" (anonymous) -> Main; optional signed-in seeker -> Meetings tab                          | none; part 2 `SEEKER_EMAIL`      | part 2: a persona with `onboardingData.intent == 'seeker'`                                           | no                                                                            | both         |
-| `nav-onboarding-member-join.yaml`    | Onboarding "Find My Group" -> search -> Join -> sign in -> that group's overview -> Back to list                   | test-filler (`ONBOARDING_EMAIL`) | **reset the persona's onboarding fields before every run** (below)                                   | yes: membership + `onboardingComplete`/`onboardingData`                       | both         |
-| `nav-onboarding-admin-claim.yaml`    | Onboarding "Set Up My Group" -> value prop -> unclaimed group -> Claim -> sign in -> overview                      | test-filler                      | reset onboarding fields; target group unclaimed (seeded E2E Unclaimed Group is)                      | yes: membership + onboarding fields                                           | both         |
-| `nav-onboarding-create.yaml`         | Onboarding "Set Up My Group" -> no results -> "Create This Group" -> sign in -> CreateGroup                        | test-filler                      | reset onboarding fields                                                                              | yes: onboarding fields (no group is created)                                  | both         |
-| `nav-group-link.yaml`                | `homegroups-app://group-overview?groupId=` warm and cold -> overview -> one Back to the list                       | test-admin                       | none; optional `INVITE_CODE` for the join link                                                       | no; part 3 (`INVITE_CODE`) adds a membership                                  | both         |
-| `nav-chat-info-back.yaml`            | Chat -> chat info -> "View Group Profile" (popTo) -> overview -> Back -> group list                                | test-admin                       | none                                                                                                 | marks chat read only                                                          | both         |
-| `nav-handoff-back.yaml`              | Handoff completion -> popTo treasury -> Back -> overview                                                           | test-filler, then test-treasurer | `treasurer-handoff-completion.yaml` run first; `-e HANDOFF_SETUP=1` lets the filler accept           | yes, **destructive**: completes the handoff; re-run `seed-e2e.js` after       | both         |
-| `hermes-dates.yaml`                  | Meeting time, chat timestamp, treasury report dates, sobriety counter; no "Invalid Date"/NaN                       | test-admin                       | `users/{test-admin}.recoveryDate` = e.g. `"2020-01-15T00:00:00.000Z"`                                | yes: one chat message                                                         | both         |
-| `layout-open-items.yaml`             | Screenshots: MeetingModal with keyboard; milestone and sobriety medallion horizontal rows                          | test-admin                       | none (the seed sets test-admin's `sobrietyStartDate`)                                                | no                                                                            | both         |
-| `auth-password-masked.yaml`          | Sign Up and Login password fields hold bullets, not the typed text (fix ac525b00)                                  | none (signed out)                | none                                                                                                 | no                                                                            | both         |
-| `nav-sobriety-tracker-back.yaml`     | Profile -> Sobriety Tracker -> Back, twice; Profile has no header Back (no duplicate pushed)                       | test-admin                       | none (seeded `sobrietyStartDate`)                                                                    | no                                                                            | both         |
-| `layout-keyboard.yaml`               | Screenshots with the keyboard up: Enter Invite Code modal, group chat composer                                     | test-admin                       | none                                                                                                 | no (fields are focused, never typed into)                                     | both         |
-| `layout-keyboard-dm.yaml`            | Screenshot with the keyboard up: direct-message composer (Messages tab -> thread)                                  | test-treasurer (`DM_EMAIL`)      | a DM thread with test-filler (create before, delete after); **blocked**, see findings                | yes (the thread)                                                              | both         |
+| Flow                                  | Checks                                                                                                                | Persona (default)                | Prerequisites beyond the seed                                                                           | Writes to homegroups-e2e?                                                     | Platforms    |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------ |
+| `smoke-signed-in-tour.yaml`           | Email sign-in, group list, overview, members, announcements, treasury, meetings, chat, sponsors, service positions    | test-admin                       | none                                                                                                    | no                                                                            | both         |
+| `chat-send-photo.yaml`                | Chat attach -> Photo Library -> system picker -> preview -> Send; image message listed                                | test-admin                       | a photo in the device gallery; Storage rules allow the upload                                           | yes: one chat message + one Storage object                                    | both         |
+| `treasury-add-entry.yaml`             | Add a $12.34 income transaction with a unique description; listed                                                     | test-admin                       | none                                                                                                    | yes: one transaction (changes the balance)                                    | both         |
+| `stripe-create-group-test-card.yaml`  | Create-group wizard, CardForm with 4242 4242 4242 4242, new group overview                                            | test-admin                       | `-e STRIPE_E2E=1` and Stripe **test** keys on the e2e callables; Google Places reachable                | yes: a new group + Stripe test customer, PaymentMethod, subscription          | both         |
+| `stripe-donation-test-card.yaml`      | Donate tile -> card -> PaymentSheet with 4242...; "Thank You!"                                                        | test-admin                       | `-e STRIPE_E2E=1`; `groups/e2e-admin-group.stripeConnectAccountId` = a test connected account           | yes: a donation doc + a $10 test PaymentIntent                                | both         |
+| `meeting-finder-map.yaml`             | Meetings tab chips (type, day), list, map toggle                                                                      | test-admin                       | none (optional `MEETING_LAT`/`MEETING_LNG`)                                                             | no                                                                            | both         |
+| `qr-screen-renders.yaml`              | QR check-in screen: header, well-formed check-in URL, date line                                                       | test-admin                       | none                                                                                                    | no                                                                            | both         |
+| `android-notification-prompt.yaml`    | Android 13+ "Allow RecoveryConnect to send you notifications?" after sign-in; taps Allow                              | test-admin                       | none (adb reset commands in the header if the prompt does not show)                                     | FCM token in `users/{uid}.fcmTokens` (the Task 12 "push token written" check) | Android only |
+| `nav-meetings-tab-detail.yaml`        | Meetings tab -> meeting card -> Meeting Details -> Back                                                               | test-admin                       | a meeting card near the device location (seeded meeting has no lat/lng): `MEETING_LAT`/`MEETING_LNG`    | no                                                                            | both         |
+| `nav-onboarding-seeker.yaml`          | Onboarding "Find Meetings" (anonymous) -> Main; optional signed-in seeker -> Meetings tab                             | none; part 2 `SEEKER_EMAIL`      | part 2: a persona with `onboardingData.intent == 'seeker'`                                              | no                                                                            | both         |
+| `nav-onboarding-member-join.yaml`     | Onboarding "Find My Group" -> search -> Join -> sign in -> that group's overview -> Back to list                      | test-filler (`ONBOARDING_EMAIL`) | **reset the persona's onboarding fields before every run** (below)                                      | yes: membership + `onboardingComplete`/`onboardingData`                       | both         |
+| `nav-onboarding-admin-claim.yaml`     | Onboarding "Set Up My Group" -> value prop -> unclaimed group -> Claim -> sign in -> overview                         | test-filler                      | reset onboarding fields; target group unclaimed (seeded E2E Unclaimed Group is)                         | yes: membership + onboarding fields                                           | both         |
+| `nav-onboarding-create.yaml`          | Onboarding "Set Up My Group" -> no results -> "Create This Group" -> sign in -> CreateGroup                           | test-filler                      | reset onboarding fields                                                                                 | yes: onboarding fields (no group is created)                                  | both         |
+| `nav-group-link.yaml`                 | `homegroups-app://group-overview?groupId=` warm and cold -> overview -> one Back to the list                          | test-admin                       | none; optional `INVITE_CODE` for the join link                                                          | no; part 3 (`INVITE_CODE`) adds a membership                                  | both         |
+| `nav-chat-info-back.yaml`             | Chat -> chat info -> "View Group Profile" (popTo) -> overview -> Back -> group list                                   | test-admin                       | none                                                                                                    | marks chat read only                                                          | both         |
+| `nav-handoff-back.yaml`               | Handoff completion -> popTo treasury -> Back -> overview                                                              | test-filler, then test-treasurer | `treasurer-handoff-completion.yaml` run first; `-e HANDOFF_SETUP=1` lets the filler accept              | yes, **destructive**: completes the handoff; re-run `seed-e2e.js` after       | both         |
+| `hermes-dates.yaml`                   | Meeting time, chat timestamp, treasury report dates, sobriety counter; no "Invalid Date"/NaN                          | test-admin                       | `users/{test-admin}.recoveryDate` = e.g. `"2020-01-15T00:00:00.000Z"`                                   | yes: one chat message                                                         | both         |
+| `layout-open-items.yaml`              | Screenshots: MeetingModal with keyboard; milestone and sobriety medallion horizontal rows                             | test-admin                       | none (the seed sets test-admin's `sobrietyStartDate`)                                                   | no                                                                            | both         |
+| `auth-password-masked.yaml`           | Sign Up and Login password fields hold bullets, not the typed text (fix ac525b00)                                     | none (signed out)                | none                                                                                                    | no                                                                            | both         |
+| `nav-sobriety-tracker-back.yaml`      | Profile -> Sobriety Tracker -> Back, twice; Profile has no header Back (no duplicate pushed)                          | test-admin                       | none (seeded `sobrietyStartDate`)                                                                       | no                                                                            | both         |
+| `layout-keyboard.yaml`                | Screenshots with the keyboard up: Enter Invite Code modal, group chat composer                                        | test-admin                       | none                                                                                                    | no (fields are focused, never typed into)                                     | both         |
+| `layout-keyboard-dm.yaml`             | Screenshot with the keyboard up: direct-message composer (Messages tab -> thread)                                     | test-treasurer (`DM_EMAIL`)      | a DM thread with test-filler (create before, delete after); **blocked**, see findings                   | yes (the thread)                                                              | both         |
+| `split-group-search-filters.yaml`     | Groups tab "Find Groups": search input focused; Group Type and Search Radius sheets (pick rows on Android)            | test-admin                       | none (`setLocation` gives the radius chip)                                                              | no                                                                            | both         |
+| `split-schedule-meeting-details.yaml` | Group Meetings tab -> tap "E2E Weekly Meeting" -> Meeting Details sheet (Time, Location, Type) -> ✕                   | test-admin                       | none                                                                                                    | no                                                                            | both         |
+| `split-announcements-modals.yaml`     | Create Announcement modal and Post to Multiple Groups modal, fields focused, closed by ✕ without posting              | test-admin, then test-filler     | none (test-filler admins two seeded groups)                                                             | no                                                                            | both         |
+| `split-donation-options.yaml`         | Donate tile -> amount chips relabel the link button; card form amount input focused; Back to options; never pays      | test-admin                       | `groups/e2e-admin-group.paymentLinks` and/or `stripeConnectAccountId` (the tile is disabled without)    | no                                                                            | both         |
+| `split-profile-edit-cancel.yaml`      | Profile tab: Display Name, Phone (focused) and Sobriety Date editors opened and cancelled; Sign Out confirm cancelled | test-admin                       | none                                                                                                    | no                                                                            | both         |
+| `split-treasury-reserve-cancel.yaml`  | Treasury -> Edit Prudent Reserve dialog -> input focused -> Cancel                                                    | test-admin                       | `treasury_overviews/e2e-admin-group` must have `prudentReserve` until #406's fix lands (see 2026-12-21) | no                                                                            | both         |
+| `split-create-group-steps.yaml`       | Create Group wizard steps 1-2 with fields focused, Back to step 1, header Back out; never creates                     | test-admin                       | none                                                                                                    | no                                                                            | both         |
+| `split-chat-image-viewer.yaml`        | Group chat -> tap an image attachment -> full-screen viewer (close and download buttons) -> close                     | test-admin                       | an image message in the chat (run `chat-send-photo.yaml` first)                                         | marks chat read only                                                          | both         |
+| `chat-attach-document.yaml`           | Chat attach -> Document -> system picker -> e2e-test-document.pdf -> preview -> Send; "📎" message listed             | test-admin                       | the PDF on the device first (commands in the flow header)                                               | yes: one Storage object + one chat message                                    | both         |
+| `chat-attach-camera.yaml`             | Chat attach -> Take Photo -> emulator camera -> shutter -> confirm -> preview -> Send; image message listed           | test-admin                       | an emulator with a virtual camera                                                                       | yes: one Storage object + one chat message                                    | Android only |
+| `treasury-report-share-pdf.yaml`      | Treasury -> Generate Report -> "Share as PDF" -> system share sheet opens without a crash -> closed                   | test-admin                       | `prudentReserve` on `treasury_overviews/e2e-admin-group` until #406's fix lands                         | no (a local PDF file only)                                                    | both         |
 
 Tags: every flow has `upgrade`; plus `read-only`, `writes-data`, `stripe`, `navigation`, `android-only`.
 
@@ -40,6 +51,156 @@ Tags: every flow has `upgrade`; plus `read-only`, `writes-data`, `stripe`, `navi
 - `upgrade-login.yaml`: cross-platform sign-in. The existing `login.yaml` hardcodes the iOS `appId` and keeps the iOS Keychain session, so on iOS a flow asking for one persona can run as whichever persona signed in last. This copy clears the Keychain on its first launch.
 - `upgrade-open-group.yaml` (`GROUP_NAME`), `upgrade-open-tile.yaml` (`TILE`), `upgrade-back.yaml` (header back by its "Go back" label), `upgrade-meetings-tab.yaml`, `upgrade-onboarding-start.yaml` (`INTENT`), `upgrade-onboarding-auth.yaml`.
 - `upgrade-open-tile.yaml` centres the tile before tapping it: the overview scrolls under the tab bar, and an uncentred Treasury tile's centre landed on the Meetings tab. For `announcements` and `treasury` it then dismisses the one-time FeatureTooltip modal by its `feature-tooltip-<featureId>` testID. While that modal is up, iOS exposes nothing else on screen, and its title text never matches because the label starts with an icon glyph.
+
+## Validation status (2026-12-21, after merging main into #385)
+
+Head af7d74cb (main merged into #385, with main's split of ten screens into hooks and components
+and the upgrade's changes ported into them) plus the new `split-*.yaml` flows. Debug apps
+installed before the merge (no native or dependency change since), JS from Metro, homegroups-e2e
+seeded before the run and re-seeded after. iOS: iPhone 17 Pro simulator (iOS 27.0). Android:
+`hg-e2e-api36` (API 36). "pass (rerun)" means the first run failed and a rerun passed.
+
+On Android, only the existing read-only flows ran. At 20:07 another session installed
+`com.recoveryconnect.e2e.emu` on the shared emulator and `com.recoveryconnect` was no longer
+installed, so the rest of the Android pass (the new flows and every writes-data flow) did not run.
+
+| Flow                           | iOS                                                                           | Android API 36                                       |
+| ------------------------------ | ----------------------------------------------------------------------------- | ---------------------------------------------------- |
+| auth-password-masked           | pass                                                                          | pass                                                 |
+| qr-screen-renders              | pass                                                                          | pass                                                 |
+| meeting-finder-map             | pass                                                                          | pass                                                 |
+| nav-meetings-tab-detail        | pass (`MEETING_LAT`/`MEETING_LNG` Springfield IL)                             | pass                                                 |
+| nav-sobriety-tracker-back      | pass (rerun; first run never left limited mode after Sign In)                 | pass                                                 |
+| layout-open-items              | pass                                                                          | pass                                                 |
+| layout-keyboard                | pass                                                                          | pass                                                 |
+| smoke-signed-in-tour           | fails at Treasury (known crash, below); pass with `prudentReserve` set        | fail: ANR after Members (both platforms ran at once) |
+| nav-chat-info-back             | pass                                                                          | pass                                                 |
+| nav-group-link                 | **fail**, cold link (below); same on the pre-merge JS                         | **fail**, same                                       |
+| nav-onboarding-seeker          | pass                                                                          | pass                                                 |
+| chat-send-photo                | **fail**: every chat send is permission-denied on #385 (below)                | not run                                              |
+| hermes-dates                   | **fail**: same chat send                                                      | not run                                              |
+| treasury-add-entry             | fail: the keyboard covers Description (below); saved $1234.20, no description | not run                                              |
+| nav-onboarding-member-join     | blocked: onboarding search finds no group before sign-in                      | not run                                              |
+| nav-onboarding-admin-claim     | blocked: same                                                                 | not run                                              |
+| nav-onboarding-create          | fail: the keyboard covers `group-not-found-button`                            | not run                                              |
+| treasurer-handoff-completion   | handoff set up; fails at its last step (scroll to Sign Out)                   | n/a (iOS app id)                                     |
+| nav-handoff-back               | blocked: "Failed to complete handoff"                                         | not run                                              |
+| android-notification-prompt    | n/a                                                                           | not run (app not installed)                          |
+| layout-keyboard-dm             | not run (DMs blocked, 2026-12-15)                                             | not run                                              |
+| stripe flows                   | not run (no Stripe test keys)                                                 | not run                                              |
+| split-group-search-filters     | pass                                                                          | not run                                              |
+| split-schedule-meeting-details | pass                                                                          | not run                                              |
+| split-announcements-modals     | pass                                                                          | not run                                              |
+| split-donation-options         | pass (with `paymentLinks` and a placeholder `stripeConnectAccountId`)         | not run                                              |
+| split-profile-edit-cancel      | pass                                                                          | not run                                              |
+| split-treasury-reserve-cancel  | pass (with `prudentReserve` set)                                              | not run                                              |
+| split-create-group-steps       | pass                                                                          | not run                                              |
+| split-chat-image-viewer        | pass                                                                          | not run                                              |
+
+Not reachable on a device, so no flow: `meetings/MeetingScreen` (mounted only in `AuthNavigator`,
+which `AppNavigator` imports but never renders) and `profile/ProfileManagementScreen` with its
+delete-account modal (nothing navigates to the `ProfileManagement` route; main's pre-split
+`ProfileScreen` had no link either).
+
+Findings. None is a regression from the merge or the ports:
+
+- **Chat sends fail with `[firestore/permission-denied]`** (`'Sending a chat message'` in the
+  app log). `ChatModel.sendMessage` first runs `ReportModel.isUserBanned`, whose platform-ban query
+  (`user_bans` where `groupId == null`, ReportModel.ts:465-471) the `user_bans` read rule never
+  allows a non-super-admin (firestore.rules:619-620). #405 moved the check to the `getMyBanStatus`
+  callable, but the client switch exists only on #406 (`merge/406-onto-385-20261221`), not on #385
+  or main. The 2026-12-15/17 passes ran on #406's tip, which is why chat sends passed then.
+- **Treasury render error** "Cannot read property 'toFixed' of undefined" (TreasurySummary.tsx:60
+  via `formatMoney`) when `treasury_overviews/{groupId}` has no `prudentReserve`. Fixed by abf78c4d,
+  which is on #406, not #385. The doc for e2e-admin-group (left by earlier treasury runs) had none.
+  This run set `prudentReserve: 600` on it, and the seed doesn't touch it, so the next run won't
+  hit the crash until the doc is recreated.
+- **Group link, cold start:** for a signed-in persona with `onboardingData.intent == 'seeker'`
+  (what `upgrade-login.yaml`'s Skip writes), MainTabNavigator's onboarding redirect switches to the
+  Meetings tab 100 ms after mount (MainTabNavigator.tsx:277-280), so the linked overview ends up
+  behind it (the race the flow header describes). With the intent set to `member`, the overview
+  opens, but one of its nine parallel loads (useGroupOverviewData.ts:83-93) fails with
+  `[firestore/permission-denied]` on cold start only, and the "Failed to load group data" alert
+  blocks Back. The pre-merge PR head's JS (983b1273, served by Metro to the same Debug app) fails
+  the same way. Which query is denied wasn't isolated. Both platforms.
+- **Group search filter sheets, iOS accessibility:** FilterSheet.tsx wraps the whole sheet in its
+  overlay `TouchableOpacity`, so iOS exposes the sheet as one element ("Group Type, …, All, …, AA,
+  …"). Its rows can't be selected by VoiceOver or by text in Maestro. Main's pre-split
+  GroupSearchScreen had the same wrapper.
+- **Create Group step 2** opens with a meeting form already ("step 2 always opens with a meeting",
+  MeetingScheduleStep.tsx:17), so `stripe-create-group-test-card.yaml` and `flows/group-creation.yaml`,
+  which tap "Add First Meeting", are stale (not run here).
+- **Keyboard overlap (iOS, software keyboard up):** the Create Group wizard footer (Next/Back) stays
+  under the keyboard on step 1 (same KeyboardAvoidingView structure as main and the pre-merge PR);
+  the Create Announcement modal lifts but "Schedule for later" and "Post Announcement" stay under
+  the keyboard while Content is focused; Add Transaction's Description is covered while Amount is
+  focused. The image viewer's close button (`top: 40`) sits partly in the status-bar area on iOS,
+  where `useModalInsets` returns 0.
+- **iOS software keyboard was minimized in this simulator** (`com.apple.keyboard.preferences
+AutomaticMinimizationEnabled = 1`): the first iOS pass of `layout-keyboard` "passed" with no
+  keyboard on screen. Setting it to `false` (simulator reboot) brought the keyboard back; the
+  keyboard flows were rerun with it, and the pref was restored afterwards. With the keyboard shown,
+  `treasury-add-entry` and `nav-onboarding-create` fail because a tap meant for a field or button
+  lands on the keyboard; the 2026-12-15/17 passes likely ran with it minimized.
+- **Onboarding and handoff blockers persist** with the rules deployed to homegroups-e2e (identical
+  to this head's `homegroups/firestore.rules`, released 2026-12-18 08:41 UTC).
+
+### Device checks (2026-12-21, phase 2)
+
+The real-phone runbook checks a simulator or emulator can cover, on the same head. For Android,
+`com.recoveryconnect` was reinstalled from the 2026-12-09 Debug APK (the one the 2026-12-17 pass
+used; no native change since), alongside the other session's `com.recoveryconnect.e2e.emu`.
+
+| Check                   | iOS (simulator)                                                             | Android API 36 (Play services)                                                                       |
+| ----------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Push, foreground        | pass: Alert "E2E push" -> View -> E2E Admin Group announcements             | pass (real FCM message): same                                                                        |
+| Push, background        | pass: Notification Center -> Open -> announcements                          | pass: shade -> tap -> announcements                                                                  |
+| Push, killed            | pass: cold start from the notification -> announcements                     | pass (process killed in the background, not force-stopped) -> announcements                          |
+| Check-in link           | **fail**: `recoveryconnect://` is not registered (LaunchServices error 115) | **fail**: "unable to resolve Intent"                                                                 |
+| `homegroups-app://join` | warm: joined ZZZ E2E Invite Target Group, overview opens; cold: handled too | same                                                                                                 |
+| https invite link       | opens the app (associated domains), then ignored                            | `autoVerify` not verified (state 1024): opens Chrome; with the package, the app opens and ignores it |
+| Camera                  | not possible (no camera on the simulator)                                   | camera, capture and preview pass; Send fails (chat send denied, finding above)                       |
+| Document picker         | picker and preview pass; upload `storage/unauthorized`                      | same                                                                                                 |
+| PDF export              | pass: share sheet with the 30 KB PDF, closed, no crash                      | sheet opens, no crash, but **no attachment** (below)                                                 |
+| Hermes dates            | pass (variant without the chat send)                                        | pass; screenshots identical to iOS except the clock                                                  |
+
+How these were driven (scratch scripts, not flows, because a shell step must sit between app
+states):
+
+- iOS push: `xcrun simctl push <udid> org.recoveryconnect payload.apns` with
+  `{"aps":{"alert":{"title":"E2E push","body":"..."}},"gcm.message_id":"e2e-push-1","type":"announcement","groupId":"e2e-admin-group","groupName":"E2E Admin Group"}`.
+  RNFirebase treats the payload as an FCM message only with `gcm.message_id`. Background and killed
+  are opened from Notification Center: a Maestro tap there slides the row, so tap "Open".
+- Android push: FCM HTTP v1 (`projects/homegroups-e2e/messages:send`) with the owner token
+  seed-e2e.js mints, to the token `android-notification-prompt.yaml` writes to
+  `users/{uid}.fcmTokens`. Killed = Home, then `adb shell am kill com.recoveryconnect`;
+  `am force-stop` would stop FCM delivery altogether.
+- Links: `xcrun simctl openurl` and `adb shell am start -W -a android.intent.action.VIEW -d <url>`,
+  warm (app on the group list) and cold (app terminated).
+
+Findings (all on main as well):
+
+- **Check-in QR links can't open the app.** MeetingQRCodeScreen.tsx:40 builds
+  `recoveryconnect://checkin?...`, but neither Info.plist (`homegroups-app` only) nor
+  AndroidManifest.xml registers `recoveryconnect`, and neither `linking.ts` nor App.tsx's
+  `handleDeepLink` has a `checkin` path. `homegroups-app://checkin?...` opens the app and does
+  nothing. Check-in works only through the in-app paths that call `checkInToMeeting`.
+- **https invite links are ignored.** `parseDeepLinkUrl` (src/utils/url.ts:21) returns the
+  pathname with its leading slash (`/join/ABC123`, or `/join` for `?code=`), and App.tsx only
+  handles `path === 'join'`; the code is also expected as `?code=`, not a path segment.
+  `recovery-connect-cad4b.web.app` isn't in the linking prefixes, and `JoinGroupFlow` (linking.ts)
+  names no registered screen ("NAVIGATE JoinGroupFlow … was not handled"). On Android the
+  `autoVerify` intent filters aren't verified on this emulator (state 1024), so the link goes to
+  Chrome. `homegroups-app://join?code=` works, warm and cold.
+- **Android PDF share attaches nothing.** `TreasuryReportService.shareAsPDF`
+  (TreasuryReportService.ts:426) passes only `url` to React Native's `Share.share`, which uses
+  `url` on iOS only; the Android chooser opens with no content. Needs a file share (content URI
+  via a FileProvider, e.g. react-native-share).
+- **Documents can't be sent:** the picker works, the upload to `chat_media/` is refused
+  (`storage/unauthorized`; #405's rules allow images only there).
+- Android, group Meetings screen: the header title "E2E Admin Group - Meetings" runs into the
+  header-right icon (iOS truncates it).
+- Seen in the Android log: `'Loading the Stripe publishable key', [Error: NOT_FOUND]`.
 
 ## Validation status (2026-12-18, both platforms, Debug builds on homegroups-e2e)
 

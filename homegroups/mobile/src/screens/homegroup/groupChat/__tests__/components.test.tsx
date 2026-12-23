@@ -90,6 +90,31 @@ describe('MessageAttachments', () => {
   });
 });
 
+// React Native throws "Text strings must be rendered within a <Text>" for a
+// bare string or number outside <Text>; the test renderer doesn't.
+const bareTextOutsideText = (root: ReactTestInstance) =>
+  root
+    .findAll(n => typeof n.type === 'string' && n.type !== 'Text')
+    .flatMap(n => n.children.filter(c => typeof c !== 'object'))
+    .map(String);
+
+describe('MessageAttachments with a zero size or duration', () => {
+  it('renders no bare 0 and no size or duration text', () => {
+    const root = mount(
+      <MessageAttachments
+        messageId="m"
+        attachments={[
+          {type: 'file', url: 'f', name: 'empty.txt', size: 0},
+          {type: 'voice', url: 'v', duration: 0},
+        ]}
+        onImagePress={jest.fn()}
+      />,
+    );
+    expect(bareTextOutsideText(root)).toEqual([]);
+    expect(texts(root)).toEqual(['empty.txt']);
+  });
+});
+
 describe('ReactionPicker', () => {
   const handlers = {
     onReact: jest.fn(),

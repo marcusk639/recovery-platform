@@ -38,11 +38,11 @@ function FileAttachment({attachment}: {attachment: ChatAttachment}) {
         <Text style={styles.fileAttachmentName} numberOfLines={1}>
           {attachment.name || 'Document'}
         </Text>
-        {attachment.size && (
+        {attachment.size ? (
           <Text style={styles.fileAttachmentSize}>
             {formatFileSize(attachment.size)}
           </Text>
-        )}
+        ) : null}
       </View>
       <Icon name="download" size={20} color="#757575" />
     </TouchableOpacity>
@@ -69,11 +69,11 @@ function VoiceAttachment({attachment}: {attachment: ChatAttachment}) {
           />
         ))}
       </View>
-      {attachment.duration && (
+      {attachment.duration ? (
         <Text style={styles.voiceDuration}>
           {formatDuration(attachment.duration)}
         </Text>
-      )}
+      ) : null}
     </View>
   );
 }

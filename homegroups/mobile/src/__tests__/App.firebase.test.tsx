@@ -1,6 +1,7 @@
 /**
  * App.tsx's Firebase calls: Crashlytics setup, the two auth listeners (store +
- * notifications, Crashlytics user), and the invite deep link's
+ * notifications, Crashlytics user), the getStripePublishableKey callable that
+ * App makes once on mount (main's #432), and the invite deep link's
  * joinGroupByInviteCode callable (operation log).
  *
  * Characterization for the modular RNFirebase move (plan Task 7d), written on
@@ -15,7 +16,12 @@ jest.mock('@react-native-firebase/auth', () =>
 jest.mock('@react-native-firebase/functions', () =>
   require('../../__mocks__/firebase-modular/functions'),
 );
-jest.mock('../navigation/AppNavigator', () => () => null);
+// The navigator stub records the StripeReadyContext value screens would see.
+const mockStripeReady: boolean[] = [];
+jest.mock('../navigation/AppNavigator', () => () => {
+  mockStripeReady.push(require('../hooks/stripeReady').useStripeReady());
+  return null;
+});
 jest.mock('../services/notifications', () => ({
   NotificationService: {
     initialize: jest.fn(() => Promise.resolve()),
@@ -65,6 +71,9 @@ async function mountApp() {
   mounted.push(tree!);
   return tree!;
 }
+
+/** App fetches the Stripe key on mount, before anything else calls. */
+const STRIPE_KEY_CALL = {op: 'call', path: 'getStripePublishableKey', data: {}};
 
 const crashCalls = () =>
   ['setCrashlyticsCollectionEnabled', 'log', 'setUserId', 'setAttributes']
@@ -155,7 +164,7 @@ it('a user with no provider data is "unknown"', async () => {
   ]);
 });
 
-it('an invite link asks a signed-out user to sign in and calls nothing', async () => {
+it('an invite link asks a signed-out user to sign in and calls nothing for it', async () => {
   await mountApp();
 
   await act(async () => {
@@ -167,7 +176,7 @@ it('an invite link asks a signed-out user to sign in and calls nothing', async (
     'You need to be signed in to join a group.',
     expect.any(Array),
   );
-  expect(getOpLog()).toEqual([]);
+  expect(getOpLog()).toEqual([STRIPE_KEY_CALL]);
 });
 
 it('an invite link joins with the code once signed in', async () => {
@@ -186,8 +195,41 @@ it('an invite link joins with the code once signed in', async () => {
   });
 
   expect(getOpLog()).toEqual([
+    STRIPE_KEY_CALL,
     {op: 'call', path: 'joinGroupByInviteCode', data: {code: 'ABC123'}},
   ]);
+});
+
+it('initialises Stripe and marks payments ready once the server key loads', async () => {
+  seedCall('getStripePublishableKey', {publishableKey: 'pk_test_abc'});
+  const {StripeProvider, initStripe} = require('@stripe/stripe-react-native');
+  mockStripeReady.length = 0;
+
+  const tree = await mountApp();
+  await act(async () => {});
+
+  expect(getOpLog()).toEqual([STRIPE_KEY_CALL]);
+  expect(tree.root.findByType(StripeProvider).props.publishableKey).toBe(
+    'pk_test_abc',
+  );
+  expect(mockStripeReady.length).toBeGreaterThan(0);
+  expect(mockStripeReady[mockStripeReady.length - 1]).toBe(true);
+  expect(initStripe).toHaveBeenCalledTimes(1);
+  expect(initStripe).toHaveBeenCalledWith({publishableKey: 'pk_test_abc'});
+});
+
+it('keeps payments not ready and Stripe uninitialised without a key', async () => {
+  // Unseeded, the callable returns no publishable key.
+  const {StripeProvider, initStripe} = require('@stripe/stripe-react-native');
+  mockStripeReady.length = 0;
+
+  const tree = await mountApp();
+  await act(async () => {});
+
+  expect(tree.root.findByType(StripeProvider).props.publishableKey).toBe('');
+  expect(mockStripeReady.length).toBeGreaterThan(0);
+  expect(mockStripeReady[mockStripeReady.length - 1]).toBe(false);
+  expect(initStripe).not.toHaveBeenCalled();
 });
 
 it('mounts a dark-content StatusBar at the root', async () => {

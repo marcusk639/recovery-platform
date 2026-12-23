@@ -4,48 +4,13 @@ import {
   createEntityAdapter,
   createSelector,
 } from '@reduxjs/toolkit';
-import {
-  collection,
-  getDocs,
-  getFirestore,
-  orderBy,
-  query,
-  where,
-} from '@react-native-firebase/firestore';
 import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {RootState} from '../types';
 import {
   AdminRemovalRequest,
   AdminRemovalVote,
 } from '../../types/domain/admin-removal';
-import {
-  AdminRemovalRequestDocument,
-  AdminRemovalVoteDocument,
-  COLLECTION_PATHS,
-} from '../../types/schema';
-
-function docToRequest(doc: any, id: string): AdminRemovalRequest {
-  const d = doc as AdminRemovalRequestDocument;
-  return {
-    id,
-    groupId: d.groupId,
-    targetAdminId: d.targetAdminId,
-    targetAdminName: d.targetAdminName,
-    initiatedBy: d.initiatedBy,
-    initiatedByName: d.initiatedByName,
-    reason: d.reason,
-    status: d.status,
-    createdAt: d.createdAt.toDate().toISOString(),
-    expiresAt: d.expiresAt.toDate().toISOString(),
-    resolvedAt: d.resolvedAt?.toDate().toISOString(),
-    votesFor: d.votesFor,
-    votesAgainst: d.votesAgainst,
-    votesAbstain: d.votesAbstain,
-    totalEligibleVoters: d.totalEligibleVoters,
-    adminResponse: d.adminResponse,
-    adminRespondedAt: d.adminRespondedAt?.toDate().toISOString(),
-  };
-}
+import {AdminRemovalModel} from '../../models/AdminRemovalModel';
 
 const requestsAdapter = createEntityAdapter<AdminRemovalRequest>({
   sortComparer: (a, b) =>
@@ -72,16 +37,7 @@ export const fetchAdminRemovalRequests = createAsyncThunk(
   'adminRemoval/fetchRequests',
   async (groupId: string, {rejectWithValue}) => {
     try {
-      const snapshot = await getDocs(
-        query(
-          collection(getFirestore(), COLLECTION_PATHS.ADMIN_REMOVAL_REQUESTS),
-          where('groupId', '==', groupId),
-          orderBy('createdAt', 'desc'),
-        ),
-      );
-      const requests = snapshot.docs.map(doc =>
-        docToRequest(doc.data(), doc.id),
-      );
+      const requests = await AdminRemovalModel.getRequestsForGroup(groupId);
       return {groupId, requests};
     } catch (error: any) {
       return rejectWithValue(
@@ -95,21 +51,7 @@ export const fetchRemovalVotes = createAsyncThunk(
   'adminRemoval/fetchVotes',
   async (requestId: string, {rejectWithValue}) => {
     try {
-      const snapshot = await getDocs(
-        collection(
-          getFirestore(),
-          COLLECTION_PATHS.ADMIN_REMOVAL_VOTES(requestId),
-        ),
-      );
-      const votes: AdminRemovalVote[] = snapshot.docs.map(doc => {
-        const d = doc.data() as AdminRemovalVoteDocument;
-        return {
-          userId: d.userId,
-          userName: d.userName,
-          vote: d.vote,
-          votedAt: d.votedAt.toDate().toISOString(),
-        };
-      });
+      const votes = await AdminRemovalModel.getVotes(requestId);
       return {requestId, votes};
     } catch (error: any) {
       return rejectWithValue(error.message || 'Failed to fetch votes');
@@ -160,10 +102,7 @@ export const castVote = createAsyncThunk(
 
 export const submitAdminResponse = createAsyncThunk(
   'adminRemoval/submitResponse',
-  async (
-    params: {requestId: string; response: string},
-    {rejectWithValue},
-  ) => {
+  async (params: {requestId: string; response: string}, {rejectWithValue}) => {
     try {
       const result = await httpsCallable(
         getFunctions(),

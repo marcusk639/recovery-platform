@@ -1,8 +1,8 @@
 import * as admin from "firebase-admin";
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import { db, messaging } from "../../utils/firebase";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 interface MemberData {
   userId: string;
@@ -75,7 +75,7 @@ async function getGroupMemberTokens(groupId: string): Promise<string[]> {
  * updates them to status === 'published', and sends FCM push notifications
  * to all eligible group members.
  */
-export const scheduledAnnouncementPublisher = functionsV1.pubsub
+export const scheduledAnnouncementPublisher = functionsV1WithSecrets.pubsub
   .schedule("every 60 minutes")
   .timeZone("America/New_York")
   .onRun(async (_context) => {

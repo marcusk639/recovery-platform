@@ -1,11 +1,11 @@
-import * as functions from "firebase-functions/v1";
 import * as logger from "firebase-functions/logger";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 // Note: This trigger is kept for potential future use, but subscription updates
 // are no longer needed since we use flat-rate pricing ($12/year).
 // Member count changes do not affect subscription cost.
 
-export const onGroupMemberCountUpdate = functions.firestore
+export const onGroupMemberCountUpdate = functionsV1WithSecrets.firestore
   .document("groups/{groupId}")
   .onUpdate(async (change, context) => {
     const beforeData = change.before.data();

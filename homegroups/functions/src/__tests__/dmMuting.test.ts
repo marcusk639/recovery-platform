@@ -52,7 +52,8 @@ jest.mock('firebase-functions', () => ({
   },
 }));
 
-jest.mock('firebase-functions/v1', () => ({
+jest.mock('firebase-functions/v1', () =>
+  require('./fakes/v1Mock').withRunWith({
   firestore: {
     document: jest.fn().mockReturnValue({
       onCreate: jest.fn().mockImplementation((handler: Function) => handler),

@@ -226,6 +226,8 @@ describe createOperatorSubscription` shows `STRIPE_SECRET_KEY` at version 7, and
   - Steps: go-live
     [C5b](manual-tasks/2026-11-22-launch-go-live.md#c5b-ttl-policies-on-the-server-only-expiring-docs-after-c3).
   - Done when: `gcloud firestore fields ttls list` shows both policies `ACTIVE`.
+  - Both policies are also committed in `regroup/mobile/firebase/firestore.indexes.json` (2026-12-19), so
+    `deploy:indexes` keeps them and a fresh project gets them.
 - [x] **Document links IAM grant.** Status: **done** (plan §3: the token-creator grant is present, MS-11). Go-live
       [C7](manual-tasks/2026-11-22-launch-go-live.md#c7-let-the-functions-account-sign-document-links) needs no rerun.
 

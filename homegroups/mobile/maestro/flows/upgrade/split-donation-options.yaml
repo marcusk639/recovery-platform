@@ -1,0 +1,115 @@
+# Flow: Donate tile -> donation screen renders its options; no payment is started (main's split of
+# GroupDonationScreen into screens/homegroup/groupDonation/: PaymentLinkOptions, AmountChips,
+# CardOption, CardPaymentForm).
+#
+# Checks: the header ("Donate to <group>", "Support the 7th Tradition") and the footer render
+#   under the header (UNDER_HEADER_EDGES). Then, only for what the group has set up:
+#   - payment links (any of venmo/cashApp/paypal/zelle in groups/{id}.paymentLinks): "Select
+#     amount" chips; tapping $20 relabels the link button ("Pay $20 with Venmo"). No link is opened.
+#   - Stripe Connect (groups/{id}.stripeConnectAccountId set): "Pay with Credit Card" opens the
+#     card form; the amount input with the keyboard up (screenshot: input and the pay button above
+#     the keyboard); "Back to options" returns. The pay button is never tapped.
+# Prerequisites: the Donate tile is disabled ("Not available") unless the group has a payment link
+#   or a Stripe Connect account (groupOverviewRules.canReceiveDonations), and the seed sets neither.
+#   Before the run the controller sets on groups/e2e-admin-group (re-seed after; the seed rewrites
+#   the group doc):
+#     paymentLinks = {venmo: "e2e-homegroups"}, stripeConnectAccountId = "acct_e2e_placeholder"
+#   With only one of the two, the other optional part is skipped.
+#   Opening the card form calls nothing (useCardDonation only listens for the redirect URL); a
+#   placeholder id is safe because Pay is never tapped. stripe-donation-test-card.yaml needs a
+#   real test connected account instead.
+# Persona: EMAIL, default test-admin@homegroups-e2e.com.
+# Writes data: no.
+# Platforms: iOS and Android.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: donation
+# upgrade-open-tile centred the tile; a disabled tile ignores the tap and still says "Not available".
+- assertNotVisible:
+    text: "Not available"
+    label: "Donate tile disabled: set paymentLinks or stripeConnectAccountId first (see header)"
+- extendedWaitUntil:
+    visible:
+      text: "Donate to .*"
+    timeout: 15000
+- assertVisible: "Support the 7th Tradition"
+- assertVisible: "Your contribution helps cover group expenses.*"
+- takeScreenshot: split-donation-01-screen
+
+# Payment links (optional)
+- runFlow:
+    when:
+      visible:
+        text: "Select amount"
+    commands:
+      - assertVisible: "Choose how to donate"
+      # The link button is one touchable, so its iOS label is "V, Pay $20 with Venmo, @handle".
+      - tapOn: "\\$20"
+      - extendedWaitUntil:
+          visible:
+            text: ".*(Pay|Send) \\$20 .*"
+          timeout: 5000
+      - takeScreenshot: split-donation-02-links-20
+      - tapOn: "\\$10"
+
+# Card form (optional)
+- runFlow:
+    when:
+      visible:
+        id: "stripe-option-button"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "stripe-option-button"
+          direction: DOWN
+          timeout: 10000
+          centerElement: true
+      - tapOn:
+          id: "stripe-option-button"
+      - extendedWaitUntil:
+          visible:
+            id: "donation-amount-input"
+          timeout: 10000
+      - assertVisible: "Pay with Card"
+      - tapOn:
+          id: "donation-amount-input"
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - assertVisible:
+          id: "stripe-payment-button"
+      - takeScreenshot: split-donation-03-card-keyboard
+      - repeat:
+          while:
+            visible:
+              id: "donation-amount-input"
+          times: 3
+          commands:
+            - tapOn:
+                text: ".*Back to options"
+                optional: true
+            - waitForAnimationToEnd:
+                timeout: 2000
+      - extendedWaitUntil:
+          visible:
+            id: "stripe-option-button"
+          timeout: 5000
+- runFlow: ../../subflows/upgrade-back.yaml
+# The overview kept its scroll position (the tile row), so check its root, not group-info-section.
+- extendedWaitUntil:
+    visible:
+      id: "group-overview-screen-.*"
+    timeout: 10000

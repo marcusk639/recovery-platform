@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import {useModalInsets} from '../../../hooks/useModalInsets';
 import type {Meeting} from '../../../types';
+import {hasCoordinates} from '../../../utils/locationUtils';
 import {
   detailsLocationName,
   directionsUrl,
@@ -96,7 +97,7 @@ export function MeetingDetailsModal({meeting, visible, onClose}: Props) {
                 <Text style={styles.detailsText}>{meeting.type}</Text>
               </View>
 
-              {!meeting.online && meeting.lat && meeting.lng && (
+              {!meeting.online && hasCoordinates(meeting) && (
                 <View style={styles.detailsSection}>
                   <TouchableOpacity
                     style={styles.directionsButton}

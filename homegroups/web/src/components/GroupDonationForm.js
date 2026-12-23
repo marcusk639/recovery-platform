@@ -1,15 +1,10 @@
-import React, { useState } from "react";
-import { loadStripe } from "@stripe/stripe-js";
-import {
-  Elements,
-  useStripe,
-  useElements,
-  CardElement,
-} from "@stripe/react-stripe-js";
-import { getFunctions, httpsCallable } from "firebase/functions";
-import { getAuth } from "firebase/auth"; // Needed to ensure user is logged in
-import styled from "styled-components";
-import { logger } from "../lib/logger";
+import React, { useState } from 'react';
+import { getStripe, STRIPE_UNAVAILABLE_MESSAGE, useStripeUnavailable } from '../lib/stripeClient';
+import { Elements, useStripe, useElements, CardElement } from '@stripe/react-stripe-js';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { getAuth } from 'firebase/auth'; // Needed to ensure user is logged in
+import styled from 'styled-components';
+import { logger } from '../lib/logger';
 
 // --- Styled Components (Basic Styling) ---
 const FormContainer = styled.form`
@@ -56,7 +51,7 @@ const SubmitButton = styled.button`
   font-size: 16px;
   opacity: ${(props) => (props.disabled ? 0.7 : 1)};
   &:hover {
-    background-color: ${(props) => (props.disabled ? "#4CAF50" : "#45a049")};
+    background-color: ${(props) => (props.disabled ? '#4CAF50' : '#45a049')};
   }
 `;
 
@@ -70,13 +65,11 @@ const ErrorMessage = styled.div`
 // Initialize Firebase Functions (ensure Firebase is initialized in your web app entry point)
 const functions = getFunctions();
 const auth = getAuth(); // Get auth instance
-const createPaymentIntent = httpsCallable(
-  functions,
-  "createStripePaymentIntent"
-);
+const createPaymentIntent = httpsCallable(functions, 'createStripePaymentIntent');
 
 const DonationForm = ({ groupId, groupName }) => {
   const stripe = useStripe();
+  const stripeUnavailable = useStripeUnavailable();
   const elements = useElements();
   const [amount, setAmount] = useState(10); // Default $10
   const [loading, setLoading] = useState(false);
@@ -88,19 +81,19 @@ const DonationForm = ({ groupId, groupName }) => {
     const value = parseInt(e.target.value, 10);
     if (!isNaN(value) && value >= 1) {
       setAmount(value);
-    } else if (e.target.value === "") {
-      setAmount("");
+    } else if (e.target.value === '') {
+      setAmount('');
     }
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (!stripe || !elements || !auth.currentUser) {
-      setError("Payment system not ready or user not logged in.");
+      setError('Payment system not ready or user not logged in.');
       return;
     }
     if (!amount || amount < 1) {
-      setError("Please enter a valid donation amount (minimum $1).");
+      setError('Please enter a valid donation amount (minimum $1).');
       return;
     }
 
@@ -109,7 +102,7 @@ const DonationForm = ({ groupId, groupName }) => {
     setDonationSuccess(false);
 
     try {
-      logger.debug("Calling createStripePaymentIntent", {
+      logger.debug('Calling createStripePaymentIntent', {
         amountCents: amount * 100,
       });
       const result = await createPaymentIntent({
@@ -120,36 +113,33 @@ const DonationForm = ({ groupId, groupName }) => {
       const { clientSecret, error: backendError } = result.data;
 
       if (backendError || !clientSecret) {
-        throw new Error(
-          backendError?.message || "Failed to initiate payment from server."
-        );
+        throw new Error(backendError?.message || 'Failed to initiate payment from server.');
       }
-      logger.debug("Received client secret");
+      logger.debug('Received client secret');
 
       const cardElement = elements.getElement(CardElement);
-      if (!cardElement) throw new Error("Card element not found");
+      if (!cardElement) throw new Error('Card element not found');
 
       setProcessing(true);
-      const { error: stripeError, paymentIntent } =
-        await stripe.confirmCardPayment(clientSecret, {
-          payment_method: { card: cardElement },
-        });
+      const { error: stripeError, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
+        payment_method: { card: cardElement },
+      });
       setProcessing(false);
 
       if (stripeError) {
         throw stripeError; // Throw Stripe error
-      } else if (paymentIntent && paymentIntent.status === "succeeded") {
-        logger.debug("Payment succeeded");
+      } else if (paymentIntent && paymentIntent.status === 'succeeded') {
+        logger.debug('Payment succeeded');
         setDonationSuccess(true);
         // Clear form elements
         cardElement.clear();
         setAmount(10);
       } else {
-        setError("Payment status: " + paymentIntent?.status ?? "unknown");
+        setError('Payment status: ' + paymentIntent?.status ?? 'unknown');
       }
     } catch (err) {
-      logger.error("Error in donation process", err);
-      setError(err.message || "An unexpected error occurred.");
+      logger.error('Error in donation process', err);
+      setError(err.message || 'An unexpected error occurred.');
     } finally {
       setLoading(false);
     }
@@ -159,9 +149,7 @@ const DonationForm = ({ groupId, groupName }) => {
     <FormContainer onSubmit={handleSubmit}>
       <h3>Donate to {groupName}</h3>
       {donationSuccess && (
-        <p style={{ color: "green", fontWeight: "bold" }}>
-          Thank you for your donation!
-        </p>
+        <p style={{ color: 'green', fontWeight: 'bold' }}>Thank you for your donation!</p>
       )}
       <FormRow>
         <Label htmlFor="amount">Amount ($):</Label>
@@ -180,31 +168,23 @@ const DonationForm = ({ groupId, groupName }) => {
         <CardElementContainer>
           <CardElement
             options={{
-              style: { base: { fontSize: "16px" } },
+              style: { base: { fontSize: '16px' } },
               hidePostalCode: true,
             }}
           />
         </CardElementContainer>
       </FormRow>
       {error && <ErrorMessage>{error}</ErrorMessage>}
+      {stripeUnavailable && <ErrorMessage>{STRIPE_UNAVAILABLE_MESSAGE}</ErrorMessage>}
       <SubmitButton type="submit" disabled={!stripe || loading || processing}>
-        {processing
-          ? "Processing..."
-          : loading
-          ? "Initiating..."
-          : `Donate $${amount}`}
+        {processing ? 'Processing...' : loading ? 'Initiating...' : `Donate $${amount}`}
       </SubmitButton>
     </FormContainer>
   );
 };
 
-// Load stripe outside of component render
-const stripePromise = loadStripe(
-  process.env.REACT_APP_STRIPE_PUBLISHABLE_KEY || ""
-);
-
 const GroupDonationComponent = ({ groupId, groupName }) => (
-  <Elements stripe={stripePromise}>
+  <Elements stripe={getStripe()}>
     <DonationForm groupId={groupId} groupName={groupName} />
   </Elements>
 );

@@ -1,7 +1,7 @@
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import { db, messaging } from "../../utils/firebase";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 interface MemberData {
   userId: string;
@@ -30,7 +30,7 @@ interface UserData {
  * NOTE: This listens to the top-level "members" collection
  * Document ID format: {groupId}_{userId}
  */
-export const onMemberCreate = functionsV1.firestore
+export const onMemberCreate = functionsV1WithSecrets.firestore
   .document("members/{memberId}")
   .onCreate(async (snap, context) => {
     const { memberId } = context.params;

@@ -85,6 +85,12 @@ describe('iOS purpose strings', () => {
     ]);
   });
 
+  // react-native-image-picker links UIImageWriteToSavedPhotosAlbum into the
+  // binary whether or not the app saves a photo, so upload needs this key too.
+  it('has the photo-library add purpose string image-picker needs', () => {
+    expect(purposeString('NSPhotoLibraryAddUsageDescription')).toMatch(/\S/);
+  });
+
   it.each(linkedHandlers())(
     'linked handler %s has its purpose strings',
     handler => {

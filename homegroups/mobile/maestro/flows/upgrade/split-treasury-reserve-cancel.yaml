@@ -1,0 +1,72 @@
+# Flow: Treasury -> Edit Prudent Reserve dialog -> keyboard up -> Cancel (main's split of
+# GroupTreasuryScreen into screens/homegroup/groupTreasury/: TreasurySummary,
+# PrudentReserveModal, usePrudentReserveEditor).
+#
+# Checks: the treasury summary renders (treasury-summary-section, "Prudent Reserve"); the pencil
+#   (edit-prudent-reserve-button) opens "Edit Prudent Reserve" with its input and Save button;
+#   with the decimal keyboard up the dialog stays readable (screenshot; the dialog is centred and
+#   has no KeyboardAvoidingView); Cancel closes it and the summary is unchanged.
+# Persona: EMAIL, default test-admin@homegroups-e2e.com (admin of "E2E Admin Group", so
+#   canEditReserve is true).
+# Writes data: no. The input is focused, never typed into; Save is never tapped.
+# Platforms: iOS and Android. No hideKeyboard: on Android it sends Back (see upgrade-login.yaml).
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+---
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+- runFlow:
+    file: ../../subflows/upgrade-open-group.yaml
+    env:
+      GROUP_NAME: ${GROUP_NAME || "E2E Admin Group"}
+- runFlow:
+    file: ../../subflows/upgrade-open-tile.yaml
+    env:
+      TILE: treasury
+- extendedWaitUntil:
+    visible:
+      id: "treasury-summary-section"
+    timeout: 20000
+- assertVisible: "Prudent Reserve"
+- extendedWaitUntil:
+    visible:
+      id: "edit-prudent-reserve-button"
+    timeout: 10000
+    label: "edit-prudent-reserve-button shows only when canEditReserve (admin or treasurer)"
+- takeScreenshot: split-treasury-01-summary
+- tapOn:
+    id: "edit-prudent-reserve-button"
+- extendedWaitUntil:
+    visible:
+      id: "prudent-reserve-input"
+    timeout: 5000
+- assertVisible: "Edit Prudent Reserve"
+- assertVisible:
+    id: "save-prudent-reserve-button"
+- takeScreenshot: split-treasury-02-reserve-dialog
+- tapOn:
+    id: "prudent-reserve-input"
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: "save-prudent-reserve-button"
+- takeScreenshot: split-treasury-03-reserve-keyboard
+# With the keyboard up, the first tap outside the input may only dismiss the keyboard.
+- repeat:
+    while:
+      visible:
+        id: "prudent-reserve-input"
+    times: 3
+    commands:
+      - tapOn:
+          text: "Cancel"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 2000
+- assertNotVisible: "Edit Prudent Reserve"
+- assertVisible:
+    id: "treasury-summary-section"

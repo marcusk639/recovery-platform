@@ -45,6 +45,7 @@ import authReducer, {
   checkOnboardingStatus,
   completeOnboarding,
   setOnboardingData,
+  signOut,
   signUpAndCompleteOnboarding,
 } from '../../store/slices/authSlice';
 import type {OnboardingData} from '../../store/slices/authSlice';
@@ -170,6 +171,18 @@ describe('after onboarding completes in this session', () => {
     await settle();
 
     expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears a pending route on sign-out', async () => {
+    const store = makeStore();
+    store.dispatch(completed(data({intent: 'seeker'})));
+    store.dispatch(signOut.fulfilled(null, 'req', 'u1'));
+
+    await mount(store);
+    await settle();
+
+    expect(store.getState().auth.onboardingRoute).toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
   });
 });
 

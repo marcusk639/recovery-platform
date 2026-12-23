@@ -315,12 +315,16 @@ and the Hermes date comparison. Results go there or on PR #385.
 - **iOS SceneDelegate deep links.** Google Sign-In's `openURL`, `RCTLinkingManager` and universal links now run in the
   scene delegate, cold start included. A regression would break the Google sign-in callback or invite links. Tasks 10
   and 12 must test cold and warm links and Google sign-in.
-- **Android e2e Google Sign-In.** The `homegroups-e2e` Android app's config has no `oauth_client` entries. Google
-  Sign-In on Android Debug builds needs the debug keystore SHA-1 and the e2e project's web client id registered (owner
-  console step). Email sign-in is unaffected.
-- **Missing `NSPhotoLibraryAddUsageDescription`.** The binary references `UIImageWriteToSavedPhotosAlbum` (through
-  `react-native-image-picker`), so App Store upload may be refused (ITMS-90683). Needs user-facing wording from the
-  owner. Release, Archive, device and signing builds are not run yet.
+- **e2e Google and Apple Sign-In.** The debug keystore's SHA-1 and SHA-256 are registered on the `homegroups-e2e`
+  Android app (2026-12-21). Still open: `homegroups-e2e` has only the email provider enabled, so its Android config
+  has no `oauth_client` entries, and `src/services/firebase/auth.ts` hardcodes one `webClientId` for every build.
+  Enabling Google (and Apple) in the e2e project's console, then either a per-build `webClientId` or safelisting the
+  app's client id there, is an owner step. Email sign-in is unaffected.
+- **`NSPhotoLibraryAddUsageDescription`.** The binary references `UIImageWriteToSavedPhotosAlbum` (through
+  `react-native-image-picker`), so App Store upload needs the key (ITMS-90683). Added 2026-12-21 with draft wording
+  ("Homegroups saves photos to your photo library only when you choose to save one"), pinned by
+  `scripts/ios-purpose-strings.test.js`. The app never asks the picker to save, so iOS never shows it; the owner may
+  reword it. Archive, device and signing builds are not run yet.
 - **iOS moves from JSC to Hermes.** `Intl` and date formatting can differ, and Jest (Node) cannot see it: Task 12's date
   and time comparison.
 - **Native behaviour unit tests cannot see:** edge-to-edge insets, modals under Fabric, keyboard avoidance, transparent
@@ -342,8 +346,8 @@ builds still use `recovery-connect-cad4b`.
 - **Predictive-back modals** at targetSdk 36: Task 10 records the result; anything broken becomes its own fix.
 - **Release `aps-environment`** entitlement (out of scope here).
 - **The unregistered `recoveryconnect://` QR scheme** used by `MeetingQRCodeScreen`.
-- **`NSPhotoLibraryAddUsageDescription`** wording, and the privacy manifest's data-collection declarations
-  (launch-readiness blocker 7).
+- **Owner review of the draft `NSPhotoLibraryAddUsageDescription` wording**, and the privacy manifest's
+  data-collection declarations (launch-readiness blocker 7).
 - **Shrinking `scripts/eslint-baseline.json`** (`npm run lint:ratchet -- --update`) as problems are fixed.
 - **Deferred minors from the ledger:**
   - `TreasurerHandoffModel.ts:417` `getAcceptedHandoffsForUser`: a `collectionGroup`→`collection` mutant survives;

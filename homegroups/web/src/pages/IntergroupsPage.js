@@ -1,17 +1,14 @@
-import React from "react";
-import styled from "styled-components";
-import LeadCaptureForm from "../components/LeadCaptureForm";
+import React from 'react';
+import styled from 'styled-components';
+import LeadCaptureForm from '../components/LeadCaptureForm';
+import { formatAnnualPrice, useGroupSubscriptionPriceIfSignedIn } from '../lib/groupPrice';
 
 const PageContainer = styled.div`
   padding-top: 70px;
 `;
 
 const HeroSection = styled.section`
-  background: linear-gradient(
-    135deg,
-    var(--primary-light) 0%,
-    var(--primary-color) 100%
-  );
+  background: linear-gradient(135deg, var(--primary-light) 0%, var(--primary-color) 100%);
   padding: 5rem 1rem 4rem;
   color: white;
   text-align: center;
@@ -39,8 +36,7 @@ const PageSubtitle = styled.p`
 
 const SectionContainer = styled.section`
   padding: 4rem 1rem;
-  background: ${(p) =>
-    p.alternate ? "var(--background-alt)" : "var(--background)"};
+  background: ${(p) => (p.alternate ? 'var(--background-alt)' : 'var(--background)')};
 `;
 
 const Container = styled.div`
@@ -91,82 +87,84 @@ const TierAnchor = styled.a`
   font-weight: 600;
 `;
 
-const IntergroupsPage = () => (
-  <PageContainer>
-    <HeroSection>
-      <HeroContent>
-        <PageTitle>One dashboard for your whole intergroup.</PageTitle>
-        <PageSubtitle>
-          Coordinate 20–100 groups, aggregate financial reporting, broadcast
-          announcements, and onboard new groups in bulk — without the
-          spreadsheet sprawl.
-        </PageSubtitle>
-      </HeroContent>
-    </HeroSection>
+const IntergroupsPage = () => {
+  // Live group price for signed-in visitors; no number otherwise.
+  const { price: groupPrice } = useGroupSubscriptionPriceIfSignedIn();
 
-    <SectionContainer>
-      <Container>
-        <SectionHeading>Built for district-level service</SectionHeading>
-        <BulletList>
-          <li>
-            <strong>Multi-group dashboard.</strong> See every affiliated group's
-            claimed status, meeting schedule, and rough activity level at a
-            glance.
-          </li>
-          <li>
-            <strong>Aggregate financial reporting.</strong> Roll up treasury
-            contributions across groups for your own reporting needs without
-            asking each treasurer for a spreadsheet.
-          </li>
-          <li>
-            <strong>Cross-group announcements.</strong> Broadcast events and
-            notices to members across all affiliated groups with one post.
-          </li>
-          <li>
-            <strong>Bulk group onboarding.</strong> Invite all your district's
-            groups at once with a pre-filled claim link.
-          </li>
-          <li>
-            <strong>Institutional memory.</strong> Officer rotations, meeting
-            changes, and service-position history preserved across the whole
-            intergroup, not just individual groups.
-          </li>
-        </BulletList>
-      </Container>
-    </SectionContainer>
+  return (
+    <PageContainer>
+      <HeroSection>
+        <HeroContent>
+          <PageTitle>One dashboard for your whole intergroup.</PageTitle>
+          <PageSubtitle>
+            Coordinate 20–100 groups, aggregate financial reporting, broadcast announcements, and
+            onboard new groups in bulk — without the spreadsheet sprawl.
+          </PageSubtitle>
+        </HeroContent>
+      </HeroSection>
 
-    <SectionContainer alternate id="pricing">
-      <Container>
-        <SectionHeading>Pricing</SectionHeading>
-        <PricingCard>
-          <TierName>Intergroup Subscription</TierName>
-          <TierPrice>$99 / year</TierPrice>
-          <p
-            style={{
-              color: "var(--text-secondary)",
-              margin: "0 0 1.5rem",
-            }}
-          >
-            Covers the whole intergroup regardless of how many groups you
-            coordinate. Individual groups still subscribe at $12/year for their
-            own admin tools.
-          </p>
-          <TierAnchor href="#contact">Request information</TierAnchor>
-        </PricingCard>
-      </Container>
-    </SectionContainer>
+      <SectionContainer>
+        <Container>
+          <SectionHeading>Built for district-level service</SectionHeading>
+          <BulletList>
+            <li>
+              <strong>Multi-group dashboard.</strong> See every affiliated group's claimed status,
+              meeting schedule, and rough activity level at a glance.
+            </li>
+            <li>
+              <strong>Aggregate financial reporting.</strong> Roll up treasury contributions across
+              groups for your own reporting needs without asking each treasurer for a spreadsheet.
+            </li>
+            <li>
+              <strong>Cross-group announcements.</strong> Broadcast events and notices to members
+              across all affiliated groups with one post.
+            </li>
+            <li>
+              <strong>Bulk group onboarding.</strong> Invite all your district's groups at once with
+              a pre-filled claim link.
+            </li>
+            <li>
+              <strong>Institutional memory.</strong> Officer rotations, meeting changes, and
+              service-position history preserved across the whole intergroup, not just individual
+              groups.
+            </li>
+          </BulletList>
+        </Container>
+      </SectionContainer>
 
-    <SectionContainer id="contact">
-      <Container>
-        <SectionHeading>Request information</SectionHeading>
-        <LeadCaptureForm
-          kind="intergroup"
-          title="Tell us about your intergroup"
-          subtitle="We'll reach out within one business day to walk through the dashboard with you."
-        />
-      </Container>
-    </SectionContainer>
-  </PageContainer>
-);
+      <SectionContainer alternate id="pricing">
+        <Container>
+          <SectionHeading>Pricing</SectionHeading>
+          <PricingCard>
+            <TierName>Intergroup Subscription</TierName>
+            <TierPrice>$99 / year</TierPrice>
+            <p
+              style={{
+                color: 'var(--text-secondary)',
+                margin: '0 0 1.5rem',
+              }}
+            >
+              Covers the whole intergroup regardless of how many groups you coordinate. Individual
+              groups still subscribe
+              {groupPrice ? ` at ${formatAnnualPrice(groupPrice)}` : ''} for their own admin tools.
+            </p>
+            <TierAnchor href="#contact">Request information</TierAnchor>
+          </PricingCard>
+        </Container>
+      </SectionContainer>
+
+      <SectionContainer id="contact">
+        <Container>
+          <SectionHeading>Request information</SectionHeading>
+          <LeadCaptureForm
+            kind="intergroup"
+            title="Tell us about your intergroup"
+            subtitle="We'll reach out within one business day to walk through the dashboard with you."
+          />
+        </Container>
+      </SectionContainer>
+    </PageContainer>
+  );
+};
 
 export default IntergroupsPage;

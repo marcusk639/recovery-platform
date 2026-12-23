@@ -49,7 +49,8 @@ jest.mock("firebase-functions", () => ({
 
 // The scheduledRecurringTransactions uses functionsV1.pubsub.schedule().timeZone().onRun(handler)
 // We want the export to BE the handler so we can call it directly
-jest.mock("firebase-functions/v1", () => ({
+jest.mock("firebase-functions/v1", () =>
+  require("./fakes/v1Mock").withRunWith({
   pubsub: {
     schedule: jest.fn().mockReturnValue({
       timeZone: jest.fn().mockReturnValue({

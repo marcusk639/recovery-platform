@@ -1,0 +1,168 @@
+# Flow: Groups tab search screen and its two filter sheets (main's split of GroupSearchScreen into
+# screens/homegroup/groupSearch/: SearchHeader, SearchControls, FilterModals, FilterSheet).
+#
+# Checks: the "Find Groups" header and the search input render under the status bar
+#   (TAB_ROOT_EDGES); the search input focused (screenshot); the "Group Type" sheet opens with all
+#   five types; the "Search Radius" sheet (shown only with a location; setLocation provides one)
+#   opens with 5-100 miles. FilterSheet pads its bottom by the Android navigation bar inset
+#   (useModalInsets); the sheet screenshots are the check that the last row clears the bar.
+#   Android also picks rows: "NA" relabels the chip and "All" restores "All Types"; "50 miles"
+#   relabels the radius chip and "25 miles" restores it.
+# iOS: the sheet's overlay is a TouchableOpacity wrapping the whole sheet (FilterSheet.tsx, the
+#   same structure as main's pre-split GroupSearchScreen), so iOS exposes the sheet as ONE
+#   accessibility element ("Group Type, …, All, …, AA, …, Celebrate Recovery, …, Custom") and its
+#   rows can't be tapped by text (nor reached with VoiceOver). On iOS the flow checks the merged
+#   label and closes the sheet by tapping the overlay above it.
+# Chips and rows are touchables whose label starts with the icon glyph, so their text is matched
+#   with \W* around it (as the FeatureTooltip note in the README).
+# Persona: EMAIL, default test-admin@homegroups-e2e.com.
+# Writes data: no. The filters and radius are local state (useLocationSearch); nothing is joined.
+# Platforms: iOS and Android. setLocation needs Android API 31+.
+appId: ${APP_ID}
+tags:
+  - upgrade
+  - read-only
+---
+- setLocation:
+    latitude: ${MEETING_LAT || 39.7817}
+    longitude: ${MEETING_LNG || -89.6501}
+- runFlow:
+    file: ../../subflows/upgrade-login.yaml
+    env:
+      EMAIL: ${EMAIL || "test-admin@homegroups-e2e.com"}
+# Group list "Join New" opens the GroupSearch tab (GroupListScreen.tsx navigateToGroupSearch).
+- tapOn:
+    id: "group-list-search-button"
+- extendedWaitUntil:
+    visible:
+      text: "Find Groups"
+    timeout: 15000
+- assertVisible:
+    id: "group-search-input"
+- tapOn:
+    text: "While using the app|Allow While Using App|Only this time|Allow Once"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: split-search-01-screen
+
+# Search input focused (typing filters locally but isn't needed).
+- tapOn:
+    id: "group-search-input"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: split-search-02-keyboard
+# iOS: hide the keyboard (on Android hideKeyboard sends Back, see upgrade-login.yaml). iOS also
+# gives the input focus back whenever a sheet closes, so it is hidden again before the tab bar.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - hideKeyboard
+
+# Type sheet. With the keyboard up, the first tap outside the input may only dismiss it, so the
+# chip is tapped until the sheet's title shows.
+- repeat:
+    while:
+      notVisible:
+        text: ".*Group Type.*"
+    times: 3
+    commands:
+      - tapOn:
+          text: "\\W*All Types\\W*"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 2000
+- assertVisible: ".*Celebrate Recovery.*"
+- assertVisible: ".*Custom.*"
+- takeScreenshot: split-search-03-type-sheet
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "\\W*NA\\W*"
+      - extendedWaitUntil:
+          notVisible:
+            text: "Group Type"
+          timeout: 5000
+      - assertVisible: "\\W*NA\\W*"
+      - assertNotVisible: "\\W*All Types\\W*"
+      - tapOn: "\\W*NA\\W*"
+      - extendedWaitUntil:
+          visible:
+            text: "Group Type"
+          timeout: 5000
+      - tapOn: "\\W*All\\W*"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # The overlay above the sheet closes it (FilterSheet.tsx onPress={onClose}).
+      - tapOn:
+          point: "50%,15%"
+- extendedWaitUntil:
+    visible:
+      text: "\\W*All Types\\W*"
+    timeout: 5000
+- assertNotVisible: ".*Celebrate Recovery.*"
+
+# Radius sheet: the chip shows only with a device location or a picked place.
+- runFlow:
+    when:
+      visible:
+        text: "\\W*25 miles\\W*"
+    commands:
+      - tapOn: "\\W*25 miles\\W*"
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - takeScreenshot: split-search-04-radius-sheet
+      # iOS: after the type sheet has been open, Maestro no longer matches the radius sheet's merged
+      # label (a standalone probe does: "Search Radius, …, 5 miles, …, 100 miles"), so the sheet's
+      # contents are asserted on Android only; on iOS the screenshot is the check.
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - extendedWaitUntil:
+                visible:
+                  text: "Search Radius"
+                timeout: 10000
+            - assertVisible: "\\W*100 miles\\W*"
+            - tapOn: "\\W*50 miles\\W*"
+            - extendedWaitUntil:
+                notVisible:
+                  text: "Search Radius"
+                timeout: 5000
+            - assertVisible: "\\W*50 miles\\W*"
+            - tapOn: "\\W*50 miles\\W*"
+            - extendedWaitUntil:
+                visible:
+                  text: "Search Radius"
+                timeout: 5000
+            - tapOn: "\\W*25 miles\\W*"
+            - extendedWaitUntil:
+                notVisible:
+                  text: "Search Radius"
+                timeout: 5000
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - tapOn:
+                point: "50%,15%"
+      - extendedWaitUntil:
+          visible:
+            text: "\\W*25 miles\\W*"
+          timeout: 5000
+- takeScreenshot: split-search-05-restored
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: "tab-home"
+- extendedWaitUntil:
+    visible:
+      id: "group-list-screen"
+    timeout: 10000

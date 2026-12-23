@@ -1,14 +1,14 @@
 import * as functions from "firebase-functions";
-import * as functionsV1 from "firebase-functions/v1";
 import * as admin from "firebase-admin";
 import { db } from "../../utils/firebase";
 import { logFailure } from "../../utils/logFailure";
+import { functionsV1WithSecrets } from "../../utils/v1Functions";
 
 /**
  * Triggered when a meeting document is deleted.
  * Deletes all future instances for the meeting, keeping past instances for historical record.
  */
-export const onMeetingDelete = functionsV1.firestore
+export const onMeetingDelete = functionsV1WithSecrets.firestore
   .document("meetings/{meetingId}")
   .onDelete(async (snapshot, context) => {
     const meetingId = context.params.meetingId;

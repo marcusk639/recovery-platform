@@ -218,7 +218,8 @@ jest.mock("firebase-functions/v2", () => ({
   },
 }));
 
-jest.mock("firebase-functions/v1", () => ({
+jest.mock("firebase-functions/v1", () =>
+  require("../__tests__/fakes/v1Mock").withRunWith({
   auth: {
     user: jest.fn(() => ({
       onCreate: jest.fn((handler) => handler),

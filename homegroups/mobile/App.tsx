@@ -38,6 +38,8 @@ import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {configureFastImage} from './src/config/fastImageDefaults';
 import {registerDevMenuItems} from './src/utils/devMenu';
 import {logger} from './src/utils/logger';
+import {useStripePublishableKey} from './src/hooks/useStripePublishableKey';
+import {StripeReadyContext} from './src/hooks/stripeReady';
 
 configureFastImage();
 
@@ -422,19 +424,15 @@ const App = () => {
     }
   }, [isOffline]);
 
-  // Guard the Stripe publishable key: react-native-dotenv inlines process.env.X only when a
-  // .env is present at bundle time. On any build without .env (CI, Maestro Cloud, a fresh clone)
-  // it is `undefined`, and stripe-react-native's native initialise force-casts it (`as! String`),
-  // crashing the app at launch (SIGTRAP). Skip init and pass a safe empty string when absent —
-  // payments are then unavailable, but the app boots.
-  const stripePublishableKey = process.env.STRIPE_TEST_PUBLISHABLE_KEY ?? '';
+  // Fetched from the backend so it always matches the server's secret key
+  // (account and live/test mode). '' until loaded: StripeProvider skips its
+  // native initialise for an empty key, so the app boots and payments wait.
+  const stripePublishableKey = useStripePublishableKey(!isOffline);
+  // StripeProvider initialises on its own; initStripe also registers the
+  // Android keep-JS-awake task the payment sheet starts.
   useEffect(() => {
     if (stripePublishableKey) {
       initStripe({publishableKey: stripePublishableKey});
-    } else {
-      logger.warn(
-        'STRIPE_TEST_PUBLISHABLE_KEY is not set (no .env); Stripe is disabled and payment flows will not work.',
-      );
     }
   }, [stripePublishableKey]);
   return (
@@ -449,7 +447,9 @@ const App = () => {
             // merchantIdentifier="merchant.com.your-app-identifier" // Required for Apple Pay
             // urlScheme="your-url-scheme" // Required for some payment methods
           >
-            <AppContent />
+            <StripeReadyContext.Provider value={!!stripePublishableKey}>
+              <AppContent />
+            </StripeReadyContext.Provider>
           </StripeProvider>
         </Provider>
       </SafeAreaProvider>

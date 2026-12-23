@@ -14,6 +14,7 @@ import Icon from '@react-native-vector-icons/material-design-icons/static';
 import type {MaterialDesignIconsIconName} from '@react-native-vector-icons/material-design-icons/static';
 import {GroupStackParamList} from '../../types/navigation';
 import {theme} from '../../theme/theme';
+import LiveAnnualPrice from '../../components/payments/LiveAnnualPrice';
 
 type ScreenRouteProp = RouteProp<GroupStackParamList, 'AdminValueProp'>;
 type ScreenNavigationProp = StackNavigationProp<
@@ -130,8 +131,11 @@ const AdminValuePropScreen: React.FC = () => {
         {/* Pricing Card */}
         <View style={styles.pricingCard}>
           <View style={styles.priceRow}>
-            <Text style={styles.price}>$12</Text>
-            <Text style={styles.priceUnit}>/year</Text>
+            <LiveAnnualPrice
+              enabled
+              priceStyle={styles.price}
+              unitStyle={styles.priceUnit}
+            />
           </View>
           <Text style={styles.priceSubtext}>
             Billed once annually for your entire group

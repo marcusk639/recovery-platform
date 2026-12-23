@@ -19,7 +19,6 @@ import {
   getDoc,
   getDocs,
   getFirestore,
-  increment,
   limit as queryLimit,
   orderBy,
   query as firestoreQuery,
@@ -432,37 +431,15 @@ export class GroupModel {
     }
   }
 
-  static async completeDonation(
-    groupId: string,
-    amount: number,
-    donationId: string,
-  ): Promise<HomeGroup | null> {
+  /**
+   * Refreshes the group after the app sees a card donation succeed. It writes
+   * nothing: the Stripe webhook records the donation (one income transaction
+   * per PaymentIntent, folded into treasury_overviews), so the credit lands
+   * once whoever donated, even if the app is closed before this runs.
+   */
+  static async completeDonation(groupId: string): Promise<HomeGroup | null> {
     try {
-      const groupRef = doc(collection(getFirestore(), 'groups'), groupId);
-      const donationRef = doc(collection(groupRef, 'donations'), donationId);
-
-      // First check if the donation document exists
-      const donationDoc = await getDoc(donationRef);
-      if (!donationDoc.exists()) {
-        logger.error('Donation document not found', donationId);
-        throw new Error('Donation record not found');
-      }
-
-      // Update the group's treasury balance
-      await updateDoc(groupRef, {
-        'treasury.balance': increment(amount),
-        'treasury.monthlyIncome': increment(amount),
-        'treasury.summary.monthlyIncome': increment(amount),
-        'treasury.summary.lastUpdated': serverTimestamp(),
-      });
-
-      // Update the donation document
-      await updateDoc(donationRef, {
-        status: 'completed',
-        completedAt: serverTimestamp(),
-      });
-
-      return GroupModel.getById(groupId);
+      return await GroupModel.getById(groupId);
     } catch (error) {
       logger.error('Error completing donation', error);
       throw error;
@@ -878,7 +855,7 @@ export class GroupModel {
               ({
                 id: meetingDoc.id,
                 ...meetingDoc.data(),
-              } as Meeting),
+              }) as Meeting,
           ),
         );
       }
