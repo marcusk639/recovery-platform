@@ -45,6 +45,30 @@ export interface DirectoryClientDeps {
 const DIRECTORY_TIMEOUT_MS = 45_000;
 
 /**
+ * recovery-api's deployed callables (not a secret). RECOVERY_API_BASE_URL only
+ * reaches a deploy through an uncommitted functions/.env, and a deploy without
+ * that file turned the directory off in production on 2026-12-23.
+ */
+const DEPLOYED_RECOVERY_API_BASE_URL =
+  "https://us-central1-recovery-platform-e6cb3.cloudfunctions.net";
+
+/**
+ * The env var when set; otherwise the deployed recovery-api, except in the
+ * emulator, which sets the URL to the local recovery-api and must fail closed
+ * rather than send its traffic to production.
+ * @return {string | undefined} the base URL, or undefined in the emulator.
+ */
+function resolveBaseUrl(): string | undefined {
+  if (process.env.RECOVERY_API_BASE_URL) {
+    return process.env.RECOVERY_API_BASE_URL;
+  }
+  if (process.env.FUNCTIONS_EMULATOR === "true") {
+    return undefined;
+  }
+  return DEPLOYED_RECOVERY_API_BASE_URL;
+}
+
+/**
  * Fetch directory meetings from recovery-api. Network/availability failures are
  * swallowed to an empty list (mirroring the prior fetch-then-fallback behavior of
  * the forked external sources) so discovery degrades rather than crashing.
@@ -55,7 +79,7 @@ export async function fetchDirectoryMeetings(
   deps: DirectoryClientDeps = {},
 ): Promise<DirectoryMeeting[]> {
   const fetchFn = deps.fetchFn ?? fetch;
-  const baseUrl = deps.baseUrl ?? process.env.RECOVERY_API_BASE_URL;
+  const baseUrl = deps.baseUrl ?? resolveBaseUrl();
   const apiKey = deps.apiKey ?? process.env.RECOVERY_PLATFORM_API_KEY;
 
   if (!baseUrl || !apiKey) {
