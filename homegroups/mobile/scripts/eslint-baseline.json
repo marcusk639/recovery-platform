@@ -1,5 +1,5 @@
 {
-  "total": 515,
+  "total": 503,
   "counts": {
     "src/components/announcement/AnnouncementDetail.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/components/announcement/AnnouncementDetail.tsx :: react-native/no-inline-styles": 1,
@@ -152,10 +152,6 @@
     "src/screens/homegroup/MeetingTopicsScreen.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/screens/homegroup/MeetingTopicsScreen.tsx :: react-hooks/exhaustive-deps": 1,
     "src/screens/homegroup/MeetingTopicsScreen.tsx :: react-native/no-inline-styles": 1,
-    "src/screens/homegroup/MemberDetailScreen.tsx :: @typescript-eslint/no-shadow": 1,
-    "src/screens/homegroup/MemberDetailScreen.tsx :: @typescript-eslint/no-unused-vars": 6,
-    "src/screens/homegroup/MemberDetailScreen.tsx :: react-hooks/exhaustive-deps": 1,
-    "src/screens/homegroup/MemberDetailScreen.tsx :: react-native/no-inline-styles": 4,
     "src/screens/homegroup/MinutesArchiveScreen.tsx :: react-native/no-inline-styles": 1,
     "src/screens/homegroup/PaymentLinksSetupScreen.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/screens/homegroup/PaymentLinksSetupScreen.tsx :: no-useless-escape": 2,
