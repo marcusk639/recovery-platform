@@ -3,7 +3,7 @@ import {View, Text} from 'react-native';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import type {ServicePosition} from '../../../types';
 import type {SponsorSettings} from '../../../types/sponsorship';
-import {hasTerm, termText} from './memberDetailRules';
+import {termText} from './memberDetailRules';
 import {styles} from './styles';
 
 /** The member's service positions in this group; hidden when there are none. */
@@ -34,7 +34,7 @@ export function ServicePositionsSection({
                 </Text>
               )}
             </View>
-            {hasTerm(position) && (
+            {(position.termStartDate || position.termEndDate) && (
               <View style={styles.servicePositionTerm}>
                 <Icon name="calendar" size={12} color="#757575" />
                 <Text style={styles.servicePositionTermText}>
