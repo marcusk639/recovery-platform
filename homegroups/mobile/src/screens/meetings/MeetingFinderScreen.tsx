@@ -53,6 +53,9 @@ import {
   selectFavoriteIds,
 } from '../../store/slices/meetingsSlice';
 import OfflineBanner from '../../components/common/OfflineBanner';
+import LocationPickerModal from '../../components/groups/search/LocationPickerModal';
+import {LocationPickerResult} from '../../components/groups/search/types';
+import MeetingLocationBar from './meetingFinder/MeetingLocationBar';
 
 import {Meeting, Location, DaysAndTimes, MeetingType} from '../../types';
 import {GroupStackParamList} from '../../types/navigation';
@@ -120,6 +123,17 @@ const MeetingFinderScreen: React.FC = () => {
   const [currentUserLocation, setCurrentUserLocation] =
     useState<Location | null>(reduxUserLocation);
   const [locationError, setLocationError] = useState<string | null>(null);
+  // A place picked in the location search; null searches near the device.
+  const [searchPlace, setSearchPlace] = useState<LocationPickerResult | null>(
+    null,
+  );
+  const [placePickerOpen, setPlacePickerOpen] = useState(false);
+  // The GPS callback can be a closure from before a place was picked; it reads
+  // the current pick through this ref.
+  const searchPlaceRef = useRef<LocationPickerResult | null>(null);
+  const searchLocation: Location | null = searchPlace
+    ? {lat: searchPlace.latitude, lng: searchPlace.longitude}
+    : currentUserLocation;
 
   // Map state
   const [mapRegion, setMapRegion] = useState<Region | null>(null);
@@ -152,15 +166,17 @@ const MeetingFinderScreen: React.FC = () => {
 
   // Update map region when location or meetings change
   useEffect(() => {
-    if (currentUserLocation && viewMode === 'map') {
+    if (searchLocation && viewMode === 'map') {
       setMapRegion({
-        latitude: currentUserLocation.lat,
-        longitude: currentUserLocation.lng,
+        latitude: searchLocation.lat,
+        longitude: searchLocation.lng,
         latitudeDelta: 0.1,
         longitudeDelta: 0.1,
       });
     }
-  }, [currentUserLocation, viewMode]);
+    // searchLocation is derived from these two each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUserLocation, searchPlace, viewMode]);
 
   const fetchMeetingsWithLocation = useCallback(
     (location: Location) => {
@@ -197,32 +213,58 @@ const MeetingFinderScreen: React.FC = () => {
     return true;
   };
 
-  const getUserLocation = useCallback(async () => {
-    setLocationError(null);
-    const hasPermission = await requestLocationPermission();
-    if (!hasPermission) {
-      setLocationError(
-        'Location permission denied. Showing all available meetings.',
-      );
-      return;
-    }
+  // A fix that arrives after a place was picked only records the device
+  // location; it re-searches only when nothing is picked, or when the user
+  // asked for their location ("Use my location"), which then drops the pick.
+  const getUserLocation = useCallback(
+    async (fromUserRequest = false) => {
+      setLocationError(null);
+      const hasPermission = await requestLocationPermission();
+      if (!hasPermission) {
+        setLocationError(
+          'Location permission denied. Showing all available meetings.',
+        );
+        return;
+      }
 
-    Geolocation.getCurrentPosition(
-      position => {
-        const location: Location = {
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-        };
-        setCurrentUserLocation(location);
-        dispatch(setReduxUserLocation(location));
-        fetchMeetingsWithLocation(location);
-      },
-      () => {
-        setLocationError('Unable to get your location. Showing all meetings.');
-      },
-      {enableHighAccuracy: true, timeout: 15000, maximumAge: 10000},
-    );
-  }, [dispatch, fetchMeetingsWithLocation]);
+      Geolocation.getCurrentPosition(
+        position => {
+          const location: Location = {
+            lat: position.coords.latitude,
+            lng: position.coords.longitude,
+          };
+          setCurrentUserLocation(location);
+          dispatch(setReduxUserLocation(location));
+          if (searchPlaceRef.current && !fromUserRequest) {
+            return;
+          }
+          searchPlaceRef.current = null;
+          setSearchPlace(null);
+          fetchMeetingsWithLocation(location);
+        },
+        () => {
+          setLocationError(
+            'Unable to get your location. Showing all meetings.',
+          );
+        },
+        {enableHighAccuracy: true, timeout: 15000, maximumAge: 10000},
+      );
+    },
+    [dispatch, fetchMeetingsWithLocation],
+  );
+
+  const handlePlacePicked = (place: LocationPickerResult) => {
+    searchPlaceRef.current = place;
+    setSearchPlace(place);
+    setPlacePickerOpen(false);
+    fetchMeetingsWithLocation({lat: place.latitude, lng: place.longitude});
+  };
+
+  // The picked place stays until a fix arrives, so a failed fix leaves the
+  // list and the header agreeing.
+  const handleUseMyLocation = () => {
+    getUserLocation(true);
+  };
 
   const handleToggleFavorite = useCallback(
     (meetingId: string) => {
@@ -268,15 +310,15 @@ const MeetingFinderScreen: React.FC = () => {
   };
 
   const calculateDistance = (meeting: Meeting): string => {
-    if (!currentUserLocation || !meeting.lat || !meeting.lng) {
+    if (!searchLocation || !meeting.lat || !meeting.lng) {
       return '';
     }
     const R = 3958.8;
-    const dLat = ((meeting.lat - currentUserLocation.lat) * Math.PI) / 180;
-    const dLon = ((meeting.lng - currentUserLocation.lng) * Math.PI) / 180;
+    const dLat = ((meeting.lat - searchLocation.lat) * Math.PI) / 180;
+    const dLon = ((meeting.lng - searchLocation.lng) * Math.PI) / 180;
     const a =
       Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos((currentUserLocation.lat * Math.PI) / 180) *
+      Math.cos((searchLocation.lat * Math.PI) / 180) *
         Math.cos((meeting.lat * Math.PI) / 180) *
         Math.sin(dLon / 2) *
         Math.sin(dLon / 2);
@@ -463,7 +505,11 @@ const MeetingFinderScreen: React.FC = () => {
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Find Meetings</Text>
-        {locationError ? (
+        {searchPlace ? (
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            Near {searchPlace.address}
+          </Text>
+        ) : locationError ? (
           <Text style={styles.locationError}>{locationError}</Text>
         ) : currentUserLocation ? (
           <Text style={styles.headerSubtitle}>Near your location</Text>
@@ -483,7 +529,7 @@ const MeetingFinderScreen: React.FC = () => {
           />
           <TextInput
             style={styles.searchInput}
-            placeholder="City, zip, or name..."
+            placeholder="Filter by name or address"
             value={searchQuery}
             onChangeText={setSearchQuery}
             returnKeyType="search"
@@ -506,6 +552,12 @@ const MeetingFinderScreen: React.FC = () => {
           )}
         </TouchableOpacity>
       </View>
+
+      <MeetingLocationBar
+        placeLabel={searchPlace?.address ?? null}
+        onOpenSearch={() => setPlacePickerOpen(true)}
+        onUseMyLocation={handleUseMyLocation}
+      />
 
       {/* List | Map toggle */}
       <View style={styles.toggleRow}>
@@ -582,13 +634,34 @@ const MeetingFinderScreen: React.FC = () => {
               <Text style={styles.emptySubtext}>
                 {error
                   ? 'Error loading meetings.'
-                  : 'Try adjusting your filters or location.'}
+                  : searchLocation
+                  ? 'Try adjusting your filters or location.'
+                  : 'Choose a place to find meetings near it.'}
               </Text>
+              {!searchLocation ? (
+                <TouchableOpacity
+                  style={styles.chooseLocationButton}
+                  onPress={() => setPlacePickerOpen(true)}
+                  testID="meeting-finder-choose-location">
+                  <Text style={styles.chooseLocationText}>
+                    Choose a location
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           }
           testID="meeting-finder-list"
         />
       )}
+
+      <LocationPickerModal
+        visible={placePickerOpen}
+        onClose={() => setPlacePickerOpen(false)}
+        onLocationSelect={handlePlacePicked}
+        title="Find Meetings Near"
+        label="Search for a city, address or place"
+        initialAddress={searchPlace?.address}
+      />
     </SafeAreaView>
   );
 };
@@ -704,9 +777,11 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   // Under RN 0.88 a horizontal ScrollView here took extra height and the
-  // chips stretched to fill it; keep the row at its content height.
+  // chips stretched to fill it; keep the row at its content height. Without
+  // flexShrink: 0 the list below squeezed the rows until the labels clipped.
   chipScroll: {
     flexGrow: 0,
+    flexShrink: 0,
   },
   chipRow: {
     paddingHorizontal: 12,
@@ -855,6 +930,18 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#9E9E9E',
     textAlign: 'center',
+  },
+  chooseLocationButton: {
+    marginTop: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 8,
+    backgroundColor: '#2196F3',
+  },
+  chooseLocationText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: 15,
   },
   map: {
     flex: 1,

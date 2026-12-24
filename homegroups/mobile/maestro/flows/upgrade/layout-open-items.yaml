@@ -80,7 +80,14 @@ tags:
     direction: DOWN
     timeout: 10000
 - tapOn: "Search for a location"
+# The address field opens the full-screen place search (input at the top, suggestions under it).
+- extendedWaitUntil:
+    visible:
+      id: "place-search-input"
+    timeout: 10000
 - takeScreenshot: layout-03-meetingmodal-keyboard-address
+- tapOn:
+    id: "place-search-modal-close"
 # Close without saving: tap the dimmed backdrop above the sheet (dismisses the keyboard too).
 - tapOn:
     point: "50%,8%"
