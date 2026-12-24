@@ -173,6 +173,18 @@ describe('step 1 validation', () => {
     expect(stepTitle(root)).toEqual(['Create Your Account']);
   });
 
+  it('rejects an empty confirmation of a non-empty password', async () => {
+    const root = await render();
+    await fillStep1(root, {confirm: ''});
+    await next(root);
+    expect(errorsOf(root)).toEqual({
+      email: '',
+      password: '',
+      confirm: 'Passwords do not match',
+    });
+    expect(stepTitle(root)).toEqual(['Create Your Account']);
+  });
+
   it('clears each fixed field and keeps the rest on the next attempt', async () => {
     const root = await render();
     await fillStep1(root, {email: 'bad', password: 'short', confirm: 'x'});

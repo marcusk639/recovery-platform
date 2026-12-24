@@ -92,6 +92,39 @@ describe('payload', () => {
     ]);
   });
 
+  it('stores the UTC day of the pick, not its local-time day', async () => {
+    // A pick whose local calendar day (as a west-of-UTC device renders it)
+    // is the day before its UTC day. Only the Date's own local rendering is
+    // skewed; no global timezone is changed.
+    class WestOfUtcDate extends Date {
+      toLocaleDateString(...args: any[]): string {
+        return new Date(
+          this.getTime() - 24 * 60 * 60 * 1000,
+        ).toLocaleDateString(...args);
+      }
+    }
+    const root = await atStep2();
+    await press(touchable(root, 'register-datepicker-button'));
+    await settle(() =>
+      datePicker(root).props.onSelect(
+        new WestOfUtcDate(Date.UTC(2021, 10, 3, 2)),
+      ),
+    );
+    await toStep3(root);
+    await submit(root);
+    expect(mockRegisterWithEmail.mock.calls[0][0].recoveryDate).toBe(
+      '2021-11-03',
+    );
+  });
+
+  it('keeps a lowercase first initial lowercase', async () => {
+    const root = await atStep2();
+    await toggle(switchFor(root, 'Use first initial only'));
+    await toStep3(root, 'sam');
+    await submit(root);
+    expect(mockRegisterWithEmail.mock.calls[0][0].displayName).toBe('s.');
+  });
+
   it('sends the first initial and a dot when initial-only is on', async () => {
     const root = await atStep2();
     await toggle(switchFor(root, 'Use first initial only'));

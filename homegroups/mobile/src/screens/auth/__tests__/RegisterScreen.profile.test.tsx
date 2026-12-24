@@ -145,6 +145,17 @@ describe('step 2 navigation', () => {
     await press(buttonById(root, 'register-next-button'));
     expect(switchState(root).map(s => s.value)).toEqual([true, false, true]);
   });
+
+  it('keeps a name error through step 1 validation', async () => {
+    const root = await atStep2();
+    await continueStep(root);
+    await press(button(root, 'Back'));
+    await press(buttonById(root, 'register-next-button'));
+    expect(stepTitle(root)).toEqual(['Your Profile']);
+    expect(field(root, 'register-displayname-input').props.error).toBe(
+      'Name is required',
+    );
+  });
 });
 
 describe('recovery date picker', () => {

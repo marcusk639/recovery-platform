@@ -70,6 +70,7 @@ describe('publicDisplayName', () => {
   it.each([
     ['Sam', false, 'Sam'],
     ['Sam', true, 'S.'],
+    ['sam', true, 's.'],
     [' Sam', true, ' .'],
     ['', true, '.'],
   ])('%p (initial only %p) -> %p', (name, initial, shown) => {

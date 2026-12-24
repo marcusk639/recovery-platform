@@ -160,4 +160,13 @@ describe('agreement gate', () => {
     expect(checked(terms(root)).mark).toBe(true);
     expect(checked(privacy(root)).mark).toBe(true);
   });
+
+  it('keeps the terms error through step 2 validation', async () => {
+    const root = await atStep3();
+    await create(root);
+    await press(button(root, 'Back'));
+    await press(buttonById(root, 'register-continue-button'));
+    expect(stepTitle(root)).toEqual(['Terms of Service & Privacy']);
+    expect(errorText(root)).toEqual([TERMS_ERROR]);
+  });
 });
