@@ -25,6 +25,7 @@ const REVIEWED_WITHOUT_INSETS: Record<string, string> = {
   'components/groups/GroupSwitcherModal.tsx': SAC_ROOT,
   'components/groups/TimePicker.tsx': 'the Modal renders on iOS only',
   'components/groups/search/LocationPickerModal.tsx': SAC_ROOT,
+  'components/groups/places/PlaceSearchModal.tsx': SAC_ROOT,
   'components/payments/AdminValuePropModal.tsx': SAC_ROOT,
   'components/payments/AskAdminUpgradeModal.tsx': CENTERED,
   'components/payments/SubscriptionWebView.tsx': SAC_ROOT,

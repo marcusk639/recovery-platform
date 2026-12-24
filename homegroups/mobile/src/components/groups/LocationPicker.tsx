@@ -1,7 +1,6 @@
 // src/components/groups/LocationPicker.tsx
 
 import React, {useState, useEffect, useRef} from 'react';
-import 'react-native-get-random-values';
 import {
   View,
   Text,
@@ -13,8 +12,11 @@ import {
 } from 'react-native';
 import Geolocation from '@react-native-community/geolocation';
 import MapView, {Marker, PROVIDER_GOOGLE} from 'react-native-maps';
-import {GooglePlacesAutocomplete} from 'react-native-google-places-autocomplete';
+import {GooglePlacesAutocompleteRef} from 'react-native-google-places-autocomplete';
 import {PERMISSIONS, request, RESULTS} from 'react-native-permissions';
+import PlacesAutocomplete from './places/PlacesAutocomplete';
+import PlaceSearchModal from './places/PlaceSearchModal';
+import {PlaceSelection} from './places/placesConfig';
 import theme from '../../theme';
 import {getFunctions, httpsCallable} from '@react-native-firebase/functions';
 import {logger} from '../../utils/logger';
@@ -22,16 +24,13 @@ import {logger} from '../../utils/logger';
 // Google Maps web-service calls are proxied server-side so no web-services key
 // ships in the app bundle:
 //   - Reverse geocoding (current location + map-pin drag) -> reverseGeocodeLocation callable.
-//   - Places autocomplete + details -> the GooglePlacesAutocomplete library below,
-//     pointed at the googlePlacesProxy HTTP function via requestUrl. The real key
-//     is injected by that function from Cloud Secret Manager.
+//   - Places autocomplete + details -> places/PlacesAutocomplete, pointed at the
+//     googlePlacesProxy HTTP function (places/placesConfig.ts).
 //
 // The map render uses PROVIDER_GOOGLE, which reads a SEPARATE native key from
 // AndroidManifest.xml / iOS AppDelegate. That key is unavoidably embedded in the
 // binary and must be locked down via Google Cloud Console application + API
 // restrictions.
-const PLACES_PROXY_URL =
-  'https://us-central1-recovery-connect-cad4b.cloudfunctions.net/googlePlacesProxy';
 
 export interface LocationProps {
   address: string;
@@ -58,6 +57,13 @@ interface LocationPickerProps {
   }) => void;
   error?: string;
   label?: string;
+  /**
+   * Search in place, with the suggestions under the input. Only for screens
+   * that already put the picker at the top (the location search modals). In a
+   * form the field opens a full-screen search instead, because an inline
+   * dropdown low on the screen opens under the keyboard.
+   */
+  inlineSearch?: boolean;
 }
 
 const LocationPicker: React.FC<LocationPickerProps> = ({
@@ -66,6 +72,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
   onLocationSelect,
   error,
   label = 'Location',
+  inlineSearch = false,
 }) => {
   const [address, setAddress] = useState<string>(initialAddress);
   const [location, setLocation] = useState(initialLocation || null);
@@ -73,9 +80,10 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
   const [loading, setLoading] = useState<boolean>(false);
   const [showMap, setShowMap] = useState<boolean>(false);
   const [permissionDenied, setPermissionDenied] = useState<boolean>(false);
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
 
   const mapRef = useRef<MapView | null>(null);
-  const placesRef = useRef<any>(null);
+  const placesRef = useRef<GooglePlacesAutocompleteRef | null>(null);
 
   useEffect(() => {
     // Initialize with initial values if provided
@@ -257,97 +265,50 @@ const LocationPicker: React.FC<LocationPickerProps> = ({
   };
 
   // Handle place selection from autocomplete
-  const handlePlaceSelect = (data: any, details: any = null) => {
-    if (details) {
-      const {geometry, formatted_address, name} = details;
+  const handlePlaceSelect = (place: PlaceSelection) => {
+    setLocation({latitude: place.latitude, longitude: place.longitude});
+    setAddress(place.address);
+    setPlaceName(place.placeName ?? '');
+    setShowMap(true);
 
-      setLocation({
-        latitude: geometry.location.lat,
-        longitude: geometry.location.lng,
-      });
-      setAddress(formatted_address);
-      setPlaceName(name);
-      setShowMap(true);
-
-      // Animate map to new location
-      if (mapRef.current) {
-        mapRef.current.animateToRegion({
-          latitude: geometry.location.lat,
-          longitude: geometry.location.lng,
-          latitudeDelta: 0.005,
-          longitudeDelta: 0.005,
-        });
-      }
-
-      // Pass location back to parent
-      onLocationSelect({
-        address: formatted_address,
-        latitude: geometry.location.lat,
-        longitude: geometry.location.lng,
-        placeName: name,
+    if (mapRef.current) {
+      mapRef.current.animateToRegion({
+        latitude: place.latitude,
+        longitude: place.longitude,
+        latitudeDelta: 0.005,
+        longitudeDelta: 0.005,
       });
     }
+
+    onLocationSelect(place);
   };
 
   return (
     <View style={styles.container}>
       <Text style={styles.label}>{label}</Text>
 
-      {/* Google Places Autocomplete — requests proxied through googlePlacesProxy
-          so the real Maps key never ships in the bundle. */}
-      <GooglePlacesAutocomplete
-        ref={placesRef}
-        placeholder="Search for a location"
-        onPress={handlePlaceSelect}
-        requestUrl={{
-          useOnPlatform: 'all',
-          url: PLACES_PROXY_URL,
-        }}
-        query={{
-          // Placeholder only — googlePlacesProxy strips this and injects the
-          // real key from Cloud Secret Manager.
-          key: 'proxied',
-          language: 'en',
-          types: 'address',
-        }}
-        fetchDetails={true}
-        onFail={error => logger.error('Places API Error', error)}
-        styles={{
-          container: {
-            ...styles.autocompleteContainer,
-            position: 'relative',
-            zIndex: 1,
-          },
-          textInput: styles.autocompleteInput,
-          listView: {
-            ...styles.autocompleteList,
-            position: 'absolute',
-            top: '100%',
-            left: 0,
-            right: 0,
-            zIndex: 2,
-          },
-          row: {
-            ...styles.autocompleteRow,
-            padding: 10,
-            height: 44,
-          },
-          description: {
-            ...styles.autocompleteDescription,
-            fontSize: 14,
-          },
-          predefinedPlacesDescription: {
-            color: '#1976D2',
-          },
-        }}
-        textInputProps={{
-          placeholderTextColor: '#757575',
-        }}
-        debounce={300}
-        enablePoweredByContainer={false}
-        listViewDisplayed={true}
-        minLength={2}
-      />
+      {inlineSearch ? (
+        <PlacesAutocomplete ref={placesRef} onSelect={handlePlaceSelect} />
+      ) : (
+        <>
+          <TouchableOpacity
+            style={styles.searchField}
+            onPress={() => setSearchOpen(true)}
+            accessibilityRole="search"
+            testID="location-search-field">
+            <Text
+              style={address ? styles.searchFieldText : styles.searchFieldHint}
+              numberOfLines={2}>
+              {address || 'Search for a location'}
+            </Text>
+          </TouchableOpacity>
+          <PlaceSearchModal
+            visible={searchOpen}
+            onClose={() => setSearchOpen(false)}
+            onSelect={handlePlaceSelect}
+          />
+        </>
+      )}
 
       {/* Current Location Button */}
       <View style={styles.locationButtonContainer}>
@@ -422,25 +383,23 @@ const styles = StyleSheet.create({
     color: theme.colors.text.secondary,
     marginBottom: theme.spacing.xs,
   },
-  autocompleteContainer: {
-    flex: 0,
-    position: 'relative',
-    zIndex: 1,
-  },
-  autocompleteInput: {
-    height: 50,
+  searchField: {
+    minHeight: 50,
     borderWidth: 1,
     borderColor: '#E0E0E0',
     borderRadius: 8,
     paddingHorizontal: 16,
+    paddingVertical: 12,
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  searchFieldText: {
     fontSize: 16,
     color: '#212121',
   },
-  autocompleteList: {
-    borderWidth: 1,
-    borderColor: '#E0E0E0',
-    backgroundColor: '#FFFFFF',
-    marginHorizontal: 0,
+  searchFieldHint: {
+    fontSize: 16,
+    color: '#757575',
   },
   locationButtonContainer: {
     marginTop: 12,
@@ -496,12 +455,6 @@ const styles = StyleSheet.create({
   helperText: {
     color: '#757575',
     fontSize: 12,
-  },
-  autocompleteRow: {
-    // Add appropriate styles for the row
-  },
-  autocompleteDescription: {
-    // Add appropriate styles for the description
   },
 });
 
