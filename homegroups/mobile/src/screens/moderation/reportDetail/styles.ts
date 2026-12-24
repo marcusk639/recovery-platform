@@ -1,0 +1,250 @@
+import {StyleSheet} from 'react-native';
+
+export const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#F5F5F5',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F5F5F5',
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 16,
+    color: '#757575',
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F5F5F5',
+    padding: 24,
+  },
+  errorText: {
+    fontSize: 18,
+    color: '#757575',
+    marginTop: 12,
+    marginBottom: 24,
+  },
+  backButton: {
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    backgroundColor: '#2196F3',
+    borderRadius: 8,
+  },
+  backButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  scrollView: {
+    flex: 1,
+  },
+  statusBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    gap: 8,
+  },
+  statusText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  actionText: {
+    fontSize: 14,
+    color: '#757575',
+    marginLeft: 'auto',
+  },
+  section: {
+    backgroundColor: '#fff',
+    padding: 16,
+    marginTop: 8,
+  },
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#757575',
+    marginBottom: 12,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F0F0',
+  },
+  detailLabel: {
+    fontSize: 15,
+    color: '#757575',
+  },
+  detailValue: {
+    fontSize: 15,
+    color: '#212121',
+    fontWeight: '500',
+  },
+  reasonBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF3E0',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  reasonText: {
+    fontSize: 14,
+    color: '#FF9800',
+    fontWeight: '500',
+    marginLeft: 4,
+  },
+  userCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  userAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#F44336',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userAvatarText: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  userInfo: {
+    marginLeft: 12,
+  },
+  userName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#212121',
+  },
+  viewProfileLink: {
+    fontSize: 14,
+    color: '#2196F3',
+    marginTop: 4,
+  },
+  contentSnapshot: {
+    backgroundColor: '#F8F8F8',
+    padding: 16,
+    borderRadius: 8,
+    borderLeftWidth: 4,
+    borderLeftColor: '#FF9800',
+  },
+  contentSnapshotText: {
+    fontSize: 15,
+    color: '#666',
+    fontStyle: 'italic',
+    lineHeight: 22,
+  },
+  descriptionText: {
+    fontSize: 15,
+    color: '#212121',
+    lineHeight: 22,
+  },
+  adminNotesDisplay: {
+    marginTop: 12,
+    backgroundColor: '#F8F8F8',
+    padding: 12,
+    borderRadius: 8,
+  },
+  adminNotesLabel: {
+    fontSize: 13,
+    color: '#757575',
+    marginBottom: 4,
+  },
+  adminNotesText: {
+    fontSize: 14,
+    color: '#212121',
+  },
+  notesInput: {
+    borderWidth: 1,
+    borderColor: '#E5E5E5',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 15,
+    color: '#212121',
+    minHeight: 80,
+    backgroundColor: '#FAFAFA',
+  },
+  actionsContainer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    backgroundColor: '#fff',
+    padding: 12,
+    paddingBottom: 24,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E5E5',
+    gap: 8,
+  },
+  actionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 8,
+    gap: 4,
+    minHeight: 44,
+  },
+  dismissButton: {
+    backgroundColor: '#F5F5F5',
+  },
+  dismissButtonText: {
+    color: '#757575',
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  warnButton: {
+    backgroundColor: '#FFF3E0',
+  },
+  warnButtonText: {
+    color: '#FF9800',
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  removeButton: {
+    backgroundColor: '#FFEBEE',
+  },
+  removeButtonText: {
+    color: '#F44336',
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  banButton: {
+    backgroundColor: '#F44336',
+  },
+  banButtonText: {
+    color: '#fff',
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  processingOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  processingText: {
+    color: '#fff',
+    fontSize: 16,
+    marginTop: 12,
+  },
+  reporterAvatar: {
+    backgroundColor: '#4CAF50',
+  },
+  actionsSpacer: {
+    height: 100,
+  },
+});
