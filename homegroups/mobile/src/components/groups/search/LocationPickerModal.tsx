@@ -1,12 +1,6 @@
 import React from 'react';
-import {
-  Modal,
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-} from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {Modal, View, Text, TouchableOpacity, StyleSheet} from 'react-native';
+import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import Icon from '@react-native-vector-icons/material-design-icons/static';
 import LocationPicker from '../LocationPicker';
 import {LocationPickerResult} from './types';
@@ -57,33 +51,38 @@ const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
       animationType="slide"
       transparent={false}
       onRequestClose={onClose}>
-      <SafeAreaView style={styles.container}>
-        <View style={styles.header}>
-          <Text style={styles.title}>{title}</Text>
-          <TouchableOpacity
-            onPress={onClose}
-            style={styles.closeButton}
-            hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
-            testID="location-picker-modal-close">
-            <Icon name="close" size={24} color="#2196F3" />
-          </TouchableOpacity>
-        </View>
+      {/* A Modal renders outside the app's SafeAreaProvider; without its own,
+          the header sat under the status bar. */}
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.container}>
+          <View style={styles.header}>
+            <Text style={styles.title}>{title}</Text>
+            <TouchableOpacity
+              onPress={onClose}
+              style={styles.closeButton}
+              hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
+              testID="location-picker-modal-close">
+              <Icon name="close" size={24} color="#2196F3" />
+            </TouchableOpacity>
+          </View>
 
-        <View style={styles.content}>
-          <LocationPicker
-            onLocationSelect={onLocationSelect}
-            label={label}
-            initialAddress={initialAddress}
-          />
+          <View style={styles.content}>
+            <LocationPicker
+              onLocationSelect={onLocationSelect}
+              label={label}
+              initialAddress={initialAddress}
+              inlineSearch
+            />
 
-          <TouchableOpacity
-            style={styles.doneButton}
-            onPress={handleDone}
-            testID="location-picker-modal-done">
-            <Text style={styles.doneButtonText}>{doneButtonText}</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
+            <TouchableOpacity
+              style={styles.doneButton}
+              onPress={handleDone}
+              testID="location-picker-modal-done">
+              <Text style={styles.doneButtonText}>{doneButtonText}</Text>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 };
