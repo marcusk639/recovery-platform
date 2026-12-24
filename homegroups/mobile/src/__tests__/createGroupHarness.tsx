@@ -8,6 +8,7 @@
 import React from 'react';
 import {Alert} from 'react-native';
 import renderer, {act, ReactTestInstance} from 'react-test-renderer';
+import {HeaderHeightContext} from '@react-navigation/elements';
 import {flush, pressID, typeInto} from './createGroupQueries';
 
 export const mockNavigate = jest.fn();
@@ -157,10 +158,21 @@ jest.setTimeout(20000);
 
 const mounted: renderer.ReactTestRenderer[] = [];
 
-export async function render(): Promise<ReactTestInstance> {
+/** Renders the screen, under a stack header of `headerHeight` when given. */
+export async function render(
+  headerHeight?: number,
+): Promise<ReactTestInstance> {
+  const screen =
+    headerHeight === undefined ? (
+      <CreateGroupScreen />
+    ) : (
+      <HeaderHeightContext.Provider value={headerHeight}>
+        <CreateGroupScreen />
+      </HeaderHeightContext.Provider>
+    );
   let tree!: renderer.ReactTestRenderer;
   await act(async () => {
-    tree = renderer.create(<CreateGroupScreen />);
+    tree = renderer.create(screen);
     await flush();
   });
   mounted.push(tree);
