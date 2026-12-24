@@ -37,6 +37,7 @@ export function LocationPickerModal(props: Props) {
             onLocationSelect={onChoose}
             initialAddress={initialAddress || ''}
             label="Search for meetings near..."
+            inlineSearch
           />
           <TouchableOpacity
             style={styles.useMyLocationButton}
