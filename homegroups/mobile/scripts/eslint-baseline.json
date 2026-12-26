@@ -1,5 +1,5 @@
 {
-  "total": 515,
+  "total": 512,
   "counts": {
     "src/components/announcement/AnnouncementDetail.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/components/announcement/AnnouncementDetail.tsx :: react-native/no-inline-styles": 1,
@@ -70,9 +70,6 @@
     "src/screens/homegroup/AddTransactionScreen.tsx :: @typescript-eslint/no-unused-vars": 2,
     "src/screens/homegroup/AddTransactionScreen.tsx :: no-catch-shadow": 1,
     "src/screens/homegroup/AddTransactionScreen.tsx :: react-native/no-inline-styles": 1,
-    "src/screens/homegroup/AdminDashboardScreen.tsx :: @typescript-eslint/no-shadow": 1,
-    "src/screens/homegroup/AdminDashboardScreen.tsx :: no-catch-shadow": 1,
-    "src/screens/homegroup/AdminDashboardScreen.tsx :: react-hooks/exhaustive-deps": 1,
     "src/screens/homegroup/AssignChairpersonScreen.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/screens/homegroup/AttendanceAnalyticsScreen.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/screens/homegroup/AttendanceAnalyticsScreen.tsx :: react-hooks/exhaustive-deps": 1,
