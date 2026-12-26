@@ -24,7 +24,8 @@
 #                  minute:'2-digit'}) -> Hermes Intl ("07:45 PM"; newer ICU puts U+202F, a narrow
 #                  no-break space, before AM/PM, which Java's \s does not match, so the regex
 #                  allows any 0-2 characters there)
-#   treasury       TreasuryReportScreen.tsx:354 'MMMM yyyy', :545 'MMM d, yyyy h:mm a' (date-fns);
+#   treasury       treasuryReport/MonthHeader.tsx:29 'MMMM yyyy', TreasuryReportScreen.tsx:130
+#                  'MMM d, yyyy h:mm a' (date-fns);
 #                  transaction rows GroupTreasuryScreen.tsx:293 toLocaleDateString()
 #   sobriety       ProfileScreen.tsx:625-627 "Sober Time:" calculateSobrietyTime;
 #                  SobrietyTrackerScreen.tsx:427 sobriety-days-count, :435 "Since <toLocaleDateString>"
