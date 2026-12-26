@@ -14,7 +14,14 @@ import { RUNTIME_SECRET_NAMES } from "./utils/runtimeSecrets";
 
 // Secrets stored in Cloud Secret Manager, bound to every function; see
 // utils/runtimeSecrets.ts. Firebase injects each one as process.env.<NAME>.
+//
+// cpu "gcf_gen1": Firebase otherwise gives every 2nd-gen function a full vCPU,
+// and production's Cloud Run CPU quota (20 vCPUs in us-central1) then runs out
+// at about 20 warm instances (503s during the 2026-12-23 deploy). 1st-gen
+// sizing is ~0.17 vCPU at 256 MiB, with concurrency 1. A function that needs
+// more sets its own cpu (globalCpu.test.ts).
 setGlobalOptions({
+  cpu: "gcf_gen1",
   secrets: RUNTIME_SECRET_NAMES.map((name) => defineSecret(name)),
 });
 
