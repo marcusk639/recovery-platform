@@ -1,5 +1,5 @@
 {
-  "total": 515,
+  "total": 492,
   "counts": {
     "src/components/announcement/AnnouncementDetail.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/components/announcement/AnnouncementDetail.tsx :: react-native/no-inline-styles": 1,
@@ -186,12 +186,6 @@
     "src/screens/messages/ConversationsListScreen.tsx :: @typescript-eslint/no-unused-vars": 2,
     "src/screens/messages/ConversationsListScreen.tsx :: react-hooks/exhaustive-deps": 1,
     "src/screens/messages/ConversationsListScreen.tsx :: react-native/no-inline-styles": 1,
-    "src/screens/messages/DirectMessageScreen.tsx :: @typescript-eslint/no-shadow": 6,
-    "src/screens/messages/DirectMessageScreen.tsx :: @typescript-eslint/no-unused-vars": 2,
-    "src/screens/messages/DirectMessageScreen.tsx :: no-catch-shadow": 6,
-    "src/screens/messages/DirectMessageScreen.tsx :: react-hooks/exhaustive-deps": 1,
-    "src/screens/messages/DirectMessageScreen.tsx :: react-native/no-inline-styles": 7,
-    "src/screens/messages/DirectMessageScreen.tsx :: react/no-unstable-nested-components": 1,
     "src/screens/messages/UnifiedInboxScreen.tsx :: react-hooks/exhaustive-deps": 1,
     "src/screens/moderation/ModerationQueueScreen.tsx :: react/no-unstable-nested-components": 1,
     "src/screens/moderation/ReportDetailScreen.tsx :: @typescript-eslint/no-unused-vars": 1,
