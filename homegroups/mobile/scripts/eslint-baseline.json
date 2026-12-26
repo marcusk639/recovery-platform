@@ -1,5 +1,5 @@
 {
-  "total": 515,
+  "total": 508,
   "counts": {
     "src/components/announcement/AnnouncementDetail.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/components/announcement/AnnouncementDetail.tsx :: react-native/no-inline-styles": 1,
@@ -172,9 +172,6 @@
     "src/screens/homegroup/TreasurerHandoffScreen.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/screens/homegroup/TreasurerHandoffScreen.tsx :: react-hooks/exhaustive-deps": 1,
     "src/screens/homegroup/TreasuryReportScreen.tsx :: react-native/no-inline-styles": 2,
-    "src/screens/homegroup/TreasuryTrendsScreen.tsx :: @typescript-eslint/no-unused-vars": 2,
-    "src/screens/homegroup/TreasuryTrendsScreen.tsx :: react-hooks/exhaustive-deps": 1,
-    "src/screens/homegroup/TreasuryTrendsScreen.tsx :: react-native/no-inline-styles": 4,
     "src/screens/homegroup/YearEndSummaryScreen.tsx :: react-native/no-inline-styles": 6,
     "src/screens/intergroup/FacilityDashboardScreen.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/screens/intergroup/FacilityDashboardScreen.tsx :: react/no-unstable-nested-components": 1,
