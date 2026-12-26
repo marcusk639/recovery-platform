@@ -1,5 +1,5 @@
 {
-  "total": 515,
+  "total": 513,
   "counts": {
     "src/components/announcement/AnnouncementDetail.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/components/announcement/AnnouncementDetail.tsx :: react-native/no-inline-styles": 1,
@@ -169,8 +169,6 @@
     "src/screens/homegroup/SecretaryToolkitScreen.tsx :: @typescript-eslint/no-unused-vars": 2,
     "src/screens/homegroup/SecretaryToolkitScreen.tsx :: react-native/no-inline-styles": 3,
     "src/screens/homegroup/TermsDashboardScreen.tsx :: react-native/no-inline-styles": 1,
-    "src/screens/homegroup/TreasurerHandoffScreen.tsx :: @typescript-eslint/no-unused-vars": 1,
-    "src/screens/homegroup/TreasurerHandoffScreen.tsx :: react-hooks/exhaustive-deps": 1,
     "src/screens/homegroup/TreasuryReportScreen.tsx :: react-native/no-inline-styles": 2,
     "src/screens/homegroup/TreasuryTrendsScreen.tsx :: @typescript-eslint/no-unused-vars": 2,
     "src/screens/homegroup/TreasuryTrendsScreen.tsx :: react-hooks/exhaustive-deps": 1,
