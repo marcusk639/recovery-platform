@@ -11,12 +11,22 @@ import {
 
 // formatSponsorshipDate uses the device zone: 02:00 UTC on Jan 15 is Jan 14
 // in Los Angeles.
-const ORIGINAL_TZ = process.env.TZ;
-beforeAll(() => {
-  process.env.TZ = 'America/Los_Angeles';
-});
-afterAll(() => {
-  process.env.TZ = ORIGINAL_TZ;
+// Jest's sandbox ignores process.env.TZ, so the zone is put into
+// toLocaleDateString, the only local-time call the dates go through.
+const realToLocaleDateString = Date.prototype.toLocaleDateString;
+beforeEach(() => {
+  jest
+    .spyOn(Date.prototype, 'toLocaleDateString')
+    .mockImplementation(function (
+      this: Date,
+      locales?: Intl.LocalesArgument,
+      options?: Intl.DateTimeFormatOptions,
+    ) {
+      return realToLocaleDateString.call(this, locales, {
+        timeZone: 'America/Los_Angeles',
+        ...options,
+      });
+    });
 });
 
 const ts = (d: Date) => ({toDate: () => d});
@@ -158,7 +168,8 @@ describe('requests', () => {
 describe('formatSponsorshipDate', () => {
   it('formats in the device zone as "Mon D, YYYY"', () => {
     expect(formatSponsorshipDate(START)).toBe('Jan 14, 2026');
-    expect(formatSponsorshipDate(new Date(2026, 11, 31, 23, 59))).toBe(
+    // 07:59 UTC on Jan 1 is still 23:59 on Dec 31 in Los Angeles.
+    expect(formatSponsorshipDate(new Date('2027-01-01T07:59:00Z'))).toBe(
       'Dec 31, 2026',
     );
   });

@@ -18,12 +18,22 @@ setUp();
 
 // Dates are shown in the device's zone. 02:00 UTC on Jan 15 is still Jan 14
 // in Los Angeles, so a UTC/local mix-up shows the wrong day.
-const ORIGINAL_TZ = process.env.TZ;
-beforeAll(() => {
-  process.env.TZ = 'America/Los_Angeles';
-});
-afterAll(() => {
-  process.env.TZ = ORIGINAL_TZ;
+// Jest's sandbox ignores process.env.TZ, so the zone is put into
+// toLocaleDateString, the only local-time call the dates go through.
+const realToLocaleDateString = Date.prototype.toLocaleDateString;
+beforeEach(() => {
+  jest
+    .spyOn(Date.prototype, 'toLocaleDateString')
+    .mockImplementation(function (
+      this: Date,
+      locales?: Intl.LocalesArgument,
+      options?: Intl.DateTimeFormatOptions,
+    ) {
+      return realToLocaleDateString.call(this, locales, {
+        timeZone: 'America/Los_Angeles',
+        ...options,
+      });
+    });
 });
 const EARLY_UTC = new Date('2026-01-15T02:00:00Z');
 const LATER = new Date('2026-03-03T20:00:00Z');
