@@ -1,5 +1,5 @@
 {
-  "total": 515,
+  "total": 513,
   "counts": {
     "src/components/announcement/AnnouncementDetail.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/components/announcement/AnnouncementDetail.tsx :: react-native/no-inline-styles": 1,
@@ -133,8 +133,6 @@
     "src/screens/homegroup/GroupPhoneListScreen.tsx :: react-native/no-inline-styles": 1,
     "src/screens/homegroup/GroupPhoneListScreen.tsx :: react/no-unstable-nested-components": 1,
     "src/screens/homegroup/GroupResourceLibraryScreen.tsx :: react-native/no-inline-styles": 1,
-    "src/screens/homegroup/GroupSponsorsScreen.tsx :: @typescript-eslint/no-unused-vars": 1,
-    "src/screens/homegroup/GroupSponsorsScreen.tsx :: react-hooks/exhaustive-deps": 1,
     "src/screens/homegroup/HandoffHistoryScreen.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/screens/homegroup/InitiateHandoffScreen.tsx :: @typescript-eslint/no-unused-vars": 3,
     "src/screens/homegroup/IntergroupReportHistoryScreen.tsx :: react-native/no-inline-styles": 1,
