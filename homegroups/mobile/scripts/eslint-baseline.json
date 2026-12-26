@@ -1,5 +1,5 @@
 {
-  "total": 515,
+  "total": 508,
   "counts": {
     "src/components/announcement/AnnouncementDetail.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/components/announcement/AnnouncementDetail.tsx :: react-native/no-inline-styles": 1,
@@ -123,8 +123,6 @@
     "src/screens/homegroup/GroupListScreen.tsx :: react-native/no-inline-styles": 2,
     "src/screens/homegroup/GroupLiteratureBookmarksScreen.tsx :: @typescript-eslint/no-unused-vars": 3,
     "src/screens/homegroup/GroupLiteratureBookmarksScreen.tsx :: react-native/no-inline-styles": 1,
-    "src/screens/homegroup/GroupMembersScreen.tsx :: @typescript-eslint/no-unused-vars": 5,
-    "src/screens/homegroup/GroupMembersScreen.tsx :: react-hooks/exhaustive-deps": 2,
     "src/screens/homegroup/GroupMilestonesScreen.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/screens/homegroup/GroupMilestonesScreen.tsx :: react-hooks/exhaustive-deps": 1,
     "src/screens/homegroup/GroupMilestonesScreen.tsx :: react-native/no-inline-styles": 1,
