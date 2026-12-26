@@ -1,0 +1,293 @@
+import {StyleSheet} from 'react-native';
+
+export const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#F5F5F5',
+  },
+  header: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
+    backgroundColor: '#2196F3',
+  },
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+    marginBottom: 2,
+  },
+  headerSubtitle: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.85)',
+  },
+  locationError: {
+    fontSize: 12,
+    color: '#FFCDD2',
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEEEEE',
+    gap: 8,
+  },
+  searchInputContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F0F0F0',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+  },
+  searchIcon: {
+    marginRight: 6,
+  },
+  searchInput: {
+    flex: 1,
+    height: 40,
+    fontSize: 15,
+    color: '#212121',
+  },
+  favoritesBtn: {
+    position: 'relative',
+    padding: 4,
+  },
+  favBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -4,
+    backgroundColor: '#E53935',
+    borderRadius: 8,
+    minWidth: 16,
+    height: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 3,
+  },
+  favBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: 'bold',
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    marginHorizontal: 16,
+    marginVertical: 8,
+    borderRadius: 8,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#2196F3',
+  },
+  toggleButton: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 8,
+    gap: 4,
+    backgroundColor: '#FFFFFF',
+  },
+  toggleButtonLeft: {
+    borderRightWidth: 0.5,
+    borderRightColor: '#2196F3',
+  },
+  toggleButtonRight: {
+    borderLeftWidth: 0.5,
+    borderLeftColor: '#2196F3',
+  },
+  toggleButtonActive: {
+    backgroundColor: '#2196F3',
+  },
+  toggleText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#757575',
+  },
+  toggleTextActive: {
+    color: '#FFFFFF',
+  },
+  // Under RN 0.88 a horizontal ScrollView here took extra height and the
+  // chips stretched to fill it; keep the row at its content height. Without
+  // flexShrink: 0 the list below squeezed the rows until the labels clipped.
+  chipScroll: {
+    flexGrow: 0,
+    flexShrink: 0,
+  },
+  chipRow: {
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    gap: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: '#F0F0F0',
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+  },
+  chipActive: {
+    backgroundColor: '#E3F2FD',
+    borderColor: '#2196F3',
+  },
+  chipText: {
+    fontSize: 13,
+    color: '#616161',
+  },
+  chipTextActive: {
+    color: '#1565C0',
+    fontWeight: '600',
+  },
+  loaderContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 16,
+    color: '#2196F3',
+    fontWeight: '600',
+  },
+  listContent: {
+    padding: 12,
+    paddingBottom: 32,
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    marginBottom: 10,
+    padding: 14,
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 1},
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+    gap: 8,
+  },
+  typeBadge: {
+    backgroundColor: '#1565C0',
+    borderRadius: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  typeBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: 'bold',
+  },
+  cardName: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#212121',
+  },
+  cardDayTime: {
+    fontSize: 14,
+    color: '#1976D2',
+    fontWeight: '500',
+    marginBottom: 2,
+  },
+  cardFormat: {
+    fontSize: 12,
+    color: '#757575',
+    marginBottom: 4,
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginTop: 4,
+    gap: 6,
+  },
+  cardAddressRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 4,
+  },
+  cardAddressIcon: {
+    marginTop: 2,
+  },
+  cardAddress: {
+    flex: 1,
+    fontSize: 13,
+    color: '#757575',
+    lineHeight: 18,
+  },
+  cardDistance: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1976D2',
+    alignSelf: 'center',
+  },
+  externalCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#EEEEEE',
+    gap: 4,
+  },
+  externalCtaText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#2196F3',
+    fontStyle: 'italic',
+  },
+  emptyContainer: {
+    padding: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: '#757575',
+    marginTop: 16,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  emptySubtext: {
+    fontSize: 14,
+    color: '#9E9E9E',
+    textAlign: 'center',
+  },
+  chooseLocationButton: {
+    marginTop: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 8,
+    backgroundColor: '#2196F3',
+  },
+  chooseLocationText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: 15,
+  },
+  map: {
+    flex: 1,
+  },
+  mapPlaceholder: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 12,
+  },
+  mapPlaceholderText: {
+    fontSize: 15,
+    color: '#757575',
+  },
+});
