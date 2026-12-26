@@ -1,5 +1,5 @@
 {
-  "total": 515,
+  "total": 509,
   "counts": {
     "src/components/announcement/AnnouncementDetail.tsx :: @typescript-eslint/no-unused-vars": 1,
     "src/components/announcement/AnnouncementDetail.tsx :: react-native/no-inline-styles": 1,
@@ -142,7 +142,6 @@
     "src/screens/homegroup/IntergroupReportScreen.tsx :: react-hooks/exhaustive-deps": 1,
     "src/screens/homegroup/IntergroupReportScreen.tsx :: react-native/no-inline-styles": 3,
     "src/screens/homegroup/IntergroupReportScreen.tsx :: react/no-unstable-nested-components": 1,
-    "src/screens/homegroup/ManageAgendaScreen.tsx :: @typescript-eslint/no-unused-vars": 6,
     "src/screens/homegroup/ManageRecurringScreen.tsx :: react-native/no-inline-styles": 3,
     "src/screens/homegroup/MeetingChecklistScreen.tsx :: @typescript-eslint/no-unused-vars": 2,
     "src/screens/homegroup/MeetingChecklistScreen.tsx :: react-native/no-inline-styles": 3,
